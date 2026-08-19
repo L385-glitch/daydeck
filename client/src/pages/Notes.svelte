@@ -1,0 +1,169 @@
+<script>
+  import { onMount } from 'svelte';
+  import Icon from '../components/Icon.svelte';
+  import { api } from '../lib/api.js';
+  import { md } from '../lib/md.js';
+  import { fmtDate } from '../lib/util.js';
+
+  let notes = $state([]);
+  let loading = $state(true);
+  let selId = $state(null);
+  let draftTitle = $state('');
+  let draftBody = $state('');
+  let dirty = $state(false);
+  let saving = $state(false);
+  let preview = $state(false);
+  let flash = $state('');
+
+  const selected = $derived(notes.find((n) => n.id === selId) || null);
+
+  async function load() {
+    notes = await api.get('/api/notes');
+    if (!selId && notes.length) {
+      selId = notes[0].id;
+      draftTitle = notes[0].title;
+      draftBody = notes[0].body;
+    }
+    loading = false;
+  }
+  onMount(load);
+
+  function select(n) {
+    if (dirty && selId !== n.id) {
+      if (!confirm('Discard unsaved changes?')) return;
+    }
+    selId = n.id;
+    draftTitle = n.title;
+    draftBody = n.body;
+    dirty = false;
+    preview = false;
+  }
+
+  function markDirty() {
+    if (!dirty) dirty = true;
+  }
+
+  async function save() {
+    if (!selId) return;
+    saving = true;
+    try {
+      const updated = await api.patch(`/api/notes/${selId}`, { title: draftTitle.trim() || 'Untitled', body: draftBody });
+      notes = notes.map((n) => (n.id === selId ? updated : n));
+      dirty = false;
+      flash = 'Saved';
+      setTimeout(() => (flash = ''), 1500);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function create() {
+    const n = await api.post('/api/notes', { title: 'Untitled', body: '' });
+    notes = [n, ...notes];
+    selId = n.id;
+    draftTitle = n.title;
+    draftBody = n.body;
+    dirty = false;
+    preview = false;
+  }
+
+  async function togglePin(n) {
+    const updated = await api.patch(`/api/notes/${n.id}`, { pinned: !n.pinned });
+    notes = notes.map((x) => (x.id === n.id ? updated : x));
+    notes.sort((a, b) => (b.pinned - a.pinned) || String(b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at));
+  }
+
+  async function remove(n) {
+    if (!confirm(`Delete note “${n.title}”?`)) return;
+    await api.del(`/api/notes/${n.id}`);
+    notes = notes.filter((x) => x.id !== n.id);
+    if (selId === n.id) {
+      if (notes.length) select(notes[0]);
+      else { selId = null; draftTitle = ''; draftBody = ''; }
+    }
+  }
+</script>
+
+<div class="flex flex-col h-[calc(100vh-8rem)]">
+  <header class="flex items-center justify-between mb-4">
+    <h1 class="text-xl font-semibold text-zinc-100">Notes</h1>
+    <button class="btn btn-primary" onclick={create}><Icon name="plus" cls="w-4 h-4" />New note</button>
+  </header>
+
+  {#if loading}
+    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+  {:else}
+  <div class="flex-1 min-h-0 grid lg:grid-cols-[280px_1fr] gap-4">
+    <div class="min-h-0 overflow-y-auto space-y-1 pr-1">
+      {#each notes as n (n.id)}
+        <div
+          class="rounded-xl px-3 py-2.5 cursor-pointer ring-1 transition-colors {selId === n.id
+            ? 'bg-zinc-800/70 ring-indigo-500/40'
+            : 'ring-transparent hover:bg-zinc-900'}"
+          onclick={() => select(n)}
+        >
+          <div class="flex items-center gap-2">
+            {#if n.pinned}
+              <span class="text-amber-400"><Icon name="pin" cls="w-3 h-3 shrink-0" /></span>
+            {/if}
+            <span class="text-sm font-medium text-zinc-200 truncate flex-1">{n.title}</span>
+            <button
+              type="button"
+              class="text-zinc-600 hover:text-amber-300 cursor-pointer shrink-0"
+              aria-label="Pin"
+              onclick={(e) => { e.stopPropagation(); togglePin(n); }}
+            >
+              <Icon name="pin" cls="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              class="text-zinc-600 hover:text-rose-400 cursor-pointer shrink-0"
+              aria-label="Delete"
+              onclick={(e) => { e.stopPropagation(); remove(n); }}
+            >
+              <Icon name="trash" cls="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p class="mt-0.5 text-xs text-zinc-500 truncate">
+            {n.body.replace(/[#*`>\-\[\]()]/g, '').trim().slice(0, 60) || 'Empty'}
+          </p>
+          <p class="mt-0.5 text-[10px] text-zinc-600">{fmtDate(n.updated_at || n.created_at)}</p>
+        </div>
+      {/each}
+      {#if notes.length === 0}
+        <p class="text-zinc-600 text-sm py-8 text-center">No notes yet.</p>
+      {/if}
+    </div>
+
+    <!-- Editor -->
+    {#if selected}
+      <div class="card p-4 flex flex-col min-h-0">
+        <input class="input text-base font-semibold bg-transparent ring-transparent focus:ring-indigo-500/60" bind:value={draftTitle} oninput={markDirty} aria-label="Title" />
+        <div class="mt-1 flex items-center gap-2 text-[11px] text-zinc-600">
+          <span>{dirty ? 'Unsaved changes' : flash || `Created ${fmtDate(selected.created_at)}`}</span>
+          <span class="ml-auto flex gap-1">
+            <button class="btn btn-ghost text-xs" onclick={() => (preview = !preview)}>{preview ? 'Edit' : 'Preview'}</button>
+            <button class="btn btn-primary text-xs" onclick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
+          </span>
+        </div>
+        <div class="mt-2 flex-1 min-h-0">
+          {#if preview}
+            <div class="h-full overflow-y-auto text-sm text-zinc-300 bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60">
+              {@html md(draftBody)}
+            </div>
+          {:else}
+            <textarea
+              class="w-full h-full min-h-[300px] bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60 text-sm text-zinc-300 placeholder-zinc-600 outline-none focus:ring-indigo-500/60 resize-none"
+              placeholder="Write in markdown… **bold**, *italic*, `code`, - lists, # headings, [links](https://…)"
+              bind:value={draftBody}
+              oninput={markDirty}
+            ></textarea>
+          {/if}
+        </div>
+      </div>
+    {:else}
+      <div class="card grid place-items-center text-zinc-600 text-sm">Select a note or create a new one.</div>
+    {/if}
+  </div>
+  {/if}
+</div>

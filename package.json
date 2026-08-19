@@ -1,0 +1,16 @@
+{
+  "name": "daydeck",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal daily dashboard: calendar, tasks, routines, shopping, notes, study, projects",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev:server": "node --watch server/src/index.js",
+    "dev:client": "npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "start": "node server/src/index.js"
+  }
+}

@@ -1,0 +1,168 @@
+<script>
+  import Icon from '../components/Icon.svelte';
+  import { api } from '../lib/api.js';
+  import { todayIso, relDay } from '../lib/util.js';
+
+  const today = todayIso();
+  let tasks = $state([]);
+  let loading = $state(true);
+  let newTitle = $state('');
+  let newDue = $state('');
+  let expanded = $state(null);
+  let draft = $state({ title: '', notes: '', due: '', priority: 0 });
+
+  const PRIORITY = [
+    { v: 0, label: 'normal', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
+    { v: 1, label: 'low', cls: 'ring-sky-500/30 text-sky-300 bg-sky-500/10' },
+    { v: 2, label: 'medium', cls: 'ring-amber-500/30 text-amber-300 bg-amber-500/10' },
+    { v: 3, label: 'high', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
+  ];
+  const prio = (v) => PRIORITY.find((p) => p.v === v) || PRIORITY[0];
+
+  async function load() {
+    loading = true;
+    try {
+      tasks = await api.get('/api/tasks?all=1');
+    } finally {
+      loading = false;
+    }
+  }
+  load();
+
+  const groups = $derived.by(() => {
+    const open = tasks.filter((t) => !t.done);
+    return [
+      { key: 'overdue', label: 'Overdue', items: open.filter((t) => t.due && t.due < today), tone: 'text-rose-300' },
+      { key: 'today', label: 'Due today', items: open.filter((t) => t.due === today), tone: 'text-amber-300' },
+      { key: 'upcoming', label: 'Upcoming', items: open.filter((t) => t.due && t.due > today).sort((a, b) => a.due.localeCompare(b.due)), tone: 'text-zinc-300' },
+      { key: 'none', label: 'No date', items: open.filter((t) => !t.due), tone: 'text-zinc-300' },
+      { key: 'done', label: 'Completed', items: tasks.filter((t) => t.done), tone: 'text-zinc-500' },
+    ];
+  });
+
+  async function add(e) {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    newTitle = '';
+    await api.post('/api/tasks', { title, due: newDue || null, priority: 0 });
+    newDue = '';
+    load();
+  }
+
+  async function toggle(t) {
+    t.done = t.done ? 0 : 1;
+    try {
+      await api.patch(`/api/tasks/${t.id}`, { done: !!t.done });
+    } catch {
+      t.done = t.done ? 0 : 1;
+    }
+  }
+
+  async function remove(t) {
+    await api.del(`/api/tasks/${t.id}`);
+    expanded = null;
+    load();
+  }
+
+  function openEdit(t) {
+    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority };
+    expanded = expanded === t.id ? null : t.id;
+  }
+
+  async function saveEdit(t) {
+    await api.patch(`/api/tasks/${t.id}`, {
+      title: draft.title.trim() || t.title,
+      notes: draft.notes,
+      due: draft.due || null,
+      priority: draft.priority,
+    });
+    expanded = null;
+    await load();
+  }
+</script>
+
+<div class="max-w-3xl">
+  <header class="mb-6">
+    <h1 class="text-xl font-semibold text-zinc-100">Tasks</h1>
+    <p class="mt-1 text-sm text-zinc-500">{groups.reduce((n, g) => n + (g.key === 'done' ? 0 : g.items.length), 0)} open · {tasks.filter((t) => t.done).length} done</p>
+  </header>
+
+  <form class="card p-3 flex flex-col sm:flex-row gap-2" onsubmit={add}>
+    <input class="input flex-1" placeholder="Add a task…" bind:value={newTitle} />
+    <input class="input sm:w-40" type="date" bind:value={newDue} aria-label="Due date" />
+    <button class="btn btn-primary" type="submit">Add</button>
+  </form>
+
+  {#if loading}
+    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+  {:else}
+    <div class="mt-5 space-y-6">
+      {#each groups as g (g.key)}
+        {#if g.items.length}
+          <section>
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider {g.tone} mb-2">{g.label} · {g.items.length}</h2>
+            <div class="space-y-1">
+              {#each g.items as t (t.id)}
+                <div class="card px-3 py-2.5 {expanded === t.id ? 'ring-indigo-500/40' : ''}">
+                  <div class="flex items-center gap-3">
+                    <button
+                      type="button"
+                      class="w-[18px] h-[18px] shrink-0 rounded-full ring-1 cursor-pointer transition-colors {t.done
+                        ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400 grid place-items-center'
+                        : 'ring-zinc-700 hover:ring-indigo-400'}"
+                      aria-label="Toggle done"
+                      onclick={() => toggle(t)}
+                    >
+                      {#if t.done}<Icon name="check" cls="w-3 h-3" />{/if}
+                    </button>
+                    <button
+                      type="button"
+                      class="flex-1 min-w-0 text-left cursor-pointer"
+                      onclick={() => openEdit(t)}
+                    >
+                      <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
+                    </button>
+                    {#if t.due}
+                      <span class="chip {t.due < today && !t.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
+                        {relDay(t.due)}
+                      </span>
+                    {/if}
+                    {#if t.priority > 0}
+                      <span class="chip {prio(t.priority).cls}">{prio(t.priority).label}</span>
+                    {/if}
+                    <button class="btn btn-ghost px-1.5 -my-1" aria-label="Edit" onclick={() => openEdit(t)}>
+                      <Icon name="chevronRight" cls="w-3.5 h-3.5 {expanded === t.id ? 'rotate-90' : ''}" />
+                    </button>
+                    <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete" onclick={() => remove(t)}>
+                      <Icon name="trash" cls="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {#if expanded === t.id}
+                    <div class="mt-3 pl-8 flex flex-col gap-2">
+                      <input class="input" bind:value={draft.title} aria-label="Title" />
+                      <textarea class="input min-h-20 resize-y" bind:value={draft.notes} placeholder="Notes…"></textarea>
+                      <div class="flex flex-wrap gap-2">
+                        <input class="input" type="date" bind:value={draft.due} aria-label="Due date" />
+                        <select class="input" bind:value={draft.priority} aria-label="Priority">
+                          {#each PRIORITY as p}
+                            <option value={p.v}>{p.label}</option>
+                          {/each}
+                        </select>
+                        <button class="btn btn-primary" onclick={() => saveEdit(t)}>Save</button>
+                        <button class="btn btn-danger" onclick={() => remove(t)}>Delete</button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/if}
+      {/each}
+      {#if groups.every((g) => !g.items.length)}
+        <p class="text-zinc-600 text-sm py-10 text-center">Nothing here — add a task above.</p>
+      {/if}
+    </div>
+  {/if}
+</div>

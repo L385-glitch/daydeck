@@ -1,0 +1,13 @@
+services:
+  daydeck:
+    build: .
+    container_name: daydeck
+    ports:
+      # Reach via <truenas-tailscale-ip>:3000
+      - "3000:3000"
+    environment:
+      - TZ=Europe/Vienna            # adjust to your timezone (cosmetic, logs only)
+      - CAL_SYNC_MINUTES=5
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

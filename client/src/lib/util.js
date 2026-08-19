@@ -1,0 +1,63 @@
+const pad = (n) => String(n).padStart(2, '0');
+
+export function isoDate(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export const todayIso = () => isoDate(new Date());
+
+export function addDays(d, n) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+/** Local-timezone YYYY-MM-DD for any Date */
+export function localDayIso(d) {
+  return new Date(d).toLocaleDateString('sv-SE');
+}
+
+export function fmtTime(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export function fmtDateTime(iso) {
+  const d = new Date(iso);
+  return `${fmtDate(d)}, ${fmtTime(iso)}`;
+}
+
+export function fmtDate(d) {
+  const date = d instanceof Date ? d : new Date(d);
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+export function fmtMonthYear(y, m) {
+  return new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+export function relDay(iso) {
+  const today = todayIso();
+  const t = addDays(new Date(), 1);
+  const tm = addDays(new Date(), -1);
+  if (iso === today) return 'Today';
+  if (iso === localDayIso(t)) return 'Tomorrow';
+  if (iso === localDayIso(tm)) return 'Yesterday';
+  return fmtDate(iso.slice(0, 10));
+}
+
+export function fmtFullDate(d = new Date()) {
+  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/** 42 cells (6 weeks) covering the given month; each cell: { date, iso, inMonth } */
+export function monthGrid(y, m) {
+  const first = new Date(y, m, 1);
+  const start = addDays(first, -first.getDay());
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const date = addDays(start, i);
+    cells.push({ date, iso: isoDate(date), inMonth: date.getMonth() === m });
+  }
+  return cells;
+}
+
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

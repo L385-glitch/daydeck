@@ -1,0 +1,222 @@
+<script>
+  import Icon from '../components/Icon.svelte';
+  import { api } from '../lib/api.js';
+  import { todayIso, WEEKDAYS_FULL } from '../lib/util.js';
+
+  const today = todayIso();
+  let due = $state([]);
+  let all = $state([]);
+  let busy = $state(false);
+
+  let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1 });
+  let editing = $state(null); // routine id being edited, or null
+  let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1 });
+  let manage = $state(false);
+
+  const SECTIONS = [
+    { id: 'morning', label: 'Morning' },
+    { id: 'afternoon', label: 'Afternoon' },
+    { id: 'evening', label: 'Evening' },
+  ];
+
+  async function load() {
+    busy = true;
+    try {
+      [due, all] = await Promise.all([
+        api.get(`/api/routines/due?date=${today}`),
+        api.get('/api/routines'),
+      ]);
+    } finally {
+      busy = false;
+    }
+  }
+  load();
+
+  async function toggle(r) {
+    const done = !r.done;
+    r.done = done;
+    try {
+      await api.post(`/api/routines/${r.id}/log`, { date: today, done });
+    } catch {
+      r.done = !done;
+    }
+  }
+
+  async function saveNew(e) {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    await api.post('/api/routines', form);
+    form = { ...form, name: '', description: '' };
+    load();
+  }
+
+  function startEdit(r) {
+    draft = {
+      name: r.name,
+      description: r.description,
+      frequency: r.frequency,
+      time_of_day: r.time_of_day,
+      weekday: r.weekday ?? 1,
+    };
+    editing = r.id;
+  }
+
+  async function saveEdit() {
+    await api.patch(`/api/routines/${editing}`, draft);
+    editing = null;
+    load();
+  }
+
+  async function remove(r) {
+    await api.del(`/api/routines/${r.id}`);
+    load();
+  }
+
+  async function flipActive(r) {
+    await api.patch(`/api/routines/${r.id}`, { active: !r.active });
+    load();
+  }
+</script>
+
+<div class="max-w-3xl">
+  <header class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-xl font-semibold text-zinc-100">Routines</h1>
+      <p class="mt-1 text-sm text-zinc-500">Habit check-ins for today — streaks keep counting if you finish before day end.</p>
+    </div>
+    <button class="btn btn-ghost" onclick={() => (manage = !manage)}>
+      {manage ? 'Close' : 'Manage'}
+    </button>
+  </header>
+
+  {#if busy}
+    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+  {:else}
+    <div class="space-y-5">
+      {#each SECTIONS as sec}
+        {#if due.filter((r) => r.time_of_day === sec.id).length}
+          <section class="card p-4">
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">{sec.label}</h2>
+            <div class="space-y-1">
+              {#each due.filter((r) => r.time_of_day === sec.id) as r (r.id)}
+                <button
+                  type="button"
+                  class="w-full flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-zinc-800/40 -mx-2 cursor-pointer text-left"
+                  onclick={() => toggle(r)}
+                >
+                  <span
+                    class="w-5 h-5 shrink-0 rounded-full grid place-items-center ring-1 transition-colors {r.done
+                      ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400'
+                      : 'ring-zinc-700 text-transparent'}"
+                  >
+                    <Icon name="check" cls="w-3 h-3" />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="text-sm block truncate {r.done ? 'text-zinc-500 line-through' : 'text-zinc-200'}">{r.name}</span>
+                    {#if r.description}
+                      <span class="text-xs text-zinc-600 block truncate">{r.description}</span>
+                    {/if}
+                  </span>
+                  {#if r.streak > 0}
+                    <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title="Current streak">{r.streak} days</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          </section>
+        {/if}
+      {/each}
+      {#if due.length === 0}
+        <p class="text-zinc-600 text-sm py-8 text-center">Nothing due today. Add a routine below or hit “Manage”.</p>
+      {/if}
+    </div>
+
+    <!-- Management -->
+    <div class="mt-8 pt-6 border-t border-zinc-800/60">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-zinc-200">All routines</h2>
+      </div>
+
+      <!-- Create -->
+      <form class="card mt-3 p-4 flex flex-col gap-2" onsubmit={saveNew}>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input class="input flex-1" placeholder="New routine (e.g. Stretch 10 min)" bind:value={form.name} />
+          <button class="btn btn-primary" type="submit">Add</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input class="input flex-1 min-w-40" placeholder="Description (optional)" bind:value={form.description} />
+          <select class="input" bind:value={form.frequency} aria-label="Frequency">
+            <option value="daily">Every day</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekend">Weekends</option>
+            <option value="weekly">Weekly</option>
+          </select>
+          {#if form.frequency === 'weekly'}
+            <select class="input" bind:value={form.weekday} aria-label="Weekday">
+              {#each WEEKDAYS_FULL as wd, i}
+                <option value={i}>{wd}s</option>
+              {/each}
+            </select>
+          {/if}
+          <select class="input" bind:value={form.time_of_day} aria-label="Time of day">
+            <option value="morning">Morning</option>
+            <option value="afternoon">Afternoon</option>
+            <option value="evening">Evening</option>
+          </select>
+        </div>
+      </form>
+
+      <!-- List / edit -->
+      <div class="mt-3 space-y-1">
+        {#each all as r (r.id)}
+          <div class="card px-3 py-2.5">
+            <div class="flex items-center gap-3">
+              <span class="w-2 h-2 rounded-full shrink-0 {r.active ? 'bg-emerald-400' : 'bg-zinc-700'}"></span>
+              <button type="button" class="flex-1 min-w-0 text-left cursor-pointer" onclick={() => startEdit(r)}>
+                <span class="text-sm {r.active ? 'text-zinc-200' : 'text-zinc-500 line-through'}">{r.name}</span>
+                <span class="text-xs text-zinc-500 ml-2 capitalize">
+                  {r.frequency === 'weekly' ? `every ${WEEKDAYS_FULL[r.weekday ?? 1]}` : r.frequency} · {r.time_of_day}
+                </span>
+              </button>
+              <button class="btn btn-ghost text-xs" onclick={() => flipActive(r)}>{r.active ? 'Disable' : 'Enable'}</button>
+              <button class="btn btn-ghost px-1.5" aria-label="Edit" onclick={() => startEdit(r)}>
+                <Icon name="chevronRight" cls="w-3.5 h-3.5" />
+              </button>
+              <button class="btn btn-danger px-1.5" aria-label="Delete" onclick={() => remove(r)}>
+                <Icon name="trash" cls="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {#if editing === r.id}
+              <div class="mt-3 pl-5 flex flex-col gap-2">
+                <input class="input" bind:value={draft.name} aria-label="Name" />
+                <input class="input" bind:value={draft.description} placeholder="Description (optional)" aria-label="Description" />
+                <div class="flex flex-wrap gap-2">
+                  <select class="input" bind:value={draft.frequency} aria-label="Frequency">
+                    <option value="daily">Every day</option>
+                    <option value="weekdays">Weekdays</option>
+                    <option value="weekend">Weekends</option>
+                    <option value="weekly">Weekly</option>
+                  </select>
+                  {#if draft.frequency === 'weekly'}
+                    <select class="input" bind:value={draft.weekday} aria-label="Weekday">
+                      {#each WEEKDAYS_FULL as wd, i}
+                        <option value={i}>{wd}s</option>
+                      {/each}
+                    </select>
+                  {/if}
+                  <select class="input" bind:value={draft.time_of_day} aria-label="Time of day">
+                    <option value="morning">Morning</option>
+                    <option value="afternoon">Afternoon</option>
+                    <option value="evening">Evening</option>
+                  </select>
+                  <button class="btn btn-primary" onclick={saveEdit}>Save</button>
+                  <button class="btn btn-ghost" onclick={() => (editing = null)}>Cancel</button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</div>
