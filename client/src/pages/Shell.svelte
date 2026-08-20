@@ -12,7 +12,7 @@
   import Notes from '../pages/Notes.svelte';
   import Settings from '../pages/Settings.svelte';
 
-  let { page, onLogout } = $props();
+  let { page } = $props();
 
   const NAV = [
     { id: 'today', label: 'Today', icon: 'today' },
@@ -85,36 +85,11 @@
         <Icon name="gear" cls="w-[18px] h-[18px]" />
         Settings
       </a>
-      <button
-        type="button"
-        class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-rose-300 cursor-pointer"
-        onclick={onLogout}
-      >
-        <Icon name="logout" cls="w-[18px] h-[18px]" />
-        Lock
-      </button>
     </div>
   </aside>
 
   <div class="flex-1 min-w-0 flex flex-col">
-    <nav class="md:hidden flex items-center gap-1 overflow-x-auto border-b border-zinc-800/60 px-3 py-2 sticky top-0 bg-zinc-950/90 backdrop-blur z-10">
-      <a href="#/today" class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium {page === 'today' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}">
-        <Icon name="today" cls="w-4 h-4" />Today
-      </a>
-      {#each NAV.filter((n) => n.id !== 'today') as item}
-        <a
-          href="#/{item.id}"
-          class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium {page === item.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}"
-        >
-          <Icon name={item.icon} cls="w-4 h-4" />{item.label}
-        </a>
-      {/each}
-      <a href="#/settings" class="shrink-0 flex items-center rounded-lg px-2.5 py-1.5 text-zinc-400 {page === 'settings' ? 'bg-zinc-800 text-zinc-100' : ''}">
-        <Icon name="gear" cls="w-4 h-4" />
-      </a>
-    </nav>
-
-    <main class="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">
+    <main class="flex-1 p-4 pb-24 md:p-8 max-w-6xl w-full mx-auto">
       {#key page}
         {#if page === 'today'}
           <Today />
@@ -139,5 +114,25 @@
         {/if}
       {/key}
     </main>
+
+    <nav
+      class="md:hidden fixed bottom-0 inset-x-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur px-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem)"
+    >
+      <a href="#/today" class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium {page === 'today' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}">
+        <Icon name="today" cls="w-4 h-4" />Today
+      </a>
+      {#each NAV.filter((n) => n.id !== 'today') as item}
+        <a
+          href="#/{item.id}"
+          class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium {page === item.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}"
+        >
+          <Icon name={item.icon} cls="w-4 h-4" />{item.label}
+        </a>
+      {/each}
+      <a href="#/settings" class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400 {page === 'settings' ? 'bg-zinc-800 text-zinc-100' : ''}">
+        <Icon name="gear" cls="w-4 h-4" />
+      </a>
+    </nav>
   </div>
 </div>

@@ -5,10 +5,6 @@ async function req(path, opts = {}) {
     headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
     body: hasBody ? JSON.stringify(opts.body) : undefined,
   });
-  if (res.status === 401) {
-    window.location.hash = '#/login';
-    throw new Error('unauthorized');
-  }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `HTTP ${res.status}`);

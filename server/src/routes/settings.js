@@ -1,32 +1,8 @@
 import { db, setting, setSetting, listCalendars, getCalendar, nextColor } from '../db.js';
-import { verifyPin, signToken } from '../auth.js';
 import { syncCalendar, syncAll } from '../ics.js';
 
 export default async function (app) {
   app.get('/api/health', () => ({ ok: true, name: 'daydeck', version: '1.0.0' }));
-
-  app.get('/api/me', () => ({ authenticated: true }));
-
-  app.post('/api/login', (req, reply) => {
-    const pin = String(req.body?.pin ?? '').trim();
-    if (!pin || !verifyPin(pin)) {
-      return reply.code(401).send({ error: 'Wrong PIN' });
-    }
-    // NOTE: setCookie is synchronous in @fastify/cookie v11 and returns the
-    // reply object, which is thenable — never await it.
-    reply.setCookie('dash_session', signToken(), {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 30,
-    });
-    return { ok: true };
-  });
-
-  app.post('/api/logout', (req, reply) => {
-    reply.clearCookie('dash_session', { path: '/' });
-    return { ok: true };
-  });
 
   app.get('/api/settings', () => ({
     calendar_synced_at: setting('calendar_synced_at') || null,

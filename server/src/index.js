@@ -1,10 +1,8 @@
 import Fastify from 'fastify';
-import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensurePin, verifyToken } from './auth.js';
 import { startPoller } from './ics.js';
 import registerRoutes from './routes/index.js';
 
@@ -19,20 +17,7 @@ app.setErrorHandler((err, req, reply) => {
   reply.code(err.statusCode || 500).send({ error: err.message || 'Server error' });
 });
 
-await app.register(fastifyCookie);
 await app.register(registerRoutes);
-
-// Auth gate: every /api/* request (except health + login) needs a valid session
-app.addHook('onRequest', async (req, reply) => {
-  if (!req.url.split('?')[0].startsWith('/api/')) return;
-  if (req.url.split('?')[0] === '/api/health') return;
-  if (req.url.split('?')[0] === '/api/login' && req.method === 'POST') return;
-  if (!verifyToken(req.cookies?.dash_session)) {
-    await reply.code(401).send({ error: 'unauthorized' });
-  }
-});
-
-ensurePin();
 
 // Serve the built frontend if present (Docker / local prod); in dev Vite serves it
 const PUBLIC_DIR = process.env.PUBLIC_DIR

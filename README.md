@@ -20,7 +20,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 - **One container, one Node.js process** — no database server, no queue, nothing to babysit.
 - Backend: **Fastify** + **better-sqlite3** (file-based `app.db`, WAL mode)
 - Frontend: **Svelte 5** built with **Vite** + **Tailwind CSS 4**, served as static files by the backend (SPA fallback included)
-- Auth: a single **6-digit PIN** (logged to the container once on first boot) sets an HMAC-signed, httpOnly session cookie valid for 30 days. Tailscale is the real access gate — Daydeck only listens on your private network.
+- Access control: **none built in** — the app trusts its network boundary. Keep it behind Tailscale (or another private network); anyone who can reach the port can use it.
 - Calendars: the app polls **any number of ICS feed URLs** (Google private feeds, CalDAV, …) every 5 minutes (configurable), parses the ICS (recurrence expansion, timezones, all-day events) and stores events in SQLite, tagged per calendar.
 
 ```
@@ -34,9 +34,8 @@ Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQ
 ```
 ├── server/          Fastify API + SQLite + ICS sync
 │   └── src/
-│       ├── index.js # entrypoint (static hosting, auth hook, listen)
+│       ├── index.js # entrypoint (static hosting, listen)
 │       ├── db.js    # schema + helpers
-│       ├── auth.js  # PIN + HMAC session cookie
 │       ├── ics.js   # ICS parser, recurrence, Google feed polling
 │       └── routes/  # tasks, routines, shopping, notes, study, projects, settings
 ├── client/          Svelte 5 + Vite + Tailwind frontend
@@ -56,7 +55,7 @@ npm run dev:server   # API on http://localhost:3000
 npm run dev:client   # Vite dev server on http://localhost:5173 (proxies /api)
 ```
 
-Open http://localhost:5173 and enter the PIN from the server console (printed on first boot, e.g. `[auth] Generated initial login PIN: 123456`).
+Open http://localhost:5173.
 
 ## Deployment on TrueNAS Scale (recommended)
 
@@ -83,19 +82,7 @@ docker compose up -d --build
 
 First build takes a couple of minutes (it compiles better-sqlite3 and the frontend inside the image).
 
-### 3. Get your PIN
-
-```bash
-docker logs daydeck 2>&1 | grep PIN
-```
-
-You only see the PIN on the boot where it was generated (it is stored hashed afterwards). **Forget it or the DB?** Delete the DB and it regenerates on next boot:
-
-```bash
-docker compose down && rm -f data/app.db* && docker compose up -d
-```
-
-### 4. Connect through Tailscale
+### 3. Connect through Tailscale
 
 Point your browser at:
 
@@ -103,7 +90,7 @@ Point your browser at:
 http://<truenas-tailscale-30-ip>:3000
 ```
 
-Enter the PIN → you're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and auth).
+You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and access control).
 
 ## Calendar setup (multiple calendars)
 
@@ -145,8 +132,7 @@ du -sh data/                       # check DB size
 
 ## Security notes
 
-- The app **trusts its network boundary**: it assumes only Tailscale peers can reach port 3000. Don't publish that port to your LAN or the internet — then the PIN is your only lock.
-- The session cookie is httpOnly + SameSite=Lax and signed with a random per-install secret in the DB; it does not expire on its own for 30 days (log out via Settings → Sign out, or wait).
+- The app has **no built-in authentication** — it trusts its network boundary. Keep it reachable only from Tailscale (or another trusted private network); don't publish port 3000 to your LAN or the internet.
 - The ICS feed URL contains a secret token — treat the DB as sensitive (it stores it).
 
 ## Roadmap ideas

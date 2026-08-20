@@ -258,13 +258,4 @@
       </div>
     </div>
   </div>
-
-  <div class="card mt-4 p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">Account</h2>
-    <p class="mt-1 text-xs text-zinc-500">
-      The login PIN was printed in the container logs when it was first generated.
-      If you ever lose it, delete the <code class="text-zinc-400">pin_hash</code> row from the
-      <code class="text-zinc-400">settings</code> table in the data volume and a new PIN will be generated on next start.
-    </p>
-  </div>
 </div>
