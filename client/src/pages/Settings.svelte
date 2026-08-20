@@ -1,26 +1,41 @@
 <script>
+  import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
 
-  let url = $state('');
-  let saved = $state(false);
+  const CAL_COLORS = [
+    '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
+    '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#71717a', '#64748b',
+  ];
+
+  let calendars = $state([]);
+  let status = $state(null);
+  let newName = $state('');
+  let newUrl = $state('');
+  let newColor = $state(CAL_COLORS[1]);
   let busy = $state(false);
   let err = $state('');
-  let status = $state(null);
+  let added = $state(false);
+  let syncingId = $state(null);
+  let syncingAll = $state(false);
+  let syncMsg = $state('');
+  let colorPickerFor = $state(null);
 
   async function load() {
-    const [s, st] = await Promise.all([api.get('/api/settings'), api.get('/api/calendar/status')]);
-    url = s.calendar_url || '';
+    const [cals, st] = await Promise.all([api.get('/api/calendars'), api.get('/api/calendar/status')]);
+    calendars = cals;
     status = st;
   }
   load();
 
-  async function save() {
+  async function addCalendar() {
     busy = true;
     err = '';
     try {
-      await api.post('/api/settings', { calendar_url: url.trim() || null });
-      saved = true;
-      setTimeout(() => (saved = false), 2000);
+      await api.post('/api/calendars', { name: newName.trim(), url: newUrl.trim(), color: newColor });
+      newName = '';
+      newUrl = '';
+      added = true;
+      setTimeout(() => (added = false), 2000);
       await load();
     } catch (e) {
       err = e.message;
@@ -29,10 +44,55 @@
     }
   }
 
-  let syncing = $state(false);
-  let syncMsg = $state('');
-  async function syncNow() {
-    syncing = true;
+  async function removeCalendar(cal) {
+    if (!confirm(`Remove "${cal.name}" and all its events?`)) return;
+    try {
+      await api.del(`/api/calendars/${cal.id}`);
+      await load();
+    } catch (e) {
+      err = e.message;
+    }
+  }
+
+  async function setColor(cal, color) {
+    const old = cal.color;
+    cal.color = color; // optimistic
+    colorPickerFor = null;
+    try {
+      await api.patch(`/api/calendars/${cal.id}`, { color });
+    } catch (e) {
+      cal.color = old;
+      err = e.message;
+    }
+  }
+
+  async function toggleCalendar(cal) {
+    cal.enabled = !cal.enabled; // optimistic
+    try {
+      await api.patch(`/api/calendars/${cal.id}`, { enabled: cal.enabled });
+    } catch (e) {
+      cal.enabled = !cal.enabled;
+      err = e.message;
+    }
+  }
+
+  async function syncOne(cal) {
+    syncingId = cal.id;
+    syncMsg = '';
+    try {
+      const r = await api.post(`/api/calendars/${cal.id}/sync`);
+      syncMsg = `Synced ${r.count} events from "${cal.name}"`;
+      await load();
+    } catch (e) {
+      syncMsg = `Failed: ${e.message}`;
+      await load();
+    } finally {
+      syncingId = null;
+    }
+  }
+
+  async function syncAll() {
+    syncingAll = true;
     syncMsg = '';
     try {
       const r = await api.post('/api/calendar/sync');
@@ -41,7 +101,7 @@
     } catch (e) {
       syncMsg = `Failed: ${e.message}`;
     } finally {
-      syncing = false;
+      syncingAll = false;
     }
   }
 
@@ -57,25 +117,120 @@
   <p class="mt-1 text-sm text-zinc-500">Calendar sync and account.</p>
 
   <div class="card mt-6 p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">Google Calendar</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
-      In Google Calendar: open your calendar → <em>Settings &amp; sharing</em> → <em>Integrate calendar</em> →
-      copy the <em>Secret address in iCal format</em> and paste it below. Daydeck polls it automatically
-      (default every 5&nbsp;min, set <code class="text-zinc-400">CAL_SYNC_MINUTES</code> to change).
-    </p>
-    <div class="mt-4 flex gap-2">
-      <input
-        class="input flex-1 font-mono text-xs"
-        placeholder="https://calendar.google.com/calendar/ical/……/private-….ics"
-        bind:value={url}
-      />
-      <button class="btn btn-primary" onclick={save} disabled={busy}>Save</button>
-      <button class="btn btn-ghost" onclick={syncNow} disabled={syncing || !status?.configured}>
-        {syncing ? 'Syncing…' : 'Sync now'}
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-zinc-200">Calendars</h2>
+      <button class="btn btn-ghost text-xs" onclick={syncAll} disabled={syncingAll || calendars.length === 0}>
+        {syncingAll ? 'Syncing…' : 'Sync all now'}
       </button>
     </div>
-    {#if saved}
-      <p class="mt-2 text-xs text-emerald-400">Saved.</p>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      Add one entry per calendar. In Google Calendar: open the calendar → <em>Settings &amp; sharing</em> →
+      <em>Integrate with other calendars</em> → copy the <em>Private address (iCal)</em> URL.
+      Daydeck polls each calendar automatically (default every 5&nbsp;min, set
+      <code class="text-zinc-400">CAL_SYNC_MINUTES</code> to change).
+    </p>
+
+    {#if calendars.length > 0}
+      <div class="mt-4 space-y-2">
+        {#each calendars as cal (cal.id)}
+          <div class="rounded-lg bg-zinc-950/60 ring-1 ring-zinc-800/60 {cal.enabled ? '' : 'opacity-50'}">
+            <div class="flex items-center gap-3 p-3">
+            <button
+              type="button"
+              class="w-4 h-4 rounded-full shrink-0 cursor-pointer ring-2 ring-white/20 hover:ring-white/50 hover:scale-110 transition-transform"
+              style="background: {cal.color}"
+              title="Change color"
+              aria-label="Change color"
+              onclick={() => (colorPickerFor = colorPickerFor === cal.id ? null : cal.id)}
+            ></button>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm text-zinc-200 truncate">{cal.name}</p>
+              <p class="text-[11px] text-zinc-500 font-mono truncate">{cal.url}</p>
+              <p class="text-[11px] text-zinc-500 mt-0.5">
+                {cal.event_count ?? 0} events · last sync {fmtWhen(cal.last_synced_at)}
+                {#if cal.last_error}
+                  <span class="text-rose-400"> · {cal.last_error}</span>
+                {/if}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost px-2"
+              aria-label={cal.enabled ? 'Disable calendar' : 'Enable calendar'}
+              title={cal.enabled ? 'Hide events' : 'Show events'}
+              onclick={() => toggleCalendar(cal)}
+            >
+              <Icon name={cal.enabled ? 'check' : 'x'} cls="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost px-2"
+              aria-label="Sync calendar"
+              title="Sync now"
+              disabled={syncingId === cal.id}
+              onclick={() => syncOne(cal)}
+            >
+              {syncingId === cal.id ? '…' : 'Sync'}
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost px-2 hover:text-rose-300"
+              aria-label="Remove calendar"
+              title="Remove calendar"
+              onclick={() => removeCalendar(cal)}
+            >
+              <Icon name="trash" cls="w-3.5 h-3.5" />
+            </button>
+            </div>
+            {#if colorPickerFor === cal.id}
+              <div class="flex flex-wrap items-center gap-1.5 px-3 pb-3">
+                <span class="text-[11px] text-zinc-500 mr-1">Color</span>
+                {#each CAL_COLORS as c}
+                  <button
+                    type="button"
+                    class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {cal.color === c ? 'ring-white/80 scale-110' : 'ring-transparent hover:scale-105'}"
+                    style="background: {c}"
+                    aria-label="Pick color"
+                    onclick={() => setColor(cal, c)}
+                  ></button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="mt-4 text-sm text-zinc-600 py-3 text-center">No calendars yet — add your first one below.</p>
+    {/if}
+
+    <div class="mt-4 border-t border-zinc-800/60 pt-4">
+      <div class="flex flex-wrap gap-2">
+        <input class="input w-40 shrink-0" placeholder="Name (e.g. Work)" bind:value={newName} />
+        <input
+          class="input flex-1 min-w-52 font-mono text-xs"
+          placeholder="https://calendar.google.com/calendar/ical/……/private-….ics"
+          bind:value={newUrl}
+        />
+        <button class="btn btn-primary" onclick={addCalendar} disabled={busy || !newName.trim() || !newUrl.trim()}>
+          <Icon name="plus" cls="w-3.5 h-3.5" /> Add
+        </button>
+      </div>
+      <div class="mt-2 flex items-center gap-1.5">
+        <span class="text-[11px] text-zinc-500 mr-1">Color</span>
+        {#each CAL_COLORS as c}
+          <button
+            type="button"
+            class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {newColor === c ? 'ring-white/80 scale-110' : 'ring-transparent hover:scale-105'}"
+            style="background: {c}"
+            aria-label="Pick color"
+            onclick={() => (newColor = c)}
+          ></button>
+        {/each}
+      </div>
+    </div>
+
+    {#if added}
+      <p class="mt-2 text-xs text-emerald-400">Calendar added.</p>
     {/if}
     {#if err}
       <p class="mt-2 text-xs text-rose-400">{err}</p>

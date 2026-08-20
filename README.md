@@ -7,7 +7,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | Module | What it does |
 |---|---|
 | **Today** | One-glance overview: today's calendar events, open tasks, routines due today, open study deadlines |
-| **Calendar** | Month/week/day view fed by your **Google Calendar** (via private ICS feed, no OAuth) |
+| **Calendar** | Month view fed by **multiple ICS calendar feeds** (Google & friends, no OAuth), per-calendar colors + filters |
 | **Tasks** | Priority + due-date to-do list with one-tap completion |
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
 | **Shopping** | Simple list with bulk "clear bought" |
@@ -21,12 +21,12 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 - Backend: **Fastify** + **better-sqlite3** (file-based `app.db`, WAL mode)
 - Frontend: **Svelte 5** built with **Vite** + **Tailwind CSS 4**, served as static files by the backend (SPA fallback included)
 - Auth: a single **6-digit PIN** (logged to the container once on first boot) sets an HMAC-signed, httpOnly session cookie valid for 30 days. Tailscale is the real access gate — Daydeck only listens on your private network.
-- Google Calendar: the app polls your **private calendar feed URL** every 5 minutes (configurable), parses the ICS (recurrence expansion, timezones, all-day events) and stores events in SQLite.
+- Calendars: the app polls **any number of ICS feed URLs** (Google private feeds, CalDAV, …) every 5 minutes (configurable), parses the ICS (recurrence expansion, timezones, all-day events) and stores events in SQLite, tagged per calendar.
 
 ```
 Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQLite)
-                                          │
-                                          └──► your Google Calendar ICS feed (outbound HTTPS, 5-min poll)
+                                           │
+                                           └──► your ICS calendar feeds (outbound HTTPS, 5-min poll)
 ```
 
 ## Repository layout
@@ -105,13 +105,17 @@ http://<truenas-tailscale-30-ip>:3000
 
 Enter the PIN → you're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and auth).
 
-## Google Calendar setup
+## Calendar setup (multiple calendars)
 
-1. In [Google Calendar](https://calendar.google.com) → settings (⚙) → the calendar you want → **Settings and sharing** → **Integrate with other calendars** → copy the **Private address (iCal)** URL.
-2. Paste it into Daydeck under **Settings** in the app (or `docker exec -it daydeck ...` is not needed — the in-app form is enough).
-3. Click **Sync now** — events appear in the calendar immediately; the poller keeps them fresh every 5 minutes.
+Add as many calendars as you like — each is just an ICS feed URL.
+
+1. In [Google Calendar](https://calendar.google.com) → settings (⚙) → the calendar you want → **Settings and sharing** → **Integrate with other calendars** → copy the **Private address (iCal)** URL. (Any ICS feed works — CalDAV, other providers, …)
+2. Open **Settings** in the app → **Calendars** → fill in a name, paste the URL, pick a color, click **Add**. Events appear immediately; the poller keeps them fresh every 5 minutes.
+3. Each calendar row has **Sync** (force one), a **hide/show** toggle, and **Remove**. **Sync all now** refreshes everything at once.
 
 > Recurring events are expanded server-side (no client-side ICS engine needed). Timezones are converted to UTC and rendered in the browser's local timezone.
+>
+> On the **Calendar** page, each calendar's events are colored and the legend chips let you hide/show individual calendars. Your existing single `calendar_url` is migrated automatically to a calendar row on first start.
 
 ## Configuration (environment variables)
 
@@ -147,7 +151,7 @@ du -sh data/                       # check DB size
 
 ## Roadmap ideas
 
-- OAuth-based Google Calendar (replace ICS polling) + multiple calendars, per-event color
+- OAuth-based Google Calendar (replace ICS polling)
 - Push/reminders (local notifications on open clients)
 - Recurring tasks + subtasks
 - Study: exam countdowns on the Today page, per-semester filter views

@@ -59,5 +59,14 @@ export function monthGrid(y, m) {
   return cells;
 }
 
+/** The 7 days (Mon–Sun) of the week containing the given date */
+export function weekDays(ref = new Date()) {
+  const monday = addDays(ref, -((ref.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    return { date, iso: isoDate(date) };
+  });
+}
+
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

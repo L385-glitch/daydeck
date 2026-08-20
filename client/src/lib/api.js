@@ -1,8 +1,9 @@
 async function req(path, opts = {}) {
+  const hasBody = opts.body !== undefined;
   const res = await fetch(path, {
     method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
+    body: hasBody ? JSON.stringify(opts.body) : undefined,
   });
   if (res.status === 401) {
     window.location.hash = '#/login';

@@ -1,7 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
-  import { todayIso, fmtTime, fmtFullDate } from '../lib/util.js';
+  import { todayIso, isoDate, addDays, weekDays, localDayIso, fmtTime, fmtFullDate, WEEKDAYS } from '../lib/util.js';
 
   const today = todayIso();
   let events = $state([]);
@@ -10,10 +10,52 @@
   let shopping = $state([]);
   let loading = $state(true);
   let newTask = $state('');
+  let weekStart = $state(weekDays()[0].date);
+  let weekEvents = $state([]);
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
   const dateLabel = $derived(fmtFullDate(new Date()));
+
+  const weekDaysList = $derived(weekDays(weekStart));
+  const isCurrentWeek = $derived(weekDaysList.some((d) => d.iso === today));
+  const weekLabel = $derived.by(() => {
+    const end = addDays(weekStart, 6);
+    return `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  });
+
+  const weekByDay = $derived.by(() => {
+    const map = new Map();
+    for (const ev of weekEvents) {
+      const day = localDayIso(new Date(ev.start));
+      if (!map.has(day)) map.set(day, []);
+      map.get(day).push(ev);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => (a.all_day === b.all_day ? String(a.start).localeCompare(String(b.start)) : a.all_day ? -1 : 1));
+    }
+    return map;
+  });
+
+  async function loadWeek() {
+    const from = isoDate(addDays(weekStart, -1));
+    const to = isoDate(addDays(weekStart, 7));
+    weekEvents = await api.get(`/api/events?from=${from}&to=${to}`);
+  }
+
+  function shiftWeek(delta) {
+    weekStart = addDays(weekStart, 7 * delta);
+    loadWeek();
+  }
+
+  function goThisWeek() {
+    weekStart = weekDays()[0].date;
+    loadWeek();
+  }
+
+  function openDay(iso) {
+    window.location.hash = `#/calendar?date=${iso}`;
+  }
 
   async function load() {
     loading = true;
@@ -23,6 +65,7 @@
         api.get(`/api/routines/due?date=${today}`),
         api.get('/api/tasks'),
         api.get('/api/shopping'),
+        loadWeek(),
       ]);
       tasks = tasks.filter((t) => !t.done && (!t.due || t.due <= today));
       shopping = shopping.filter((s) => !s.done).slice(0, 6);
@@ -80,6 +123,66 @@
   {#if loading}
     <div class="text-zinc-600 text-sm py-10 text-center">Loading…</div>
   {:else}
+    <!-- Week -->
+    <section class="card p-5 mb-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-zinc-200 flex items-center gap-2">
+          <Icon name="calendar" cls="w-4 h-4 text-indigo-400" />
+          {isCurrentWeek ? 'This week' : weekLabel}
+        </h2>
+        <div class="flex items-center gap-1">
+          {#if !isCurrentWeek}
+            <button class="btn btn-ghost text-xs" onclick={goThisWeek}>This week</button>
+          {/if}
+          <button class="btn btn-ghost px-2" onclick={() => shiftWeek(-1)} aria-label="Previous week">
+            <Icon name="chevronLeft" cls="w-4 h-4" />
+          </button>
+          <button class="btn btn-ghost px-2" onclick={() => shiftWeek(1)} aria-label="Next week">
+            <Icon name="chevronRight" cls="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      <div class="mt-4 grid grid-cols-7 gap-1.5">
+        {#each weekDaysList as d (d.iso)}
+          {@const dayEvents = weekByDay.get(d.iso) || []}
+          <button
+            type="button"
+            class="min-h-[96px] rounded-lg p-1.5 flex flex-col gap-1 text-left ring-1 transition-colors cursor-pointer {d.iso === today
+              ? 'bg-indigo-500/10 ring-indigo-500/40'
+              : 'ring-transparent hover:bg-zinc-800/40 hover:ring-zinc-700/50'}"
+            title={`Open ${d.iso} in calendar`}
+            onclick={() => openDay(d.iso)}
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="text-[10px] uppercase tracking-wide text-zinc-500">{WEEKDAYS[(d.date.getDay() + 6) % 7]}</span>
+              <span
+                class="text-xs font-medium w-6 h-6 grid place-items-center rounded-full {d.iso === today
+                  ? 'bg-indigo-500 text-white'
+                  : d.iso > today
+                    ? 'text-zinc-300'
+                    : 'text-zinc-500'}"
+              >
+                {d.date.getDate()}
+              </span>
+            </span>
+            {#each dayEvents.slice(0, 3) as ev (ev.uid + ev.start)}
+              <span
+                class="flex items-center gap-1 rounded border px-1 py-0.5 text-[10px] leading-tight"
+                style="background: {ev.calendar_color || '#818cf8'}26; border-color: {ev.calendar_color || '#818cf8'}55"
+                title={`${ev.all_day ? 'All day · ' : ''}${ev.title}`}
+              >
+                <span class="w-1 h-1 rounded-full shrink-0" style="background: {ev.calendar_color || '#818cf8'}"></span>
+                <span class="min-w-0 flex-1 truncate text-zinc-300">{#if !ev.all_day}{fmtTime(ev.start)} {/if}{ev.title}</span>
+              </span>
+            {/each}
+            {#if dayEvents.length > 3}
+              <span class="text-[10px] text-zinc-500 leading-none pl-1">+{dayEvents.length - 3} more</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+    </section>
+
     <div class="grid gap-4 lg:grid-cols-3">
       <!-- Schedule -->
       <section class="card p-5">
@@ -103,7 +206,10 @@
                 {/if}
               </div>
               <div class="min-w-0">
-                <p class="text-sm text-zinc-200 truncate">{ev.title}</p>
+                <p class="text-sm text-zinc-200 truncate flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {ev.calendar_color || '#818cf8'}"></span>
+                  {ev.title}
+                </p>
                 {#if ev.location}
                   <p class="text-xs text-zinc-500 truncate">{ev.location}</p>
                 {/if}

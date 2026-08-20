@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db, setting, setSetting, delSetting } from './db.js';
+import { db, setSetting, delSetting } from './db.js';
 
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -135,37 +135,60 @@ export function parseICS(text) {
   return rawEvents.filter((e) => e.DTSTART).map(finalizeEvent).filter(Boolean);
 }
 
-export async function syncFromUrl(url) {
-  const res = await fetchIcs(url);
+/** Fetch + parse + store events for one calendar row. Returns event count. */
+export async function syncCalendar(cal) {
+  const res = await fetchIcs(cal.url);
   if (!res.ok) throw new Error(`Calendar fetch failed: HTTP ${res.status}`);
   const events = parseICS(await res.text());
   const tx = db.transaction(() => {
-    db.exec('DELETE FROM events');
+    db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal.id);
     const ins = db.prepare(
-      'INSERT INTO events (uid, title, description, location, start, end, all_day) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     for (const e of events) {
-      ins.run(e.uid, e.title, e.description, e.location, e.start, e.end, e.allDay ? 1 : 0);
+      ins.run(e.uid, cal.id, e.title, e.description, e.location, e.start, e.end, e.allDay ? 1 : 0);
     }
   });
   tx();
-  setSetting('calendar_synced_at', new Date().toISOString());
-  setSetting('calendar_count', String(events.length));
+  const now = new Date().toISOString();
+  db.prepare('UPDATE calendars SET event_count = ?, last_synced_at = ?, last_error = NULL WHERE id = ?').run(
+    events.length,
+    now,
+    cal.id,
+  );
+  setSetting('calendar_synced_at', now);
+  setSetting('calendar_count', String(db.prepare('SELECT COUNT(*) AS n FROM events').get().n));
   delSetting('calendar_last_error');
   return events.length;
+}
+
+/** Sync every enabled calendar; per-calendar errors are stored on the row. */
+export async function syncAll() {
+  const cals = db.prepare('SELECT * FROM calendars WHERE enabled = 1').all();
+  if (!cals.length) return 0;
+  const results = await Promise.allSettled(cals.map((c) => syncCalendar(c)));
+  let total = 0;
+  results.forEach((r, i) => {
+    const cal = cals[i];
+    if (r.status === 'fulfilled') {
+      total += r.value;
+      console.log(`[calendar] synced ${r.value} events from "${cal.name}"`);
+    } else {
+      db.prepare('UPDATE calendars SET last_error = ? WHERE id = ?').run(r.reason?.message || String(r.reason), cal.id);
+      setSetting('calendar_last_error', `"${cal.name}": ${r.reason?.message || r.reason}`);
+      console.error(`[calendar] sync failed for "${cal.name}": ${r.reason?.message || r.reason}`);
+    }
+  });
+  return total;
 }
 
 export function startPoller() {
   const minutes = Math.max(1, Number(process.env.CAL_SYNC_MINUTES || 5));
   const tick = async () => {
-    const url = setting('calendar_url');
-    if (!url) return;
     try {
-      const n = await syncFromUrl(url);
-      console.log(`[calendar] synced ${n} events from Google`);
+      await syncAll();
     } catch (e) {
-      setSetting('calendar_last_error', e.message);
-      console.error(`[calendar] sync failed: ${e.message}`);
+      console.error(`[calendar] poller error: ${e.message}`);
     }
   };
   tick();

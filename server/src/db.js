@@ -105,19 +105,86 @@ CREATE TABLE IF NOT EXISTS projects (
 CREATE TABLE IF NOT EXISTS events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   uid         TEXT NOT NULL,
+  calendar_id INTEGER NOT NULL DEFAULT 1,
   title       TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   location    TEXT NOT NULL DEFAULT '',
   start       TEXT NOT NULL,
   end         TEXT,
   all_day     INTEGER NOT NULL DEFAULT 0,
-  UNIQUE (uid, start)
+  UNIQUE (calendar_id, uid, start)
+);
+
+CREATE TABLE IF NOT EXISTS calendars (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  name           TEXT NOT NULL,
+  url            TEXT NOT NULL,
+  color          TEXT NOT NULL DEFAULT '#6366f1',
+  enabled        INTEGER NOT NULL DEFAULT 1,
+  event_count    INTEGER NOT NULL DEFAULT 0,
+  last_synced_at TEXT,
+  last_error     TEXT,
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
 `);
+
+// Migration: old single-calendar schema (events without calendar_id)
+{
+  const hasCalId =
+    db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('events') WHERE name = 'calendar_id'").get().n > 0;
+  if (!hasCalId) {
+    db.exec(`
+      CREATE TABLE events_migrated (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        uid         TEXT NOT NULL,
+        calendar_id INTEGER NOT NULL DEFAULT 1,
+        title       TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        location    TEXT NOT NULL DEFAULT '',
+        start       TEXT NOT NULL,
+        end         TEXT,
+        all_day     INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (calendar_id, uid, start)
+      );
+      INSERT INTO events_migrated (id, uid, calendar_id, title, description, location, start, end, all_day)
+        SELECT id, uid, 1, title, description, location, start, end, all_day FROM events;
+      DROP TABLE events;
+      ALTER TABLE events_migrated RENAME TO events;
+      CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
+      CREATE INDEX IF NOT EXISTS idx_events_cal   ON events (calendar_id);
+    `);
+  }
+  // Migration: legacy single calendar_url setting -> first calendar row
+  const legacyUrl = setting('calendar_url');
+  const calCount = db.prepare('SELECT COUNT(*) AS n FROM calendars').get().n;
+  if (legacyUrl && calCount === 0) {
+    db.prepare('INSERT INTO calendars (name, url) VALUES (?, ?)').run('Google Calendar', legacyUrl);
+    delSetting('calendar_url');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_events_cal ON events (calendar_id)');
+}
+
+export const CALENDAR_COLORS = [
+  '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
+  '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#71717a', '#64748b',
+];
+
+export function listCalendars() {
+  return db.prepare('SELECT * FROM calendars ORDER BY id ASC').all();
+}
+
+export function getCalendar(id) {
+  return db.prepare('SELECT * FROM calendars WHERE id = ?').get(id);
+}
+
+export function nextColor() {
+  const used = new Set(db.prepare('SELECT color FROM calendars').all().map((r) => r.color));
+  return CALENDAR_COLORS.find((c) => !used.has(c)) || CALENDAR_COLORS[0];
+}
 
 export function setting(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

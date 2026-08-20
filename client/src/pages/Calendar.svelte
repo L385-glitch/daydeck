@@ -13,18 +13,25 @@
     WEEKDAYS,
   } from '../lib/util.js';
 
-  const now = new Date();
-  let viewY = $state(now.getFullYear());
-  let viewM = $state(now.getMonth());
-  let selected = $state(todayIso());
+  const initial = (() => {
+    const m = (window.location.hash || '').match(/date=(\d{4}-\d{2}-\d{2})/);
+    return m ? new Date(`${m[1]}T12:00:00`) : new Date();
+  })();
+  let viewY = $state(initial.getFullYear());
+  let viewM = $state(initial.getMonth());
+  let selected = $state(isoDate(initial));
   let events = $state([]);
+  let calendars = $state([]);
+  let hidden = $state(new Set());
   let loading = $state(false);
 
   const grid = $derived(monthGrid(viewY, viewM));
 
+  const visibleEvents = $derived(events.filter((ev) => !hidden.has(ev.calendar_id)));
+
   const byDay = $derived.by(() => {
     const map = new Map();
-    for (const ev of events) {
+    for (const ev of visibleEvents) {
       const day = localDayIso(new Date(ev.start));
       if (!map.has(day)) map.set(day, []);
       map.get(day).push(ev);
@@ -35,6 +42,17 @@
 
   const selectedEvents = $derived(byDay.get(selected) || []);
 
+  function dotColor(ev) {
+    return ev.calendar_color || (ev.all_day ? '#38bdf8' : '#818cf8');
+  }
+
+  function toggleCalendar(id) {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    hidden = next;
+  }
+
   async function load() {
     loading = true;
     const first = grid[0]?.date;
@@ -43,7 +61,10 @@
     const from = isoDate(addDays(first, -1));
     const to = isoDate(addDays(last, 1));
     try {
-      events = await api.get(`/api/events?from=${from}&to=${to}`);
+      [events, calendars] = await Promise.all([
+        api.get(`/api/events?from=${from}&to=${to}`),
+        api.get('/api/calendars'),
+      ]);
     } finally {
       loading = false;
     }
@@ -89,15 +110,16 @@
       </div>
       <div class="grid grid-cols-7 gap-1">
         {#each grid as cell (cell.iso)}
+          {@const dayEvents = byDay.get(cell.iso) || []}
           <button
             type="button"
-            class="aspect-square min-h-12 md:min-h-16 rounded-lg p-1.5 flex flex-col items-start gap-1 text-left transition-colors cursor-pointer {selected === cell.iso
+            class="min-h-[76px] md:min-h-[104px] rounded-lg p-1.5 flex flex-col items-stretch gap-1 text-left transition-colors cursor-pointer {selected === cell.iso
               ? 'bg-indigo-500/15 ring-1 ring-indigo-500/50'
               : 'hover:bg-zinc-800/50 ring-1 ring-transparent'}"
             onclick={() => (selected = cell.iso)}
           >
             <span
-              class="text-xs font-medium w-6 h-6 grid place-items-center rounded-full {cell.iso === todayIso()
+              class="self-start text-xs font-medium w-6 h-6 grid place-items-center rounded-full {cell.iso === todayIso()
                 ? 'bg-indigo-500 text-white'
                 : cell.inMonth
                   ? 'text-zinc-300'
@@ -105,21 +127,41 @@
             >
               {cell.date.getDate()}
             </span>
-            <span class="flex gap-0.5 flex-wrap">
-              {#each (byDay.get(cell.iso) || []).slice(0, 3) as ev (ev.uid + ev.start)}
-                <span class="w-1.5 h-1.5 rounded-full {ev.all_day ? 'bg-sky-400' : 'bg-indigo-400'}" title={ev.title}></span>
-              {/each}
-              {#if (byDay.get(cell.iso) || []).length > 3}
-                <span class="text-[9px] text-zinc-500 leading-none">+{(byDay.get(cell.iso) || []).length - 3}</span>
-              {/if}
-            </span>
+            {#each dayEvents.slice(0, 3) as ev (ev.uid + ev.start)}
+              <span
+                class="flex items-center gap-1 rounded border px-1 py-0.5 text-[10px] leading-tight"
+                style="background: {dotColor(ev)}26; border-color: {dotColor(ev)}55"
+                title={`${ev.all_day ? 'All day · ' : ''}${ev.title}${ev.calendar_name ? ` (${ev.calendar_name})` : ''}`}
+              >
+                <span class="w-1 h-1 rounded-full shrink-0" style="background: {dotColor(ev)}"></span>
+                <span class="min-w-0 flex-1 truncate text-zinc-300">
+                  {#if !ev.all_day}{fmtTime(ev.start)} {/if}{ev.title}
+                </span>
+              </span>
+            {/each}
+            {#if dayEvents.length > 3}
+              <span class="text-[10px] text-zinc-500 leading-none pl-1">+{dayEvents.length - 3} more</span>
+            {/if}
           </button>
         {/each}
       </div>
-      <div class="flex items-center gap-4 mt-3 px-2 text-[11px] text-zinc-500">
-        <span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span> Timed</span>
-        <span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> All-day</span>
-      </div>
+      {#if calendars.length > 0}
+        <div class="flex flex-wrap items-center gap-2 mt-3 px-2">
+          {#each calendars as cal (cal.id)}
+            <button
+              type="button"
+              class="flex items-center gap-1.5 text-[11px] cursor-pointer rounded-full px-2 py-0.5 ring-1 transition-colors {hidden.has(cal.id)
+                ? 'text-zinc-600 ring-transparent'
+                : 'text-zinc-400 ring-zinc-800 hover:bg-zinc-800/50'}"
+              onclick={() => toggleCalendar(cal.id)}
+              title={hidden.has(cal.id) ? 'Show events' : 'Hide events'}
+            >
+              <span class="w-1.5 h-1.5 rounded-full {hidden.has(cal.id) ? 'bg-zinc-700' : ''}" style="background: {hidden.has(cal.id) ? '' : cal.color}"></span>
+              {cal.name}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </section>
 
     <!-- Day agenda -->
@@ -143,7 +185,13 @@
               {/if}
             </div>
             <div class="min-w-0">
-              <p class="text-sm text-zinc-200 leading-snug">{ev.title}</p>
+              <p class="text-sm text-zinc-200 leading-snug flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {dotColor(ev)}"></span>
+                {ev.title}
+              </p>
+              {#if ev.calendar_name}
+                <p class="mt-0.5 text-[11px] text-zinc-500">{ev.calendar_name}</p>
+              {/if}
               {#if ev.location}
                 <p class="mt-0.5 text-xs text-zinc-500">{ev.location}</p>
               {/if}
