@@ -1,4 +1,4 @@
-import { db, setting, setSetting, listCalendars, getCalendar, nextColor } from '../db.js';
+import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextColor, studyCalendarId } from '../db.js';
 import { syncCalendar, syncAll } from '../ics.js';
 
 export default async function (app) {
@@ -15,7 +15,10 @@ export default async function (app) {
     return null;
   }
 
-  app.get('/api/calendars', () => listCalendars());
+  app.get('/api/calendars', () => {
+    const studyId = studyCalendarId();
+    return listCalendars().map((c) => ({ ...c, is_study: c.id === studyId }));
+  });
 
   app.post('/api/calendars', async (req, reply) => {
     const body = req.body || {};
@@ -71,6 +74,8 @@ export default async function (app) {
       sets.push('url = ?');
       args.push(url);
     }
+    if (body.study === true) setSetting('study_calendar_id', String(cal.id));
+    else if (body.study === false) delSetting('study_calendar_id');
     if (sets.length) {
       args.push(cal.id);
       db.prepare(`UPDATE calendars SET ${sets.join(', ')} WHERE id = ?`).run(...args);
@@ -127,12 +132,14 @@ export default async function (app) {
 
   // Events overlapping [from, to]. Dates are YYYY-MM-DD (local); storage is UTC,
   // so widen by treating them as UTC bounds and let the client filter the view.
+  // Open study items with a due date are merged in as all-day events, so tasks,
+  // deadlines and exams show up in the calendar views (sync-back).
   app.get('/api/events', (req) => {
     const from = String(req.query.from || '').slice(0, 10);
     const to = String(req.query.to || '').slice(0, 10);
     const fromIso = `${from}T00:00:00Z`;
     const toIso = `${to}T23:59:59Z`;
-    return db
+    const events = db
       .prepare(
         `SELECT e.*, c.name AS calendar_name, c.color AS calendar_color
          FROM events e
@@ -141,5 +148,30 @@ export default async function (app) {
          ORDER BY e.start ASC`
       )
       .all(toIso, fromIso);
+    const KIND_LABELS = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
+    const items = db
+      .prepare(
+        `SELECT i.id, i.title, i.kind, i.due, i.notes, c.name AS course_name, c.color AS course_color
+         FROM study_items i
+         LEFT JOIN courses c ON c.id = i.course_id
+         WHERE i.done = 0 AND i.due IS NOT NULL AND i.due >= ? AND i.due <= ?`
+      )
+      .all(from, to);
+    for (const it of items) {
+      events.push({
+        id: `study-${it.id}`,
+        uid: `study-item-${it.id}`,
+        calendar_id: -1,
+        title: it.title,
+        description: it.notes || KIND_LABELS[it.kind] || '',
+        location: '',
+        start: `${it.due}T00:00:00Z`,
+        end: `${it.due}T23:59:59Z`,
+        all_day: 1,
+        calendar_name: it.course_name || 'Study',
+        calendar_color: it.course_color || '#6366f1',
+      });
+    }
+    return events;
   });
 }

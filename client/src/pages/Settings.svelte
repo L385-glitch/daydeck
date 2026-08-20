@@ -76,6 +76,17 @@
     }
   }
 
+  async function setStudy(cal) {
+    const was = !!cal.is_study;
+    cal.is_study = !was; // optimistic
+    try {
+      await api.patch(`/api/calendars/${cal.id}`, { study: cal.is_study });
+    } catch (e) {
+      cal.is_study = was;
+      err = e.message;
+    }
+  }
+
   async function syncOne(cal) {
     syncingId = cal.id;
     syncMsg = '';
@@ -161,6 +172,15 @@
               onclick={() => toggleCalendar(cal)}
             >
               <Icon name={cal.enabled ? 'check' : 'x'} cls="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost px-2 {cal.is_study ? '!text-indigo-300 ring-1 ring-indigo-500/40' : ''}"
+              aria-label="Mark as study calendar"
+              title="Study calendar — courses are imported from this calendar into the Study section"
+              onclick={() => setStudy(cal)}
+            >
+              <Icon name="book" cls="w-3.5 h-3.5" />
             </button>
             <button
               type="button"

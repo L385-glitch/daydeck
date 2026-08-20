@@ -186,6 +186,25 @@ export function nextColor() {
   return CALENDAR_COLORS.find((c) => !used.has(c)) || CALENDAR_COLORS[0];
 }
 
+/**
+ * The calendar courses are imported from (Study section).
+ * Explicit setting wins; otherwise fall back to a calendar that looks
+ * like a university calendar by name.
+ */
+export function studyCalendarId() {
+  const id = setting('study_calendar_id');
+  if (id) {
+    const row = db.prepare('SELECT id FROM calendars WHERE id = ?').get(Number(id));
+    if (row) return row.id;
+  }
+  const fallback = db
+    .prepare(
+      "SELECT id FROM calendars WHERE enabled = 1 AND (name LIKE '%FHNW%' OR name LIKE '%Uni%' OR name LIKE '%Study%' OR name LIKE '%Studium%') ORDER BY id ASC"
+    )
+    .get();
+  return fallback ? fallback.id : null;
+}
+
 export function setting(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : null;
