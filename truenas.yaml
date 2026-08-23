@@ -1,0 +1,25 @@
+# Daydeck for TrueNAS Scale "Apps" (Add -> Install via YAML)
+#
+# One-time setup:
+#   1. If you ran the old Docker-CLI version, stop & remove it first
+#      (it would keep port 3000):
+#        sudo docker stop daydeck && sudo docker rm daydeck
+#      Keep the data/ folder of your old clone (the app mounts it).
+#   2. TrueNAS UI: Apps -> Discover -> (three dots) -> Install via YAML
+#   3. App name: daydeck
+#   4. Paste everything below into the YAML editor, click Deploy
+#
+# Updating later: push code to GitHub (CI builds a new image), then
+# Apps -> Installed -> daydeck -> (three dots) -> Update.
+services:
+  daydeck:
+    image: ghcr.io/l385-glitch/daydeck:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=Europe/Vienna
+      - CAL_SYNC_MINUTES=5
+    volumes:
+      # Existing data from the old deployment - do not delete this folder
+      - /mnt/pool1/Apps/daydeck/data:/data
+    restart: unless-stopped

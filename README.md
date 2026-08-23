@@ -40,8 +40,10 @@ Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQ
 │       └── routes/  # tasks, routines, shopping, notes, study, projects, settings
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
+├── .github/workflows/docker.yml  CI: builds & pushes the image to GHCR on every push to main
+├── truenas.yaml                  Compose YAML for TrueNAS "Apps → Install via YAML"
 ├── Dockerfile       multi-stage: build frontend, run in node:22-alpine
-├── docker-compose.yml
+├── docker-compose.yml            for the plain Docker-CLI deployment
 └── package.json     npm workspaces + scripts
 ```
 
@@ -57,32 +59,60 @@ npm run dev:client   # Vite dev server on http://localhost:5173 (proxies /api)
 
 Open http://localhost:5173.
 
-## Deployment on TrueNAS Scale (recommended)
+## Deployment on TrueNAS Scale
 
-Daydeck is a plain Docker image — no Scale "Apps" catalog entry needed.
+Daydeck runs as a prebuilt Docker image from the **GitHub Container Registry**
+(`ghcr.io/l385-glitch/daydeck`). Every push to `main` is built automatically by
+GitHub Actions (`.github/workflows/docker.yml`) — nothing is built on the server.
 
-### 1. Get the code onto the server
+### Option A: TrueNAS "Apps" (recommended)
 
-Any of these works (via Tailscale SSH is easiest):
+Managed by the TrueNAS UI — you get the native **log viewer**,
+**start/stop/restart** buttons and one-click **updates**.
+
+**One-time setup**
+
+1. If you previously ran the Docker-CLI version, stop and remove that
+   container first (it would keep port 3000):
+
+   ```bash
+   sudo docker stop daydeck && sudo docker rm daydeck
+   ```
+
+   Keep the `data/` folder of your old clone (e.g. `/mnt/pool1/Apps/daydeck/data`)
+   — the app mounts it, so nothing is lost. Everything else in the old clone
+   can be deleted.
+
+2. TrueNAS UI: **Apps → Discover → ⋮ (three dots) → Install via YAML**.
+
+3. Set **App name** to `daydeck`.
+
+4. Paste the content of [`truenas.yaml`](truenas.yaml) into the YAML editor
+   and click **Deploy**.
+
+**Updating**
+
+1. Push your code changes to GitHub (`git push`).
+2. GitHub Actions builds and pushes the new image (a few minutes —
+   watch it under the *Actions* tab of the repo).
+3. TrueNAS UI: **Apps → Installed → daydeck → ⋮ → Update**.
+
+### Option B: Docker CLI (alternative)
+
+If you prefer managing the container from a shell:
 
 ```bash
 ssh luca@<truenas-tailscale-ip>
 sudo mkdir -p /var/docker/daydeck && sudo chown $USER /var/docker/daydeck
 git clone https://github.com/L385-glitch/daydeck.git /var/docker/daydeck
-```
-
-### 2. Build and start
-
-TrueNAS Scale 24.10+ ships Docker + Compose out of the box (enable it under **System → Update → Release Options** if you are on an older train, or use the `docker`/`docker compose` CLI from a shell):
-
-```bash
 cd /var/docker/daydeck
 docker compose up -d --build
 ```
 
-First build takes a couple of minutes (it compiles better-sqlite3 and the frontend inside the image).
+First build takes a couple of minutes (it compiles better-sqlite3 and the
+frontend inside the image).
 
-### 3. Connect through Tailscale
+### Connect through Tailscale
 
 Point your browser at:
 
@@ -121,6 +151,11 @@ Add as many calendars as you like — each is just an ICS feed URL.
 Everything lives in **one file**: `data/app.db` (+ WAL side files). Back it up however you normally back up Scale data (snapshot / sync job / `rsync`). A cold copy is safe while the container is stopped; with WAL enabled, use `sqlite3 app.db ".backup backup.db"` if you must copy a live DB.
 
 ## Ops cheat sheet
+
+Apps-managed (Option A): use the TrueNAS UI — **Apps → Installed → daydeck**
+gives you logs, start/stop/restart and update.
+
+Docker CLI (Option B):
 
 ```bash
 docker compose logs -f daydeck     # follow logs
