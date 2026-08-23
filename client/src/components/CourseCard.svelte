@@ -1,0 +1,134 @@
+<script>
+  import Icon from './Icon.svelte';
+  import { relDay } from '../lib/util.js';
+
+  let {
+    course,
+    color,
+    open = false,
+    items = [],
+    form = null,
+    groups = null,
+    today,
+    onToggle,
+    onForm,
+    onAddItem,
+    onToggleItem,
+    onRemoveItem,
+    onStatus,
+    onRemove,
+    onGroup,
+  } = $props();
+
+  const KINDS = [
+    { v: 'task', label: 'Task', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
+    { v: 'deadline', label: 'Deadline', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
+    { v: 'exam', label: 'Exam', cls: 'ring-amber-500/30 text-amber-300 bg-amber-500/10' },
+  ];
+  const kind = (v) => KINDS.find((k) => k.v === v) || KINDS[0];
+
+  const meta = $derived([course.code, course.semester, course.module_group].filter(Boolean).join(' · '));
+</script>
+
+<section class="card overflow-hidden">
+  <div class="flex items-center gap-3 px-4 py-3">
+    <button
+      type="button"
+      class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer text-left group"
+      aria-expanded={open}
+      onclick={onToggle}
+    >
+      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {color}"></span>
+      <span class="text-sm font-semibold text-zinc-100 truncate group-hover:text-white transition-colors">{course.name}</span>
+    </button>
+    {#if open}
+      <select class="input !py-1 text-xs" value={course.status} onchange={(e) => onStatus(e.target.value)} aria-label="Status">
+        <option value="planned">planned</option>
+        <option value="active">active</option>
+        <option value="passed">passed</option>
+        <option value="failed">failed</option>
+      </select>
+      <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete course" onclick={onRemove}>
+        <Icon name="trash" cls="w-3.5 h-3.5" />
+      </button>
+    {/if}
+    <Icon name="chevronRight" cls="w-4 h-4 text-zinc-600 shrink-0 transition-transform {open && 'rotate-90'}" />
+  </div>
+
+  {#if open}
+    <div class="border-t border-zinc-800/60">
+      {#if meta}
+        <p class="px-4 pt-2.5 text-xs text-zinc-500">{meta}</p>
+      {/if}
+      {#if groups}
+        <div class="flex items-center gap-2 px-4 pt-2.5">
+          <label class="text-xs text-zinc-500 shrink-0" for="group-{course.id}">Module group</label>
+          <select
+            id="group-{course.id}"
+            class="input !py-1 text-xs flex-1"
+            value={course.module_group}
+            onchange={(e) => onGroup(e.target.value)}
+          >
+            {#each groups as g}
+              <option value={g.name}>{g.name}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      <div class="divide-y divide-zinc-800/50">
+        {#each items as i (i.id)}
+          <div class="flex items-center gap-3 px-4 py-2">
+            <button
+              type="button"
+              class="w-[18px] h-[18px] shrink-0 rounded-full ring-1 cursor-pointer transition-colors grid place-items-center {i.done
+                ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400'
+                : 'ring-zinc-700 hover:ring-indigo-400 text-transparent'}"
+              aria-label="Toggle done"
+              onclick={() => onToggleItem(i)}
+            >
+              <Icon name="check" cls="w-3 h-3" />
+            </button>
+            <span class="flex-1 min-w-0 text-sm {i.done ? 'text-zinc-600 line-through' : 'text-zinc-200'} truncate">{i.title}</span>
+            <span class="chip {kind(i.kind).cls}">{kind(i.kind).label}</span>
+            {#if i.due}
+              <span class="chip {i.due < today && !i.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
+                {relDay(i.due)}
+              </span>
+            {/if}
+            <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete item" onclick={() => onRemoveItem(i)}>
+              <Icon name="trash" cls="w-3.5 h-3.5" />
+            </button>
+          </div>
+        {:else}
+          <p class="px-4 py-3 text-sm text-zinc-600">No tasks, deadlines or exams yet.</p>
+        {/each}
+
+        <div class="flex flex-col sm:flex-row gap-2 px-4 py-2.5 bg-zinc-950/30">
+          <input
+            class="input flex-1 !py-1.5 text-xs"
+            placeholder="Add deadline, exam or task…"
+            value={form?.title ?? ''}
+            oninput={(e) => onForm({ title: e.target.value })}
+            onkeydown={(e) => e.key === 'Enter' && onAddItem()}
+          />
+          <select
+            class="input !py-1.5 text-xs sm:w-28"
+            value={form?.kind ?? 'task'}
+            onchange={(e) => onForm({ kind: e.target.value })}
+          >
+            {#each KINDS as k}
+              <option value={k.v}>{k.label}</option>
+            {/each}
+          </select>
+          <input
+            type="date"
+            class="input !py-1.5 text-xs sm:w-36"
+            value={form?.due ?? ''}
+            oninput={(e) => onForm({ due: e.target.value })}
+          />
+          <button class="btn btn-ghost !py-1.5 text-xs" onclick={onAddItem}><Icon name="plus" cls="w-3.5 h-3.5" /></button>
+        </div>
+      </div>
+    </div>
+  {/if}
+</section>

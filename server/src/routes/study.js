@@ -1,4 +1,5 @@
 import { db, getCalendar, studyCalendarId } from '../db.js';
+import { ROADMAP } from '../data/roadmap.js';
 
 const COURSE_STATUSES = new Set(['planned', 'active', 'passed', 'failed']);
 const ITEM_KINDS = new Set(['task', 'deadline', 'exam']);
@@ -78,10 +79,12 @@ export default async function (app) {
     const soon = db
       .prepare('SELECT COUNT(*) AS n FROM study_items WHERE done = 0 AND due IS NOT NULL AND due >= ? AND due <= ?')
       .get(today, inWeek).n;
-    const total = db.prepare('SELECT COUNT(*) AS n FROM courses').get().n;
+    const total = db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar'").get().n;
     const buckets = { planned: 0, active: 0, passed: 0, failed: 0 };
     const semMap = new Map();
-    for (const r of db.prepare('SELECT status, semester, COUNT(*) AS n FROM courses GROUP BY status, semester').all()) {
+    for (const r of db
+      .prepare("SELECT status, semester, COUNT(*) AS n FROM courses WHERE source = 'calendar' GROUP BY status, semester")
+      .all()) {
       if (r.status in buckets) buckets[r.status] += r.n;
       const key = semesterKey(r.semester);
       if (!semMap.has(key)) {
@@ -113,9 +116,11 @@ export default async function (app) {
       .prepare('SELECT DISTINCT title FROM events WHERE calendar_id = ?')
       .all(calId)
       .map((r) => r.title);
-    const existing = new Set(db.prepare('SELECT name FROM courses').all().map((r) => r.name.toLowerCase()));
-    const usedColors = new Set(db.prepare('SELECT color FROM courses').all().map((r) => r.color));
-    const ins = db.prepare('INSERT INTO courses (name, semester, color, status) VALUES (?, ?, ?, ?)');
+    const existing = new Set(
+      db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
+    );
+    const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
+    const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source) VALUES (?, ?, ?, ?, 'calendar')");
     let added = 0;
     for (const raw of titles) {
       const name = cleanCourseTitle(raw);
@@ -135,17 +140,29 @@ export default async function (app) {
 
   app.get('/api/study/courses', () => db.prepare('SELECT * FROM courses ORDER BY id ASC').all());
 
+  // Module groups + semester labels of the study plan (for the "All Courses" view)
+  app.get('/api/study/roadmap', () => ({
+    program: ROADMAP.program,
+    semesters: ROADMAP.semesters,
+    groups: ROADMAP.groups,
+  }));
+
   app.post('/api/study/courses', (req, reply) => {
     const name = String(req.body?.name ?? '').trim();
     if (!name) return reply.code(400).send({ error: 'name is required' });
     const r = db
-      .prepare('INSERT INTO courses (name, code, semester, color, status) VALUES (?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
       .run(
         name,
         String(req.body?.code ?? '').trim(),
         String(req.body?.semester ?? '').trim(),
         /^#[0-9a-fA-F]{6}$/.test(String(req.body?.color ?? '')) ? req.body.color : '#6366f1',
-        COURSE_STATUSES.has(req.body?.status) ? req.body.status : 'active'
+        COURSE_STATUSES.has(req.body?.status) ? req.body.status : 'active',
+        req.body?.source === 'roadmap' ? 'roadmap' : 'calendar',
+        String(req.body?.module_group ?? '').trim(),
+        Number.isInteger(req.body?.roadmap_sem) ? req.body.roadmap_sem : null
       );
     return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
   });
@@ -165,6 +182,8 @@ export default async function (app) {
     if ('semester' in body) fields.semester = String(body.semester ?? '').trim();
     if ('color' in body && /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? ''))) fields.color = body.color;
     if ('status' in body && COURSE_STATUSES.has(body.status)) fields.status = body.status;
+    if ('module_group' in body) fields.module_group = String(body.module_group ?? '').trim();
+    if ('roadmap_sem' in body) fields.roadmap_sem = Number.isInteger(body.roadmap_sem) ? body.roadmap_sem : null;
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);

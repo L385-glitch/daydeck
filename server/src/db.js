@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROADMAP } from './data/roadmap.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.DATA_DIR
@@ -166,6 +167,33 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
     delSetting('calendar_url');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_events_cal ON events (calendar_id)');
+}
+
+// Migration: courses — roadmap columns (source, module_group, roadmap_sem)
+{
+  const cols = new Set(db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name));
+  if (!cols.has('source')) db.exec("ALTER TABLE courses ADD COLUMN source TEXT NOT NULL DEFAULT 'calendar'");
+  if (!cols.has('module_group')) db.exec("ALTER TABLE courses ADD COLUMN module_group TEXT NOT NULL DEFAULT ''");
+  if (!cols.has('roadmap_sem')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_sem INTEGER');
+}
+
+// Seed the study plan roadmap (idempotent: keyed on name within source='roadmap')
+{
+  const existing = new Set(
+    db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
+  );
+  const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
+  const ins = db.prepare(
+    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, 'planned', 'roadmap', ?, ?)"
+  );
+  let added = 0;
+  for (const c of ROADMAP.courses) {
+    if (existing.has(c.name.toLowerCase())) continue;
+    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null);
+    existing.add(c.name.toLowerCase());
+    added++;
+  }
+  if (added) console.log(`[db] seeded ${added} roadmap courses (${ROADMAP.program})`);
 }
 
 export const CALENDAR_COLORS = [

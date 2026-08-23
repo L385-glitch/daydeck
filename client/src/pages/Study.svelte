@@ -1,25 +1,22 @@
 <script>
   import Icon from '../components/Icon.svelte';
+  import CourseCard from '../components/CourseCard.svelte';
   import { api } from '../lib/api.js';
-  import { todayIso, relDay } from '../lib/util.js';
+  import { todayIso } from '../lib/util.js';
 
   const today = todayIso();
   let summary = $state(null);
   let courses = $state([]);
   let items = $state([]);
+  let roadmap = $state(null);
   let loading = $state(true);
   let syncing = $state(false);
   let syncInfo = $state(null);
 
   let newItems = $state({}); // courseId -> { title, kind, due }
   let expandedId = $state(null);
-
-  const KINDS = [
-    { v: 'task', label: 'Task', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
-    { v: 'deadline', label: 'Deadline', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
-    { v: 'exam', label: 'Exam', cls: 'ring-amber-500/30 text-amber-300 bg-amber-500/10' },
-  ];
-  const kind = (v) => KINDS.find((k) => k.v === v) || KINDS[0];
+  let view = $state('overview'); // 'overview' | 'courses'
+  let roadmapSort = $state('groups'); // 'groups' | 'semesters'
 
   const STATUS_META = [
     { v: 'passed', label: 'Passed', color: '#10b981' },
@@ -49,10 +46,11 @@
     loading = true;
     try {
       syncInfo = await api.post('/api/study/courses/sync');
-      [summary, courses, items] = await Promise.all([
+      [summary, courses, items, roadmap] = await Promise.all([
         api.get('/api/study/summary'),
         api.get('/api/study/courses'),
         api.get('/api/study/items'),
+        api.get('/api/study/roadmap'),
       ]);
     } finally {
       loading = false;
@@ -69,11 +67,65 @@
     }
   }
 
+  const myCourses = $derived(courses.filter((c) => c.source !== 'roadmap'));
+  const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
+  const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
+  const cardColor = (c) => (c.source === 'roadmap' ? groupColors[c.module_group] || '#71717a' : c.color);
+
+  function semesterKey(semester) {
+    const s = String(semester || '').trim();
+    const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
+    if (!m) return s ? 99998 : 99999;
+    const year = +m[2] < 100 ? 2000 + Number(m[2]) : Number(m[2]);
+    return m[1].toUpperCase() === 'HS' ? year * 2 : year * 2 + 1;
+  }
+
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  const bySemThenName = (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b);
+
+  // "My Courses": calendar courses grouped by semester, most recent first
+  const mySemesters = $derived.by(() => {
+    const map = new Map();
+    for (const c of myCourses) {
+      const key = semesterKey(c.semester);
+      if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
+      map.get(key).list.push(c);
+    }
+    return [...map.values()]
+      .sort((a, b) => b.key - a.key)
+      .map((s) => {
+        s.list.sort(byName);
+        return s;
+      });
+  });
+
+  // "All Courses" by module group (document order)
+  const roadmapGroups = $derived.by(() =>
+    (roadmap?.groups || [])
+      .map((g) => ({ ...g, list: roadmapCourses.filter((c) => c.module_group === g.name).sort(bySemThenName) }))
+      .filter((g) => g.list.length > 0)
+  );
+
+  // "All Courses" by suggested semester
+  const roadmapSemesters = $derived.by(() => {
+    const out = [];
+    for (const [n, label] of Object.entries(roadmap?.semesters || {})) {
+      const list = roadmapCourses.filter((c) => c.roadmap_sem === Number(n)).sort(byName);
+      out.push({ label: `${n}. Sem · ${label}`, list });
+    }
+    out.push({ label: 'Weitere Module', list: roadmapCourses.filter((c) => !c.roadmap_sem).sort(byName) });
+    return out.filter((s) => s.list.length > 0);
+  });
+
   const itemsFor = (courseId) =>
     items.filter((i) => i.course_id === courseId).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.done - b.done));
 
   function toggleCourse(c) {
     expandedId = expandedId === c.id ? null : c.id;
+  }
+
+  function setForm(courseId, patch) {
+    newItems[courseId] = { kind: 'task', due: '', title: '', ...(newItems[courseId] || {}), ...patch };
   }
 
   async function addItem(courseId) {
@@ -99,10 +151,35 @@
     load();
   }
 
+  async function setCourseGroup(c, group) {
+    await api.patch(`/api/study/courses/${c.id}`, { module_group: group });
+    load();
+  }
+
   async function removeCourse(c) {
     if (!confirm(`Delete course “${c.name}” and its items?`)) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
+  }
+
+  function cardProps(c) {
+    return {
+      course: c,
+      color: cardColor(c),
+      open: expandedId === c.id,
+      items: itemsFor(c.id),
+      form: newItems[c.id] ?? null,
+      groups: c.source === 'roadmap' ? roadmap?.groups || [] : null,
+      today,
+      onToggle: () => toggleCourse(c),
+      onForm: (patch) => setForm(c.id, patch),
+      onAddItem: () => addItem(c.id),
+      onToggleItem: toggleItem,
+      onRemoveItem: removeItem,
+      onStatus: (v) => setCourseStatus(c, v),
+      onRemove: () => removeCourse(c),
+      onGroup: (g) => setCourseGroup(c, g),
+    };
   }
 </script>
 
@@ -122,12 +199,123 @@
 
   {#if loading}
     <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+  {:else if view === 'courses'}
+    <!-- Courses -->
+    <div class="flex items-center gap-2 mb-4">
+      <button class="btn btn-ghost px-2" aria-label="Back to overview" onclick={() => (view = 'overview')}>
+        <Icon name="chevronLeft" cls="w-4 h-4" />
+      </button>
+      <h2 class="text-sm font-semibold text-zinc-200">Courses</h2>
+      <span class="text-[11px] text-zinc-500">{courses.length}</span>
+    </div>
+
+    <!-- My Courses -->
+    <section class="mb-8">
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-3">
+        My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
+      </h3>
+      {#if myCourses.length === 0}
+        <div class="card p-8 text-center">
+          <p class="text-zinc-500 text-sm">No courses yet.</p>
+          <p class="text-zinc-600 text-xs mt-1">
+            {#if syncInfo?.calendar}
+              The “{syncInfo.calendar}” calendar has no course events right now.
+            {:else}
+              Mark your FHNW calendar as study calendar in Settings — courses are imported automatically.
+            {/if}
+          </p>
+        </div>
+      {:else}
+        <div class="space-y-4">
+          {#each mySemesters as s (s.key)}
+            <div>
+              <p class="text-[11px] text-zinc-500 mb-2">{s.label} · {s.list.length}</p>
+              <div class="space-y-2">
+                {#each s.list as c (c.id)}
+                  <CourseCard {...cardProps(c)} />
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </section>
+
+    <!-- All Courses (study plan) -->
+    <section>
+      <div class="flex flex-wrap items-center gap-3 mb-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          All Courses <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
+        </h3>
+        <span class="text-[11px] text-zinc-600">{roadmap?.program || ''}</span>
+        <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
+          <button
+            type="button"
+            class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-500 hover:text-zinc-300'}"
+            onclick={() => (roadmapSort = 'groups')}
+          >
+            Module groups
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-500 hover:text-zinc-300'}"
+            onclick={() => (roadmapSort = 'semesters')}
+          >
+            Semester
+          </button>
+        </div>
+      </div>
+
+      {#if roadmapSort === 'groups'}
+        <div class="space-y-5">
+          {#each roadmapGroups as g (g.name)}
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+                <span class="text-xs font-semibold text-zinc-300">{g.name}</span>
+                <span class="text-[11px] text-zinc-600 truncate">{g.requirement}</span>
+              </div>
+              <div class="space-y-2">
+                {#each g.list as c (c.id)}
+                  <CourseCard {...cardProps(c)} />
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <div class="space-y-5">
+          {#each roadmapSemesters as s (s.label)}
+            <div>
+              <p class="text-[11px] text-zinc-500 mb-2">{s.label} · {s.list.length}</p>
+              <div class="space-y-2">
+                {#each s.list as c (c.id)}
+                  <CourseCard {...cardProps(c)} />
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </section>
   {:else}
     <!-- Overview -->
     <div class="grid lg:grid-cols-2 gap-5">
       <div class="card p-5">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold text-zinc-200">Courses</h2>
+          <button
+            type="button"
+            class="flex items-center gap-1 text-sm font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer"
+            aria-label="Open course list"
+            onclick={() => (view = 'courses')}
+          >
+            Courses
+            <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-600" />
+          </button>
           <span class="text-[11px] text-zinc-500 truncate">
             {#if syncInfo?.calendar}from “{syncInfo.calendar}” calendar{:else}no study calendar set{/if}
           </span>
@@ -210,107 +398,6 @@
           </p>
         {/if}
       </div>
-    </div>
-
-    <div class="mt-5 space-y-2">
-      {#each courses as c (c.id)}
-        {@const open = expandedId === c.id}
-        <section class="card overflow-hidden">
-          <div class="flex items-center gap-3 px-4 py-3">
-            <button
-              type="button"
-              class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer text-left group"
-              aria-expanded={open}
-              onclick={() => toggleCourse(c)}
-            >
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {c.color}"></span>
-              <span class="text-sm font-semibold text-zinc-100 truncate group-hover:text-white transition-colors">{c.name}</span>
-            </button>
-            {#if open}
-              <select class="input !py-1 text-xs" value={c.status} onchange={(e) => setCourseStatus(c, e.target.value)} aria-label="Status">
-                <option value="planned">planned</option>
-                <option value="active">active</option>
-                <option value="passed">passed</option>
-                <option value="failed">failed</option>
-              </select>
-              <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete course" onclick={() => removeCourse(c)}>
-                <Icon name="trash" cls="w-3.5 h-3.5" />
-              </button>
-            {/if}
-            <Icon
-              name="chevronRight"
-              cls="w-4 h-4 text-zinc-600 shrink-0 transition-transform {open && 'rotate-90'}"
-            />
-          </div>
-
-          {#if open}
-            <div class="border-t border-zinc-800/60">
-              {#if c.code || c.semester}
-                <p class="px-4 pt-2.5 text-xs text-zinc-500">
-                  {c.code}{c.code && c.semester ? ' · ' : ''}{c.semester}
-                </p>
-              {/if}
-              <div class="divide-y divide-zinc-800/50">
-                {#each itemsFor(c.id) as i (i.id)}
-                  <div class="flex items-center gap-3 px-4 py-2">
-                    <button
-                      type="button"
-                      class="w-[18px] h-[18px] shrink-0 rounded-full ring-1 cursor-pointer transition-colors grid place-items-center {i.done
-                        ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400'
-                        : 'ring-zinc-700 hover:ring-indigo-400 text-transparent'}"
-                      aria-label="Toggle done"
-                      onclick={() => toggleItem(i)}
-                    >
-                      <Icon name="check" cls="w-3 h-3" />
-                    </button>
-                    <span class="flex-1 min-w-0 text-sm {i.done ? 'text-zinc-600 line-through' : 'text-zinc-200'} truncate">{i.title}</span>
-                    <span class="chip {kind(i.kind).cls}">{kind(i.kind).label}</span>
-                    {#if i.due}
-                      <span class="chip {i.due < today && !i.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
-                        {relDay(i.due)}
-                      </span>
-                    {/if}
-                    <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete item" onclick={() => removeItem(i)}>
-                      <Icon name="trash" cls="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                {:else}
-                  <p class="px-4 py-3 text-sm text-zinc-600">No tasks, deadlines or exams yet.</p>
-                {/each}
-
-                <div class="flex flex-col sm:flex-row gap-2 px-4 py-2.5 bg-zinc-950/30">
-                  <input
-                    class="input flex-1 !py-1.5 text-xs"
-                    placeholder="Add deadline, exam or task…"
-                    value={newItems[c.id]?.title ?? ''}
-                    oninput={(e) => (newItems[c.id] = { kind: 'task', due: '', ...(newItems[c.id] || {}), title: e.target.value })}
-                    onkeydown={(e) => e.key === 'Enter' && addItem(c.id)}
-                  />
-                  <select class="input !py-1.5 text-xs sm:w-28" value={newItems[c.id]?.kind ?? 'task'} onchange={(e) => (newItems[c.id] = { title: '', ...(newItems[c.id] || {}), kind: e.target.value })}>
-                    {#each KINDS as k}
-                      <option value={k.v}>{k.label}</option>
-                    {/each}
-                  </select>
-                  <input type="date" class="input !py-1.5 text-xs sm:w-36" value={newItems[c.id]?.due ?? ''} oninput={(e) => (newItems[c.id] = { kind: 'task', title: '', ...(newItems[c.id] || {}), due: e.target.value })} />
-                  <button class="btn btn-ghost !py-1.5 text-xs" onclick={() => addItem(c.id)}><Icon name="plus" cls="w-3.5 h-3.5" /></button>
-                </div>
-              </div>
-            </div>
-          {/if}
-        </section>
-      {/each}
-      {#if courses.length === 0}
-        <div class="card p-8 text-center">
-          <p class="text-zinc-500 text-sm">No courses yet.</p>
-          <p class="text-zinc-600 text-xs mt-1">
-            {#if syncInfo?.calendar}
-              The “{syncInfo.calendar}” calendar has no course events right now.
-            {:else}
-              Mark your FHNW calendar as study calendar in Settings — courses are imported automatically.
-            {/if}
-          </p>
-        </div>
-      {/if}
     </div>
   {/if}
 </div>
