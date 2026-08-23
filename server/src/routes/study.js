@@ -39,13 +39,13 @@ export function cleanCourseTitle(title) {
   return t || original;
 }
 
-/** FHNW semester label for a date: Aug–Dec -> "HS yy", Jan -> "HS yy-1", Feb–Jul -> "SoSe yy". */
+/** FHNW semester label for a date: Aug–Dec -> "HS yy", Jan -> "HS yy-1", Feb–Jul -> "FS yy". */
 function semesterForDate(iso) {
   const m = +String(iso).slice(5, 7);
   const y = +String(iso).slice(0, 4);
   if (m >= 8) return `HS ${String(y).slice(-2)}`;
   if (m === 1) return `HS ${String(y - 1).slice(-2)}`;
-  return `SoSe ${String(y).slice(-2)}`;
+  return `FS ${String(y).slice(-2)}`;
 }
 
 /** Majority vote over a course's event dates; ties go to the earliest semester. */

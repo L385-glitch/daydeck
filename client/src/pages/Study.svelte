@@ -70,7 +70,17 @@
   const myCourses = $derived(courses.filter((c) => c.source !== 'roadmap'));
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
-  const cardColor = (c) => (c.source === 'roadmap' ? groupColors[c.module_group] || '#71717a' : c.color);
+  const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
+
+  // Overview: passed courses per module group (all courses assigned to the group)
+  const groupProgress = $derived.by(() =>
+    (roadmap?.groups || [])
+      .map((g) => {
+        const list = courses.filter((c) => c.module_group === g.name);
+        return { ...g, total: list.length, passed: list.filter((c) => c.status === 'passed').length };
+      })
+      .filter((g) => g.total > 0)
+  );
 
   function semesterKey(semester) {
     const s = String(semester || '').trim();
@@ -169,7 +179,7 @@
       open: expandedId === c.id,
       items: itemsFor(c.id),
       form: newItems[c.id] ?? null,
-      groups: c.source === 'roadmap' ? roadmap?.groups || [] : null,
+      groups: roadmap?.groups ?? null,
       today,
       onToggle: () => toggleCourse(c),
       onForm: (patch) => setForm(c.id, patch),
@@ -397,6 +407,31 @@
             No study calendar selected — mark your FHNW calendar in Settings to import courses automatically.
           </p>
         {/if}
+      </div>
+
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
+          <span class="text-[11px] text-zinc-500">passed courses per group</span>
+        </div>
+        <div class="mt-4 grid sm:grid-cols-2 gap-x-8 gap-y-2.5">
+          {#each groupProgress as g (g.name)}
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+              <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.name}>{g.name}</span>
+              <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
+                <div
+                  class="h-full rounded-full"
+                  style="width: {(g.passed / g.total) * 100}%; background: {g.color}"
+                  title="{g.passed} of {g.total} passed"
+                />
+              </div>
+              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passed}/{g.total}</span>
+            </div>
+          {:else}
+            <p class="text-zinc-600 text-sm py-2">No module groups yet.</p>
+          {/each}
+        </div>
       </div>
     </div>
   {/if}

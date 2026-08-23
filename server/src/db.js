@@ -177,6 +177,9 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
   if (!cols.has('roadmap_sem')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_sem INTEGER');
 }
 
+// Migration: rename "SoSe" semester labels to "FS" (Frühjahrssemester)
+db.prepare("UPDATE courses SET semester = REPLACE(semester, 'SoSe', 'FS') WHERE semester LIKE 'SoSe%'").run();
+
 // Seed the study plan roadmap (idempotent: keyed on name within source='roadmap')
 {
   const existing = new Set(

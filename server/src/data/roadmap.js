@@ -11,7 +11,7 @@
 
 export const ROADMAP = {
   program: 'Umweltingenieurwesen (HS 2025)',
-  semesters: { 1: 'HS 25', 2: 'SoSe 26', 3: 'HS 26', 4: 'SoSe 27', 5: 'HS 27', 6: 'SoSe 28' },
+  semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
   groups: [
     { name: 'Grundlagen Mathematik', requirement: '5 of 6 modules · 15 ECTS', color: '#ffd154' },
     { name: 'Grundlagen Naturwissenschaft', requirement: '7 of 9 modules · 21 ECTS', color: '#fffd77' },
@@ -40,7 +40,7 @@ export const ROADMAP = {
     { name: 'Analytische Trenntechniken I', group: 'Grundlagen Naturwissenschaft', sem: 1 },
     { name: 'Lineare Algebra', group: 'Grundlagen Mathematik', sem: 1 },
     { name: 'Basic English (falls nötig)', group: 'English', sem: 1 },
-    // 2. Sem (SoSe 26)
+    // 2. Sem (FS 26)
     { name: 'Grundlagen Kompakt Organische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 2 },
     { name: 'Grundlagen Kompakt Analytische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 2 },
     { name: 'Mikrobiologie', group: 'Grundlagen Naturwissenschaft', sem: 2 },
@@ -74,7 +74,7 @@ export const ROADMAP = {
     { name: 'Umwelt und Gesundheit', group: 'Fachvertiefung', sem: 3 },
     { name: 'Wissenskommunikation', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 3 },
     { name: 'Arbeitstechnik II', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 3 },
-    // 4. Sem (SoSe 27)
+    // 4. Sem (FS 27)
     { name: 'Angewandte Statistik in Life Sciences', group: 'Grundlagen Mathematik', sem: 4 },
     { name: 'Wärme- und Stoffübertragung', group: 'Grundlagen Technologie', sem: 4 },
     { name: 'GIS und Geodaten', group: 'Grundlagen Technologie', sem: 4 },
@@ -106,7 +106,7 @@ export const ROADMAP = {
     { name: 'IELTS oder TOEFL Preparation', group: 'English', sem: 5 },
     { name: 'My Future + Modul zu 1 Credit', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5 },
     { name: 'Einführung Betriebswirtschaft', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5 },
-    // 6. Sem (SoSe 28)
+    // 6. Sem (FS 28)
     { name: 'Praxissemester', group: 'Praxissemester', sem: 6 },
     // Additional modules outside the plan (FS/HS = offered in summer/winter semester)
     { name: 'Bioprozesstechnik I – Upstream Processing', group: 'Interdisziplinär', sem: null, code: 'FS' },
