@@ -86,6 +86,29 @@ export function bestRoadmapMatch(name, roadmapCourses) {
   return { course: best.course, score: best.score, unique: ties === 1 };
 }
 
+// Link every unlinked calendar course to its best study-plan match (confident +
+// unambiguous). Runs on startup (backfill for courses created before this feature)
+// and after each sync. Returns the number of courses linked.
+export function linkUnlinkedCourses() {
+  const roadmapCourses = db
+    .prepare("SELECT id, name, module_group, color FROM courses WHERE source = 'roadmap'")
+    .all();
+  if (!roadmapCourses.length) return 0;
+  const unlinked = db
+    .prepare("SELECT id, name FROM courses WHERE source = 'calendar' AND roadmap_course_id IS NULL")
+    .all();
+  const link = db.prepare('UPDATE courses SET roadmap_course_id = ? WHERE id = ?');
+  let linked = 0;
+  for (const c of unlinked) {
+    const match = bestRoadmapMatch(c.name, roadmapCourses);
+    if (match && match.score >= 0.66 && match.unique) {
+      link.run(match.course.id, c.id);
+      linked++;
+    }
+  }
+  return linked;
+}
+
 /** FHNW semester label for a date: Aug–Dec -> "HS yy", Jan -> "HS yy-1", Feb–Jul -> "FS yy". */
 function semesterForDate(iso) {
   const m = +String(iso).slice(5, 7);
@@ -167,13 +190,8 @@ export default async function (app) {
       db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
     );
     const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
-    const roadmapCourses = db
-      .prepare("SELECT id, name, module_group, color FROM courses WHERE source = 'roadmap'")
-      .all();
     const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source) VALUES (?, ?, ?, ?, 'calendar')");
-    const link = db.prepare('UPDATE courses SET roadmap_course_id = ? WHERE id = ?');
     let added = 0;
-    let linked = 0;
     for (const raw of titles) {
       const name = cleanCourseTitle(raw);
       if (existing.has(name.toLowerCase())) continue;
@@ -182,17 +200,13 @@ export default async function (app) {
         .all(calId, raw)
         .map((r) => r.start);
       const color = COURSE_COLORS.find((c) => !usedColors.has(c)) || COURSE_COLORS[added % COURSE_COLORS.length];
-      const r = ins.run(name, inferSemester(starts), color, 'active');
-      // Auto-link to the study-plan course when the match is confident and unambiguous.
-      const match = bestRoadmapMatch(name, roadmapCourses);
-      if (match && match.score >= 0.66 && match.unique) {
-        link.run(match.course.id, r.lastInsertRowid);
-        linked++;
-      }
+      ins.run(name, inferSemester(starts), color, 'active');
       usedColors.add(color);
       existing.add(name.toLowerCase());
       added++;
     }
+    // Link the new courses (and any previously unlinked ones) to their study-plan match.
+    const linked = linkUnlinkedCourses();
     return { added, linked, total: titles.length, calendar: cal.name };
   });
 
@@ -324,4 +338,13 @@ export default async function (app) {
     if (!r.changes) return reply.code(404).send({ error: 'not found' });
     return { ok: true };
   });
+
+  // Backfill on startup: link calendar courses that were imported before the
+  // auto-linking feature existed, so they get their module group + color too.
+  try {
+    const n = linkUnlinkedCourses();
+    if (n) console.log(`[study] linked ${n} calendar course(s) to their study-plan course`);
+  } catch (e) {
+    console.error('[study] backfill link failed:', e.message);
+  }
 }

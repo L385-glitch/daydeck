@@ -17,6 +17,7 @@
   let expandedId = $state(null);
   let view = $state('overview'); // 'overview' | 'courses'
   let roadmapSort = $state('groups'); // 'groups' | 'semesters'
+  let mySort = $state('groups'); // 'groups' | 'semesters'
 
   const STATUS_META = [
     { v: 'passed', label: 'Passed', color: '#10b981' },
@@ -126,6 +127,19 @@
         s.list.sort(byName);
         return s;
       });
+  });
+
+  // "My Courses" by module group (inherited from the linked study-plan course),
+  // in curriculum order; unlinked courses go last.
+  const myGroups = $derived.by(() => {
+    const out = [];
+    for (const g of roadmap?.groups || []) {
+      const list = myCourses.filter((c) => c.module_group === g.name).sort(byName);
+      if (list.length) out.push({ name: g.name, color: g.color, list });
+    }
+    const unlinked = myCourses.filter((c) => !c.module_group).sort(byName);
+    if (unlinked.length) out.push({ name: 'No group', color: '#71717a', list: unlinked });
+    return out;
   });
 
   // "All Courses" by module group (document order)
@@ -247,9 +261,31 @@
 
     <!-- My Courses -->
     <section class="mb-8">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-3">
-        My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
-      </h3>
+      <div class="flex flex-wrap items-center gap-3 mb-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
+        </h3>
+        <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
+          <button
+            type="button"
+            class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'groups'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-500 hover:text-zinc-300'}"
+            onclick={() => (mySort = 'groups')}
+          >
+            Module groups
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'semesters'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-500 hover:text-zinc-300'}"
+            onclick={() => (mySort = 'semesters')}
+          >
+            Semester
+          </button>
+        </div>
+      </div>
       {#if myCourses.length === 0}
         <div class="card p-8 text-center">
           <p class="text-zinc-500 text-sm">No courses yet.</p>
@@ -260,6 +296,23 @@
               Mark your FHNW calendar as study calendar in Settings — courses are imported automatically.
             {/if}
           </p>
+        </div>
+      {:else if mySort === 'groups'}
+        <div class="space-y-5">
+          {#each myGroups as g (g.name)}
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+                <span class="text-xs font-semibold text-zinc-300">{g.name}</span>
+                <span class="text-[11px] text-zinc-600">{g.list.length}</span>
+              </div>
+              <div class="space-y-2">
+                {#each g.list as c (c.id)}
+                  <CourseCard {...cardProps(c)} />
+                {/each}
+              </div>
+            </div>
+          {/each}
         </div>
       {:else}
         <div class="space-y-4">
