@@ -175,6 +175,7 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
   if (!cols.has('source')) db.exec("ALTER TABLE courses ADD COLUMN source TEXT NOT NULL DEFAULT 'calendar'");
   if (!cols.has('module_group')) db.exec("ALTER TABLE courses ADD COLUMN module_group TEXT NOT NULL DEFAULT ''");
   if (!cols.has('roadmap_sem')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_sem INTEGER');
+  if (!cols.has('roadmap_course_id')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_course_id INTEGER');
 }
 
 // Migration: rename "SoSe" semester labels to "FS" (Frühjahrssemester)

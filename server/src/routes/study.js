@@ -39,6 +39,53 @@ export function cleanCourseTitle(title) {
   return t || original;
 }
 
+// Standalone roman-numeral tokens -> arabic, so "Analysis I" and "Analysis 1" match.
+const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+
+/** Normalize a course name for matching: lowercase, punctuation->space, roman->arabic, collapse spaces. */
+export function normalizeCourseName(name) {
+  const s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  return s
+    .split(' ')
+    .map((t) => (ROMAN[t] != null ? String(ROMAN[t]) : t))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Containment similarity: |A∩B| / min(|A|,|B|). Handles the common case where the
+ *  calendar title is a subset of the (longer) study-plan name, e.g. "Analysis 1"
+ *  vs "Grundlagen Mathematik Analysis I". */
+function nameSimilarity(a, b) {
+  const ta = new Set(a.split(' ').filter(Boolean));
+  const tb = new Set(b.split(' ').filter(Boolean));
+  if (!ta.size || !tb.size) return 0;
+  const inter = [...ta].filter((t) => tb.has(t)).length;
+  return inter / Math.min(ta.size, tb.size);
+}
+
+/** Best study-plan (roadmap) course for a calendar title. Exact normalized match wins;
+ *  otherwise the highest containment score. `unique` is false when two candidates tie,
+ *  so ambiguous cases are left to the manual override. */
+export function bestRoadmapMatch(name, roadmapCourses) {
+  const norm = normalizeCourseName(name);
+  const exact = roadmapCourses.find((c) => normalizeCourseName(c.name) === norm);
+  if (exact) return { course: exact, score: 1, unique: true };
+  let best = null;
+  let ties = 0;
+  for (const c of roadmapCourses) {
+    const score = nameSimilarity(norm, normalizeCourseName(c.name));
+    if (!best || score > best.score + 1e-9) {
+      best = { course: c, score };
+      ties = 1;
+    } else if (Math.abs(score - best.score) <= 1e-9) {
+      ties++;
+    }
+  }
+  if (!best) return null;
+  return { course: best.course, score: best.score, unique: ties === 1 };
+}
+
 /** FHNW semester label for a date: Aug–Dec -> "HS yy", Jan -> "HS yy-1", Feb–Jul -> "FS yy". */
 function semesterForDate(iso) {
   const m = +String(iso).slice(5, 7);
@@ -120,8 +167,13 @@ export default async function (app) {
       db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
     );
     const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
+    const roadmapCourses = db
+      .prepare("SELECT id, name, module_group, color FROM courses WHERE source = 'roadmap'")
+      .all();
     const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source) VALUES (?, ?, ?, ?, 'calendar')");
+    const link = db.prepare('UPDATE courses SET roadmap_course_id = ? WHERE id = ?');
     let added = 0;
+    let linked = 0;
     for (const raw of titles) {
       const name = cleanCourseTitle(raw);
       if (existing.has(name.toLowerCase())) continue;
@@ -130,15 +182,33 @@ export default async function (app) {
         .all(calId, raw)
         .map((r) => r.start);
       const color = COURSE_COLORS.find((c) => !usedColors.has(c)) || COURSE_COLORS[added % COURSE_COLORS.length];
-      ins.run(name, inferSemester(starts), color, 'active');
+      const r = ins.run(name, inferSemester(starts), color, 'active');
+      // Auto-link to the study-plan course when the match is confident and unambiguous.
+      const match = bestRoadmapMatch(name, roadmapCourses);
+      if (match && match.score >= 0.66 && match.unique) {
+        link.run(match.course.id, r.lastInsertRowid);
+        linked++;
+      }
       usedColors.add(color);
       existing.add(name.toLowerCase());
       added++;
     }
-    return { added, total: titles.length, calendar: cal.name };
+    return { added, linked, total: titles.length, calendar: cal.name };
   });
 
-  app.get('/api/study/courses', () => db.prepare('SELECT * FROM courses ORDER BY id ASC').all());
+  app.get('/api/study/courses', () => {
+    const rows = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    // A calendar course linked to a plan course inherits its module group + color.
+    for (const r of rows) {
+      const linked = r.roadmap_course_id ? byId.get(r.roadmap_course_id) : null;
+      if (linked) {
+        r.module_group = linked.module_group;
+        r.color = linked.color;
+      }
+    }
+    return rows;
+  });
 
   // Module groups + semester labels of the study plan (for the "All Courses" view)
   app.get('/api/study/roadmap', () => ({
@@ -184,6 +254,8 @@ export default async function (app) {
     if ('status' in body && COURSE_STATUSES.has(body.status)) fields.status = body.status;
     if ('module_group' in body) fields.module_group = String(body.module_group ?? '').trim();
     if ('roadmap_sem' in body) fields.roadmap_sem = Number.isInteger(body.roadmap_sem) ? body.roadmap_sem : null;
+    if ('roadmap_course_id' in body)
+      fields.roadmap_course_id = body.roadmap_course_id ? Number(body.roadmap_course_id) : null;
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);

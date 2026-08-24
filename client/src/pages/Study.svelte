@@ -72,14 +72,33 @@
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
 
-  // Overview: passed courses per module group (all courses assigned to the group)
-  const groupProgress = $derived.by(() =>
-    (roadmap?.groups || [])
+  // Overview: per module group, count study-plan courses. A plan course counts as
+  // passed if it — or a calendar course linked to it — is marked passed.
+  const groupProgress = $derived.by(() => {
+    const calByPlan = new Map();
+    for (const c of courses) {
+      if (c.source !== 'roadmap' && c.roadmap_course_id != null) {
+        const arr = calByPlan.get(c.roadmap_course_id) || [];
+        arr.push(c);
+        calByPlan.set(c.roadmap_course_id, arr);
+      }
+    }
+    return (roadmap?.groups || [])
       .map((g) => {
-        const list = courses.filter((c) => c.module_group === g.name);
-        return { ...g, total: list.length, passed: list.filter((c) => c.status === 'passed').length };
+        const plan = roadmapCourses.filter((c) => c.module_group === g.name);
+        const passed = plan.filter(
+          (c) => c.status === 'passed' || (calByPlan.get(c.id) || []).some((lc) => lc.status === 'passed')
+        ).length;
+        return { ...g, total: plan.length, passed };
       })
-      .filter((g) => g.total > 0)
+      .filter((g) => g.total > 0);
+  });
+
+  // Study-plan courses for the "link" dropdown on calendar courses (sorted by name).
+  const planOptions = $derived(
+    roadmapCourses
+      .map((c) => ({ id: c.id, name: c.name, module_group: c.module_group }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
   );
 
   function semesterKey(semester) {
@@ -166,6 +185,11 @@
     load();
   }
 
+  async function setCourseLink(c, roadmapCourseId) {
+    await api.patch(`/api/study/courses/${c.id}`, { roadmap_course_id: roadmapCourseId });
+    load();
+  }
+
   async function removeCourse(c) {
     if (!confirm(`Delete course “${c.name}” and its items?`)) return;
     await api.del(`/api/study/courses/${c.id}`);
@@ -189,6 +213,8 @@
       onStatus: (v) => setCourseStatus(c, v),
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
+      planCourses: planOptions,
+      onLink: (id) => setCourseLink(c, id),
     };
   }
 </script>
