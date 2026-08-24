@@ -32,32 +32,3 @@ jobs:
           tags: |
             ghcr.io/l385-glitch/daydeck:latest
             ghcr.io/l385-glitch/daydeck:${{ github.sha }}
-
-      # TrueNAS Apps pulls this custom-YAML image anonymously (truenas.yaml has
-      # no registry-credential field), so the package must stay public or the
-      # native Update button can't detect/pull new :latest images.
-      - name: Make package public
-        run: |
-          url="https://api.github.com/user/packages/container/daydeck"
-          ok=0
-          for attempt in 1 2 3 4 5; do
-            response="$(curl -s -w '\n%{http_code}' -X PATCH \
-              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              -d '{"visibility": "public"}' "$url" || true)"
-            code="$(printf '%s' "$response" | tail -n1)"
-            body="$(printf '%s' "$response" | sed '$d')"
-            echo "Attempt $attempt: HTTP $code -> $body"
-            if [ "$code" = "204" ] || [ "$code" = "200" ]; then
-              echo "Package 'daydeck' is now public. TrueNAS can pull the image without credentials."
-              ok=1
-              break
-            fi
-            sleep 10
-          done
-          if [ "$ok" -ne 1 ]; then
-            echo "::warning::Could not set the package to public automatically."
-            echo "One-time manual step: open https://github.com/packages/container/daydeck, then Settings -> 'Change visibility' -> Public."
-          fi
-          exit 0

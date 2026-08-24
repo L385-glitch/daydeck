@@ -11,6 +11,11 @@
 #
 # Updating later: push code to GitHub (CI builds a new image), then
 # Apps -> Installed -> daydeck -> (three dots) -> Update.
+#
+# NOTE: the native Update button only works while the GHCR package is PUBLIC
+# (TrueNAS pulls this image anonymously - this YAML format has no place for
+# registry credentials). If it ever gets set back to private, re-open
+# https://github.com/packages/container/daydeck and set visibility to Public.
 services:
   daydeck:
     image: ghcr.io/l385-glitch/daydeck:latest
