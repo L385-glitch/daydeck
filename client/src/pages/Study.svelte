@@ -73,11 +73,14 @@
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
 
-  // Overview: per module group, count study-plan courses. A plan course counts as
-  // passed if it — or a calendar course linked to it — is marked passed. The
-  // denominator is the group's required module count (not the number of plan
-  // courses listed), so the bar shows progress towards fulfilling the plan.
+  // Overview: per module group, count the modules in it. A study-plan course is a
+  // module; a calendar course counts as its own module when it is assigned to the
+  // group manually (or unlinked) and not already represented by a linked plan
+  // course in the same group. A module is passed when it — or a same-group
+  // calendar course linked to it — is marked passed. The denominator is the
+  // group's required module count, so the bar shows progress towards the plan.
   const groupProgress = $derived.by(() => {
+    const planById = new Map(roadmapCourses.map((c) => [c.id, c]));
     const calByPlan = new Map();
     for (const c of courses) {
       if (c.source !== 'roadmap' && c.roadmap_course_id != null) {
@@ -89,10 +92,20 @@
     return (roadmap?.groups || [])
       .map((g) => {
         const plan = roadmapCourses.filter((c) => c.module_group === g.name);
-        const passed = plan.filter(
-          (c) => c.status === 'passed' || (calByPlan.get(c.id) || []).some((lc) => lc.status === 'passed')
+        const planPassed = plan.filter(
+          (c) =>
+            c.status === 'passed' ||
+            (calByPlan.get(c.id) || []).some((lc) => lc.module_group === g.name && lc.status === 'passed')
         ).length;
-        return { ...g, total: plan.length, req: g.required || plan.length, passed };
+        // Calendar courses assigned to this group that are not folded into a linked
+        // plan course of the same group (manual assignment or unlinked) count on
+        // their own, so they are no longer ignored by the overview.
+        const own = myCourses.filter(
+          (c) => c.module_group === g.name && (c.roadmap_course_id == null || planById.get(c.roadmap_course_id)?.module_group !== g.name)
+        );
+        const ownPassed = own.filter((c) => c.status === 'passed').length;
+        const total = plan.length + own.length;
+        return { ...g, total, req: g.required || total, passed: planPassed + ownPassed };
       })
       .filter((g) => g.total > 0);
   });
@@ -230,7 +243,6 @@
       {#if summary}
         <p class="mt-1 text-sm text-zinc-500">
           {summary.total} courses · <span class="text-emerald-300">{summary.passed} passed</span> ·
-          <span class="text-sky-300" title="3 ECTS per passed course">{summary.ects} ECTS</span> ·
           <span class="text-rose-300">{summary.failed} failed</span> · {summary.open} open items ·
           <span class="text-amber-300">{summary.dueThisWeek} due this week</span>
         </p>
@@ -384,7 +396,7 @@
     </section>
   {:else}
     <!-- Overview -->
-    <div class="grid lg:grid-cols-2 gap-5">
+    <div class="grid lg:grid-cols-3 gap-5">
       <div class="card p-5">
         <div class="flex items-center justify-between gap-2">
           <button
@@ -443,6 +455,23 @@
       </div>
 
       <div class="card p-5">
+        <h2 class="text-sm font-semibold text-zinc-200">ECTS</h2>
+        <div class="mt-4">
+          <div class="text-5xl font-semibold text-zinc-100 leading-none tabular-nums">{summary?.ects ?? 0}</div>
+          <p class="mt-3 text-sm text-zinc-400 tabular-nums">
+            {summary?.ects ?? 0} <span class="text-zinc-600">/</span> {roadmap?.ectsRequired ?? 180} ECTS
+          </p>
+          <p class="text-[11px] text-zinc-600">minimum required for the degree</p>
+          <div class="mt-3 h-2 rounded-full overflow-hidden bg-zinc-800/60">
+            <div
+              class="h-full rounded-full bg-sky-400"
+              style="width: {Math.min(1, (summary?.ects ?? 0) / (roadmap?.ectsRequired ?? 180)) * 100}%"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-5">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-semibold text-zinc-200">By semester</h2>
           <button class="btn btn-ghost text-xs shrink-0" onclick={syncCourses} disabled={syncing}>
@@ -479,7 +508,7 @@
         {/if}
       </div>
 
-      <div class="card p-5 lg:col-span-2">
+      <div class="card p-5 lg:col-span-3">
         <div class="flex items-baseline gap-2">
           <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
           <span class="text-[11px] text-zinc-500">passed courses per group</span>

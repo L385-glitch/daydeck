@@ -11,6 +11,8 @@
 
 export const ROADMAP = {
   program: 'Umweltingenieurwesen (HS 2025)',
+  // Minimum ECTS required to finish the degree (the ECTS card's target).
+  ectsRequired: 180,
   semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
   // `required` is the number of modules Luca must pass in the group to fulfil the
   // study plan (the overview's "passed / required" denominator). The free-text

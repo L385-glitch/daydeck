@@ -244,6 +244,7 @@ export default async function (app) {
   // Module groups + semester labels of the study plan (for the "All Courses" view)
   app.get('/api/study/roadmap', () => ({
     program: ROADMAP.program,
+    ectsRequired: ROADMAP.ectsRequired,
     semesters: ROADMAP.semesters,
     groups: ROADMAP.groups,
   }));
