@@ -213,10 +213,11 @@ export default async function (app) {
   app.get('/api/study/courses', () => {
     const rows = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
     const byId = new Map(rows.map((r) => [r.id, r]));
-    // A calendar course linked to a plan course inherits its module group + color.
+    // A calendar course inherits its module group + color from the linked plan
+    // course, unless a group was set on it directly (manual override wins).
     for (const r of rows) {
       const linked = r.roadmap_course_id ? byId.get(r.roadmap_course_id) : null;
-      if (linked) {
+      if (linked && !r.module_group) {
         r.module_group = linked.module_group;
         r.color = linked.color;
       }
@@ -266,7 +267,11 @@ export default async function (app) {
     if ('semester' in body) fields.semester = String(body.semester ?? '').trim();
     if ('color' in body && /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? ''))) fields.color = body.color;
     if ('status' in body && COURSE_STATUSES.has(body.status)) fields.status = body.status;
-    if ('module_group' in body) fields.module_group = String(body.module_group ?? '').trim();
+    if ('module_group' in body) {
+      fields.module_group = String(body.module_group ?? '').trim();
+      // Clearing the group also unlinks the course so it stops inheriting one.
+      if (!fields.module_group) fields.roadmap_course_id = null;
+    }
     if ('roadmap_sem' in body) fields.roadmap_sem = Number.isInteger(body.roadmap_sem) ? body.roadmap_sem : null;
     if ('roadmap_course_id' in body)
       fields.roadmap_course_id = body.roadmap_course_id ? Number(body.roadmap_course_id) : null;

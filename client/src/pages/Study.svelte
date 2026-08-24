@@ -95,13 +95,6 @@
       .filter((g) => g.total > 0);
   });
 
-  // Study-plan courses for the "link" dropdown on calendar courses (sorted by name).
-  const planOptions = $derived(
-    roadmapCourses
-      .map((c) => ({ id: c.id, name: c.name, module_group: c.module_group }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-  );
-
   function semesterKey(semester) {
     const s = String(semester || '').trim();
     const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
@@ -195,12 +188,9 @@
   }
 
   async function setCourseGroup(c, group) {
+    // Setting a group directly overrides any inherited one; the server unlinks
+    // the course when the group is cleared so it stops inheriting one.
     await api.patch(`/api/study/courses/${c.id}`, { module_group: group });
-    load();
-  }
-
-  async function setCourseLink(c, roadmapCourseId) {
-    await api.patch(`/api/study/courses/${c.id}`, { roadmap_course_id: roadmapCourseId });
     load();
   }
 
@@ -227,8 +217,6 @@
       onStatus: (v) => setCourseStatus(c, v),
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
-      planCourses: planOptions,
-      onLink: (id) => setCourseLink(c, id),
     };
   }
 </script>

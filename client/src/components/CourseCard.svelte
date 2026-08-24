@@ -18,8 +18,6 @@
     onStatus,
     onRemove,
     onGroup,
-    planCourses = null,
-    onLink = null,
   } = $props();
 
   const KINDS = [
@@ -62,7 +60,7 @@
       {#if meta}
         <p class="px-4 pt-2.5 text-xs text-zinc-500">{meta}</p>
       {/if}
-      {#if course.source === 'roadmap' && groups}
+      {#if groups}
         <div class="flex items-center gap-2 px-4 pt-2.5">
           <label class="text-xs text-zinc-500 shrink-0" for="group-{course.id}">Module group</label>
           <select
@@ -71,23 +69,11 @@
             value={course.module_group}
             onchange={(e) => onGroup(e.target.value)}
           >
+            {#if course.source !== 'roadmap'}
+              <option value="">— no group —</option>
+            {/if}
             {#each groups as g}
               <option value={g.name}>{g.name}</option>
-            {/each}
-          </select>
-        </div>
-      {:else if course.source !== 'roadmap' && planCourses}
-        <div class="flex items-center gap-2 px-4 pt-2.5">
-          <label class="text-xs text-zinc-500 shrink-0" for="plan-{course.id}">Study-plan course</label>
-          <select
-            id="plan-{course.id}"
-            class="input !py-1 text-xs flex-1"
-            value={course.roadmap_course_id != null ? String(course.roadmap_course_id) : ''}
-            onchange={(e) => onLink(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">— not in study plan —</option>
-            {#each planCourses as p}
-              <option value={String(p.id)}>{p.name}{p.module_group ? ` (${p.module_group})` : ''}</option>
             {/each}
           </select>
         </div>
