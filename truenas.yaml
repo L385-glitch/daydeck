@@ -30,7 +30,7 @@
 # and set visibility to Public.
 services:
   daydeck:
-    image: ghcr.io/l385-glitch/daydeck:75bd37779ec95dd3fc1ba9c65059aae5e3e14a2e
+    image: ghcr.io/l385-glitch/daydeck:82d3dedfa272895aaa07806e0cd0a69e02f5427c
     ports:
       - "3000:3000"
     environment:
