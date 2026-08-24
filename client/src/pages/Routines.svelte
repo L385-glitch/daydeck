@@ -8,9 +8,9 @@
   let all = $state([]);
   let busy = $state(false);
 
-  let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1 });
+  let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week' });
   let editing = $state(null); // routine id being edited, or null
-  let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1 });
+  let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week' });
   let manage = $state(false);
 
   const SECTIONS = [
@@ -57,8 +57,16 @@
       frequency: r.frequency,
       time_of_day: r.time_of_day,
       weekday: r.weekday ?? 1,
+      repeat_count: r.repeat_count ?? 1,
+      repeat_period: r.repeat_period ?? 'week',
     };
     editing = r.id;
+  }
+
+  function freqLabel(r) {
+    if (r.frequency === 'weekly') return `every ${WEEKDAYS_FULL[r.weekday ?? 1]}`;
+    if (r.frequency === 'custom') return `${r.repeat_count}× per ${r.repeat_period === 'month' ? 'month' : 'week'}`;
+    return r.frequency;
   }
 
   async function saveEdit() {
@@ -117,7 +125,16 @@
                       <span class="text-xs text-zinc-600 block truncate">{r.description}</span>
                     {/if}
                   </span>
-                  {#if r.streak > 0}
+                  {#if r.frequency === 'custom'}
+                    <span
+                      class="chip {r.period_satisfied
+                        ? 'ring-emerald-500/30 text-emerald-300 bg-emerald-500/10'
+                        : 'ring-sky-500/30 text-sky-300 bg-sky-500/10'}"
+                      title="Completed this {r.repeat_period === 'month' ? 'month' : 'week'}"
+                    >
+                      {r.period_count}/{r.period_target} {r.repeat_period === 'month' ? 'this month' : 'this week'}
+                    </span>
+                  {:else if r.streak > 0}
                     <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title="Current streak">{r.streak} days</span>
                   {/if}
                 </button>
@@ -150,6 +167,7 @@
             <option value="weekdays">Weekdays</option>
             <option value="weekend">Weekends</option>
             <option value="weekly">Weekly</option>
+            <option value="custom">Custom…</option>
           </select>
           {#if form.frequency === 'weekly'}
             <select class="input" bind:value={form.weekday} aria-label="Weekday">
@@ -157,6 +175,21 @@
                 <option value={i}>{wd}s</option>
               {/each}
             </select>
+          {:else if form.frequency === 'custom'}
+            <div class="flex items-center gap-2">
+              <input
+                class="input w-20"
+                type="number"
+                min="1"
+                max={form.repeat_period === 'month' ? 28 : 7}
+                bind:value={form.repeat_count}
+                aria-label="Times"
+              />
+              <select class="input" bind:value={form.repeat_period} aria-label="Period">
+                <option value="week">times / week</option>
+                <option value="month">times / month</option>
+              </select>
+            </div>
           {/if}
           <select class="input" bind:value={form.time_of_day} aria-label="Time of day">
             <option value="morning">Morning</option>
@@ -174,9 +207,9 @@
               <span class="w-2 h-2 rounded-full shrink-0 {r.active ? 'bg-emerald-400' : 'bg-zinc-700'}"></span>
               <button type="button" class="flex-1 min-w-0 text-left cursor-pointer" onclick={() => startEdit(r)}>
                 <span class="text-sm {r.active ? 'text-zinc-200' : 'text-zinc-500 line-through'}">{r.name}</span>
-                <span class="text-xs text-zinc-500 ml-2 capitalize">
-                  {r.frequency === 'weekly' ? `every ${WEEKDAYS_FULL[r.weekday ?? 1]}` : r.frequency} · {r.time_of_day}
-                </span>
+                  <span class="text-xs text-zinc-500 ml-2 capitalize">
+                    {freqLabel(r)} · {r.time_of_day}
+                  </span>
               </button>
               <button class="btn btn-ghost text-xs" onclick={() => flipActive(r)}>{r.active ? 'Disable' : 'Enable'}</button>
               <button class="btn btn-ghost px-1.5" aria-label="Edit" onclick={() => startEdit(r)}>
@@ -196,6 +229,7 @@
                     <option value="weekdays">Weekdays</option>
                     <option value="weekend">Weekends</option>
                     <option value="weekly">Weekly</option>
+                    <option value="custom">Custom…</option>
                   </select>
                   {#if draft.frequency === 'weekly'}
                     <select class="input" bind:value={draft.weekday} aria-label="Weekday">
@@ -203,6 +237,21 @@
                         <option value={i}>{wd}s</option>
                       {/each}
                     </select>
+                  {:else if draft.frequency === 'custom'}
+                    <div class="flex items-center gap-2">
+                      <input
+                        class="input w-20"
+                        type="number"
+                        min="1"
+                        max={draft.repeat_period === 'month' ? 28 : 7}
+                        bind:value={draft.repeat_count}
+                        aria-label="Times"
+                      />
+                      <select class="input" bind:value={draft.repeat_period} aria-label="Period">
+                        <option value="week">times / week</option>
+                        <option value="month">times / month</option>
+                      </select>
+                    </div>
                   {/if}
                   <select class="input" bind:value={draft.time_of_day} aria-label="Time of day">
                     <option value="morning">Morning</option>

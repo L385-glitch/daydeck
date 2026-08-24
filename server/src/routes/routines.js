@@ -12,8 +12,19 @@ export function appliesOn(routine, isoDate) {
     case 'weekdays': return wd >= 1 && wd <= 5;
     case 'weekend': return wd === 0 || wd === 6;
     case 'weekly': return Number(routine.weekday) === wd;
+    case 'custom': return true; // available every day; progress tracked per period
     default: return true;
   }
+}
+
+/** First day (YYYY-MM-DD) of the period (week = Monday-start, month = 1st) containing isoDate */
+function periodStartIso(routine, isoDate) {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  if (routine.repeat_period === 'month') {
+    return isoOf(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)));
+  }
+  const sinceMonday = (d.getUTCDay() + 6) % 7;
+  return isoOf(addDays(d, -sinceMonday));
 }
 
 function computeStreak(routine, loggedDates, todayIso) {
@@ -30,16 +41,26 @@ function computeStreak(routine, loggedDates, todayIso) {
   return count;
 }
 
-const FREQS = new Set(['daily', 'weekdays', 'weekend', 'weekly']);
+const FREQS = new Set(['daily', 'weekdays', 'weekend', 'weekly', 'custom']);
 const TODS = new Set(['morning', 'afternoon', 'evening']);
 
+function clampCount(v, period) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(period === 'month' ? 28 : 7, n);
+}
+
 function sanitize(body) {
+  const frequency = FREQS.has(body?.frequency) ? body.frequency : 'daily';
+  const period = frequency === 'custom' ? (body?.repeat_period === 'month' ? 'month' : 'week') : null;
   return {
     name: String(body?.name ?? '').trim() || null,
     description: String(body?.description ?? '').trim(),
-    frequency: FREQS.has(body?.frequency) ? body.frequency : 'daily',
+    frequency,
     time_of_day: TODS.has(body?.time_of_day) ? body.time_of_day : 'morning',
     weekday: Number.isInteger(Number(body?.weekday)) && body.weekday !== undefined ? Math.min(6, Math.max(0, Number(body.weekday))) : null,
+    repeat_count: frequency === 'custom' ? clampCount(body?.repeat_count, period) : null,
+    repeat_period: period,
     sort: Number.isInteger(Number(body?.sort)) ? Number(body.sort) : 0,
   };
 }
@@ -65,19 +86,33 @@ export default async function (app) {
 
     return routines
       .filter((r) => appliesOn(r, todayIso))
-      .map((r) => ({
-        ...r,
-        done: doneIds.has(r.id),
-        streak: computeStreak(r, byRoutine.get(r.id) || new Set(), todayIso),
-      }));
+      .map((r) => {
+        const row = {
+          ...r,
+          done: doneIds.has(r.id),
+          streak: r.frequency === 'custom' ? null : computeStreak(r, byRoutine.get(r.id) || new Set(), todayIso),
+        };
+        if (r.frequency === 'custom') {
+          const target = Number(r.repeat_count) || 0;
+          const pStart = periodStartIso(r, todayIso);
+          let count = 0;
+          for (const dt of byRoutine.get(r.id) || new Set()) if (dt >= pStart) count++;
+          row.period_target = target;
+          row.period_count = count;
+          row.period_satisfied = target > 0 && count >= target;
+        }
+        return row;
+      });
   });
 
   app.post('/api/routines', (req, reply) => {
     const r = sanitize(req.body);
     if (!r.name) return reply.code(400).send({ error: 'name is required' });
     const res = db
-      .prepare('INSERT INTO routines (name, description, frequency, time_of_day, weekday, sort) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(r.name, r.description, r.frequency, r.time_of_day, r.weekday, r.sort);
+      .prepare(
+        'INSERT INTO routines (name, description, frequency, time_of_day, weekday, repeat_count, repeat_period, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(r.name, r.description, r.frequency, r.time_of_day, r.weekday, r.repeat_count, r.repeat_period, r.sort);
     return db.prepare('SELECT * FROM routines WHERE id = ?').get(res.lastInsertRowid);
   });
 
@@ -96,8 +131,19 @@ export default async function (app) {
     if ('frequency' in body && FREQS.has(body.frequency)) fields.frequency = body.frequency;
     if ('time_of_day' in body && TODS.has(body.time_of_day)) fields.time_of_day = body.time_of_day;
     if ('weekday' in body) fields.weekday = body.weekday ? Number(body.weekday) : null;
+    if ('repeat_count' in body) {
+      fields.repeat_count = body.repeat_count
+        ? clampCount(body.repeat_count, body.repeat_period || cur.repeat_period || 'week')
+        : null;
+    }
+    if ('repeat_period' in body) fields.repeat_period = body.repeat_period === 'month' ? 'month' : 'week';
     if ('sort' in body) fields.sort = Number(body.sort) || 0;
     if ('active' in body) fields.active = body.active ? 1 : 0;
+    // Leaving "custom" clears the repeat fields
+    if ((fields.frequency ?? cur.frequency) !== 'custom') {
+      if (cur.repeat_count != null) fields.repeat_count = null;
+      if (cur.repeat_period != null) fields.repeat_period = null;
+    }
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE routines SET ${set} WHERE id = ?`).run(...Object.values(fields), id);

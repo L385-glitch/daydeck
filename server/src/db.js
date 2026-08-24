@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS routines (
   frequency    TEXT NOT NULL DEFAULT 'daily',
   time_of_day  TEXT NOT NULL DEFAULT 'morning',
   weekday      INTEGER,
+  repeat_count  INTEGER,
+  repeat_period TEXT,
   sort         INTEGER NOT NULL DEFAULT 0,
   active       INTEGER NOT NULL DEFAULT 1,
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
@@ -176,6 +178,13 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
   if (!cols.has('module_group')) db.exec("ALTER TABLE courses ADD COLUMN module_group TEXT NOT NULL DEFAULT ''");
   if (!cols.has('roadmap_sem')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_sem INTEGER');
   if (!cols.has('roadmap_course_id')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_course_id INTEGER');
+}
+
+// Migration: routines — custom repeat schedule (x times per week/month)
+{
+  const cols = new Set(db.prepare("PRAGMA table_info(routines)").all().map((c) => c.name));
+  if (!cols.has('repeat_count')) db.exec('ALTER TABLE routines ADD COLUMN repeat_count INTEGER');
+  if (!cols.has('repeat_period')) db.exec('ALTER TABLE routines ADD COLUMN repeat_period TEXT');
 }
 
 // Migration: rename "SoSe" semester labels to "FS" (Frühjahrssemester)

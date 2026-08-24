@@ -97,6 +97,20 @@
     weekEvents = await api.get(`/api/events?from=${from}&to=${to}`);
   }
 
+  // Schedule widget: upcoming events in the next 24 hours (may span two calendar days)
+  async function loadSchedule() {
+    const now = new Date();
+    const end = new Date(now.getTime() + 24 * 3600 * 1000);
+    const all = await api.get(`/api/events?from=${isoDate(now)}&to=${isoDate(end)}`);
+    const ws = now.getTime();
+    const we = end.getTime();
+    events = all.filter((ev) => {
+      const s = new Date(ev.start).getTime();
+      const e = ev.end ? new Date(ev.end).getTime() : s;
+      return s <= we && e >= ws;
+    });
+  }
+
   function shiftWeek(delta) {
     weekStart = addDays(weekStart, 7 * delta);
     loadWeek();
@@ -116,7 +130,7 @@
     try {
       const has = (id) => layout.some((l) => l.id === id);
       const jobs = [];
-      if (has('schedule')) jobs.push(api.get(`/api/events?from=${today}&to=${today}`).then((r) => (events = r)));
+      if (has('schedule')) jobs.push(loadSchedule());
       if (has('week')) jobs.push(loadWeek());
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
       if (has('tasks')) {
