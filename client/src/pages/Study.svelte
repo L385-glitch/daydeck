@@ -74,7 +74,9 @@
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
 
   // Overview: per module group, count study-plan courses. A plan course counts as
-  // passed if it — or a calendar course linked to it — is marked passed.
+  // passed if it — or a calendar course linked to it — is marked passed. The
+  // denominator is the group's required module count (not the number of plan
+  // courses listed), so the bar shows progress towards fulfilling the plan.
   const groupProgress = $derived.by(() => {
     const calByPlan = new Map();
     for (const c of courses) {
@@ -90,7 +92,7 @@
         const passed = plan.filter(
           (c) => c.status === 'passed' || (calByPlan.get(c.id) || []).some((lc) => lc.status === 'passed')
         ).length;
-        return { ...g, total: plan.length, passed };
+        return { ...g, total: plan.length, req: g.required || plan.length, passed };
       })
       .filter((g) => g.total > 0);
   });
@@ -228,6 +230,7 @@
       {#if summary}
         <p class="mt-1 text-sm text-zinc-500">
           {summary.total} courses · <span class="text-emerald-300">{summary.passed} passed</span> ·
+          <span class="text-sky-300" title="3 ECTS per passed course">{summary.ects} ECTS</span> ·
           <span class="text-rose-300">{summary.failed} failed</span> · {summary.open} open items ·
           <span class="text-amber-300">{summary.dueThisWeek} due this week</span>
         </p>
@@ -489,11 +492,11 @@
               <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
                 <div
                   class="h-full rounded-full"
-                  style="width: {(g.passed / g.total) * 100}%; background: {g.color}"
-                  title="{g.passed} of {g.total} passed"
+                  style="width: {Math.min(1, g.passed / g.req) * 100}%; background: {g.color}"
+                  title="{g.passed} of {g.req} required"
                 />
               </div>
-              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passed}/{g.total}</span>
+              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passed}/{g.req}</span>
             </div>
           {:else}
             <p class="text-zinc-600 text-sm py-2">No module groups yet.</p>

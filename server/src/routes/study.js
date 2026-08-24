@@ -166,10 +166,26 @@ export default async function (app) {
     }
     const bySemester = [...semMap.values()].sort((a, b) => a.key - b.key);
     const done = buckets.passed + buckets.failed;
+    // ECTS: every passed module is worth 3 ECTS. A study-plan module counts as
+    // passed if it — or a calendar course linked to it — is passed (same rule as
+    // the module-group progress); unlinked passed calendar courses count directly.
+    const planPassed = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM courses
+         WHERE source = 'roadmap' AND (
+           status = 'passed'
+           OR EXISTS (SELECT 1 FROM courses l WHERE l.roadmap_course_id = courses.id AND l.status = 'passed')
+         )`
+      )
+      .get().n;
+    const unlinkedPassed = db
+      .prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar' AND status = 'passed' AND roadmap_course_id IS NULL")
+      .get().n;
     return {
       total,
       ...buckets,
       passRate: done ? Math.round((buckets.passed / done) * 100) : null,
+      ects: (planPassed + unlinkedPassed) * 3,
       open,
       dueThisWeek: soon,
       courses: buckets.active,

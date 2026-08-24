@@ -12,18 +12,22 @@
 export const ROADMAP = {
   program: 'Umweltingenieurwesen (HS 2025)',
   semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
+  // `required` is the number of modules Luca must pass in the group to fulfil the
+  // study plan (the overview's "passed / required" denominator). The free-text
+  // `requirement` keeps the plan's full wording (available modules + ECTS) for the
+  // "All Courses" view.
   groups: [
-    { name: 'Grundlagen Mathematik', requirement: '5 of 6 modules · 15 ECTS', color: '#ffd154' },
-    { name: 'Grundlagen Naturwissenschaft', requirement: '7 of 9 modules · 21 ECTS', color: '#fffd77' },
-    { name: 'Grundlagen Technologie', requirement: 'min. 3 of 10 modules · 9 ECTS', color: '#ffb385' },
-    { name: 'Fachgrundlagen', requirement: 'min. 5 of 8 modules · 15 ECTS', color: '#a3edd6' },
-    { name: 'Fachvertiefung', requirement: '13 of 19 modules · 39 ECTS', color: '#a5c8eb' },
-    { name: 'Betriebwirtschaft, Methodik, Soft Skills', requirement: '3 of 8 modules · 9 ECTS', color: '#e8e8e8' },
-    { name: 'Praktika', requirement: '6 of 11 modules · 21 ECTS', color: '#8ed872' },
-    { name: 'English', requirement: '2 modules · 6 ECTS', color: '#f0dfff' },
-    { name: 'Interdisziplinär', requirement: '3 modules · 9 ECTS (Semester 3–5)', color: '#bfbfbf' },
-    { name: 'QSQ Digitalisierung', requirement: 'min. 5 modules + orientation in the PS', color: '#f97316' },
-    { name: 'Praxissemester', requirement: '30 ECTS', color: '#ff807c' },
+    { name: 'Grundlagen Mathematik', required: 5, requirement: '5 of 6 modules · 15 ECTS', color: '#ffd154' },
+    { name: 'Grundlagen Naturwissenschaft', required: 7, requirement: '7 of 9 modules · 21 ECTS', color: '#fffd77' },
+    { name: 'Grundlagen Technologie', required: 3, requirement: 'min. 3 of 10 modules · 9 ECTS', color: '#ffb385' },
+    { name: 'Fachgrundlagen', required: 5, requirement: 'min. 5 of 8 modules · 15 ECTS', color: '#a3edd6' },
+    { name: 'Fachvertiefung', required: 13, requirement: '13 of 19 modules · 39 ECTS', color: '#a5c8eb' },
+    { name: 'Betriebwirtschaft, Methodik, Soft Skills', required: 3, requirement: '3 of 8 modules · 9 ECTS', color: '#e8e8e8' },
+    { name: 'Praktika', required: 6, requirement: '6 of 11 modules · 21 ECTS', color: '#8ed872' },
+    { name: 'English', required: 2, requirement: '2 modules · 6 ECTS', color: '#f0dfff' },
+    { name: 'Interdisziplinär', required: 3, requirement: '3 modules · 9 ECTS (Semester 3–5)', color: '#bfbfbf' },
+    { name: 'QSQ Digitalisierung', required: 5, requirement: 'min. 5 modules + orientation in the PS', color: '#f97316' },
+    { name: 'Praxissemester', required: 1, requirement: '30 ECTS', color: '#ff807c' },
   ],
   courses: [
     // 1. Sem (HS 25)
