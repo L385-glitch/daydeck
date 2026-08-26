@@ -89,7 +89,7 @@
   </aside>
 
   <div class="flex-1 min-w-0 flex flex-col">
-    <main class="flex-1 p-4 pb-24 md:p-8 max-w-6xl w-full mx-auto">
+    <main class="flex-1 p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_1rem)] md:p-8 max-w-6xl w-full mx-auto">
       {#key page}
         {#if page === 'today'}
           <Today />
