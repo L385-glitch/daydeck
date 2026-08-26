@@ -1,11 +1,26 @@
 <script>
   import Icon from '../../components/Icon.svelte';
-  import { weekDays, localDayIso, fmtTime, WEEKDAYS } from '../../lib/util.js';
+  import { weekDays, localDayIso, fmtTime, isoDate, addDays, WEEKDAYS } from '../../lib/util.js';
 
   let { weekStart, weekEvents, today, onShift, onThisWeek, onOpenDay } = $props();
 
-  const weekDaysList = $derived(weekDays(weekStart));
-  const isCurrentWeek = $derived(weekDaysList.some((d) => d.iso === today));
+  // Phones: 5 day columns instead of 7 so calendar entries stay readable
+  const mobileQuery = window.matchMedia('(max-width: 767px)');
+  let isMobile = $state(mobileQuery.matches);
+  mobileQuery.addEventListener('change', (e) => (isMobile = e.matches));
+
+  const fullWeek = $derived(weekDays(weekStart));
+  const isCurrentWeek = $derived(fullWeek.some((d) => d.iso === today));
+
+  const weekDaysList = $derived.by(() => {
+    if (!isMobile) return fullWeek;
+    // Next 5 days: from today in the current week, else Monday–Friday of the shown week
+    const start = isCurrentWeek ? new Date(`${today}T12:00:00`) : weekStart;
+    return Array.from({ length: 5 }, (_, i) => {
+      const date = addDays(start, i);
+      return { date, iso: isoDate(date) };
+    });
+  });
 
   const weekByDay = $derived.by(() => {
     const map = new Map();
@@ -33,7 +48,7 @@
       <Icon name="chevronRight" cls="w-4 h-4" />
     </button>
   </div>
-  <div class="mt-3 grid grid-cols-7 gap-1.5">
+  <div class="mt-3 grid gap-1.5 {isMobile ? 'grid-cols-5' : 'grid-cols-7'}">
     {#each weekDaysList as d (d.iso)}
       {@const dayEvents = weekByDay.get(d.iso) || []}
       <button
