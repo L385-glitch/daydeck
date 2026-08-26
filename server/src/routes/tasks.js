@@ -1,11 +1,15 @@
 import { db } from '../db.js';
 import { applyUpdate, nowIso } from './helpers.js';
 
+const REPEATS = ['daily', 'weekly', 'monthly'];
+const castRepeat = (v) => (v && REPEATS.includes(String(v)) ? String(v) : null);
+
 const PATCH_SCHEMA = [
   { col: 'title', cast: (v) => String(v || '').trim() || null },
   { col: 'notes', cast: (v) => String(v ?? '') },
   { col: 'due', cast: (v) => (v ? String(v).slice(0, 16) : null) },
   { col: 'priority', cast: (v) => [0, 1, 2, 3].includes(Number(v)) ? Number(v) : 0 },
+  { col: 'repeat', cast: castRepeat },
 ];
 
 function sanitize(body) {
@@ -15,7 +19,31 @@ function sanitize(body) {
     notes: String(body?.notes ?? ''),
     due: body?.due ? String(body.due).slice(0, 16) : null,
     priority: [0, 1, 2, 3].includes(Number(body?.priority)) ? Number(body.priority) : 0,
+    repeat: castRepeat(body?.repeat),
   };
+}
+
+/** Monthly occurrence: anchor day clamped to the month's length (31st in Feb -> 28th/29th) */
+function monthOccurrence(y, m0, anchor) {
+  const daysInMonth = new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m0, Math.min(anchor, daysInMonth)));
+}
+
+/** Next occurrence (YYYY-MM-DD[THH:mm]) strictly after `today` (YYYY-MM-DD) */
+function nextDue(repeat, today, due) {
+  const [y, m, d] = today.split('-').map(Number);
+  const time = due && due.length > 10 ? due.slice(10) : '';
+  let date;
+  if (repeat === 'weekly') {
+    date = new Date(Date.UTC(y, m - 1, d + 7));
+  } else if (repeat === 'monthly') {
+    const anchor = due ? Number(due.slice(8, 10)) || d : d;
+    date = monthOccurrence(y, m - 1, anchor);
+    if (date.getTime() <= Date.UTC(y, m - 1, d)) date = monthOccurrence(y, m, anchor);
+  } else {
+    date = new Date(Date.UTC(y, m - 1, d + 1));
+  }
+  return date.toISOString().slice(0, 10) + time;
 }
 
 export default async function (app) {
@@ -29,8 +57,8 @@ export default async function (app) {
     const t = sanitize(req.body);
     if (!t.title) return reply.code(400).send({ error: 'title is required' });
     const r = db
-      .prepare('INSERT INTO tasks (title, notes, due, priority) VALUES (?, ?, ?, ?)')
-      .run(t.title, t.notes, t.due, t.priority);
+      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat) VALUES (?, ?, ?, ?, ?)')
+      .run(t.title, t.notes, t.due, t.priority, t.repeat);
     return db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid);
   });
 
@@ -49,8 +77,15 @@ export default async function (app) {
       }
     }
     if ('done' in body) {
-      fields.done = body.done ? 1 : 0;
-      fields.completed_at = body.done ? nowIso() : null;
+      if (body.done && cur.repeat) {
+        // Recurring task: complete it by rolling the due date to the next occurrence
+        fields.done = 0;
+        fields.completed_at = null;
+        fields.due = nextDue(cur.repeat, nowIso().slice(0, 10), cur.due);
+      } else {
+        fields.done = body.done ? 1 : 0;
+        fields.completed_at = body.done ? nowIso() : null;
+      }
     }
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
 

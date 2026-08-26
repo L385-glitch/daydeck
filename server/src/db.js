@@ -180,6 +180,12 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
   if (!cols.has('roadmap_course_id')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_course_id INTEGER');
 }
 
+// Migration: tasks — repeat frequency (daily/weekly/monthly); completing rolls the due date forward
+{
+  const cols = new Set(db.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name));
+  if (!cols.has('repeat')) db.exec('ALTER TABLE tasks ADD COLUMN repeat TEXT');
+}
+
 // Migration: routines — custom repeat schedule (x times per week/month)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(routines)").all().map((c) => c.name));

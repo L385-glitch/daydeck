@@ -8,8 +8,9 @@
   let loading = $state(true);
   let newTitle = $state('');
   let newDue = $state('');
+  let newRepeat = $state('');
   let expanded = $state(null);
-  let draft = $state({ title: '', notes: '', due: '', priority: 0 });
+  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '' });
 
   const PRIORITY = [
     { v: 0, label: 'normal', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
@@ -18,6 +19,13 @@
     { v: 3, label: 'high', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
   ];
   const prio = (v) => PRIORITY.find((p) => p.v === v) || PRIORITY[0];
+
+  const REPEATS = [
+    { v: '', label: 'no repeat' },
+    { v: 'daily', label: 'daily' },
+    { v: 'weekly', label: 'weekly' },
+    { v: 'monthly', label: 'monthly' },
+  ];
 
   async function load() {
     loading = true;
@@ -45,8 +53,10 @@
     const title = newTitle.trim();
     if (!title) return;
     newTitle = '';
-    await api.post('/api/tasks', { title, due: newDue || null, priority: 0 });
+    // A recurring task needs a due date to anchor on — default to today
+    await api.post('/api/tasks', { title, due: newDue || (newRepeat ? today : null), priority: 0, repeat: newRepeat || null });
     newDue = '';
+    newRepeat = '';
     load();
   }
 
@@ -57,6 +67,8 @@
     } catch {
       t.done = t.done ? 0 : 1;
     }
+    // Recurring tasks roll over to the next due date — refresh to pick that up
+    load();
   }
 
   async function remove(t) {
@@ -66,7 +78,7 @@
   }
 
   function openEdit(t) {
-    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority };
+    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '' };
     expanded = expanded === t.id ? null : t.id;
   }
 
@@ -76,6 +88,7 @@
       notes: draft.notes,
       due: draft.due || null,
       priority: draft.priority,
+      repeat: draft.repeat || null,
     });
     expanded = null;
     await load();
@@ -91,6 +104,11 @@
   <form class="card p-3 flex flex-col sm:flex-row gap-2" onsubmit={add}>
     <input class="input flex-1" placeholder="Add a task…" bind:value={newTitle} />
     <input class="input sm:w-40" type="date" bind:value={newDue} aria-label="Due date" />
+    <select class="input sm:w-32" bind:value={newRepeat} aria-label="Repeat">
+      {#each REPEATS as r (r.v)}
+        <option value={r.v}>{r.label}</option>
+      {/each}
+    </select>
     <button class="btn btn-primary" type="submit">Add</button>
   </form>
 
@@ -123,6 +141,12 @@
                     >
                       <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
                     </button>
+                    {#if t.repeat}
+                      <span class="chip ring-indigo-500/30 text-indigo-300 bg-indigo-500/10 flex items-center gap-1">
+                        <Icon name="routines" cls="w-3 h-3" />
+                        {t.repeat}
+                      </span>
+                    {/if}
                     {#if t.due}
                       <span class="chip {t.due < today && !t.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
                         {relDay(t.due)}
@@ -145,8 +169,13 @@
                       <div class="flex flex-wrap gap-2">
                         <input class="input" type="date" bind:value={draft.due} aria-label="Due date" />
                         <select class="input" bind:value={draft.priority} aria-label="Priority">
-                          {#each PRIORITY as p}
+                          {#each PRIORITY as p (p.v)}
                             <option value={p.v}>{p.label}</option>
+                          {/each}
+                        </select>
+                        <select class="input" bind:value={draft.repeat} aria-label="Repeat">
+                          {#each REPEATS as r (r.v)}
+                            <option value={r.v}>{r.label}</option>
                           {/each}
                         </select>
                         <button class="btn btn-primary" onclick={() => saveEdit(t)}>Save</button>
