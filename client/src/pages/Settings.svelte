@@ -148,7 +148,7 @@
             <div class="flex items-center gap-3 p-3">
             <button
               type="button"
-              class="w-4 h-4 rounded-full shrink-0 cursor-pointer ring-2 ring-white/20 hover:ring-white/50 hover:scale-110 transition-transform"
+               class="w-4 h-4 rounded-full shrink-0 cursor-pointer ring-2 ring-zinc-400/30 hover:ring-zinc-400/60 hover:scale-110 transition-transform"
               style="background: {cal.color}"
               title="Change color"
               aria-label="Change color"
@@ -208,7 +208,7 @@
                 {#each CAL_COLORS as c}
                   <button
                     type="button"
-                    class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {cal.color === c ? 'ring-white/80 scale-110' : 'ring-transparent hover:scale-105'}"
+                    class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {cal.color === c ? 'ring-zinc-400/80 scale-110' : 'ring-transparent hover:scale-105'}"
                     style="background: {c}"
                     aria-label="Pick color"
                     onclick={() => setColor(cal, c)}
@@ -240,7 +240,7 @@
         {#each CAL_COLORS as c}
           <button
             type="button"
-            class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {newColor === c ? 'ring-white/80 scale-110' : 'ring-transparent hover:scale-105'}"
+            class="w-5 h-5 rounded-full cursor-pointer ring-2 transition-transform {newColor === c ? 'ring-zinc-400/80 scale-110' : 'ring-transparent hover:scale-105'}"
             style="background: {c}"
             aria-label="Pick color"
             onclick={() => (newColor = c)}

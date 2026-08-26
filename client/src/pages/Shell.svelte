@@ -26,6 +26,19 @@
   ];
 
   let counts = $state({ tasks: 0, shopping: 0, routines: 0 });
+  let theme = $state(localStorage.getItem('daydeck-theme') === 'light' ? 'light' : 'dark');
+
+  function toggleTheme() {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.classList.toggle('light', theme === 'light');
+    try {
+      localStorage.setItem('daydeck-theme', theme);
+    } catch {
+      /* ignore */
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === 'light' ? '#ffffff' : '#09090b';
+  }
 
   async function loadCounts() {
     try {
@@ -78,6 +91,14 @@
     </nav>
 
     <div class="flex flex-col gap-0.5 border-t border-zinc-800/60 pt-3 mt-3">
+      <button
+        type="button"
+        onclick={toggleTheme}
+        class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+      >
+        <Icon name={theme === 'dark' ? 'sun' : 'moon'} cls="w-[18px] h-[18px]" />
+        {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+      </button>
       <a
         href="#/settings"
         class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
@@ -130,6 +151,14 @@
           <Icon name={item.icon} cls="w-4 h-4" />{item.label}
         </a>
       {/each}
+      <button
+        type="button"
+        aria-label="Toggle theme"
+        onclick={toggleTheme}
+        class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400"
+      >
+        <Icon name={theme === 'dark' ? 'sun' : 'moon'} cls="w-4 h-4" />
+      </button>
       <a href="#/settings" class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400 {page === 'settings' ? 'bg-zinc-800 text-zinc-100' : ''}">
         <Icon name="gear" cls="w-4 h-4" />
       </a>
