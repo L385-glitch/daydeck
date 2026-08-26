@@ -1,8 +1,29 @@
 <script>
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { NAV } from '../lib/nav.js';
+  import { attachDragReorder } from '../lib/dnd.js';
 
-  let { page, counts, theme, onThemeToggle, navMode = null, onNavModeToggle = null, onNavigate = null } = $props();
+  let {
+    page,
+    counts,
+    theme,
+    onThemeToggle,
+    navMode = null,
+    onNavModeToggle = null,
+    onNavigate = null,
+    order = [],
+    onReorder = null,
+  } = $props();
+
+  let navEl;
+  onMount(() => {
+    if (!navEl || !onReorder) return;
+    return attachDragReorder(navEl, {
+      getIds: () => order.map((i) => i.id),
+      onReorder,
+      axis: 'vertical',
+    });
+  });
 </script>
 
 <a href="#/today" class="flex items-center gap-2.5 px-2 mb-8" onclick={onNavigate}>
@@ -10,10 +31,12 @@
   <span class="font-semibold text-zinc-100 tracking-tight">Daydeck</span>
 </a>
 
-<nav class="flex flex-col gap-0.5 flex-1">
-  {#each NAV as item (item.id)}
+<nav bind:this={navEl} class="flex flex-col gap-0.5 flex-1">
+  {#each order as item (item.id)}
     <a
+      data-id={item.id}
       href="#/{item.id}"
+      draggable="false"
       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors {page === item.id
         ? 'bg-zinc-800/70 text-zinc-100'
         : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"

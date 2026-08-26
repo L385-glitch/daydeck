@@ -127,3 +127,14 @@ body {
 .chip {
   @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1;
 }
+
+/* A nav tab that is being dragged to reorder */
+.dd-dragging {
+  position: relative;
+  z-index: 30;
+  opacity: 0.92;
+  cursor: grabbing;
+  outline: 2px solid var(--dd-indigo-500);
+  outline-offset: -2px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}

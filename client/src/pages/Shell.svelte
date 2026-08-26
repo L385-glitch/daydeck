@@ -2,7 +2,8 @@
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
-  import { NAV } from '../lib/nav.js';
+  import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder } from '../lib/nav.js';
+  import { attachDragReorder } from '../lib/dnd.js';
   import { todayIso } from '../lib/util.js';
   import Today from '../pages/Today.svelte';
   import Calendar from '../pages/Calendar.svelte';
@@ -20,6 +21,26 @@
   let theme = $state(localStorage.getItem('daydeck-theme') === 'light' ? 'light' : 'dark');
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
   let drawerOpen = $state(false);
+  let navOrder = $state(loadNavOrder());
+  const navItems = $derived(navItemsForOrder(navOrder));
+  let bottomNavEl = $state(null);
+
+  function reorderNav(ids) {
+    navOrder = ids;
+    saveNavOrder(ids);
+  }
+
+  // The bottom nav is conditionally rendered, so (re)attach the drag handler
+  // whenever it appears/disappears. getIds reads the live navOrder.
+  $effect(() => {
+    const el = bottomNavEl;
+    if (!el) return;
+    return attachDragReorder(el, {
+      getIds: () => navOrder,
+      onReorder: reorderNav,
+      axis: 'horizontal',
+    });
+  });
 
   function toggleNavMode() {
     navMode = navMode === 'bottom' ? 'sidebar' : 'bottom';
@@ -71,7 +92,14 @@
 
 <div class="min-h-screen flex">
   <aside class="hidden md:flex w-56 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 p-4 sticky top-0 h-screen">
-    <SideNav page={page} counts={counts} theme={theme} onThemeToggle={toggleTheme} />
+    <SideNav
+      page={page}
+      counts={counts}
+      theme={theme}
+      onThemeToggle={toggleTheme}
+      order={navItems}
+      onReorder={reorderNav}
+    />
   </aside>
 
   <div class="flex-1 min-w-0 flex flex-col">
@@ -124,15 +152,15 @@
 
     {#if navMode === 'bottom'}
       <nav
+        bind:this={bottomNavEl}
         class="md:hidden fixed bottom-0 inset-x-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur px-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem)"
       >
-        <a href="#/today" class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium {page === 'today' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}">
-          <Icon name="today" cls="w-4 h-4" />Today
-        </a>
-        {#each NAV.filter((n) => n.id !== 'today') as item}
+        {#each navItems as item (item.id)}
           <a
+            data-id={item.id}
             href="#/{item.id}"
+            draggable="false"
             class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium {page === item.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}"
           >
             <Icon name={item.icon} cls="w-4 h-4" />{item.label}
@@ -176,6 +204,8 @@
           navMode={navMode}
           onNavModeToggle={toggleNavMode}
           onNavigate={() => (drawerOpen = false)}
+          order={navItems}
+          onReorder={reorderNav}
         />
       </aside>
     </div>
