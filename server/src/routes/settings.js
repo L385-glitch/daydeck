@@ -132,8 +132,8 @@ export default async function (app) {
 
   // Events overlapping [from, to]. Dates are YYYY-MM-DD (local); storage is UTC,
   // so widen by treating them as UTC bounds and let the client filter the view.
-  // Open study items with a due date are merged in as all-day events, so tasks,
-  // deadlines and exams show up in the calendar views (sync-back).
+  // Open study items and tasks with a due date are merged in as all-day events,
+  // so tasks, deadlines and exams show up in the calendar views (sync-back).
   app.get('/api/events', (req) => {
     const from = String(req.query.from || '').slice(0, 10);
     const to = String(req.query.to || '').slice(0, 10);
@@ -170,6 +170,29 @@ export default async function (app) {
         all_day: 1,
         calendar_name: it.course_name || 'Study',
         calendar_color: it.course_color || '#6366f1',
+      });
+    }
+    const tasks = db
+      .prepare(
+        `SELECT id, title, notes, due
+         FROM tasks
+         WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?`
+      )
+      .all(from, to);
+    for (const t of tasks) {
+      const day = t.due.slice(0, 10);
+      events.push({
+        id: `task-${t.id}`,
+        uid: `task-${t.id}`,
+        calendar_id: -1,
+        title: t.title,
+        description: t.notes || '',
+        location: '',
+        start: `${day}T00:00:00Z`,
+        end: `${day}T23:59:59Z`,
+        all_day: 1,
+        calendar_name: 'Tasks',
+        calendar_color: '#f59e0b',
       });
     }
     return events;
