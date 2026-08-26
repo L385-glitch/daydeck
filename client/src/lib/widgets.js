@@ -1,0 +1,77 @@
+import WeekWidget from '../components/widgets/WeekWidget.svelte';
+import ScheduleWidget from '../components/widgets/ScheduleWidget.svelte';
+import RoutinesWidget from '../components/widgets/RoutinesWidget.svelte';
+import TasksWidget from '../components/widgets/TasksWidget.svelte';
+import ShoppingWidget from '../components/widgets/ShoppingWidget.svelte';
+import StudyWidget from '../components/widgets/StudyWidget.svelte';
+import ProjectsWidget from '../components/widgets/ProjectsWidget.svelte';
+import NotesWidget from '../components/widgets/NotesWidget.svelte';
+
+/**
+ * All widgets available on the Today page.
+ * `default` is the size used when a widget is (re)added: w = grid columns (of 12), h = grid rows.
+ */
+export const WIDGETS = {
+  week: {
+    title: 'Week',
+    icon: 'grid',
+    component: WeekWidget,
+    default: { w: 12, h: 4 },
+  },
+  schedule: {
+    title: 'Schedule',
+    icon: 'calendar',
+    component: ScheduleWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/calendar', label: 'View month →' },
+  },
+  routines: {
+    title: 'Routines',
+    icon: 'routines',
+    component: RoutinesWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/routines', label: 'Manage →' },
+  },
+  tasks: {
+    title: 'Due & open',
+    icon: 'tasks',
+    component: TasksWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/tasks', label: 'All tasks →' },
+  },
+  shopping: {
+    title: 'Shopping',
+    icon: 'shopping',
+    component: ShoppingWidget,
+    default: { w: 4, h: 4 },
+    action: { href: '#/shopping', label: '→' },
+  },
+  study: {
+    title: 'Study',
+    icon: 'study',
+    component: StudyWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/study', label: 'Study →' },
+  },
+  projects: {
+    title: 'Projects',
+    icon: 'projects',
+    component: ProjectsWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/projects', label: 'Projects →' },
+  },
+  notes: {
+    title: 'Notes',
+    icon: 'notes',
+    component: NotesWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/notes', label: 'Notes →' },
+  },
+};
+
+export const DEFAULT_LAYOUT = Object.keys(WIDGETS).map((id) => ({ id, ...WIDGETS[id].default }));
+
+export const MIN_W = 3;
+export const MAX_W = 12;
+export const MIN_H = 2;
+export const MAX_H = 8;

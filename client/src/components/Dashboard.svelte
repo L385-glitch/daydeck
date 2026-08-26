@@ -1,6 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
-  import { MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/modules.js';
+  import { MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
 
   let { items, onReorder, onResize, body } = $props();
 
@@ -69,8 +69,8 @@
 
   function reorderUnder(e) {
     const under = document.elementFromPoint(e.clientX, e.clientY);
-    const target = under && under.closest ? under.closest('[data-module]') : null;
-    const tid = target ? target.getAttribute('data-module') : null;
+    const target = under && under.closest ? under.closest('[data-widget]') : null;
+    const tid = target ? target.getAttribute('data-widget') : null;
     if (!tid || tid === drag.id) return;
     const ids = items.map((i) => i.id);
     const from = ids.indexOf(drag.id);
@@ -151,7 +151,7 @@
 <div class="dd-grid" bind:this={gridEl}>
   {#each items as item (item.id)}
     <div
-      data-module={item.id}
+      data-widget={item.id}
       class="dd-item card relative flex min-w-0 flex-col overflow-hidden"
       style="grid-column: span {item.w}; grid-row: span {item.h};"
       bind:this={els[item.id]}

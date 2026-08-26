@@ -1,7 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import Dashboard from '../components/Dashboard.svelte';
-  import { MODULES, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/modules.js';
+  import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
 
@@ -14,11 +14,11 @@
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (!Array.isArray(raw)) return DEFAULT_LAYOUT.map((l) => ({ ...l }));
       return raw
-        .filter((l) => l && MODULES[l.id])
+        .filter((l) => l && WIDGETS[l.id])
         .map((l) => ({
           id: l.id,
-          w: clamp(Number(l.w) || MODULES[l.id].default.w, MIN_W, MAX_W),
-          h: clamp(Number(l.h) || MODULES[l.id].default.h, MIN_H, MAX_H),
+          w: clamp(Number(l.w) || WIDGETS[l.id].default.w, MIN_W, MAX_W),
+          h: clamp(Number(l.h) || WIDGETS[l.id].default.h, MIN_H, MAX_H),
         }));
     } catch {
       return DEFAULT_LAYOUT.map((l) => ({ ...l }));
@@ -36,6 +36,11 @@
   let shopping = $state([]);
   let weekStart = $state(weekDays()[0].date);
   let weekEvents = $state([]);
+  let studyItems = $state([]);
+  let studyCourses = $state([]);
+  let studySummary = $state(null);
+  let projectList = $state([]);
+  let noteList = $state([]);
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -55,7 +60,7 @@
 
   const items = $derived(
     layout.map((l) => {
-      const meta = MODULES[l.id];
+      const meta = WIDGETS[l.id];
       let action = meta.action ? { ...meta.action } : null;
       if (l.id === 'shopping') {
         action = { href: '#/shopping', label: shopping.length > 0 ? `${shopping.length} items →` : '→' };
@@ -63,6 +68,18 @@
       return { ...l, title: l.id === 'week' ? weekTitle : meta.title, icon: meta.icon, action };
     })
   );
+
+  // Study widget: open items (API already sorts nearest-due first) joined with their course.
+  const studyEntries = $derived.by(() => {
+    const byId = new Map(studyCourses.map((c) => [c.id, c]));
+    return studyItems
+      .filter((i) => !i.done)
+      .slice(0, 6)
+      .map((i) => {
+        const c = i.course_id != null ? byId.get(i.course_id) : null;
+        return { ...i, courseName: c?.name || 'General', courseColor: c?.color || '#71717a' };
+      });
+  });
 
   $effect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
@@ -77,11 +94,11 @@
     layout = layout.map((l) => (l.id === id ? { ...l, ...patch } : l));
   }
 
-  function toggleModule(id) {
+  function toggleWidget(id) {
     if (visibleIds.has(id)) {
       layout = layout.filter((l) => l.id !== id);
     } else {
-      layout = [...layout, { id, ...MODULES[id].default }];
+      layout = [...layout, { id, ...WIDGETS[id].default }];
     }
     load();
   }
@@ -125,6 +142,25 @@
     window.location.hash = `#/calendar?date=${iso}`;
   }
 
+  async function loadStudy() {
+    const [items, courses, summary] = await Promise.all([
+      api.get('/api/study/items'),
+      api.get('/api/study/courses'),
+      api.get('/api/study/summary'),
+    ]);
+    studyItems = items;
+    studyCourses = courses;
+    studySummary = summary;
+  }
+
+  async function loadProjects() {
+    projectList = (await api.get('/api/projects')).filter((p) => p.status !== 'done').slice(0, 5);
+  }
+
+  async function loadNotes() {
+    noteList = (await api.get('/api/notes')).slice(0, 5);
+  }
+
   async function load() {
     if (!loaded) loading = true;
     try {
@@ -141,6 +177,9 @@
       if (has('shopping')) {
         jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
       }
+      if (has('study')) jobs.push(loadStudy());
+      if (has('projects')) jobs.push(loadProjects());
+      if (has('notes')) jobs.push(loadNotes());
       await Promise.all(jobs);
     } finally {
       loading = false;
@@ -209,25 +248,25 @@
   {#if editing}
     <section class="card p-4 mb-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-200">Modules</h2>
+        <h2 class="text-sm font-semibold text-zinc-200">Widgets</h2>
         <button type="button" class="btn btn-ghost text-xs" onclick={resetLayout}>Reset layout</button>
       </div>
       <p class="mt-1 text-xs text-zinc-500">
-        Drag a module by its grip to move it, drag its right or bottom edge to resize it. Click a module below to add or
+        Drag a widget by its grip to move it, drag its right or bottom edge to resize it. Click a widget below to add or
         remove it.
       </p>
       <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {#each Object.keys(MODULES) as id (id)}
+        {#each Object.keys(WIDGETS) as id (id)}
           {@const on = visibleIds.has(id)}
           <button
             type="button"
             class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm ring-1 transition-colors cursor-pointer {on
               ? 'bg-indigo-500/10 text-zinc-200 ring-indigo-500/40'
               : 'text-zinc-500 ring-zinc-800 hover:text-zinc-300 hover:ring-zinc-700'}"
-            onclick={() => toggleModule(id)}
+            onclick={() => toggleWidget(id)}
           >
-            <Icon name={MODULES[id].icon} cls="w-4 h-4 {on ? 'text-indigo-400' : 'text-zinc-600'}" />
-            <span class="flex-1">{MODULES[id].title}</span>
+            <Icon name={WIDGETS[id].icon} cls="w-4 h-4 {on ? 'text-indigo-400' : 'text-zinc-600'}" />
+            <span class="flex-1">{WIDGETS[id].title}</span>
             {#if on}
               <Icon name="check" cls="w-4 h-4 text-emerald-400" />
             {:else}
@@ -246,13 +285,13 @@
       <p class="text-sm text-zinc-500">Your Today page is empty.</p>
       <button type="button" class="btn btn-primary mt-4" onclick={() => (editing = true)}>
         <Icon name="plus" cls="w-4 h-4" />
-        Add modules
+        Add widgets
       </button>
     </div>
   {:else}
     <Dashboard items={items} onReorder={reorder} onResize={resize}>
       {#snippet body(item)}
-        {@const M = MODULES[item.id].component}
+        {@const M = WIDGETS[item.id].component}
         {#if item.id === 'week'}
           <M
             weekStart={weekStart}
@@ -270,6 +309,12 @@
           <M {tasks} {today} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'shopping'}
           <M items={shopping} onToggle={toggleShop} />
+        {:else if item.id === 'study'}
+          <M entries={studyEntries} summary={studySummary} />
+        {:else if item.id === 'projects'}
+          <M projects={projectList} />
+        {:else if item.id === 'notes'}
+          <M notes={noteList} />
         {/if}
       {/snippet}
     </Dashboard>
