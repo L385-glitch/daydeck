@@ -20,12 +20,53 @@
   let syncMsg = $state('');
   let colorPickerFor = $state(null);
 
+  let ktUrl = $state('');
+  let ktEnvUrl = $state('');
+  let ktUser = $state('');
+  let ktSaving = $state(false);
+  let ktTesting = $state(false);
+  let ktMsg = $state('');
+
   async function load() {
-    const [cals, st] = await Promise.all([api.get('/api/calendars'), api.get('/api/calendar/status')]);
+    const [cals, st, kt] = await Promise.all([
+      api.get('/api/calendars'),
+      api.get('/api/calendar/status'),
+      api.get('/api/health/config'),
+    ]);
     calendars = cals;
     status = st;
+    ktUrl = kt.url || '';
+    ktEnvUrl = kt.env_url || '';
+    ktUser = kt.user;
   }
   load();
+
+  async function saveKtUrl() {
+    ktSaving = true;
+    ktMsg = '';
+    try {
+      await api.patch('/api/health/config', { url: ktUrl.trim() });
+      ktMsg = ktUrl.trim() ? 'Saved — the Health widget now uses this URL.' : 'Cleared — falling back to the KALTRACK_URL environment variable.';
+    } catch (e) {
+      ktMsg = `Failed: ${e.message}`;
+    } finally {
+      ktSaving = false;
+    }
+  }
+
+  async function testKtUrl() {
+    ktTesting = true;
+    ktMsg = '';
+    try {
+      // Test the URL as typed (falls back to the saved/env URL when the field is empty)
+      const r = await api.get(ktUrl.trim() ? `/api/health/summary?url=${encodeURIComponent(ktUrl.trim())}` : '/api/health/summary');
+      ktMsg = `Connected — ${r.user}: ${r.protein} g protein${r.proteinTarget ? ` / ${r.proteinTarget} g` : ''}, ${r.kcal} kcal today.`;
+    } catch (e) {
+      ktMsg = `Failed: ${e.message}`;
+    } finally {
+      ktTesting = false;
+    }
+  }
 
   async function addCalendar() {
     busy = true;
@@ -277,5 +318,32 @@
         <div class="mt-1 text-rose-300 break-all">{status?.last_error || '—'}</div>
       </div>
     </div>
+  </div>
+
+  <div class="card mt-6 p-5">
+    <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      The Health widget on the Today page reads today's protein and energy for profile
+      <span class="text-zinc-300">{ktUser}</span> from your KalTrack instance. Enter its URL (as reachable
+      <em>from the daydeck container</em>, e.g. your TrueNAS IP with the KalTrack port).
+      Leave empty to use the <code class="text-zinc-400">KALTRACK_URL</code> environment variable
+      {ktEnvUrl ? `(currently ${ktEnvUrl})` : '(not set)'}.
+    </p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <input
+        class="input flex-1 min-w-56 font-mono text-xs"
+        placeholder="http://100.99.134.99:8770"
+        bind:value={ktUrl}
+      />
+      <button class="btn btn-primary" onclick={saveKtUrl} disabled={ktSaving}>
+        {ktSaving ? 'Saving…' : 'Save'}
+      </button>
+      <button class="btn btn-ghost" onclick={testKtUrl} disabled={ktTesting}>
+        {ktTesting ? 'Testing…' : 'Test'}
+      </button>
+    </div>
+    {#if ktMsg}
+      <p class="mt-2 text-xs {ktMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ktMsg}</p>
+    {/if}
   </div>
 </div>
