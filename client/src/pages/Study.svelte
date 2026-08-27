@@ -16,6 +16,7 @@
   let newItems = $state({}); // courseId -> { title, kind, due }
   let expandedId = $state(null);
   let view = $state('overview'); // 'overview' | 'courses'
+  let roadmapOpen = $state(false); // "All Courses" section collapsed by default
   let roadmapSort = $state('groups'); // 'groups' | 'semesters'
   let mySort = $state('groups'); // 'groups' | 'semesters'
 
@@ -332,65 +333,77 @@
       {/if}
     </section>
 
-    <!-- All Courses (study plan) -->
+    <!-- All Courses (study plan) — collapsed by default, click the header to expand -->
     <section>
       <div class="flex flex-wrap items-center gap-3 mb-3">
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-          All Courses <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
-        </h3>
-        <span class="text-[11px] text-zinc-600">{roadmap?.program || ''}</span>
-        <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
-          <button
-            type="button"
-            class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
-              ? 'bg-zinc-800 text-zinc-100'
-              : 'text-zinc-500 hover:text-zinc-300'}"
-            onclick={() => (roadmapSort = 'groups')}
-          >
-            Module groups
-          </button>
-          <button
-            type="button"
-            class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
-              ? 'bg-zinc-800 text-zinc-100'
-              : 'text-zinc-500 hover:text-zinc-300'}"
-            onclick={() => (roadmapSort = 'semesters')}
-          >
-            Semester
-          </button>
-        </div>
+        <button
+          type="button"
+          class="flex items-center gap-2 cursor-pointer group"
+          aria-expanded={roadmapOpen}
+          onclick={() => (roadmapOpen = !roadmapOpen)}
+        >
+          <span class="text-xs font-semibold uppercase tracking-wide text-zinc-500 group-hover:text-zinc-300 transition-colors">
+            All Courses <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
+          </span>
+          <span class="text-[11px] text-zinc-600">{roadmap?.program || ''}</span>
+          <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-600 shrink-0 transition-transform {roadmapOpen && 'rotate-90'}" />
+        </button>
+        {#if roadmapOpen}
+          <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
+            <button
+              type="button"
+              class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
+                ? 'bg-zinc-800 text-zinc-100'
+                : 'text-zinc-500 hover:text-zinc-300'}"
+              onclick={() => (roadmapSort = 'groups')}
+            >
+              Module groups
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
+                ? 'bg-zinc-800 text-zinc-100'
+                : 'text-zinc-500 hover:text-zinc-300'}"
+              onclick={() => (roadmapSort = 'semesters')}
+            >
+              Semester
+            </button>
+          </div>
+        {/if}
       </div>
 
-      {#if roadmapSort === 'groups'}
-        <div class="space-y-5">
-          {#each roadmapGroups as g (g.name)}
-            <div>
-              <div class="flex items-center gap-2 mb-2">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
-                <span class="text-xs font-semibold text-zinc-300">{g.name}</span>
-                <span class="text-[11px] text-zinc-600 truncate">{g.requirement}</span>
+      {#if roadmapOpen}
+        {#if roadmapSort === 'groups'}
+          <div class="space-y-5">
+            {#each roadmapGroups as g (g.name)}
+              <div>
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+                  <span class="text-xs font-semibold text-zinc-300">{g.name}</span>
+                  <span class="text-[11px] text-zinc-600 truncate">{g.requirement}</span>
+                </div>
+                <div class="space-y-2">
+                  {#each g.list as c (c.id)}
+                    <CourseCard {...cardProps(c)} />
+                  {/each}
+                </div>
               </div>
-              <div class="space-y-2">
-                {#each g.list as c (c.id)}
-                  <CourseCard {...cardProps(c)} />
-                {/each}
+            {/each}
+          </div>
+        {:else}
+          <div class="space-y-5">
+            {#each roadmapSemesters as s (s.label)}
+              <div>
+                <p class="text-[11px] text-zinc-500 mb-2">{s.label} · {s.list.length}</p>
+                <div class="space-y-2">
+                  {#each s.list as c (c.id)}
+                    <CourseCard {...cardProps(c)} />
+                  {/each}
+                </div>
               </div>
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <div class="space-y-5">
-          {#each roadmapSemesters as s (s.label)}
-            <div>
-              <p class="text-[11px] text-zinc-500 mb-2">{s.label} · {s.list.length}</p>
-              <div class="space-y-2">
-                {#each s.list as c (c.id)}
-                  <CourseCard {...cardProps(c)} />
-                {/each}
-              </div>
-            </div>
-          {/each}
-        </div>
+            {/each}
+          </div>
+        {/if}
       {/if}
     </section>
   {:else}
