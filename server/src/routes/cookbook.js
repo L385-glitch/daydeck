@@ -6,7 +6,7 @@ import { db, setting, setSetting, delSetting } from '../db.js';
 import {
   DEFAULT_PREFS, CATEGORIES, DIETS, ALLERGENS, CUISINES, HEALTH_GOALS, ACTIVITY_LEVELS, PANTRY_SUGGESTIONS,
 } from '../data/recipes/index.js';
-import { fetchSummary } from './health.js';
+import { fetchSummary, getCachedSummary } from './health.js';
 
 // ---------------------------------------------------------------- prefs
 
@@ -38,14 +38,41 @@ function computeTargets(p) {
   return { kcal, protein: Math.round(w * perKg), source: 'computed' };
 }
 
+// KalTrack targets are display-only — never let a slow/offline KalTrack hold
+// up the cookbook (the prefs endpoint is on the critical load path).
+const KALTRACK_TARGET_TIMEOUT_MS = 2500;
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('KalTrack target lookup timed out')), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
 async function getTargets(prefs) {
+  // Fast path: reuse the Health page's warm cache (no network at all).
+  const cached = getCachedSummary();
+  if (cached && (cached.kcalTarget || cached.proteinTarget)) {
+    return { kcal: cached.kcalTarget, protein: cached.proteinTarget, source: 'kaltrack' };
+  }
+  // Cold path: try KalTrack, but bail out quickly and fall back to targets
+  // computed from the user's body metrics.
   try {
-    const s = await fetchSummary();
+    const s = await withTimeout(fetchSummary(), KALTRACK_TARGET_TIMEOUT_MS);
     if (s && (s.kcalTarget || s.proteinTarget)) {
       return { kcal: s.kcalTarget, protein: s.proteinTarget, source: 'kaltrack' };
     }
   } catch {
-    /* KalTrack not configured or offline — fall back to computed targets */
+    /* KalTrack not configured, offline or slow — fall back to computed */
   }
   return computeTargets(prefs);
 }

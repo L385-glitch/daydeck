@@ -11,6 +11,12 @@ const CACHE_MS = 60_000;
 
 let cache = { at: 0, data: null };
 
+/** The last successfully fetched summary (or null). Lets other routes reuse a
+ *  warm KalTrack result instead of triggering their own network call. */
+export function getCachedSummary() {
+  return cache.data;
+}
+
 function configuredUrl() {
   const fromSettings = (setting('kaltrack_url') || '').trim();
   return (fromSettings || ENV_URL).replace(/\/+$/, '');
