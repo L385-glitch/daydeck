@@ -79,11 +79,30 @@
     suggestions = sug.items;
   }
 
+  // Never let the page hang on "Loading…" forever: if the data doesn't arrive
+  // within this window, surface an error with a retry instead.
+  const LOAD_TIMEOUT_MS = 10000;
+  function withTimeout(promise, ms, message) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(message)), ms);
+      promise.then(
+        (v) => {
+          clearTimeout(t);
+          resolve(v);
+        },
+        (e) => {
+          clearTimeout(t);
+          reject(e);
+        },
+      );
+    });
+  }
+
   async function init() {
     loading = true;
     loadError = '';
     try {
-      await loadAll();
+      await withTimeout(loadAll(), LOAD_TIMEOUT_MS, 'The cookbook took too long to load');
     } catch (e) {
       loadError = e.message || 'Could not load the cookbook';
     } finally {
@@ -91,6 +110,16 @@
     }
   }
   init();
+
+  async function resetOnboarding() {
+    try {
+      await api.del('/api/cookbook/prefs');
+      showPrefs = false;
+      await init();
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
 
   async function likeToggle(recipe) {
     const nowLiked = !recipe.liked;
@@ -293,6 +322,7 @@
       {meta}
       {targets}
       onClose={() => (showPrefs = false)}
+      onReset={resetOnboarding}
       onSaved={(p, t) => {
         prefs = p;
         targets = t;

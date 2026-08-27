@@ -289,6 +289,14 @@ export default async function (app) {
     return { prefs, targets };
   });
 
+  // Reset onboarding: clears the saved preferences (and today's cached picks)
+  // so the setup wizard shows again. Recipes, likes and cook history are kept.
+  app.delete('/api/cookbook/prefs', () => {
+    delSetting('cookbook_prefs');
+    delSetting('cookbook_batch');
+    return { ok: true };
+  });
+
   // ----- recipes
   app.get('/api/cookbook/recipes', (req) => {
     const { category, search, liked, tag } = req.query;

@@ -3,11 +3,21 @@
   import PrefsFields from './PrefsFields.svelte';
   import { api } from '../../lib/api.js';
 
-  let { prefs, meta, targets, onClose, onSaved } = $props();
+  let { prefs, meta, targets, onClose, onSaved, onReset } = $props();
 
   let draft = $state(JSON.parse(JSON.stringify(prefs)));
   let saving = $state(false);
   let error = $state('');
+
+  function confirmReset() {
+    if (
+      confirm(
+        'Start over? Your saved preferences will be cleared and the setup wizard will appear again. Your recipes and likes are kept.',
+      )
+    ) {
+      onReset();
+    }
+  }
 
   async function save() {
     saving = true;
@@ -51,9 +61,12 @@
       <p class="mt-3 text-sm text-rose-400">{error}</p>
     {/if}
 
-    <div class="mt-6 flex justify-end gap-2">
-      <button class="btn" onclick={onClose}>Cancel</button>
-      <button class="btn btn-primary" disabled={saving} onclick={save}>{saving ? 'Saving…' : 'Save'}</button>
+    <div class="mt-6 flex items-center justify-between gap-2">
+      <button class="btn btn-danger text-xs" onclick={confirmReset}>Start over</button>
+      <div class="flex gap-2">
+        <button class="btn" onclick={onClose}>Cancel</button>
+        <button class="btn btn-primary" disabled={saving} onclick={save}>{saving ? 'Saving…' : 'Save'}</button>
+      </div>
     </div>
   </div>
 </div>
