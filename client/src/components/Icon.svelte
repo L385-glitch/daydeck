@@ -1,6 +1,6 @@
 <script>
   import { ICONS } from '../lib/icons.js';
-  let { name, cls = 'w-5 h-5' } = $props();
+  let { name, cls = 'w-5 h-5', title = null } = $props();
 </script>
 
 <svg
@@ -11,5 +11,6 @@
   stroke-width="2"
   stroke-linecap="round"
   stroke-linejoin="round"
-  aria-hidden="true"
+  aria-hidden={title ? undefined : true}
+  {title}
 >{@html ICONS[name] ?? ''}</svg>

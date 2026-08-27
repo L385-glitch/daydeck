@@ -1,7 +1,9 @@
 <script>
+  import Icon from '../../components/Icon.svelte';
   import { fmtTime, localDayIso, todayIso, relDay } from '../../lib/util.js';
+  import { weatherFor } from '../../lib/weather.js';
 
-  let { events } = $props();
+  let { events, weather = null } = $props();
   const today = todayIso();
   function dayHint(ev) {
     const day = localDayIso(new Date(ev.start));
@@ -14,8 +16,17 @@
     <p class="text-sm text-zinc-600 py-4 text-center">Nothing in the next 24 hours.</p>
   {/if}
   {#each events as ev (ev.uid + ev.start)}
+    {@const evDay = localDayIso(new Date(ev.start))}
     <div class="flex gap-3 rounded-lg px-2 py-2 hover:bg-zinc-800/40 -mx-2">
       <div class="w-16 shrink-0 text-right">
+        {#if weather && weather[evDay]}
+          {@const w = weatherFor(weather[evDay].code)}
+          <Icon
+            name={w.icon}
+            cls="w-3.5 h-3.5 {w.color} mb-0.5"
+            title={`${w.label} · ${weather[evDay].tmin}–${weather[evDay].tmax}°C`}
+          />
+        {/if}
         {#if dayHint(ev)}
           <p class="text-[10px] text-zinc-500 leading-tight mb-0.5">{dayHint(ev)}</p>
         {/if}

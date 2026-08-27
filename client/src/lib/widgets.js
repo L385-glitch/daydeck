@@ -4,7 +4,6 @@ import RoutinesWidget from '../components/widgets/RoutinesWidget.svelte';
 import TasksWidget from '../components/widgets/TasksWidget.svelte';
 import ShoppingWidget from '../components/widgets/ShoppingWidget.svelte';
 import StudyWidget from '../components/widgets/StudyWidget.svelte';
-import ProjectsWidget from '../components/widgets/ProjectsWidget.svelte';
 import NotesWidget from '../components/widgets/NotesWidget.svelte';
 import HealthWidget from '../components/widgets/HealthWidget.svelte';
 
@@ -53,13 +52,6 @@ export const WIDGETS = {
     component: StudyWidget,
     default: { w: 4, h: 5 },
     action: { href: '#/study', label: 'Study →' },
-  },
-  projects: {
-    title: 'Projects',
-    icon: 'projects',
-    component: ProjectsWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/projects', label: 'Projects →' },
   },
   notes: {
     title: 'Notes',

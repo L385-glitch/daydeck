@@ -39,9 +39,9 @@
   let studyItems = $state([]);
   let studyCourses = $state([]);
   let studySummary = $state(null);
-  let projectList = $state([]);
   let noteList = $state([]);
   let health = $state(null);
+  let weather = $state(null);
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -154,10 +154,6 @@
     studySummary = summary;
   }
 
-  async function loadProjects() {
-    projectList = (await api.get('/api/projects')).filter((p) => p.status !== 'done').slice(0, 5);
-  }
-
   async function loadNotes() {
     noteList = (await api.get('/api/notes')).slice(0, 5);
   }
@@ -169,6 +165,9 @@
       const jobs = [];
       if (has('schedule')) jobs.push(loadSchedule());
       if (has('week')) jobs.push(loadWeek());
+      if (has('schedule') || has('week')) {
+        jobs.push(api.get('/api/weather').then((r) => (weather = r.days)).catch(() => (weather = null)));
+      }
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
       if (has('tasks')) {
         jobs.push(
@@ -179,7 +178,6 @@
         jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
       }
       if (has('study')) jobs.push(loadStudy());
-      if (has('projects')) jobs.push(loadProjects());
       if (has('notes')) jobs.push(loadNotes());
       if (has('health')) {
         jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
@@ -301,12 +299,13 @@
             weekStart={weekStart}
             weekEvents={weekEvents}
             {today}
+            weather={weather}
             onShift={shiftWeek}
             onThisWeek={goThisWeek}
             onOpenDay={openDay}
           />
         {:else if item.id === 'schedule'}
-          <M {events} />
+          <M {events} {weather} />
         {:else if item.id === 'routines'}
           <M {routines} onToggle={toggleRoutine} />
         {:else if item.id === 'tasks'}
@@ -315,8 +314,6 @@
           <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
           <M entries={studyEntries} summary={studySummary} />
-        {:else if item.id === 'projects'}
-          <M projects={projectList} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'health'}

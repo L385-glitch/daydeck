@@ -6,14 +6,14 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 
 | Module | What it does |
 |---|---|
-| **Today** | One-glance overview: today's calendar events, open tasks, routines due today, open study deadlines |
+| **Today** | One-glance overview: today's calendar events (with per-day weather icons), open tasks, routines due today, open study deadlines |
 | **Calendar** | Month view fed by **multiple ICS calendar feeds** (Google & friends, no OAuth), per-calendar colors + filters |
 | **Tasks** | Priority + due-date to-do list with one-tap completion |
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
 | **Shopping** | Simple list with bulk "clear bought" |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, open-item summary |
-| **Projects** | Long-running projects (home server, study stuff) with status, progress and links |
+| **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
 
 ## Architecture
 
@@ -37,7 +37,7 @@ Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQ
 │       ├── index.js # entrypoint (static hosting, listen)
 │       ├── db.js    # schema + helpers
 │       ├── ics.js   # ICS parser, recurrence, Google feed polling
-│       └── routes/  # tasks, routines, shopping, notes, study, projects, settings
+│       └── routes/  # tasks, routines, shopping, notes, study, health, weather, settings
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
 ├── .github/workflows/docker.yml  CI: builds & pushes the image to GHCR on every push to main
@@ -134,17 +134,26 @@ Add as many calendars as you like — each is just an ICS feed URL.
 >
 > On the **Calendar** page, each calendar's events are colored and the legend chips let you hide/show individual calendars. Your existing single `calendar_url` is migrated automatically to a calendar row on first start.
 
-## Health widget (KalTrack bridge)
+## Health (KalTrack bridge)
 
-The **Health** widget on the Today page shows today's protein and calorie
-intake, live, from a separate [KalTrack](https://github.com/L385-glitch/kaltrack)
-instance. Set the KalTrack URL in the app UI under **Settings → KalTrack**
-(includes a Test button), or via the `KALTRACK_URL` environment variable as a
-fallback (e.g. `http://100.99.134.99:8770`); `KALTRACK_USER` picks the profile
-to read (default `Luca`). Daydeck polls KalTrack at most once per minute and
-shows the profile's protein/energy totals against its targets. If KalTrack is
-down, the widget just shows "KalTrack offline" — everything else in Daydeck
-keeps working.
+The **Health** page and the **Health** widget on the Today page show today's
+protein and calorie intake, live, from a separate
+[KalTrack](https://github.com/L385-glitch/kaltrack) instance. Set the KalTrack
+URL in the app UI under **Settings → KalTrack** (includes a Test button), or
+via the `KALTRACK_URL` environment variable as a fallback (e.g.
+`http://100.99.134.99:8770`); `KALTRACK_USER` picks the profile to read
+(default `Luca`). Daydeck polls KalTrack at most once per minute and shows the
+profile's protein/energy totals against its targets. If KalTrack is down, the
+widget just shows "KalTrack offline" — everything else in Daydeck keeps
+working.
+
+## Weather
+
+The **Schedule** and **This week** widgets on the Today page show a small
+weather icon for each day (hover for label + temperature range). Forecasts come
+from [Open-Meteo](https://open-meteo.com) (free, no API key) for the location
+set via `WEATHER_LAT` / `WEATHER_LON` (defaults to Muttenz, CH) and are cached
+for an hour. If the service is unreachable the icons simply don't show.
 
 ## Configuration (environment variables)
 
@@ -158,6 +167,8 @@ keeps working.
 | `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://100.99.134.99:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
 | `KALTRACK_USER` | `Luca` | KalTrack profile name the Health widget reads |
 | `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
+| `WEATHER_LAT` | `47.5167` | Latitude for the daily weather forecast (Open-Meteo) |
+| `WEATHER_LON` | `7.6500` | Longitude for the daily weather forecast (Open-Meteo) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
 | `PUBLIC_DIR` | `client/dist` | Path to the built frontend (auto-detected) |
 

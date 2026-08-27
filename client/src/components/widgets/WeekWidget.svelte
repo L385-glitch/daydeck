@@ -1,8 +1,9 @@
 <script>
   import Icon from '../../components/Icon.svelte';
   import { weekDays, localDayIso, fmtTime, isoDate, addDays, WEEKDAYS } from '../../lib/util.js';
+  import { weatherFor } from '../../lib/weather.js';
 
-  let { weekStart, weekEvents, today, onShift, onThisWeek, onOpenDay } = $props();
+  let { weekStart, weekEvents, today, weather = null, onShift, onThisWeek, onOpenDay } = $props();
 
   // Phones: 5 day columns instead of 7 so calendar entries stay readable
   const mobileQuery = window.matchMedia('(max-width: 767px)');
@@ -70,6 +71,14 @@
           >
             {d.date.getDate()}
           </span>
+          {#if weather && weather[d.iso]}
+            {@const w = weatherFor(weather[d.iso].code)}
+            <Icon
+              name={w.icon}
+              cls="w-3.5 h-3.5 {w.color}"
+              title={`${w.label} · ${weather[d.iso].tmin}–${weather[d.iso].tmax}°C`}
+            />
+          {/if}
         </span>
         {#each dayEvents.slice(0, 3) as ev (ev.uid + ev.start)}
           <span

@@ -11,7 +11,7 @@
   import Routines from '../pages/Routines.svelte';
   import Shopping from '../pages/Shopping.svelte';
   import Study from '../pages/Study.svelte';
-  import Projects from '../pages/Projects.svelte';
+  import Health from '../pages/Health.svelte';
   import Notes from '../pages/Notes.svelte';
   import Settings from '../pages/Settings.svelte';
 
@@ -138,8 +138,8 @@
           <Shopping />
         {:else if page === 'study'}
           <Study />
-        {:else if page === 'projects'}
-          <Projects />
+        {:else if page === 'health'}
+          <Health />
         {:else if page === 'notes'}
           <Notes />
         {:else if page === 'settings'}
