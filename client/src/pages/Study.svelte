@@ -22,8 +22,7 @@
   const STATUS_META = [
     { v: 'passed', label: 'Passed', color: '#10b981' },
     { v: 'failed', label: 'Failed', color: '#ef4444' },
-    { v: 'active', label: 'In progress', color: '#6366f1' },
-    { v: 'planned', label: 'Planned', color: '#71717a' },
+    { v: 'active', label: 'Active', color: '#6366f1' },
   ];
 
   const R = 40;

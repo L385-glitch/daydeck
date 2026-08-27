@@ -43,7 +43,6 @@
     </button>
     {#if open}
       <select class="input !py-1 text-xs" value={course.status} onchange={(e) => onStatus(e.target.value)} aria-label="Status">
-        <option value="planned">planned</option>
         <option value="active">active</option>
         <option value="passed">passed</option>
         <option value="failed">failed</option>

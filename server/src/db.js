@@ -196,6 +196,9 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
 // Migration: rename "SoSe" semester labels to "FS" (Frühjahrssemester)
 db.prepare("UPDATE courses SET semester = REPLACE(semester, 'SoSe', 'FS') WHERE semester LIKE 'SoSe%'").run();
 
+// Migration: drop the "planned" status — every not-yet-completed course is "active"
+db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run();
+
 // Seed the study plan roadmap (idempotent: keyed on name within source='roadmap')
 {
   const existing = new Set(
@@ -203,7 +206,7 @@ db.prepare("UPDATE courses SET semester = REPLACE(semester, 'SoSe', 'FS') WHERE 
   );
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
   const ins = db.prepare(
-    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, 'planned', 'roadmap', ?, ?)"
+    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?)"
   );
   let added = 0;
   for (const c of ROADMAP.courses) {

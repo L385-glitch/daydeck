@@ -70,6 +70,9 @@
     })
   );
 
+  // Study widget: courses the user is currently taking (for the add-task dropdown).
+  const activeStudyCourses = $derived(studyCourses.filter((c) => c.source !== 'roadmap' && c.status === 'active'));
+
   // Study widget: open items (API already sorts nearest-due first) joined with their course.
   const studyEntries = $derived.by(() => {
     const byId = new Map(studyCourses.map((c) => [c.id, c]));
@@ -152,6 +155,11 @@
     studyItems = items;
     studyCourses = courses;
     studySummary = summary;
+  }
+
+  async function addStudyItem({ courseId, title, due }) {
+    await api.post('/api/study/items', { course_id: courseId, title, kind: 'task', due });
+    loadStudy();
   }
 
   async function loadNotes() {
@@ -313,7 +321,7 @@
         {:else if item.id === 'shopping'}
           <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
-          <M entries={studyEntries} summary={studySummary} />
+          <M entries={studyEntries} summary={studySummary} courses={activeStudyCourses} onAdd={addStudyItem} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'health'}

@@ -1,7 +1,7 @@
 import { db, getCalendar, studyCalendarId } from '../db.js';
 import { ROADMAP } from '../data/roadmap.js';
 
-const COURSE_STATUSES = new Set(['planned', 'active', 'passed', 'failed']);
+const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
 const ITEM_KINDS = new Set(['task', 'deadline', 'exam']);
 const COURSE_COLORS = [
   '#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444',
@@ -140,6 +140,34 @@ function semesterKey(semester) {
   return m[1].toUpperCase() === 'HS' ? year * 2 : year * 2 + 1;
 }
 
+/** FHNW semester label for today, e.g. "HS 26" (Aug–Dec) or "FS 27" (Jan–Jul). */
+export function currentSemesterLabel() {
+  return semesterForDate(new Date().toISOString().slice(0, 10));
+}
+
+/**
+ * Auto-detect the courses of the current semester: every calendar course whose
+ * semester matches today's semester and that is not yet passed/failed becomes
+ * active. Old courses keep their status until the user marks them passed or
+ * failed. Runs on startup and before every course list, so the switch happens
+ * on the first page load after a semester begins. Returns the number of
+ * courses set to active.
+ */
+export function activateCurrentSemester() {
+  const key = semesterKey(currentSemesterLabel());
+  const upd = db.prepare("UPDATE courses SET status = 'active' WHERE id = ?");
+  let n = 0;
+  for (const r of db
+    .prepare("SELECT id, semester FROM courses WHERE source = 'calendar' AND status NOT IN ('passed', 'failed')")
+    .all()) {
+    if (semesterKey(r.semester) === key) {
+      upd.run(r.id);
+      n++;
+    }
+  }
+  return n;
+}
+
 export default async function (app) {
   // Overview numbers for the header + charts
   app.get('/api/study/summary', () => {
@@ -150,7 +178,7 @@ export default async function (app) {
       .prepare('SELECT COUNT(*) AS n FROM study_items WHERE done = 0 AND due IS NOT NULL AND due >= ? AND due <= ?')
       .get(today, inWeek).n;
     const total = db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar'").get().n;
-    const buckets = { planned: 0, active: 0, passed: 0, failed: 0 };
+    const buckets = { active: 0, passed: 0, failed: 0 };
     const semMap = new Map();
     for (const r of db
       .prepare("SELECT status, semester, COUNT(*) AS n FROM courses WHERE source = 'calendar' GROUP BY status, semester")
@@ -158,7 +186,7 @@ export default async function (app) {
       if (r.status in buckets) buckets[r.status] += r.n;
       const key = semesterKey(r.semester);
       if (!semMap.has(key)) {
-        semMap.set(key, { key, semester: r.semester || '', planned: 0, active: 0, passed: 0, failed: 0, total: 0 });
+        semMap.set(key, { key, semester: r.semester || '', active: 0, passed: 0, failed: 0, total: 0 });
       }
       const s = semMap.get(key);
       if (r.status in s) s[r.status] += r.n;
@@ -227,6 +255,9 @@ export default async function (app) {
   });
 
   app.get('/api/study/courses', () => {
+    // Idempotent: (re)activates the current semester's courses, so the switch
+    // happens on the first page load after a semester begins.
+    activateCurrentSemester();
     const rows = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
     const byId = new Map(rows.map((r) => [r.id, r]));
     // A calendar course inherits its module group + color from the linked plan
@@ -368,5 +399,12 @@ export default async function (app) {
     if (n) console.log(`[study] linked ${n} calendar course(s) to their study-plan course`);
   } catch (e) {
     console.error('[study] backfill link failed:', e.message);
+  }
+  // Activate the current semester's courses (no-op if already done).
+  try {
+    const n = activateCurrentSemester();
+    if (n) console.log(`[study] activated ${n} course(s) for ${currentSemesterLabel()}`);
+  } catch (e) {
+    console.error('[study] semester activation failed:', e.message);
   }
 }
