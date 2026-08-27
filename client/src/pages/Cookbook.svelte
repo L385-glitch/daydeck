@@ -12,6 +12,7 @@
   let targets = $state(null);
   let meta = $state(null);
   let loading = $state(true);
+  let loadError = $state('');
 
   let suggestions = $state([]);
   let recipes = $state([]);
@@ -80,8 +81,11 @@
 
   async function init() {
     loading = true;
+    loadError = '';
     try {
       await loadAll();
+    } catch (e) {
+      loadError = e.message || 'Could not load the cookbook';
     } finally {
       loading = false;
     }
@@ -150,7 +154,14 @@
   }
 </script>
 
-{#if loading || !prefs}
+{#if loading}
+  <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+{:else if loadError}
+  <div class="py-10 text-center">
+    <p class="text-sm text-red-600 mb-4">{loadError}</p>
+    <button class="btn btn-primary" onclick={init}>Try again</button>
+  </div>
+{:else if !prefs}
   <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
 {:else if !prefs.onboarded}
   <Onboarding {prefs} {meta} onDone={init} />
