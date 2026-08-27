@@ -36,7 +36,7 @@ function localToday() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-async function fetchSummary(baseUrl) {
+export async function fetchSummary(baseUrl) {
   const users = await kaltrack('/api/users', {}, baseUrl);
   const user = users.find((u) => String(u.name || '').trim().toLowerCase() === KALTRACK_USER.toLowerCase());
   if (!user) throw new Error(`profile "${KALTRACK_USER}" not found in KalTrack`);

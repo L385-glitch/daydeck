@@ -10,7 +10,8 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Calendar** | Month view fed by **multiple ICS calendar feeds** (Google & friends, no OAuth), per-calendar colors + filters |
 | **Tasks** | Priority + due-date to-do list with one-tap completion |
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
-| **Shopping** | Simple list with bulk "clear bought" |
+| **Shopping** | Simple list with bulk "clear bought"; cookbook recipes add their ingredients automatically |
+| **Cookbook** | Personal recipe library + daily meal suggestions tuned to your diet, allergies and taste; one-tap shopping lists and a fullscreen cooking mode |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, open-item summary |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
@@ -37,7 +38,8 @@ Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQ
 │       ├── index.js # entrypoint (static hosting, listen)
 │       ├── db.js    # schema + helpers
 │       ├── ics.js   # ICS parser, recurrence, Google feed polling
-│       └── routes/  # tasks, routines, shopping, notes, study, health, weather, settings
+│       ├── data/    # curated seed recipes (cookbook)
+│       └── routes/  # tasks, routines, shopping, cookbook, notes, study, health, weather, settings
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
 ├── .github/workflows/docker.yml  CI: builds & pushes the image to GHCR on every push to main
@@ -147,6 +149,29 @@ profile's protein/energy totals against its targets. If KalTrack is down, the
 widget just shows "KalTrack offline" — everything else in Daydeck keeps
 working.
 
+## Cookbook
+
+The **Cookbook** tab is a personal meal planner:
+
+- **Onboarding** (first visit, editable later under *Preferences*): health goal +
+  body metrics (drives calorie/protein targets via Mifflin-St Jeor — or your
+  KalTrack targets when configured), meals you eat, snacks, diet, allergies,
+  max cook time, favorite cuisines, a "never cook" list, pantry staples and a
+  seasonal preference.
+- **Daily suggestions**: 2 ideas per meal slot (plus snacks), deterministic per
+  day, scored by likes, favorite cuisines, seasonality and "don't repeat what I
+  cooked recently". Hard filters (diet, derived allergens, never-list, max
+  time) are always applied. *Shuffle* draws a fresh batch.
+- **Recipe library**: ~60 curated seed recipes plus your own (add/edit/delete
+  via the form — seed recipes can be liked and cooked but not modified).
+- **Shopping integration**: "+ List" on any recipe aggregates its ingredients
+  (scaled to servings, pantry staples excluded, optional items skipped) into
+  the Shopping list; items are tagged with a `recipe` chip and their source
+  recipe in the note.
+- **Cooking mode**: fullscreen view with an ingredient checklist and step-by-
+  step guide; *Done* logs the meal in the cook log (which feeds the
+  no-repeat scoring).
+
 ## Weather
 
 The **Schedule** and **This week** widgets on the Today page show a small
@@ -202,4 +227,5 @@ du -sh data/                       # check DB size
 - Push/reminders (local notifications on open clients)
 - Recurring tasks + subtasks
 - Study: exam countdowns on the Today page, per-semester filter views
+- Cookbook: weekly meal plan, meal-prep batch lists, one-tap "log to KalTrack"
 - Export/backup endpoint (download `app.db` from the app)

@@ -4,6 +4,7 @@ export const NAV = [
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
   { id: 'routines', label: 'Routines', icon: 'routines' },
   { id: 'shopping', label: 'Shopping', icon: 'shopping' },
+  { id: 'cookbook', label: 'Cookbook', icon: 'book' },
   { id: 'study', label: 'Study', icon: 'study' },
   { id: 'health', label: 'Health', icon: 'heart' },
   { id: 'notes', label: 'Notes', icon: 'notes' },

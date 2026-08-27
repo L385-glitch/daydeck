@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROADMAP } from './data/roadmap.js';
+import { SEED_RECIPES } from './data/recipes/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.DATA_DIR
@@ -130,9 +131,45 @@ CREATE TABLE IF NOT EXISTS calendars (
   created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS recipes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  emoji       TEXT NOT NULL DEFAULT '🍽️',
+  category    TEXT NOT NULL DEFAULT 'dinner',
+  diet        TEXT NOT NULL DEFAULT '[]',
+  ingredients TEXT NOT NULL DEFAULT '[]',
+  steps       TEXT NOT NULL DEFAULT '[]',
+  time        INTEGER NOT NULL DEFAULT 30,
+  servings    INTEGER NOT NULL DEFAULT 2,
+  kcal        INTEGER,
+  protein     REAL,
+  carbs       REAL,
+  fat         REAL,
+  tags        TEXT NOT NULL DEFAULT '[]',
+  season      TEXT NOT NULL DEFAULT 'all',
+  source      TEXT NOT NULL DEFAULT 'seed',
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS recipe_likes (
+  recipe_id INTEGER PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
+  liked_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS cook_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  recipe_id  INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  date       TEXT NOT NULL,
+  servings   INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
+CREATE INDEX IF NOT EXISTS idx_recipes_category ON recipes(category);
+CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
 `);
 
 // Migration: old single-calendar schema (events without calendar_id)
@@ -191,6 +228,35 @@ CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
   const cols = new Set(db.prepare("PRAGMA table_info(routines)").all().map((c) => c.name));
   if (!cols.has('repeat_count')) db.exec('ALTER TABLE routines ADD COLUMN repeat_count INTEGER');
   if (!cols.has('repeat_period')) db.exec('ALTER TABLE routines ADD COLUMN repeat_period TEXT');
+}
+
+// Migration: shopping_items — source tag (e.g. items added by the cookbook)
+{
+  const cols = new Set(db.prepare("PRAGMA table_info(shopping_items)").all().map((c) => c.name));
+  if (!cols.has('source')) db.exec("ALTER TABLE shopping_items ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+}
+
+// Seed the cookbook (idempotent: keyed on recipe name)
+{
+  const existing = new Set(db.prepare('SELECT name FROM recipes').all().map((r) => r.name.toLowerCase()));
+  const ins = db.prepare(
+    `INSERT INTO recipes (name, description, emoji, category, diet, ingredients, steps, time, servings, kcal, protein, carbs, fat, tags, season, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed')`
+  );
+  let added = 0;
+  for (const r of SEED_RECIPES) {
+    if (existing.has(r.name.toLowerCase())) continue;
+    ins.run(
+      r.name, r.desc || '', r.emoji || '🍽️', r.cat || 'dinner',
+      JSON.stringify(r.diet || []),
+      JSON.stringify((r.ing || []).map(([name, qty, unit, opt]) => ({ name, qty, unit, optional: opt === 'opt' }))),
+      JSON.stringify(r.steps || []),
+      r.time ?? 30, r.serv ?? 2, r.kcal ?? null, r.prot ?? null, r.carbs ?? null, r.fat ?? null,
+      JSON.stringify(r.tags || []), r.season || 'all',
+    );
+    added++;
+  }
+  if (added) console.log(`[db] seeded ${added} cookbook recipes`);
 }
 
 // Migration: rename "SoSe" semester labels to "FS" (Frühjahrssemester)

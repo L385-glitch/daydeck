@@ -10,6 +10,7 @@
   import Tasks from '../pages/Tasks.svelte';
   import Routines from '../pages/Routines.svelte';
   import Shopping from '../pages/Shopping.svelte';
+  import Cookbook from '../pages/Cookbook.svelte';
   import Study from '../pages/Study.svelte';
   import Health from '../pages/Health.svelte';
   import Notes from '../pages/Notes.svelte';
@@ -136,6 +137,8 @@
           <Routines />
         {:else if page === 'shopping'}
           <Shopping />
+        {:else if page === 'cookbook'}
+          <Cookbook />
         {:else if page === 'study'}
           <Study />
         {:else if page === 'health'}

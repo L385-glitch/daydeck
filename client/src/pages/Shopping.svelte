@@ -77,7 +77,15 @@
             onclick={() => toggle(i)}
           ></button>
           <span class="flex-1 min-w-0">
-            <span class="text-sm text-zinc-200">{i.title}</span>
+            <span class="text-sm text-zinc-200 inline-flex items-center gap-1.5">
+              {i.title}
+              {#if i.source === 'cookbook'}
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400" title="Added from cookbook">
+                  <Icon name="book" cls="w-3 h-3" />
+                  recipe
+                </span>
+              {/if}
+            </span>
             {#if i.note}
               <span class="block text-xs text-zinc-500 truncate">{i.note}</span>
             {/if}
