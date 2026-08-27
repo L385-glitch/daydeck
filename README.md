@@ -134,6 +134,16 @@ Add as many calendars as you like — each is just an ICS feed URL.
 >
 > On the **Calendar** page, each calendar's events are colored and the legend chips let you hide/show individual calendars. Your existing single `calendar_url` is migrated automatically to a calendar row on first start.
 
+## Health widget (KalTrack bridge)
+
+The **Health** widget on the Today page shows today's protein and calorie
+intake, live, from a separate [KalTrack](https://github.com/L385-glitch/kaltrack)
+instance. Point `KALTRACK_URL` at the KalTrack container (host IP + port, e.g.
+`http://192.168.68.7:8770`) and `KALTRACK_USER` at the profile to read (default
+`Luca`). Daydeck polls KalTrack at most once per minute and shows the profile's
+protein/energy totals against its targets. If KalTrack is down, the widget just
+shows "KalTrack offline" — everything else in Daydeck keeps working.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Purpose |
@@ -143,6 +153,9 @@ Add as many calendars as you like — each is just an ICS feed URL.
 | `DATA_DIR` | `/data` | Where `app.db` lives (back this volume up!) |
 | `TZ` | — | Timezone for container logs (cosmetic) |
 | `CAL_SYNC_MINUTES` | `5` | Google Calendar poll interval |
+| `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://192.168.68.7:8770`). Empty = Health widget disabled |
+| `KALTRACK_USER` | `Luca` | KalTrack profile name the Health widget reads |
+| `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
 | `PUBLIC_DIR` | `client/dist` | Path to the built frontend (auto-detected) |
 

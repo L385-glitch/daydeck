@@ -41,6 +41,7 @@
   let studySummary = $state(null);
   let projectList = $state([]);
   let noteList = $state([]);
+  let health = $state(null);
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -180,6 +181,9 @@
       if (has('study')) jobs.push(loadStudy());
       if (has('projects')) jobs.push(loadProjects());
       if (has('notes')) jobs.push(loadNotes());
+      if (has('health')) {
+        jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
+      }
       await Promise.all(jobs);
     } finally {
       loading = false;
@@ -315,6 +319,8 @@
           <M projects={projectList} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
+        {:else if item.id === 'health'}
+          <M data={health} />
         {/if}
       {/snippet}
     </Dashboard>

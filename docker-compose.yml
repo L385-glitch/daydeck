@@ -8,6 +8,10 @@ services:
     environment:
       - TZ=Europe/Vienna            # adjust to your timezone (cosmetic, logs only)
       - CAL_SYNC_MINUTES=5
+      # KalTrack bridge (Health widget) — host IP + port of the kaltrack container
+      - KALTRACK_URL=http://192.168.68.7:8770
+      - KALTRACK_USER=Luca
+      - KALTRACK_TOKEN=
     volumes:
       - ./data:/data
     restart: unless-stopped

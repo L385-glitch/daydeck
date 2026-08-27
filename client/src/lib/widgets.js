@@ -6,6 +6,7 @@ import ShoppingWidget from '../components/widgets/ShoppingWidget.svelte';
 import StudyWidget from '../components/widgets/StudyWidget.svelte';
 import ProjectsWidget from '../components/widgets/ProjectsWidget.svelte';
 import NotesWidget from '../components/widgets/NotesWidget.svelte';
+import HealthWidget from '../components/widgets/HealthWidget.svelte';
 
 /**
  * All widgets available on the Today page.
@@ -66,6 +67,12 @@ export const WIDGETS = {
     component: NotesWidget,
     default: { w: 4, h: 5 },
     action: { href: '#/notes', label: 'Notes →' },
+  },
+  health: {
+    title: 'Health',
+    icon: 'heart',
+    component: HealthWidget,
+    default: { w: 4, h: 4 },
   },
 };
 

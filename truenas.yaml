@@ -36,6 +36,10 @@ services:
     environment:
       - TZ=Europe/Vienna
       - CAL_SYNC_MINUTES=5
+      # KalTrack bridge (Health widget) — host IP + port of the kaltrack container
+      - KALTRACK_URL=http://192.168.68.7:8770
+      - KALTRACK_USER=Luca
+      - KALTRACK_TOKEN=
     volumes:
       # Existing data from the old deployment - do not delete this folder
       - /mnt/pool1/Apps/daydeck/data:/data
