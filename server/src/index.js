@@ -26,15 +26,26 @@ const PUBLIC_DIR = process.env.PUBLIC_DIR
 
 const hasClient = fs.existsSync(path.join(PUBLIC_DIR, 'index.html'));
 if (hasClient) {
-  await app.register(fastifyStatic, { root: PUBLIC_DIR, index: false });
-  app.get('/', (req, reply) =>
-    reply.type('text/html').send(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'))),
-  );
+  // Hashed assets are content-addressed → cache forever. index.html is served
+  // separately (below) with no-cache so a new deploy is always picked up.
+  await app.register(fastifyStatic, {
+    root: PUBLIC_DIR,
+    index: false,
+    cacheControl: true,
+    maxAge: '365d',
+    immutable: true,
+  });
+  const sendIndex = (reply) =>
+    reply
+      .type('text/html')
+      .header('Cache-Control', 'no-cache')
+      .send(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html')));
+  app.get('/', (req, reply) => sendIndex(reply));
   app.setNotFoundHandler((req, reply) => {
     if (req.url.split('?')[0].startsWith('/api/')) {
       return reply.code(404).send({ error: 'not found' });
     }
-    return reply.type('text/html').send(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html')));
+    return sendIndex(reply);
   });
 } else {
   app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: 'not found' }));

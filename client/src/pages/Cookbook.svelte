@@ -276,7 +276,7 @@
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {#each filtered as r (r.id)}
             <RecipeCard
-              {r}
+              recipe={r}
               onDetail={() => openDetail(r)}
               onCook={(rec) => startCook(rec)}
               onLike={likeToggle}
