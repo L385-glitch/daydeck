@@ -165,6 +165,14 @@ CREATE TABLE IF NOT EXISTS cook_log (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS notifications (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  key     TEXT NOT NULL UNIQUE,
+  title   TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  sent_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);

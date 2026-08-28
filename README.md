@@ -15,6 +15,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, open-item summary |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
+| **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
 ## Architecture
 
@@ -26,8 +27,11 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 
 ```
 Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQLite)
-                                           │
-                                           └──► your ICS calendar feeds (outbound HTTPS, 5-min poll)
+                                            │
+                                            ├──► your ICS calendar feeds (outbound HTTPS, 5-min poll)
+                                            └──► ntfy container (localhost:2020, push reminders)
+                                                      ▲
+iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
 ```
 
 ## Repository layout
@@ -36,10 +40,11 @@ Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQ
 ├── server/          Fastify API + SQLite + ICS sync
 │   └── src/
 │       ├── index.js # entrypoint (static hosting, listen)
-│       ├── db.js    # schema + helpers
-│       ├── ics.js   # ICS parser, recurrence, Google feed polling
-│       ├── data/    # curated seed recipes (cookbook)
-│       └── routes/  # tasks, routines, shopping, cookbook, notes, study, health, weather, settings
+│   ├── db.js    # schema + helpers
+│   ├── ics.js   # ICS parser, recurrence, Google feed polling
+│   ├── notify.js# ntfy push reminders (due/overdue checks + poller)
+│   ├── data/    # curated seed recipes (cookbook)
+│   └── routes/  # tasks, routines, shopping, cookbook, notes, study, health, weather, settings, notifications
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
 ├── .github/workflows/docker.yml  CI: builds & pushes the image to GHCR on every push to main
@@ -149,6 +154,31 @@ profile's protein/energy totals against its targets. If KalTrack is down, the
 widget just shows "KalTrack offline" — everything else in Daydeck keeps
 working.
 
+## Notifications (iPhone via ntfy)
+
+Daydeck pushes reminders to your iPhone for every **task** and **study
+deadline** that is *due today*, *due within the next hour* or *overdue* —
+once per item (it remembers what it already announced, so recurring tasks
+that roll forward get one fresh reminder each). No Apple developer account
+needed: it goes through
+[ntfy](https://ntfy.sh), a tiny open-source push server that ships as a
+second container in the compose files.
+
+**Setup (one time)**
+
+1. Deploy — the `ntfy` container starts automatically next to daydeck
+   (port 2020 on your TrueNAS).
+2. On your iPhone: install the free **ntfy** app (App Store) → *add server*
+   → `http://<your-TrueNAS-Tailscale-IP>:2020` → subscribe to the topic.
+3. In daydeck: **Settings → Notifications (iPhone)** → the topic is
+   pre-filled (copy it into the ntfy app), tick *Enabled*, **Save**, then
+   **Send test**. A notification on your phone = it works.
+
+The ntfy URL is set to `http://ntfy:2020` (the container name) by default;
+change it in Settings if you run ntfy elsewhere. Checks run every 15
+minutes (`NOTIFY_CHECK_MINUTES`). If ntfy is unreachable, the error shows up
+in the Settings card and retries on the next tick — nothing else is affected.
+
 ## Cookbook
 
 The **Cookbook** tab is a personal meal planner:
@@ -189,6 +219,9 @@ for an hour. If the service is unreachable the icons simply don't show.
 | `DATA_DIR` | `/data` | Where `app.db` lives (back this volume up!) |
 | `TZ` | — | Timezone for container logs (cosmetic) |
 | `CAL_SYNC_MINUTES` | `5` | Google Calendar poll interval |
+| `NTFY_URL` | `http://ntfy:2020` | ntfy server base URL (fallback for Settings → Notifications) |
+| `NTFY_TOPIC` | *(empty)* | ntfy topic (fallback for Settings → Notifications) |
+| `NOTIFY_CHECK_MINUTES` | `15` | How often due/overdue tasks are checked for a push reminder |
 | `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://100.99.134.99:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
 | `KALTRACK_USER` | `Luca` | KalTrack profile name the Health widget reads |
 | `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
@@ -224,7 +257,6 @@ du -sh data/                       # check DB size
 ## Roadmap ideas
 
 - OAuth-based Google Calendar (replace ICS polling)
-- Push/reminders (local notifications on open clients)
 - Recurring tasks + subtasks
 - Study: exam countdowns on the Today page, per-semester filter views
 - Cookbook: weekly meal plan, meal-prep batch lists, one-tap "log to KalTrack"

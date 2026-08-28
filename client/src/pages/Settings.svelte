@@ -30,19 +30,72 @@
   let cbResetting = $state(false);
   let cbMsg = $state('');
 
+  let ntEnabled = $state(false);
+  let ntUrl = $state('');
+  let ntTopic = $state('');
+  let ntDefaultUrl = $state('http://ntfy:2020');
+  let ntSaving = $state(false);
+  let ntTesting = $state(false);
+  let ntMsg = $state('');
+  let ntLastSent = $state(null);
+  let ntLastError = $state(null);
+
   async function load() {
-    const [cals, st, kt] = await Promise.all([
+    const [cals, st, kt, nt] = await Promise.all([
       api.get('/api/calendars'),
       api.get('/api/calendar/status'),
       api.get('/api/health/config'),
+      api.get('/api/notifications'),
     ]);
     calendars = cals;
     status = st;
     ktUrl = kt.url || '';
     ktEnvUrl = kt.env_url || '';
     ktUser = kt.user;
+    ntEnabled = nt.enabled;
+    ntUrl = nt.url || nt.env_url || nt.default_url || '';
+    ntTopic = nt.topic || '';
+    ntDefaultUrl = nt.default_url;
+    ntLastSent = nt.last_sent;
+    ntLastError = nt.last_error;
+    if (!ntTopic) ntTopic = suggestTopic();
   }
   load();
+
+  function suggestTopic() {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return 'daydeck-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function saveNt() {
+    ntSaving = true;
+    ntMsg = '';
+    try {
+      await api.patch('/api/notifications', { enabled: ntEnabled, url: ntUrl.trim(), topic: ntTopic.trim() });
+      ntMsg = 'Saved.';
+      const nt = await api.get('/api/notifications');
+      ntLastSent = nt.last_sent;
+      ntLastError = nt.last_error;
+    } catch (e) {
+      ntMsg = `Failed: ${e.message}`;
+    } finally {
+      ntSaving = false;
+    }
+  }
+
+  async function testNt() {
+    ntTesting = true;
+    ntMsg = '';
+    try {
+      await api.post('/api/notifications/test');
+      ntMsg = 'Test notification sent — check your phone.';
+    } catch (e) {
+      ntMsg = `Failed: ${e.message}`;
+    } finally {
+      ntTesting = false;
+    }
+  }
 
   async function saveKtUrl() {
     ktSaving = true;
@@ -362,6 +415,59 @@
     {#if ktMsg}
       <p class="mt-2 text-xs {ktMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ktMsg}</p>
     {/if}
+  </div>
+
+  <div class="card mt-6 p-5">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-zinc-200">Notifications (iPhone)</h2>
+      <label class="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
+        <input type="checkbox" class="accent-indigo-500" bind:checked={ntEnabled} />
+        Enabled
+      </label>
+    </div>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      Daydeck sends a push notification for every task and study deadline that is
+      <em>due today</em>, <em>due within the next hour</em> or <em>overdue</em> — once per item, so
+      you are not spammed. It does this via
+      <a href="https://ntfy.sh" target="_blank" rel="noopener" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">ntfy</a>,
+      a small server that runs next to Daydeck.
+    </p>
+    <p class="mt-2 text-xs text-zinc-500 leading-5">
+      On your iPhone: install the free <span class="text-zinc-300">ntfy</span> app (App Store) →
+      <em>add server</em> with <code class="text-zinc-400">http://&lt;your-TrueNAS-Tailscale-IP&gt;:2020</code> →
+      subscribe to the topic below.
+    </p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <input
+        class="input flex-1 min-w-44 font-mono text-xs"
+        placeholder={ntDefaultUrl}
+        bind:value={ntUrl}
+      />
+      <input
+        class="input w-44 font-mono text-xs"
+        placeholder="topic"
+        bind:value={ntTopic}
+      />
+      <button class="btn btn-primary" onclick={saveNt} disabled={ntSaving}>
+        {ntSaving ? 'Saving…' : 'Save'}
+      </button>
+      <button class="btn btn-ghost" onclick={testNt} disabled={ntTesting}>
+        {ntTesting ? 'Sending…' : 'Send test'}
+      </button>
+    </div>
+    {#if ntMsg}
+      <p class="mt-2 text-xs {ntMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ntMsg}</p>
+    {/if}
+    <div class="mt-3 grid grid-cols-2 gap-3 text-xs">
+      <div class="rounded-lg bg-zinc-950/60 p-3">
+        <div class="text-zinc-500">Last notification sent</div>
+        <div class="mt-1 text-zinc-200">{fmtWhen(ntLastSent)}</div>
+      </div>
+      <div class="rounded-lg bg-zinc-950/60 p-3">
+        <div class="text-zinc-500">Last error</div>
+        <div class="mt-1 text-rose-300 break-all">{ntLastError || '—'}</div>
+      </div>
+    </div>
   </div>
 
   <div class="card mt-6 p-5">

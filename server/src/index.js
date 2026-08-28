@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startPoller } from './ics.js';
+import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -53,6 +54,7 @@ if (hasClient) {
 }
 
 startPoller();
+startNotifyPoller();
 
 try {
   await app.listen({ port: PORT, host: HOST });
