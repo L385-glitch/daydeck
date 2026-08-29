@@ -50,11 +50,9 @@ services:
       - /mnt/pool1/Apps/daydeck/data:/data
     restart: unless-stopped
   ntfy:
-    image: ntfy/ntfy:v2.28.0
-    command: ["--port", "2020"]
+    image: binwiederhier/ntfy:v2.28.0
+    command: ["serve", "--port", "2020"]
     ports:
       # iPhone (ntfy app) reaches it via <truenas-tailscale-ip>:2020
       - "2020:2020"
-    volumes:
-      - /mnt/pool1/Apps/daydeck/data/ntfy:/data
     restart: unless-stopped
