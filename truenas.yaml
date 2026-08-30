@@ -52,6 +52,12 @@ services:
   ntfy:
     image: binwiederhier/ntfy:v2.28.0
     command: ["serve", "--listen-http", ":2020"]
+    environment:
+      # Canonical URL of this server (iPhone must use the same one) - needed for iOS push
+      - NTFY_BASE_URL=http://100.99.134.99:2020
+      # iOS instant push: forwards a "new message" ping (no content!) to ntfy.sh,
+      # which wakes the phone via APNs; the phone then fetches the message from here
+      - NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
     ports:
       # iPhone (ntfy app) reaches it via <truenas-tailscale-ip>:2020
       - "2020:2020"
