@@ -24,7 +24,7 @@ services:
   ntfy:
     image: binwiederhier/ntfy:v2.28.0
     container_name: ntfy
-    command: ["serve", "--port", "2020"]
+    command: ["serve", "--listen-http", ":2020"]
     ports:
       # iPhone (ntfy app) reaches it via <truenas-tailscale-ip>:2020
       - "2020:2020"
