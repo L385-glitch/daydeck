@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { md } from '../lib/md.js';
@@ -45,17 +45,44 @@
 
   async function save() {
     if (!selId) return;
+    const id = selId;
+    const title = draftTitle;
+    const body = draftBody;
     saving = true;
     try {
-      const updated = await api.patch(`/api/notes/${selId}`, { title: draftTitle.trim() || 'Untitled', body: draftBody });
-      notes = notes.map((n) => (n.id === selId ? updated : n));
-      dirty = false;
-      flash = 'Saved';
-      setTimeout(() => (flash = ''), 1500);
+      const updated = await api.patch(`/api/notes/${id}`, { title: title.trim() || 'Untitled', body });
+      notes = notes.map((n) => (n.id === id ? updated : n));
+      // Only clear dirty if nothing was typed while the save was in flight —
+      // otherwise the pending auto-save will persist the newer draft.
+      if (id === selId && title === draftTitle && body === draftBody) {
+        dirty = false;
+        flash = 'Saved';
+        setTimeout(() => (flash = ''), 1500);
+      }
     } finally {
       saving = false;
     }
   }
+
+  // Auto-save: debounce the draft and persist it shortly after typing stops.
+  let saveTimer = null;
+  $effect(() => {
+    const id = selId;
+    const title = draftTitle;
+    const body = draftBody;
+    if (!id || !dirty) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 800);
+    return () => clearTimeout(saveTimer);
+  });
+
+  // Flush anything still pending when leaving the page.
+  onDestroy(() => {
+    clearTimeout(saveTimer);
+    if (dirty && selId) {
+      api.patch(`/api/notes/${selId}`, { title: draftTitle.trim() || 'Untitled', body: draftBody }).catch(() => {});
+    }
+  });
 
   async function create() {
     const n = await api.post('/api/notes', { title: 'Untitled', body: '' });

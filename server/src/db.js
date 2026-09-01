@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   notes        TEXT NOT NULL DEFAULT '',
   due          TEXT,
   priority     INTEGER NOT NULL DEFAULT 0,
+  kind         TEXT NOT NULL DEFAULT 'task',
+  source       TEXT NOT NULL DEFAULT '',
   done         INTEGER NOT NULL DEFAULT 0,
   completed_at TEXT,
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
@@ -226,9 +228,12 @@ CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
 }
 
 // Migration: tasks — repeat frequency (daily/weekly/monthly); completing rolls the due date forward
+// kind (task/deadline/exam) + source tag (e.g. 'study' for the Today study widget)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name));
   if (!cols.has('repeat')) db.exec('ALTER TABLE tasks ADD COLUMN repeat TEXT');
+  if (!cols.has('kind')) db.exec("ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'task'");
+  if (!cols.has('source')) db.exec("ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT ''");
 }
 
 // Migration: routines — custom repeat schedule (x times per week/month)

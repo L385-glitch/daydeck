@@ -33,7 +33,7 @@ export const WIDGETS = {
     action: { href: '#/routines', label: 'Manage →' },
   },
   tasks: {
-    title: 'Due & open',
+    title: 'Tasks',
     icon: 'tasks',
     component: TasksWidget,
     default: { w: 4, h: 5 },

@@ -3,6 +3,8 @@ import { applyUpdate, nowIso } from './helpers.js';
 
 const REPEATS = ['daily', 'weekly', 'monthly'];
 const castRepeat = (v) => (v && REPEATS.includes(String(v)) ? String(v) : null);
+const KINDS = ['task', 'deadline', 'exam'];
+const castKind = (v) => (KINDS.includes(String(v)) ? String(v) : 'task');
 
 const PATCH_SCHEMA = [
   { col: 'title', cast: (v) => String(v || '').trim() || null },
@@ -10,6 +12,7 @@ const PATCH_SCHEMA = [
   { col: 'due', cast: (v) => (v ? String(v).slice(0, 16) : null) },
   { col: 'priority', cast: (v) => [0, 1, 2, 3].includes(Number(v)) ? Number(v) : 0 },
   { col: 'repeat', cast: castRepeat },
+  { col: 'kind', cast: castKind },
 ];
 
 function sanitize(body) {
@@ -20,6 +23,8 @@ function sanitize(body) {
     due: body?.due ? String(body.due).slice(0, 16) : null,
     priority: [0, 1, 2, 3].includes(Number(body?.priority)) ? Number(body.priority) : 0,
     repeat: castRepeat(body?.repeat),
+    kind: castKind(body?.kind),
+    source: String(body?.source ?? '').trim().slice(0, 20),
   };
 }
 
@@ -57,8 +62,8 @@ export default async function (app) {
     const t = sanitize(req.body);
     if (!t.title) return reply.code(400).send({ error: 'title is required' });
     const r = db
-      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat) VALUES (?, ?, ?, ?, ?)')
-      .run(t.title, t.notes, t.due, t.priority, t.repeat);
+      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source);
     return db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid);
   });
 

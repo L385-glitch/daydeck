@@ -132,12 +132,14 @@ function inferSemester(starts) {
   return best ? best[0] : first || '';
 }
 
+/** Chronological sort key: FS yy (Feb–Jul) comes before HS yy (Aug–Jan), so
+ *  FS 26 < HS 26 < FS 27 < HS 27 < … */
 function semesterKey(semester) {
   const s = String(semester || '').trim();
   const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
   if (!m) return s ? 99998 : 99999;
   const year = +m[2] < 100 ? 2000 + Number(m[2]) : Number(m[2]);
-  return m[1].toUpperCase() === 'HS' ? year * 2 : year * 2 + 1;
+  return m[1].toUpperCase() === 'HS' ? year * 2 + 1 : year * 2;
 }
 
 /** FHNW semester label for today, e.g. "HS 26" (Aug–Dec) or "FS 27" (Jan–Jul). */
@@ -146,22 +148,44 @@ export function currentSemesterLabel() {
 }
 
 /**
- * Auto-detect the courses of the current semester: every calendar course whose
- * semester matches today's semester and that is not yet passed/failed becomes
- * active. Old courses keep their status until the user marks them passed or
- * failed. Runs on startup and before every course list, so the switch happens
- * on the first page load after a semester begins. Returns the number of
- * courses set to active.
+ * Auto-detect the courses of the current semester:
+ * - A failed course that has events in the current semester is a retake: it
+ *   becomes active again and its semester is updated to the current one.
+ * - An active course whose events are in the current semester gets its stored
+ *   semester refreshed.
+ * Old courses keep their status until the user marks them passed or failed.
+ * Runs on startup and before every course list, so the switch happens on the
+ * first page load after a semester begins. Returns the number of courses
+ * changed.
  */
 export function activateCurrentSemester() {
   const key = semesterKey(currentSemesterLabel());
-  const upd = db.prepare("UPDATE courses SET status = 'active' WHERE id = ?");
+  const current = currentSemesterLabel();
+  const calId = studyCalendarId();
+  // The semester keys each course actually has events in. A retake shows up as
+  // new events in the new semester even though the course row (and its stored
+  // semester) is from the old one.
+  const eventSems = new Map();
+  if (calId) {
+    for (const r of db.prepare('SELECT title, start FROM events WHERE calendar_id = ?').all(calId)) {
+      const name = cleanCourseTitle(r.title);
+      const k = semesterKey(semesterForDate(String(r.start).slice(0, 10)));
+      if (!eventSems.has(name)) eventSems.set(name, new Set());
+      eventSems.get(name).add(k);
+    }
+  }
+  const activate = db.prepare("UPDATE courses SET status = 'active', semester = ? WHERE id = ?");
   let n = 0;
-  for (const r of db
-    .prepare("SELECT id, semester FROM courses WHERE source = 'calendar' AND status NOT IN ('passed', 'failed')")
-    .all()) {
-    if (semesterKey(r.semester) === key) {
-      upd.run(r.id);
+  for (const r of db.prepare("SELECT id, name, semester, status FROM courses WHERE source = 'calendar'").all()) {
+    const hasCurrent = (eventSems.get(r.name) || new Set()).has(key);
+    const storedIsCurrent = semesterKey(r.semester) === key;
+    if (r.status === 'failed') {
+      if (hasCurrent) {
+        activate.run(current, r.id);
+        n++;
+      }
+    } else if (r.status !== 'passed' && hasCurrent && !storedIsCurrent) {
+      activate.run(current, r.id);
       n++;
     }
   }
@@ -192,7 +216,11 @@ export default async function (app) {
       if (r.status in s) s[r.status] += r.n;
       s.total += r.n;
     }
-    const bySemester = [...semMap.values()].sort((a, b) => a.key - b.key);
+    // Collected ECTS per semester: passed courses only (3 ECTS each, same rule
+    // as the total).
+    const bySemester = [...semMap.values()]
+      .map((s) => ({ ...s, ects: s.passed * 3 }))
+      .sort((a, b) => a.key - b.key);
     const done = buckets.passed + buckets.failed;
     // ECTS: every passed module is worth 3 ECTS. A study-plan module counts as
     // passed if it — or a calendar course linked to it — is passed (same rule as

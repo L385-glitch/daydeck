@@ -10,7 +10,13 @@
   let newDue = $state('');
   let newRepeat = $state('');
   let expanded = $state(null);
-  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '' });
+  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '', kind: 'task' });
+
+  const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
+  const KIND_CHIP = {
+    deadline: 'ring-amber-500/30 text-amber-300 bg-amber-500/10',
+    exam: 'ring-rose-500/30 text-rose-300 bg-rose-500/10',
+  };
 
   const PRIORITY = [
     { v: 0, label: 'normal', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
@@ -78,7 +84,7 @@
   }
 
   function openEdit(t) {
-    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '' };
+    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '', kind: t.kind || 'task' };
     expanded = expanded === t.id ? null : t.id;
   }
 
@@ -89,6 +95,7 @@
       due: draft.due || null,
       priority: draft.priority,
       repeat: draft.repeat || null,
+      kind: draft.kind,
     });
     expanded = null;
     await load();
@@ -141,6 +148,9 @@
                     >
                       <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
                     </button>
+                    {#if t.kind && t.kind !== 'task'}
+                      <span class="chip {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
+                    {/if}
                     {#if t.repeat}
                       <span class="chip ring-indigo-500/30 text-indigo-300 bg-indigo-500/10 flex items-center gap-1">
                         <Icon name="routines" cls="w-3 h-3" />
@@ -176,6 +186,11 @@
                         <select class="input" bind:value={draft.repeat} aria-label="Repeat">
                           {#each REPEATS as r (r.v)}
                             <option value={r.v}>{r.label}</option>
+                          {/each}
+                        </select>
+                        <select class="input" bind:value={draft.kind} aria-label="Type">
+                          {#each Object.keys(KIND_LABEL) as k (k)}
+                            <option value={k}>{KIND_LABEL[k]}</option>
                           {/each}
                         </select>
                         <button class="btn btn-primary" onclick={() => saveEdit(t)}>Save</button>

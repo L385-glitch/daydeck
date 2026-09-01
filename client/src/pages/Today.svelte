@@ -32,16 +32,17 @@
 
   let events = $state([]);
   let routines = $state([]);
-  let tasks = $state([]);
+  let allTasks = $state([]);
   let shopping = $state([]);
   let weekStart = $state(weekDays()[0].date);
   let weekEvents = $state([]);
-  let studyItems = $state([]);
-  let studyCourses = $state([]);
-  let studySummary = $state(null);
   let noteList = $state([]);
   let health = $state(null);
   let weather = $state(null);
+
+  // Tasks widget: due today or overdue. Study widget: tasks added from the study widget.
+  const tasks = $derived(allTasks.filter((t) => !t.done && (!t.due || t.due <= today)));
+  const studyTasks = $derived(allTasks.filter((t) => !t.done && t.source === 'study'));
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -69,21 +70,6 @@
       return { ...l, title: l.id === 'week' ? weekTitle : meta.title, icon: meta.icon, action };
     })
   );
-
-  // Study widget: courses the user is currently taking (for the add-task dropdown).
-  const activeStudyCourses = $derived(studyCourses.filter((c) => c.source !== 'roadmap' && c.status === 'active'));
-
-  // Study widget: open items (API already sorts nearest-due first) joined with their course.
-  const studyEntries = $derived.by(() => {
-    const byId = new Map(studyCourses.map((c) => [c.id, c]));
-    return studyItems
-      .filter((i) => !i.done)
-      .slice(0, 6)
-      .map((i) => {
-        const c = i.course_id != null ? byId.get(i.course_id) : null;
-        return { ...i, courseName: c?.name || 'General', courseColor: c?.color || '#71717a' };
-      });
-  });
 
   $effect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
@@ -146,20 +132,13 @@
     window.location.hash = `#/calendar?date=${iso}`;
   }
 
-  async function loadStudy() {
-    const [items, courses, summary] = await Promise.all([
-      api.get('/api/study/items'),
-      api.get('/api/study/courses'),
-      api.get('/api/study/summary'),
-    ]);
-    studyItems = items;
-    studyCourses = courses;
-    studySummary = summary;
-  }
-
-  async function addStudyItem({ courseId, title, due }) {
-    await api.post('/api/study/items', { course_id: courseId, title, kind: 'task', due });
-    loadStudy();
+  async function addStudyTask({ title, due, kind }) {
+    try {
+      await api.post('/api/tasks', { title, due: due || null, kind, source: 'study' });
+      allTasks = await api.get('/api/tasks');
+    } catch {
+      /* ignore */
+    }
   }
 
   async function loadNotes() {
@@ -177,15 +156,10 @@
         jobs.push(api.get('/api/weather').then((r) => (weather = r.days)).catch(() => (weather = null)));
       }
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
-      if (has('tasks')) {
-        jobs.push(
-          api.get('/api/tasks').then((r) => (tasks = r.filter((t) => !t.done && (!t.due || t.due <= today))))
-        );
-      }
+      if (has('tasks') || has('study')) jobs.push(api.get('/api/tasks').then((r) => (allTasks = r)));
       if (has('shopping')) {
         jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
       }
-      if (has('study')) jobs.push(loadStudy());
       if (has('notes')) jobs.push(loadNotes());
       if (has('health')) {
         jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
@@ -211,7 +185,7 @@
   async function completeTask(t) {
     try {
       await api.patch(`/api/tasks/${t.id}`, { done: true });
-      tasks = tasks.filter((x) => x.id !== t.id);
+      allTasks = allTasks.filter((x) => x.id !== t.id);
     } catch {
       /* ignore */
     }
@@ -220,7 +194,7 @@
   async function addTask(title) {
     try {
       await api.post('/api/tasks', { title, due: today });
-      load();
+      allTasks = await api.get('/api/tasks');
     } catch {
       /* ignore */
     }
@@ -320,7 +294,7 @@
         {:else if item.id === 'shopping'}
           <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
-          <M entries={studyEntries} summary={studySummary} courses={activeStudyCourses} onAdd={addStudyItem} />
+          <M tasks={studyTasks} {today} onAdd={addStudyTask} onComplete={completeTask} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'health'}

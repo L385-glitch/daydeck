@@ -18,7 +18,7 @@
   let view = $state('overview'); // 'overview' | 'courses'
   let roadmapOpen = $state(false); // "All Courses" section collapsed by default
   let roadmapSort = $state('groups'); // 'groups' | 'semesters'
-  let mySort = $state('groups'); // 'groups' | 'semesters'
+  let mySort = $state('semesters'); // 'groups' | 'semesters'
 
   const STATUS_META = [
     { v: 'passed', label: 'Passed', color: '#10b981' },
@@ -110,12 +110,14 @@
       .filter((g) => g.total > 0);
   });
 
+  // Chronological sort key: FS yy (Feb–Jul) comes before HS yy (Aug–Jan), so
+  // FS 26 < HS 26 < FS 27 < HS 27 < …
   function semesterKey(semester) {
     const s = String(semester || '').trim();
     const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
     if (!m) return s ? 99998 : 99999;
     const year = +m[2] < 100 ? 2000 + Number(m[2]) : Number(m[2]);
-    return m[1].toUpperCase() === 'HS' ? year * 2 : year * 2 + 1;
+    return m[1].toUpperCase() === 'HS' ? year * 2 + 1 : year * 2;
   }
 
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
@@ -495,7 +497,7 @@
             <div>
               <div class="flex items-baseline justify-between text-xs mb-1">
                 <span class="text-zinc-300 font-medium">{s.semester || 'No semester'}</span>
-                <span class="text-zinc-500">{s.total} courses</span>
+                <span class="text-zinc-500">{s.total} courses · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
               </div>
               <div class="flex h-2.5 rounded-full overflow-hidden bg-zinc-800/60">
                 {#each STATUS_META as m}

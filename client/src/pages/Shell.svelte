@@ -122,7 +122,7 @@
     {/if}
 
     <main
-      class="flex-1 max-w-6xl w-full mx-auto {navMode === 'sidebar'
+      class="flex-1 max-w-[calc(50%_+_36rem)] w-full mx-auto {navMode === 'sidebar'
         ? 'p-4 md:p-8'
         : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_1rem)] md:p-8'}"
     >
