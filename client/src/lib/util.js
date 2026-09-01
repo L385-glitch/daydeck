@@ -19,6 +19,11 @@ export function fmtTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Number with thousands separators, e.g. 2000 -> "2,000" */
+export function fmtNum(n, maxFrac = 0) {
+  return Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: maxFrac });
+}
+
 export function fmtDateTime(iso) {
   const d = new Date(iso);
   return `${fmtDate(d)}, ${fmtTime(iso)}`;

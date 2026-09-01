@@ -64,11 +64,25 @@
   {/if}
   <button
     type="button"
+    role="switch"
+    aria-checked={theme === 'light'}
+    aria-label="Appearance: {theme === 'dark' ? 'dark' : 'light'}"
     onclick={onThemeToggle}
-    class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+    class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 cursor-pointer"
   >
-    <Icon name={theme === 'dark' ? 'sun' : 'moon'} cls="w-[18px] h-[18px]" />
-    {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+    <Icon name={theme === 'dark' ? 'sun' : 'moon'} cls="w-[18px] h-[18px] shrink-0" />
+    <span class="flex-1 text-left">Appearance</span>
+    <span
+      class="relative h-5 w-9 shrink-0 rounded-full ring-1 transition-colors {theme === 'light'
+        ? 'bg-indigo-500/80 ring-indigo-500'
+        : 'bg-zinc-800 ring-zinc-700'}"
+    >
+      <span
+        class="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white transition-all {theme === 'light'
+          ? 'left-[18px]'
+          : 'left-0.5'}"
+      ></span>
+    </span>
   </button>
   <a
     href="#/settings"

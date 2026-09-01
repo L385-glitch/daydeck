@@ -64,7 +64,7 @@
       const meta = WIDGETS[l.id];
       let action = meta.action ? { ...meta.action } : null;
       if (l.id === 'shopping') {
-        action = { href: '#/shopping', label: shopping.length > 0 ? `${shopping.length} items →` : '→' };
+        action = { href: '#/shopping', label: shopping.length > 0 ? `${shopping.length} items →` : 'List →' };
       }
       return { ...l, title: l.id === 'week' ? weekTitle : meta.title, icon: meta.icon, action };
     })
@@ -173,7 +173,7 @@
       const jobs = [];
       if (has('schedule')) jobs.push(loadSchedule());
       if (has('week')) jobs.push(loadWeek());
-      if (has('schedule') || has('week')) {
+      if (has('schedule')) {
         jobs.push(api.get('/api/weather').then((r) => (weather = r.days)).catch(() => (weather = null)));
       }
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
@@ -241,7 +241,7 @@
   <header class="flex items-end justify-between mb-6">
     <div>
       <h1 class="text-2xl font-semibold text-zinc-100">{greeting}.</h1>
-      <p class="mt-1 text-sm text-zinc-500">{dateLabel}</p>
+      <p class="mt-1 text-sm text-zinc-400">{dateLabel}</p>
     </div>
     <button
       type="button"
@@ -261,7 +261,7 @@
         <h2 class="text-sm font-semibold text-zinc-200">Widgets</h2>
         <button type="button" class="btn btn-ghost text-xs" onclick={resetLayout}>Reset layout</button>
       </div>
-      <p class="mt-1 text-xs text-zinc-500">
+      <p class="mt-1 text-xs text-zinc-400">
         Drag a widget by its grip to move it, drag its right or bottom edge to resize it. Click a widget below to add or
         remove it.
       </p>
@@ -272,10 +272,10 @@
             type="button"
             class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm ring-1 transition-colors cursor-pointer {on
               ? 'bg-indigo-500/10 text-zinc-200 ring-indigo-500/40'
-              : 'text-zinc-500 ring-zinc-800 hover:text-zinc-300 hover:ring-zinc-700'}"
+              : 'text-zinc-400 ring-zinc-800 hover:text-zinc-200 hover:ring-zinc-700'}"
             onclick={() => toggleWidget(id)}
           >
-            <Icon name={WIDGETS[id].icon} cls="w-4 h-4 {on ? 'text-indigo-400' : 'text-zinc-600'}" />
+            <Icon name={WIDGETS[id].icon} cls="w-4 h-4 {on ? 'text-indigo-400' : 'text-zinc-500'}" />
             <span class="flex-1">{WIDGETS[id].title}</span>
             {#if on}
               <Icon name="check" cls="w-4 h-4 text-emerald-400" />
@@ -289,10 +289,10 @@
   {/if}
 
   {#if loading}
-    <div class="text-zinc-600 text-sm py-10 text-center">Loading…</div>
+    <div class="py-10 text-center text-sm text-zinc-400">Loading…</div>
   {:else if items.length === 0}
     <div class="card p-10 text-center">
-      <p class="text-sm text-zinc-500">Your Today page is empty.</p>
+      <p class="text-sm text-zinc-400">Your Today page is empty.</p>
       <button type="button" class="btn btn-primary mt-4" onclick={() => (editing = true)}>
         <Icon name="plus" cls="w-4 h-4" />
         Add widgets
@@ -307,7 +307,6 @@
             weekStart={weekStart}
             weekEvents={weekEvents}
             {today}
-            weather={weather}
             onShift={shiftWeek}
             onThisWeek={goThisWeek}
             onOpenDay={openDay}

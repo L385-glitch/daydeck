@@ -20,17 +20,17 @@
   </form>
   <div class="mt-3 space-y-1">
     {#if tasks.length === 0}
-      <p class="text-sm text-zinc-600 py-2 text-center">All clear.</p>
+      <p class="py-2 text-center text-sm text-zinc-400">All clear.</p>
     {/if}
     {#each tasks as t (t.id)}
-      <div class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40 -mx-2">
+      <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
         <button
           type="button"
-          class="w-[18px] h-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400 cursor-pointer"
+          class="mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400 cursor-pointer"
           aria-label="Complete"
           onclick={() => onComplete(t)}
         ></button>
-        <span class="text-sm text-zinc-300 truncate flex-1">{t.title}</span>
+        <span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-100" title={t.title}>{t.title}</span>
         {#if t.due}
           <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">
             {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}

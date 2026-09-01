@@ -44,7 +44,7 @@ export const WIDGETS = {
     icon: 'shopping',
     component: ShoppingWidget,
     default: { w: 4, h: 4 },
-    action: { href: '#/shopping', label: '→' },
+    action: { href: '#/shopping', label: 'List →' },
   },
   study: {
     title: 'Study',

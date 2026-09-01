@@ -33,28 +33,31 @@
 
 <div>
   {#if summary}
-    <p class="text-xs text-zinc-500 mb-2">
-      {summary.open} open · <span class="text-amber-300">{summary.dueThisWeek} due this week</span> ·
-      <span class="text-sky-300">{summary.ects} ECTS</span>
-    </p>
+    <div class="mb-2 flex items-baseline gap-1.5">
+      <span class="text-lg font-semibold tabular-nums text-zinc-100">{summary.open}</span>
+      <span class="text-xs text-zinc-400">
+        open · <span class="text-amber-300">{summary.dueThisWeek} due this week</span> ·
+        <span class="text-sky-300">{summary.ects} ECTS</span>
+      </span>
+    </div>
   {/if}
   <div class="space-y-1">
     {#if entries.length === 0}
-      <p class="text-sm text-zinc-600 py-4 text-center">No open study items.</p>
+      <p class="py-4 text-center text-sm text-zinc-400">No open study items.</p>
     {/if}
     {#each entries as i (i.id)}
-      <div class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40 -mx-2">
-        <span class="w-2 h-2 rounded-full shrink-0 mt-1.5" style="background: {i.courseColor}"></span>
+      <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
+        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" style="background: {i.courseColor}"></span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <span class="text-sm text-zinc-200 truncate flex-1">{i.title}</span>
+          <div class="flex items-start gap-2">
+            <span class="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug text-zinc-100" title={i.title}>{i.title}</span>
             {#if i.due}
-              <span class="chip shrink-0 {i.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
+              <span class="chip shrink-0 {i.due < today ? 'bg-rose-500/10 text-rose-300 ring-rose-500/30' : 'bg-zinc-800/50 text-zinc-400 ring-zinc-700'}">
                 {relDay(i.due)}
               </span>
             {/if}
           </div>
-          <p class="text-[11px] text-zinc-500 truncate">
+          <p class="mt-0.5 line-clamp-1 text-[11px] text-zinc-400" title={`${i.courseName} · ${KIND_LABEL[i.kind] || 'task'}`}>
             {i.courseName} · <span class="capitalize">{KIND_LABEL[i.kind] || 'task'}</span>
           </p>
         </div>
@@ -85,7 +88,7 @@
         <Icon name="plus" cls="w-3.5 h-3.5" /> Add task
       </button>
     {:else}
-      <p class="text-[11px] text-zinc-600 mt-3 text-center">No active courses.</p>
+      <p class="mt-3 text-center text-[11px] text-zinc-400">No active courses.</p>
     {/if}
   {/if}
 </div>

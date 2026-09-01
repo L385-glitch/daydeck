@@ -9,19 +9,19 @@
 
 <div class="space-y-1">
   {#if notes.length === 0}
-    <p class="text-sm text-zinc-600 py-4 text-center">No notes yet.</p>
+    <p class="py-4 text-center text-sm text-zinc-400">No notes yet.</p>
   {/if}
   {#each notes as n (n.id)}
-    <a href="#/notes" class="block rounded-lg px-2 py-1.5 hover:bg-zinc-800/40 -mx-2">
-      <div class="flex items-center gap-1.5">
+    <a href="#/notes" class="-mx-2 block rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
+      <div class="flex items-start gap-1.5">
         {#if n.pinned}
-          <span class="text-amber-400 shrink-0"><Icon name="pin" cls="w-3 h-3" /></span>
+          <span class="mt-0.5 shrink-0 text-amber-400"><Icon name="pin" cls="w-3 h-3" /></span>
         {/if}
-        <span class="text-sm text-zinc-200 truncate flex-1">{n.title}</span>
-        <span class="text-[10px] text-zinc-600 shrink-0">{fmtDate(n.updated_at || n.created_at)}</span>
+        <span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-100" title={n.title}>{n.title}</span>
+        <span class="shrink-0 text-[10px] tabular-nums text-zinc-400">{fmtDate(n.updated_at || n.created_at)}</span>
       </div>
       {#if snippet(n.body)}
-        <p class="text-xs text-zinc-500 truncate mt-0.5">{snippet(n.body)}</p>
+        <p class="mt-0.5 line-clamp-1 text-[11px] text-zinc-400" title={snippet(n.body)}>{snippet(n.body)}</p>
       {/if}
     </a>
   {/each}
