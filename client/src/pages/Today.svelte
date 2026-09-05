@@ -40,9 +40,8 @@
   let health = $state(null);
   let weather = $state(null);
 
-  // Tasks widget: due today or overdue. Study widget: tasks added from the study widget.
-  const tasks = $derived(allTasks.filter((t) => !t.done && (!t.due || t.due <= today)));
-  const studyTasks = $derived(allTasks.filter((t) => !t.done && t.source === 'study'));
+  // Tasks widget: due today or overdue, plus items added from the study widget.
+  const tasks = $derived(allTasks.filter((t) => !t.done && ((!t.due || t.due <= today) || t.source === 'study')));
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -296,7 +295,7 @@
         {:else if item.id === 'shopping'}
           <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
-          <M tasks={studyTasks} {today} onAdd={addStudyTask} onComplete={completeTask} />
+          <M onAdd={addStudyTask} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'health'}

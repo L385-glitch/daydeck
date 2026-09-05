@@ -410,7 +410,7 @@
     </section>
   {:else}
     <!-- Overview -->
-    <div class="grid lg:grid-cols-3 gap-5">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="card p-5">
         <div class="flex items-center justify-between gap-2">
           <button
@@ -527,7 +527,7 @@
           <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
           <span class="text-[11px] text-zinc-500">passed courses per group</span>
         </div>
-        <div class="mt-4 grid sm:grid-cols-2 gap-x-8 gap-y-2.5">
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
           {#each groupProgress as g (g.name)}
             <div class="flex items-center gap-2.5">
               <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>

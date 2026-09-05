@@ -1,8 +1,15 @@
 <script>
   import Icon from '../../components/Icon.svelte';
+  import { relDay } from '../../lib/util.js';
 
   let { tasks, today, onAdd, onComplete } = $props();
   let newTask = $state('');
+
+  const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
+  const KIND_CHIP = {
+    deadline: 'bg-amber-500/10 text-amber-300 ring-amber-500/30',
+    exam: 'bg-rose-500/10 text-rose-300 ring-rose-500/30',
+  };
 
   async function addTask(e) {
     e.preventDefault();
@@ -30,11 +37,18 @@
           aria-label="Complete"
           onclick={() => onComplete(t)}
         ></button>
-        <span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-100" title={t.title}>{t.title}</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start gap-2">
+            <span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-100" title={t.title}>{t.title}</span>
+            {#if t.kind && t.kind !== 'task'}
+              <span class="chip shrink-0 {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
+            {/if}
+          </div>
+        </div>
         {#if t.due}
           <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">
             {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
-            {t.due}
+            {relDay(t.due)}
           </span>
         {/if}
       </div>

@@ -50,7 +50,7 @@ export const WIDGETS = {
     title: 'Study',
     icon: 'study',
     component: StudyWidget,
-    default: { w: 4, h: 5 },
+    default: { w: 4, h: 3 },
     action: { href: '#/study', label: 'Study →' },
   },
   notes: {
