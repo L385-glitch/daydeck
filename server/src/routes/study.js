@@ -329,6 +329,37 @@ export default async function (app) {
     return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
   });
 
+  // Add a study-plan (catalog) course to the schedule for a semester. Creates a
+  // calendar course entry linked to it so it shows up in "My Courses" under that
+  // semester. Reuses an entry parked in "No semester" (removed earlier) instead of
+  // duplicating, and is idempotent when the course is already in that semester.
+  app.post('/api/study/schedule', (req, reply) => {
+    const courseId = req.body?.course_id ? Number(req.body.course_id) : null;
+    const semester = String(req.body?.semester ?? '').trim();
+    if (!courseId || !semester) return reply.code(400).send({ error: 'course_id and semester are required' });
+    const plan = db.prepare("SELECT * FROM courses WHERE id = ? AND source = 'roadmap'").get(courseId);
+    if (!plan) return reply.code(404).send({ error: 'not found' });
+    const inSem = db
+      .prepare("SELECT * FROM courses WHERE source = 'calendar' AND semester = ? AND (roadmap_course_id = ? OR name = ?)")
+      .get(semester, courseId, plan.name);
+    if (inSem) return inSem;
+    const parked = db
+      .prepare(
+        "SELECT * FROM courses WHERE source = 'calendar' AND (semester IS NULL OR semester = '') AND (roadmap_course_id = ? OR name = ?)"
+      )
+      .get(courseId, plan.name);
+    if (parked) {
+      db.prepare('UPDATE courses SET semester = ?, semester_manual = 1 WHERE id = ?').run(semester, parked.id);
+      return db.prepare('SELECT * FROM courses WHERE id = ?').get(parked.id);
+    }
+    const r = db
+      .prepare(
+        "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual) VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 1)"
+      )
+      .run(plan.name, plan.code || '', semester, plan.color || '#6366f1', plan.module_group || '', courseId);
+    return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
+  });
+
   app.patch('/api/study/courses/:id', (req, reply) => {
     const id = Number(req.params.id);
     const cur = db.prepare('SELECT * FROM courses WHERE id = ?').get(id);

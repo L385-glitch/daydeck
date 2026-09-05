@@ -15,6 +15,8 @@
 
   let newItems = $state({}); // courseId -> { title, kind, due }
   let expandedId = $state(null);
+  let editingSemester = $state(null); // semester label whose editor is open
+  let addCourseId = $state(''); // catalog course picked to add to the open semester
   let view = $state('overview'); // 'overview' | 'courses'
   let roadmapOpen = $state(false); // "All Courses" section collapsed by default
   let roadmapSort = $state('groups'); // 'groups' | 'semesters'
@@ -152,14 +154,15 @@
     return out;
   });
 
-  // FHNW semester labels a course can be assigned to: the study plan's semesters
-  // plus any already in use, in chronological order.
-  const semesterOptions = $derived.by(() => {
-    const set = new Set();
-    for (const label of Object.values(roadmap?.semesters || {})) set.add(label);
-    for (const c of courses) if (c.semester) set.add(c.semester);
-    return [...set].sort((a, b) => semesterKey(a) - semesterKey(b));
-  });
+  // Catalog ("All Courses") courses that are not already in the given semester,
+  // so the semester editor can offer them for adding.
+  function catalogToAdd(semester) {
+    const inSem = myCourses.filter((c) => (c.semester || '') === semester);
+    const linked = new Set(inSem.map((c) => c.roadmap_course_id).filter((v) => v != null));
+    const names = new Set(inSem.map((c) => c.name.toLowerCase()));
+    return roadmapCourses.filter((c) => !linked.has(c.id) && !names.has(c.name.toLowerCase())).sort(byName);
+  }
+  const addOptions = $derived(editingSemester ? catalogToAdd(editingSemester) : []);
 
   // "All Courses" by module group (document order)
   const roadmapGroups = $derived.by(() =>
@@ -220,9 +223,23 @@
     load();
   }
 
-  // Manually move a course into (or out of, when empty) an FHNW semester.
-  async function setCourseSemester(c, semester) {
-    await api.patch(`/api/study/courses/${c.id}`, { semester });
+  // Toggle the per-semester editor in "My Courses".
+  function toggleSemesterEdit(label) {
+    editingSemester = editingSemester === label ? null : label;
+    addCourseId = '';
+  }
+
+  // Add the picked catalog course to the open semester (creates a schedule entry).
+  async function addToSemester(semester) {
+    if (!addCourseId) return;
+    await api.post('/api/study/schedule', { course_id: Number(addCourseId), semester });
+    addCourseId = '';
+    load();
+  }
+
+  // Remove a course from a semester: unassign the semester, the course stays.
+  async function removeFromSemester(c) {
+    await api.patch(`/api/study/courses/${c.id}`, { semester: '' });
     load();
   }
 
@@ -249,8 +266,6 @@
       onStatus: (v) => setCourseStatus(c, v),
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
-      semesters: semesterOptions,
-      onSemester: (v) => setCourseSemester(c, v),
     };
   }
 </script>
@@ -340,10 +355,44 @@
         <div class="space-y-4">
           {#each mySemesters as s (s.key)}
             <div>
-              <p class="text-[11px] text-zinc-500 mb-2">{s.label} · {s.list.length}</p>
+              <div class="flex items-center gap-2 mb-2">
+                <p class="text-[11px] text-zinc-500 flex-1">{s.label} · {s.list.length}</p>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-1.5 -my-1"
+                  aria-label="Edit {s.label}"
+                  aria-expanded={editingSemester === s.label}
+                  onclick={() => toggleSemesterEdit(s.label)}
+                >
+                  <Icon name="edit" cls="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {#if editingSemester === s.label}
+                <div class="card p-3 mb-2">
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <select class="input flex-1 !py-1.5 text-xs" bind:value={addCourseId} aria-label="Course to add">
+                      <option value="">Add a course…</option>
+                      {#each addOptions as c (c.id)}
+                        <option value={c.id}>{c.name}</option>
+                      {/each}
+                    </select>
+                    <button
+                      class="btn btn-ghost !py-1.5 text-xs shrink-0"
+                      onclick={() => addToSemester(s.label)}
+                      disabled={!addCourseId}
+                    >
+                      <Icon name="plus" cls="w-3.5 h-3.5" /> Add
+                    </button>
+                  </div>
+                  <p class="mt-2 text-[11px] text-zinc-600">Use the × on a course below to remove it from {s.label}.</p>
+                </div>
+              {/if}
               <div class="space-y-2">
                 {#each s.list as c (c.id)}
-                  <CourseCard {...cardProps(c)} />
+                  <CourseCard
+                    {...cardProps(c)}
+                    onUnassignSemester={editingSemester === s.label ? () => removeFromSemester(c) : null}
+                  />
                 {/each}
               </div>
             </div>

@@ -18,8 +18,7 @@
     onStatus,
     onRemove,
     onGroup,
-    semesters = null,
-    onSemester,
+    onUnassignSemester = null,
   } = $props();
 
   const KINDS = [
@@ -53,6 +52,16 @@
         <Icon name="trash" cls="w-3.5 h-3.5" />
       </button>
     {/if}
+    {#if onUnassignSemester}
+      <button
+        class="btn btn-ghost px-1.5 -my-1"
+        aria-label="Remove from this semester"
+        title="Remove from this semester"
+        onclick={onUnassignSemester}
+      >
+        <Icon name="x" cls="w-3.5 h-3.5" />
+      </button>
+    {/if}
     <Icon name="chevronRight" cls="w-4 h-4 text-zinc-600 shrink-0 transition-transform {open && 'rotate-90'}" />
   </div>
 
@@ -75,22 +84,6 @@
             {/if}
             {#each groups as g}
               <option value={g.name}>{g.name}</option>
-            {/each}
-          </select>
-        </div>
-      {/if}
-      {#if course.source !== 'roadmap' && semesters}
-        <div class="flex items-center gap-2 px-4 pt-2.5">
-          <label class="text-xs text-zinc-500 shrink-0" for="sem-{course.id}">Semester</label>
-          <select
-            id="sem-{course.id}"
-            class="input !py-1 text-xs flex-1"
-            value={course.semester}
-            onchange={(e) => onSemester(e.target.value)}
-          >
-            <option value="">— no semester —</option>
-            {#each semesters as s}
-              <option value={s}>{s}</option>
             {/each}
           </select>
         </div>
