@@ -18,6 +18,8 @@
     onStatus,
     onRemove,
     onGroup,
+    semesters = null,
+    onSemester,
   } = $props();
 
   const KINDS = [
@@ -73,6 +75,22 @@
             {/if}
             {#each groups as g}
               <option value={g.name}>{g.name}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      {#if course.source !== 'roadmap' && semesters}
+        <div class="flex items-center gap-2 px-4 pt-2.5">
+          <label class="text-xs text-zinc-500 shrink-0" for="sem-{course.id}">Semester</label>
+          <select
+            id="sem-{course.id}"
+            class="input !py-1 text-xs flex-1"
+            value={course.semester}
+            onchange={(e) => onSemester(e.target.value)}
+          >
+            <option value="">— no semester —</option>
+            {#each semesters as s}
+              <option value={s}>{s}</option>
             {/each}
           </select>
         </div>

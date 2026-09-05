@@ -39,9 +39,14 @@
   let noteList = $state([]);
   let health = $state(null);
   let weather = $state(null);
+  let courses = $state([]);
 
   // Tasks widget: due today or overdue, plus items added from the study widget.
   const tasks = $derived(allTasks.filter((t) => !t.done && ((!t.due || t.due <= today) || t.source === 'study')));
+  // Courses the study widget can tag a task with: the ones currently being taken.
+  const activeCourses = $derived(courses.filter((c) => c.source !== 'roadmap' && c.status === 'active'));
+  // id -> name, so the Tasks widget can label a task with its course.
+  const courseName = $derived(Object.fromEntries(courses.map((c) => [c.id, c.name])));
 
   const hour = new Date().getHours();
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -131,9 +136,9 @@
     window.location.hash = `#/calendar?date=${iso}`;
   }
 
-  async function addStudyTask({ title, due, kind }) {
+  async function addStudyTask({ title, due, kind, course_id }) {
     try {
-      await api.post('/api/tasks', { title, due: due || null, kind, source: 'study' });
+      await api.post('/api/tasks', { title, due: due || null, kind, source: 'study', course_id: course_id || null });
       allTasks = await api.get('/api/tasks');
     } catch {
       /* ignore */
@@ -156,6 +161,7 @@
       }
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/tasks').then((r) => (allTasks = r)));
+      if (has('tasks') || has('study')) jobs.push(api.get('/api/study/courses').then((r) => (courses = r)));
       if (has('shopping')) {
         jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
       }
@@ -291,11 +297,11 @@
         {:else if item.id === 'routines'}
           <M {routines} onToggle={toggleRoutine} />
         {:else if item.id === 'tasks'}
-          <M {tasks} {today} onAdd={addTask} onComplete={completeTask} />
+          <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'shopping'}
           <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
-          <M onAdd={addStudyTask} />
+          <M courses={activeCourses} onAdd={addStudyTask} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'health'}

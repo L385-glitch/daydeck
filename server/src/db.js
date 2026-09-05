@@ -225,6 +225,9 @@ CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
   if (!cols.has('module_group')) db.exec("ALTER TABLE courses ADD COLUMN module_group TEXT NOT NULL DEFAULT ''");
   if (!cols.has('roadmap_sem')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_sem INTEGER');
   if (!cols.has('roadmap_course_id')) db.exec('ALTER TABLE courses ADD COLUMN roadmap_course_id INTEGER');
+  // Set once the user assigns a semester by hand; the semester auto-detection
+  // then leaves this course alone instead of overwriting the choice.
+  if (!cols.has('semester_manual')) db.exec('ALTER TABLE courses ADD COLUMN semester_manual INTEGER NOT NULL DEFAULT 0');
 }
 
 // Migration: tasks — repeat frequency (daily/weekly/monthly); completing rolls the due date forward
@@ -234,6 +237,9 @@ CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
   if (!cols.has('repeat')) db.exec('ALTER TABLE tasks ADD COLUMN repeat TEXT');
   if (!cols.has('kind')) db.exec("ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'task'");
   if (!cols.has('source')) db.exec("ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+  // Optional course link (set from the Today study widget); deleting a course
+  // unlinks the task instead of removing it.
+  if (!cols.has('course_id')) db.exec('ALTER TABLE tasks ADD COLUMN course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL');
 }
 
 // Migration: routines — custom repeat schedule (x times per week/month)

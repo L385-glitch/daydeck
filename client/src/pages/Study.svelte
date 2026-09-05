@@ -152,6 +152,15 @@
     return out;
   });
 
+  // FHNW semester labels a course can be assigned to: the study plan's semesters
+  // plus any already in use, in chronological order.
+  const semesterOptions = $derived.by(() => {
+    const set = new Set();
+    for (const label of Object.values(roadmap?.semesters || {})) set.add(label);
+    for (const c of courses) if (c.semester) set.add(c.semester);
+    return [...set].sort((a, b) => semesterKey(a) - semesterKey(b));
+  });
+
   // "All Courses" by module group (document order)
   const roadmapGroups = $derived.by(() =>
     (roadmap?.groups || [])
@@ -211,6 +220,12 @@
     load();
   }
 
+  // Manually move a course into (or out of, when empty) an FHNW semester.
+  async function setCourseSemester(c, semester) {
+    await api.patch(`/api/study/courses/${c.id}`, { semester });
+    load();
+  }
+
   async function removeCourse(c) {
     if (!confirm(`Delete course “${c.name}” and its items?`)) return;
     await api.del(`/api/study/courses/${c.id}`);
@@ -234,6 +249,8 @@
       onStatus: (v) => setCourseStatus(c, v),
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
+      semesters: semesterOptions,
+      onSemester: (v) => setCourseSemester(c, v),
     };
   }
 </script>

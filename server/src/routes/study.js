@@ -176,7 +176,8 @@ export function activateCurrentSemester() {
   }
   const activate = db.prepare("UPDATE courses SET status = 'active', semester = ? WHERE id = ?");
   let n = 0;
-  for (const r of db.prepare("SELECT id, name, semester, status FROM courses WHERE source = 'calendar'").all()) {
+  // semester_manual = 1 → the user set this by hand, so don't touch it.
+  for (const r of db.prepare("SELECT id, name, semester, status FROM courses WHERE source = 'calendar' AND semester_manual = 0").all()) {
     const hasCurrent = (eventSems.get(r.name) || new Set()).has(key);
     const storedIsCurrent = semesterKey(r.semester) === key;
     if (r.status === 'failed') {
@@ -340,7 +341,10 @@ export default async function (app) {
       fields.name = n;
     }
     if ('code' in body) fields.code = String(body.code ?? '').trim();
-    if ('semester' in body) fields.semester = String(body.semester ?? '').trim();
+    if ('semester' in body) {
+      fields.semester = String(body.semester ?? '').trim();
+      fields.semester_manual = 1; // user took over — stop auto-detecting this course
+    }
     if ('color' in body && /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? ''))) fields.color = body.color;
     if ('status' in body && COURSE_STATUSES.has(body.status)) fields.status = body.status;
     if ('module_group' in body) {

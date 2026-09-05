@@ -2,7 +2,7 @@
   import Icon from '../../components/Icon.svelte';
   import { relDay } from '../../lib/util.js';
 
-  let { tasks, today, onAdd, onComplete } = $props();
+  let { tasks, today, courseName = {}, onAdd, onComplete } = $props();
   let newTask = $state('');
 
   const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
@@ -44,6 +44,12 @@
               <span class="chip shrink-0 {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
             {/if}
           </div>
+          {#if t.course_id && courseName[t.course_id]}
+            <p class="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
+              <Icon name="study" cls="w-3 h-3 shrink-0 text-zinc-600" />
+              <span class="truncate">{courseName[t.course_id]}</span>
+            </p>
+          {/if}
         </div>
         {#if t.due}
           <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">

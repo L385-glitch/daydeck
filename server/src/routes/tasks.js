@@ -13,6 +13,7 @@ const PATCH_SCHEMA = [
   { col: 'priority', cast: (v) => [0, 1, 2, 3].includes(Number(v)) ? Number(v) : 0 },
   { col: 'repeat', cast: castRepeat },
   { col: 'kind', cast: castKind },
+  { col: 'course_id', cast: (v) => (v ? Number(v) : null) },
 ];
 
 function sanitize(body) {
@@ -25,6 +26,7 @@ function sanitize(body) {
     repeat: castRepeat(body?.repeat),
     kind: castKind(body?.kind),
     source: String(body?.source ?? '').trim().slice(0, 20),
+    course_id: body?.course_id ? Number(body.course_id) : null,
   };
 }
 
@@ -62,8 +64,8 @@ export default async function (app) {
     const t = sanitize(req.body);
     if (!t.title) return reply.code(400).send({ error: 'title is required' });
     const r = db
-      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source);
+      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source, course_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source, t.course_id);
     return db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid);
   });
 
