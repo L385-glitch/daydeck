@@ -74,6 +74,198 @@ function unescapeIcsValue(v) {
     .replace(/\\"/g, '"');
 }
 
+// --- Recurrence (RRULE) expansion -------------------------------------------
+// Recurring events are expanded into individual occurrences over a window around
+// "now" so they show up in the calendar views. Only the common cases are handled
+// (DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, COUNT,
+// UNTIL); exotic rules degrade gracefully to the first occurrence.
+
+const BYDAY_MAP = { MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6 };
+const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat */
+function tzParts(instantMs, timeZone) {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    weekday: 'short',
+  });
+  const parts = {};
+  for (const p of dtf.formatToParts(new Date(instantMs))) parts[p.type] = p.value;
+  return {
+    y: +parts.year,
+    mo: +parts.month,
+    d: +parts.day,
+    hh: +parts.hour % 24,
+    mi: +parts.minute,
+    ss: +parts.second,
+    dow: DOW_NAMES.indexOf(parts.weekday),
+  };
+}
+
+/** UTC instant (ms) of a local wall-clock time in a timezone. */
+function tzInstant(y, mo, d, hh, mi, ss, timeZone) {
+  const guess = Date.UTC(y, mo - 1, d, hh, mi, ss);
+  return guess - tzOffsetMinutes(timeZone, new Date(guess)) * 60000;
+}
+
+/** Add n days to a local date (DST-agnostic), keeping the time. */
+function addLocalDays(p, n) {
+  const dt = new Date(Date.UTC(p.y, p.mo - 1, p.d + n));
+  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate(), hh: p.hh, mi: p.mi, ss: p.ss };
+}
+
+/** Add n months to a local date, clamping the day to the month length. */
+function addLocalMonths(p, n) {
+  const total = p.y * 12 + (p.mo - 1) + n;
+  const y = Math.floor(total / 12);
+  const mo = (total % 12) + 1;
+  const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return { y, mo, d: Math.min(p.d, dim), hh: p.hh, mi: p.mi, ss: p.ss };
+}
+
+function parseRRule(value) {
+  const rule = { freq: null, interval: 1, byday: [], bymonthday: [], bymonth: [], count: null, until: null };
+  for (const part of String(value).split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    const key = part.slice(0, eq).toUpperCase().trim();
+    const val = part.slice(eq + 1).trim();
+    if (key === 'FREQ') rule.freq = val.toUpperCase();
+    else if (key === 'INTERVAL') rule.interval = Math.max(1, parseInt(val, 10) || 1);
+    else if (key === 'BYDAY')
+      rule.byday = val
+        .split(',')
+        .map((s) => s.trim().toUpperCase().replace(/^[+-]?\d/, ''))
+        .filter((s) => s in BYDAY_MAP);
+    else if (key === 'BYMONTHDAY')
+      rule.bymonthday = val.split(',').map((s) => parseInt(s, 10)).filter((n) => !isNaN(n));
+    else if (key === 'BYMONTH') rule.bymonth = val.split(',').map((s) => parseInt(s, 10)).filter((n) => !isNaN(n));
+    else if (key === 'COUNT') rule.count = parseInt(val, 10);
+    else if (key === 'UNTIL') rule.until = val;
+  }
+  return rule;
+}
+
+/** Parse an UNTIL value (date or datetime) into a UTC ms (end-of-day for dates). */
+function parseUntil(value) {
+  const v = String(value).trim();
+  const md = v.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (md) return Date.UTC(+md[1], +md[2] - 1, +md[3]) + 86399999;
+  const mdt = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
+  if (mdt) return Date.UTC(+mdt[1], +mdt[2] - 1, +mdt[3], +mdt[4], +mdt[5], +mdt[6]);
+  return null;
+}
+
+/** Expand one recurring event into occurrence events within [windowStartMs, windowEndMs]. */
+function expandRecurrence(base, rule, windowStartMs, windowEndMs) {
+  const startMs = Date.parse(base.start);
+  const durationMs = Date.parse(base.end) - startMs;
+  const tz = base.tz || 'UTC';
+  const exdates = new Set((base.exdates || []).map((s) => Date.parse(s)));
+  const untilMs = rule.until ? parseUntil(rule.until) : null;
+  const out = [];
+  let guard = 0;
+  let total = 0;
+  const MAX = 4000;
+
+  const emit = (ms) => {
+    if (ms < startMs || (untilMs != null && ms > untilMs) || exdates.has(ms)) return;
+    total++;
+    if (rule.count != null && total > rule.count) return;
+    if (ms < windowStartMs || ms > windowEndMs) return;
+    out.push({ ...base, uid: `${base.uid}@${ms}`, start: new Date(ms).toISOString(), end: new Date(ms + durationMs).toISOString() });
+  };
+  const reachedCount = () => rule.count != null && total >= rule.count;
+
+  const sp = tzParts(startMs, tz);
+  const at = (p) => tzInstant(p.y, p.mo, p.d, p.hh, p.mi, p.ss, tz);
+
+  if (rule.freq === 'DAILY') {
+    let p = { ...sp };
+    while (guard++ < MAX) {
+      emit(at(p));
+      if (reachedCount()) break;
+      p = addLocalDays(p, rule.interval);
+      if (at(p) > windowEndMs) break;
+    }
+  } else if (rule.freq === 'WEEKLY') {
+    let dows = rule.byday.length ? rule.byday.map((b) => BYDAY_MAP[b]) : [(sp.dow + 6) % 7];
+    dows.sort((a, b) => a - b);
+    const back = (sp.dow + 6) % 7;
+    let week = addLocalDays({ ...sp, hh: 0, mi: 0, ss: 0 }, -back);
+    while (guard++ < MAX) {
+      let stop = false;
+      for (const dow of dows) {
+        const p = { y: week.y, mo: week.mo, d: week.d + dow, hh: sp.hh, mi: sp.mi, ss: sp.ss };
+        emit(at(p));
+        if (reachedCount()) {
+          stop = true;
+          break;
+        }
+      }
+      if (stop) break;
+      week = addLocalDays(week, 7 * rule.interval);
+      if (tzInstant(week.y, week.mo, week.d, 0, 0, 0, tz) > windowEndMs) break;
+    }
+  } else if (rule.freq === 'MONTHLY') {
+    const days = (rule.bymonthday.length ? rule.bymonthday : [sp.d]).sort((a, b) => a - b);
+    let p = { y: sp.y, mo: sp.mo, d: 1 };
+    while (guard++ < MAX) {
+      let stop = false;
+      for (const day of days) {
+        const dp = { y: p.y, mo: p.mo, d: day, hh: sp.hh, mi: sp.mi, ss: sp.ss };
+        emit(at(dp));
+        if (reachedCount()) {
+          stop = true;
+          break;
+        }
+      }
+      if (stop) break;
+      p = addLocalMonths(p, rule.interval);
+      if (tzInstant(p.y, p.mo, 1, 0, 0, 0, tz) > windowEndMs) break;
+    }
+  } else if (rule.freq === 'YEARLY') {
+    const months = rule.bymonth.length ? rule.bymonth : [sp.mo];
+    const days = rule.bymonthday.length ? rule.bymonthday : [sp.d];
+    let y = sp.y;
+    while (guard++ < MAX) {
+      let stop = false;
+      for (const mo of months) {
+        for (const day of days) {
+          emit(at({ y, mo, d: day, hh: sp.hh, mi: sp.mi, ss: sp.ss }));
+          if (reachedCount()) {
+            stop = true;
+            break;
+          }
+        }
+        if (stop) break;
+      }
+      if (stop) break;
+      y += rule.interval;
+      if (tzInstant(y, 1, 1, 0, 0, 0, tz) > windowEndMs) break;
+    }
+  }
+
+  return out;
+}
+
+/** Expand all recurring events; non-recurring events pass through unchanged. */
+export function expandEvents(events, windowStartMs, windowEndMs) {
+  const out = [];
+  for (const ev of events) {
+    if (ev.rrule && ev.rrule.freq) out.push(...expandRecurrence(ev, ev.rrule, windowStartMs, windowEndMs));
+    else out.push(ev);
+  }
+  return out;
+}
+
 function finalizeEvent(props) {
   const uid = props.UID ? String(props.UID.value).trim() : crypto.randomUUID();
   const title = props.SUMMARY ? unescapeIcsValue(props.SUMMARY.value).trim() : '(no title)';
@@ -99,7 +291,19 @@ function finalizeEvent(props) {
     end = new Date(Date.parse(start.start) + 3600000).toISOString();
   }
 
-  return { uid, title, description, location, allDay: start.allDay, start: start.start, end };
+  // Recurrence: the event's timezone (for expanding at the same local time), the
+  // RRULE if present, and any EXDATE exclusions.
+  const tz = props.DTSTART.params.TZID || 'UTC';
+  const rrule = props.RRULE ? parseRRule(props.RRULE.value) : null;
+  const exdates = [];
+  if (props.EXDATE) {
+    for (const raw of String(props.EXDATE.value).split(',')) {
+      const p = parseDateValue(props.EXDATE.params, raw.trim());
+      if (p) exdates.push(p.start);
+    }
+  }
+
+  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, exdates };
 }
 
 /** Parse an ICS document, return a flat array of events. */
@@ -139,7 +343,11 @@ export function parseICS(text) {
 export async function syncCalendar(cal) {
   const res = await fetchIcs(cal.url);
   if (!res.ok) throw new Error(`Calendar fetch failed: HTTP ${res.status}`);
-  const events = parseICS(await res.text());
+  const parsed = parseICS(await res.text());
+  // Expand recurring events into occurrences over a window around now (a month
+  // back, a year forward) so they appear in the calendar views.
+  const nowMs = Date.now();
+  const events = expandEvents(parsed, nowMs - 31 * 86400000, nowMs + 365 * 86400000);
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal.id);
     const ins = db.prepare(

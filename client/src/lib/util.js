@@ -55,7 +55,8 @@ export function fmtFullDate(d = new Date()) {
 /** 42 cells (6 weeks) covering the given month; each cell: { date, iso, inMonth } */
 export function monthGrid(y, m) {
   const first = new Date(y, m, 1);
-  const start = addDays(first, -first.getDay());
+  // Grid starts on the Monday on/before the 1st, matching the Mon-first WEEKDAYS header.
+  const start = addDays(first, -((first.getDay() + 6) % 7));
   const cells = [];
   for (let i = 0; i < 42; i++) {
     const date = addDays(start, i);
