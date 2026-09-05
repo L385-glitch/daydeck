@@ -74,7 +74,8 @@ export default async function (app) {
   app.get('/api/routines/due', (req) => {
     const todayIso = String(req.query.date || '').slice(0, 10) || isoOf(new Date());
     const routines = db.prepare('SELECT * FROM routines WHERE active = 1 ORDER BY time_of_day, sort ASC, id ASC').all();
-    const from = isoOf(addDays(new Date(`${todayIso}T12:00:00Z`), -400));
+    const todayD = new Date(`${todayIso}T12:00:00Z`);
+    const from = isoOf(addDays(todayD, -400));
     const logs = db.prepare('SELECT routine_id, date FROM routine_logs WHERE done = 1 AND date >= ?').all(from);
     const byRoutine = new Map();
     for (const l of logs) {
@@ -84,13 +85,22 @@ export default async function (app) {
     const dueRows = db.prepare('SELECT routine_id FROM routine_logs WHERE date = ? AND done = 1').all(todayIso);
     const doneIds = new Set(dueRows.map((r) => r.routine_id));
 
+    // Weekly overview: Mon–Sun of the week containing todayIso (resets Sunday 24:00).
+    // Each day is 'done', 'open' (applies, not done) or 'na' (routine doesn't apply).
+    const weekToday = (todayD.getUTCDay() + 6) % 7;
+    const weekStart = addDays(todayD, -weekToday);
+    const weekIsos = Array.from({ length: 7 }, (_, i) => isoOf(addDays(weekStart, i)));
+
     return routines
       .filter((r) => appliesOn(r, todayIso))
       .map((r) => {
+        const doneDates = byRoutine.get(r.id) || new Set();
         const row = {
           ...r,
           done: doneIds.has(r.id),
-          streak: r.frequency === 'custom' ? null : computeStreak(r, byRoutine.get(r.id) || new Set(), todayIso),
+          streak: r.frequency === 'custom' ? null : computeStreak(r, doneDates, todayIso),
+          week: weekIsos.map((iso) => (!appliesOn(r, iso) ? 'na' : doneDates.has(iso) ? 'done' : 'open')),
+          week_today: weekToday,
         };
         if (r.frequency === 'custom') {
           const target = Number(r.repeat_count) || 0;

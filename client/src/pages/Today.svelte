@@ -175,10 +175,12 @@
   async function toggleRoutine(r) {
     const done = !r.done;
     r.done = done; // optimistic
+    if (r.week && r.week_today != null) r.week[r.week_today] = done ? 'done' : 'open';
     try {
       await api.post(`/api/routines/${r.id}/log`, { date: today, done });
     } catch {
       r.done = !done;
+      if (r.week && r.week_today != null) r.week[r.week_today] = done ? 'open' : 'done';
     }
   }
 

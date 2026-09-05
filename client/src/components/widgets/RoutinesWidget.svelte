@@ -1,7 +1,10 @@
 <script>
   import Icon from '../../components/Icon.svelte';
+  import { WEEKDAYS } from '../../lib/util.js';
 
   let { routines, onToggle } = $props();
+
+  const WEEK_TITLES = { done: 'done', open: 'not done', na: '' };
 </script>
 
 <div class="space-y-1">
@@ -26,6 +29,20 @@
       </span>
       {#if r.streak > 0}
         <span class="chip bg-amber-500/10 text-amber-300 ring-amber-500/30" title={`${r.streak}-day streak`}>{r.streak}d</span>
+      {/if}
+      {#if r.week}
+        <span class="flex shrink-0 items-center gap-[3px]" title="This week (Mon–Sun)">
+          {#each r.week as status, i (i)}
+            <span
+              class="h-1.5 w-1.5 rounded-full {status === 'done'
+                ? 'bg-emerald-500'
+                : status === 'open'
+                  ? 'ring-1 ring-zinc-600'
+                  : 'bg-zinc-800'}"
+              title={status === 'na' ? WEEKDAYS[i] : `${WEEKDAYS[i]}: ${WEEK_TITLES[status]}`}
+            ></span>
+          {/each}
+        </span>
       {/if}
     </button>
   {/each}
