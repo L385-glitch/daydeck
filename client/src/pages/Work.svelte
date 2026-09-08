@@ -1,11 +1,17 @@
 <script>
   import { api } from '../lib/api.js';
-  import { fmtTime, fmtDuration } from '../lib/util.js';
+  import { fmtTime, fmtDuration, relDay } from '../lib/util.js';
+  import Icon from '../components/Icon.svelte';
 
   let days = $state([]);
   let loading = $state(true);
   let busy = $state(false);
   let error = $state(null);
+
+  // Manual editing of a single day
+  let editingDay = $state(null);
+  let draft = $state([]);
+  let draftSeq = 0;
 
   async function load() {
     try {
@@ -20,19 +26,30 @@
   load();
 
   const today = $derived(days.find((d) => d.is_today) || { day: '', is_today: true, blocks: [], working: false });
-  const working = $derived(!!today.working);
-  const activeStart = $derived(working ? today.blocks[today.blocks.length - 1].start : null);
+  const openBlock = $derived(today.blocks.find((b) => b.stop === null) || null);
+  const working = $derived(!!openBlock);
+  const activeStart = $derived(openBlock ? openBlock.start : null);
 
   /** Sum of the finished blocks of a day (an open block has no known end, so it is not counted). */
   function dayTotal(day) {
     return day.blocks.reduce((sum, b) => (b.stop ? sum + (new Date(b.stop) - new Date(b.start)) : sum), 0);
   }
 
-  function dayLabel(iso) {
-    const [y, m, d] = iso.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  // --- time <-> iso helpers (client local timezone) ---
+  const pad = (n) => String(n).padStart(2, '0');
+  function isoToTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function timeToIso(dayIso, hhmm) {
+    if (!hhmm) return null;
+    const [y, m, d] = dayIso.split('-').map(Number);
+    const [hh, mm] = hhmm.split(':').map(Number);
+    return new Date(y, m - 1, d, hh, mm, 0, 0).toISOString();
   }
 
+  // --- start / stop ---
   async function toggle() {
     if (busy) return;
     busy = true;
@@ -46,12 +63,76 @@
       busy = false;
     }
   }
+
+  // --- reset the whole week ---
+  async function resetWeek() {
+    if (busy) return;
+    if (!confirm('Clear all work logs for the past 7 days? This cannot be undone.')) return;
+    busy = true;
+    try {
+      await api.del('/api/work');
+      editingDay = null;
+      draft = [];
+      await load();
+    } catch (e) {
+      error = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  // --- day editor ---
+  function toggleEditor(d) {
+    if (editingDay === d.day) {
+      editingDay = null;
+      draft = [];
+    } else {
+      editingDay = d.day;
+      draft = d.blocks.map((b) => ({ key: ++draftSeq, start: isoToTime(b.start), stop: isoToTime(b.stop) }));
+    }
+  }
+
+  function addBlock() {
+    draft = [...draft, { key: ++draftSeq, start: '09:00', stop: '17:00' }];
+  }
+
+  function removeBlock(key) {
+    draft = draft.filter((b) => b.key !== key);
+  }
+
+  async function saveDay() {
+    if (busy) return;
+    const blocks = draft
+      .filter((b) => b.start)
+      .map((b) => ({ start: timeToIso(editingDay, b.start), stop: b.stop ? timeToIso(editingDay, b.stop) : null }));
+    busy = true;
+    try {
+      await api.put('/api/work/day', { day: editingDay, blocks });
+      editingDay = null;
+      draft = [];
+      await load();
+    } catch (e) {
+      error = e.message;
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <div class="max-w-2xl">
-  <header class="mb-6">
-    <h1 class="text-xl font-semibold text-zinc-100">Work</h1>
-    <p class="mt-1 text-sm text-zinc-500">Tap when you start and stop — the timestamps are kept for a week.</p>
+  <header class="flex items-start justify-between gap-3 mb-6">
+    <div>
+      <h1 class="text-xl font-semibold text-zinc-100">Work</h1>
+      <p class="mt-1 text-sm text-zinc-500">Tap when you start and stop — timestamps are kept for a week.</p>
+    </div>
+    <button
+      type="button"
+      class="btn btn-ghost shrink-0"
+      disabled={busy || !days.some((d) => d.blocks.length)}
+      onclick={resetWeek}
+    >
+      <Icon name="trash" cls="w-4 h-4" /> Reset week
+    </button>
   </header>
 
   {#if loading}
@@ -62,6 +143,7 @@
         <div class="card p-4 text-sm text-rose-300">{error}</div>
       {/if}
 
+      <!-- Hero: current state + start/stop -->
       <div class="card p-5">
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
@@ -87,47 +169,68 @@
         </div>
       </div>
 
-      <section class="card p-4">
-        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">Today</h2>
-        {#if today.blocks.length}
-          <div class="space-y-0.5">
-            {#each today.blocks as b, i (i)}
-              <div class="flex items-center gap-3 px-2 py-1.5 -mx-2">
-                <span class="text-sm tabular-nums text-zinc-200 flex-1">
-                  {fmtTime(b.start)} – {b.stop ? fmtTime(b.stop) : '…'}
-                </span>
-                {#if b.stop}
-                  <span class="text-xs text-zinc-500 tabular-nums">{fmtDuration(new Date(b.stop) - new Date(b.start))}</span>
-                {:else}
-                  <span class="chip ring-emerald-500/30 text-emerald-300 bg-emerald-500/10">in progress</span>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {:else}
-          <p class="text-sm text-zinc-600 py-2">No work logged yet today.</p>
-        {/if}
-      </section>
-
-      <section class="card p-4">
-        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">Previous days</h2>
-        <div class="space-y-0.5">
-          {#each days.filter((d) => !d.is_today) as d (d.day)}
-            <div class="flex items-center gap-3 px-2 py-1.5 -mx-2">
-              <span class="text-sm text-zinc-400 w-24 shrink-0">{dayLabel(d.day)}</span>
+      <!-- Day log: every day is clickable to edit its timestamps -->
+      <section class="card divide-y divide-zinc-800/60">
+        {#each days as d (d.day)}
+          <div>
+            <button
+              type="button"
+              class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-zinc-800/30 transition-colors cursor-pointer"
+              onclick={() => toggleEditor(d)}
+            >
+              <span class="text-sm shrink-0 w-24 {d.is_today ? 'text-zinc-100 font-medium' : 'text-zinc-300'}">
+                {d.is_today ? 'Today' : relDay(d.day)}
+              </span>
               <span class="text-sm tabular-nums text-zinc-300 flex-1 min-w-0 truncate">
                 {#if d.blocks.length}
                   {d.blocks.map((b) => `${fmtTime(b.start)}–${b.stop ? fmtTime(b.stop) : '…'}`).join('   ')}
                 {:else}
-                  <span class="text-zinc-600">—</span>
+                  <span class="text-zinc-600">no work logged</span>
                 {/if}
               </span>
               <span class="text-xs text-zinc-500 tabular-nums w-16 shrink-0 text-right">
                 {dayTotal(d) ? fmtDuration(dayTotal(d)) : ''}
               </span>
-            </div>
-          {/each}
-        </div>
+              <Icon
+                name="chevronRight"
+                cls="w-4 h-4 shrink-0 text-zinc-600 transition-transform {editingDay === d.day ? 'rotate-90' : ''}"
+              />
+            </button>
+
+            {#if editingDay === d.day}
+              <div class="px-4 pb-4 pt-1 space-y-2">
+                {#if draft.length}
+                  {#each draft as b (b.key)}
+                    <div class="flex items-center gap-2">
+                      <input type="time" class="input" bind:value={b.start} aria-label="start time" />
+                      <span class="text-zinc-500 text-sm">–</span>
+                      <input type="time" class="input" bind:value={b.stop} aria-label="stop time" />
+                      <button
+                        type="button"
+                        class="btn btn-danger px-1.5"
+                        aria-label="Remove block"
+                        onclick={() => removeBlock(b.key)}
+                      >
+                        <Icon name="trash" cls="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  {/each}
+                {:else}
+                  <p class="text-sm text-zinc-600">No blocks — add one below.</p>
+                {/if}
+
+                <div class="flex items-center gap-2 pt-1">
+                  <button type="button" class="btn btn-ghost text-xs" onclick={addBlock}>
+                    <Icon name="plus" cls="w-3.5 h-3.5" /> Add block
+                  </button>
+                  <span class="flex-1"></span>
+                  <button type="button" class="btn btn-ghost text-xs" onclick={() => toggleEditor(d)}>Cancel</button>
+                  <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveDay}>Save</button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/each}
       </section>
     </div>
   {/if}

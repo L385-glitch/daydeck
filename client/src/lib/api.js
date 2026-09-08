@@ -16,6 +16,7 @@ async function req(path, opts = {}) {
 export const api = {
   get: (p) => req(p),
   post: (p, body) => req(p, { method: 'POST', body: body ?? {} }),
+  put: (p, body) => req(p, { method: 'PUT', body: body ?? {} }),
   patch: (p, body) => req(p, { method: 'PATCH', body: body ?? {} }),
   del: (p) => req(p, { method: 'DELETE' }),
 };

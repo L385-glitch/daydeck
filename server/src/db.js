@@ -175,11 +175,11 @@ CREATE TABLE IF NOT EXISTS notifications (
   sent_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE TABLE IF NOT EXISTS work_events (
-  id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  type TEXT NOT NULL CHECK (type IN ('start', 'stop')),
-  at   TEXT NOT NULL,
-  day  TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS work_blocks (
+  id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  day   TEXT NOT NULL,
+  start TEXT NOT NULL,
+  stop  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
@@ -187,7 +187,7 @@ CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
 CREATE INDEX IF NOT EXISTS idx_recipes_category ON recipes(category);
 CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
-CREATE INDEX IF NOT EXISTS idx_work_events    ON work_events(day);
+CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
 `);
 
 // Migration: old single-calendar schema (events without calendar_id)
@@ -261,6 +261,32 @@ CREATE INDEX IF NOT EXISTS idx_work_events    ON work_events(day);
 {
   const cols = new Set(db.prepare("PRAGMA table_info(shopping_items)").all().map((c) => c.name));
   if (!cols.has('source')) db.exec("ALTER TABLE shopping_items ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+}
+
+// Migration: work_events (flat start/stop presses) -> work_blocks (paired sessions)
+{
+  const hasEvents = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'work_events'").get();
+  if (hasEvents) {
+    const n = db.prepare('SELECT COUNT(*) AS n FROM work_events').get().n;
+    if (n > 0) {
+      const rows = db.prepare('SELECT type, at, day FROM work_events ORDER BY day ASC, at ASC, id ASC').all();
+      const ins = db.prepare('INSERT INTO work_blocks (day, start, stop) VALUES (?, ?, ?)');
+      let cur = null;
+      for (const r of rows) {
+        if (r.type === 'start') {
+          if (cur) ins.run(cur.day, cur.start, cur.stop);
+          cur = { day: r.day, start: r.at, stop: null };
+        } else if (cur) {
+          cur.stop = r.at;
+          ins.run(cur.day, cur.start, cur.stop);
+          cur = null;
+        }
+      }
+      if (cur) ins.run(cur.day, cur.start, cur.stop);
+      console.log(`[db] migrated ${n} work_events -> work_blocks`);
+    }
+    db.exec('DROP TABLE work_events');
+  }
 }
 
 // Seed the cookbook (idempotent: keyed on recipe name)
