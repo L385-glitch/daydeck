@@ -1,5 +1,5 @@
 async function registerRoutes(app) {
-  const [settings, tasks, shopping, routines, notes, study, health, weather, cookbook, notifications] =
+  const [settings, tasks, shopping, routines, notes, study, health, weather, cookbook, notifications, work] =
     await Promise.all([
       import('./settings.js'),
       import('./tasks.js'),
@@ -11,6 +11,7 @@ async function registerRoutes(app) {
       import('./weather.js'),
       import('./cookbook.js'),
       import('./notifications.js'),
+      import('./work.js'),
     ]);
   await app.register(settings.default);
   await app.register(tasks.default);
@@ -22,6 +23,7 @@ async function registerRoutes(app) {
   await app.register(weather.default);
   await app.register(cookbook.default);
   await app.register(notifications.default);
+  await app.register(work.default);
 }
 
 export default registerRoutes;

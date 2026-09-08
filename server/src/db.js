@@ -175,11 +175,19 @@ CREATE TABLE IF NOT EXISTS notifications (
   sent_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS work_events (
+  id   INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL CHECK (type IN ('start', 'stop')),
+  at   TEXT NOT NULL,
+  day  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
 CREATE INDEX IF NOT EXISTS idx_recipes_category ON recipes(category);
 CREATE INDEX IF NOT EXISTS idx_cook_log       ON cook_log(recipe_id, date);
+CREATE INDEX IF NOT EXISTS idx_work_events    ON work_events(day);
 `);
 
 // Migration: old single-calendar schema (events without calendar_id)

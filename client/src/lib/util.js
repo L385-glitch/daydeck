@@ -19,6 +19,16 @@ export function fmtTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Milliseconds as a compact duration, e.g. 31500000 -> "8h 45m", 4500000 -> "75m" */
+export function fmtDuration(ms) {
+  const totalMin = Math.max(0, Math.round(Number(ms) / 60000));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
 /** Number with thousands separators, e.g. 2000 -> "2,000" */
 export function fmtNum(n, maxFrac = 0) {
   return Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: maxFrac });

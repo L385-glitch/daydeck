@@ -9,6 +9,7 @@
   import Calendar from '../pages/Calendar.svelte';
   import Tasks from '../pages/Tasks.svelte';
   import Routines from '../pages/Routines.svelte';
+  import Work from '../pages/Work.svelte';
   import Shopping from '../pages/Shopping.svelte';
   import Cookbook from '../pages/Cookbook.svelte';
   import Study from '../pages/Study.svelte';
@@ -135,6 +136,8 @@
           <Tasks />
         {:else if page === 'routines'}
           <Routines />
+        {:else if page === 'work'}
+          <Work />
         {:else if page === 'shopping'}
           <Shopping />
         {:else if page === 'cookbook'}
