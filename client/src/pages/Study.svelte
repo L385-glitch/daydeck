@@ -109,7 +109,10 @@
         const ownPassed = own.filter((c) => c.status === 'passed').length;
         const total = plan.length + own.length;
         const per = g.unit === 'modules' ? 1 : 3;
-        return { ...g, total, req: (g.required || total) * per, passedCp: (planPassed + ownPassed) * per };
+        // g.required is already in the group's unit (CP or modules); only the
+        // total-modules fallback needs converting.
+        const req = g.required || total * per;
+        return { ...g, total, req, passedCp: (planPassed + ownPassed) * per };
       })
       .filter((g) => g.total > 0);
   });
