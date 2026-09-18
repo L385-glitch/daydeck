@@ -80,7 +80,8 @@
   // group manually (or unlinked) and not already represented by a linked plan
   // course in the same group. A module is passed when it — or a same-group
   // calendar course linked to it — is marked passed. The denominator is the
-  // group's required module count, so the bar shows progress towards the plan.
+  // group's required CP (3 ECTS per module, same rule as the ECTS card), so the
+  // bar shows progress towards the plan; `unit: 'modules'` groups count modules.
   const groupProgress = $derived.by(() => {
     const planById = new Map(roadmapCourses.map((c) => [c.id, c]));
     const calByPlan = new Map();
@@ -107,7 +108,8 @@
         );
         const ownPassed = own.filter((c) => c.status === 'passed').length;
         const total = plan.length + own.length;
-        return { ...g, total, req: g.required || total, passed: planPassed + ownPassed };
+        const per = g.unit === 'modules' ? 1 : 3;
+        return { ...g, total, req: (g.required || total) * per, passedCp: (planPassed + ownPassed) * per };
       })
       .filter((g) => g.total > 0);
   });
@@ -591,7 +593,7 @@
       <div class="card p-5 lg:col-span-3">
         <div class="flex items-baseline gap-2">
           <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
-          <span class="text-[11px] text-zinc-500">passed courses per group</span>
+          <span class="text-[11px] text-zinc-500">passed CP per group</span>
         </div>
         <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
           {#each groupProgress as g (g.name)}
@@ -601,11 +603,11 @@
               <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
                 <div
                   class="h-full rounded-full"
-                  style="width: {Math.min(1, g.passed / g.req) * 100}%; background: {g.color}"
-                  title="{g.passed} of {g.req} required"
+                  style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"
+                  title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : 'CP'} required"
                 />
               </div>
-              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passed}/{g.req}</span>
+              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passedCp}/{g.req}</span>
             </div>
           {:else}
             <p class="text-zinc-600 text-sm py-2">No module groups yet.</p>
