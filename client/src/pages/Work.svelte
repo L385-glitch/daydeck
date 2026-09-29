@@ -7,6 +7,11 @@
   let loading = $state(true);
   let busy = $state(false);
   let error = $state(null);
+  let expanded = $state(false);
+
+  const DEFAULT_VISIBLE = 7;
+  const visibleDays = $derived(expanded ? days : days.slice(0, DEFAULT_VISIBLE));
+  const hiddenCount = $derived(days.length - DEFAULT_VISIBLE);
 
   // Manual editing of a single day
   let editingDay = $state(null);
@@ -64,10 +69,10 @@
     }
   }
 
-  // --- reset the whole week ---
+  // --- reset all logged days ---
   async function resetWeek() {
     if (busy) return;
-    if (!confirm('Clear all work logs for the past 7 days? This cannot be undone.')) return;
+    if (!confirm('Clear all work logs for the past 4 weeks? This cannot be undone.')) return;
     busy = true;
     try {
       await api.del('/api/work');
@@ -123,7 +128,7 @@
   <header class="flex items-start justify-between gap-3 mb-6">
     <div>
       <h1 class="text-xl font-semibold text-zinc-100">Work</h1>
-      <p class="mt-1 text-sm text-zinc-500">Tap when you start and stop — timestamps are kept for a week.</p>
+      <p class="mt-1 text-sm text-zinc-500">Tap when you start and stop — timestamps are kept for 4 weeks.</p>
     </div>
     <button
       type="button"
@@ -131,7 +136,7 @@
       disabled={busy || !days.some((d) => d.blocks.length)}
       onclick={resetWeek}
     >
-      <Icon name="trash" cls="w-4 h-4" /> Reset week
+      <Icon name="trash" cls="w-4 h-4" /> Reset
     </button>
   </header>
 
@@ -171,7 +176,7 @@
 
       <!-- Day log: every day is clickable to edit its timestamps -->
       <section class="card divide-y divide-zinc-800/60">
-        {#each days as d (d.day)}
+        {#each visibleDays as d (d.day)}
           <div>
             <button
               type="button"
@@ -231,6 +236,17 @@
             {/if}
           </div>
         {/each}
+
+        {#if hiddenCount > 0}
+          <button
+            type="button"
+            class="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm text-zinc-400 hover:bg-zinc-800/30 hover:text-zinc-200 transition-colors cursor-pointer"
+            onclick={() => (expanded = !expanded)}
+          >
+            <Icon name="chevronRight" cls="w-4 h-4 transition-transform {expanded ? 'rotate-90' : ''}" />
+            {expanded ? 'Hide earlier days' : `Show earlier days (${hiddenCount})`}
+          </button>
+        {/if}
       </section>
     </div>
   {/if}

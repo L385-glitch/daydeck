@@ -1,10 +1,10 @@
 import { db } from '../db.js';
 
 // Work time logger: a "Start work" / "Stop work" toggle records the press
-// timestamps as work blocks (start -> stop). Blocks are kept for one week and
-// can be adjusted manually (edit a day's blocks) or wiped (reset the week).
+// timestamps as work blocks (start -> stop). Blocks are kept for four weeks and
+// can be adjusted manually (edit a day's blocks) or wiped (reset all).
 
-const RETENTION_DAYS = 7;
+const RETENTION_DAYS = 28;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -27,7 +27,7 @@ function lastOpenBlock(day) {
 }
 
 export default async function (app) {
-  // One week of days (today + 6 previous), oldest pruned.
+  // Four weeks of days (today + 27 previous), anything older pruned.
   app.get('/api/work', () => {
     const now = new Date();
     const days = [];
@@ -83,7 +83,7 @@ export default async function (app) {
     return buildDay(day, day === localDay(new Date()));
   });
 
-  // Reset the whole week: delete every logged block.
+  // Reset: delete every logged block.
   app.delete('/api/work', () => {
     const r = db.prepare('DELETE FROM work_blocks').run();
     return { ok: true, removed: r.changes };
