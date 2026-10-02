@@ -13,7 +13,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Shopping** | Simple list with bulk "clear bought"; cookbook recipes add their ingredients automatically |
 | **Cookbook** | Personal recipe library + daily meal suggestions tuned to your diet, allergies and taste; one-tap shopping lists and a fullscreen cooking mode |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
-| **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, open-item summary |
+| **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, per-course grades (1–6) with running average, open-item summary |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
