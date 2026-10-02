@@ -22,6 +22,7 @@
   let counts = $state({ tasks: 0, shopping: 0, routines: 0 });
   let theme = $state(localStorage.getItem('daydeck-theme') === 'light' ? 'light' : 'dark');
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
+  let sidebarMin = $state(localStorage.getItem('daydeck-sidebar-min') === '1');
   let drawerOpen = $state(false);
   let navOrder = $state(loadNavOrder());
   const navItems = $derived(navItemsForOrder(navOrder));
@@ -49,6 +50,15 @@
     drawerOpen = false;
     try {
       localStorage.setItem('daydeck-nav', navMode);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function toggleSidebarMin() {
+    sidebarMin = !sidebarMin;
+    try {
+      localStorage.setItem('daydeck-sidebar-min', sidebarMin ? '1' : '0');
     } catch {
       /* ignore */
     }
@@ -93,7 +103,9 @@
 </script>
 
 <div class="min-h-screen flex">
-  <aside class="hidden md:flex w-56 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 p-4 sticky top-0 h-screen">
+  <aside
+    class="hidden md:flex {sidebarMin ? 'w-16 p-2' : 'w-56 p-4'} shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 sticky top-0 h-screen transition-[width] duration-150"
+  >
     <SideNav
       page={page}
       counts={counts}
@@ -101,6 +113,8 @@
       onThemeToggle={toggleTheme}
       order={navItems}
       onReorder={reorderNav}
+      min={sidebarMin}
+      onMinToggle={toggleSidebarMin}
     />
   </aside>
 
