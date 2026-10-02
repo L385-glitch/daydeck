@@ -238,11 +238,15 @@ export default async function (app) {
     const unlinkedPassed = db
       .prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar' AND status = 'passed' AND roadmap_course_id IS NULL")
       .get().n;
+    // Grade average over every course the user has entered a grade for (1–6 scale).
+    const gradeRow = db.prepare('SELECT COUNT(grade) AS n, AVG(grade) AS avg FROM courses WHERE grade IS NOT NULL').get();
     return {
       total,
       ...buckets,
       passRate: done ? Math.round((buckets.passed / done) * 100) : null,
       ects: (planPassed + unlinkedPassed) * 3,
+      gradeAvg: gradeRow.n ? Math.round(gradeRow.avg * 100) / 100 : null,
+      gradedCount: gradeRow.n,
       open,
       dueThisWeek: soon,
       courses: buckets.active,
@@ -386,6 +390,16 @@ export default async function (app) {
     if ('roadmap_sem' in body) fields.roadmap_sem = Number.isInteger(body.roadmap_sem) ? body.roadmap_sem : null;
     if ('roadmap_course_id' in body)
       fields.roadmap_course_id = body.roadmap_course_id ? Number(body.roadmap_course_id) : null;
+    if ('grade' in body) {
+      if (body.grade === null || body.grade === '') {
+        fields.grade = null; // clear the grade
+      } else {
+        const g = Number(body.grade);
+        if (Number.isNaN(g) || g < 1 || g > 6)
+          return reply.code(400).send({ error: 'grade must be a number between 1 and 6' });
+        fields.grade = Math.round(g * 100) / 100;
+      }
+    }
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);

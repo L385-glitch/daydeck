@@ -18,6 +18,7 @@
     onStatus,
     onRemove,
     onGroup,
+    onGrade,
     onUnassignSemester = null,
   } = $props();
 
@@ -70,6 +71,22 @@
       {#if meta}
         <p class="px-4 pt-2.5 text-xs text-zinc-500">{meta}</p>
       {/if}
+      <div class="flex items-center gap-2 px-4 pt-2.5">
+        <label class="text-xs text-zinc-500 shrink-0" for="grade-{course.id}">Grade</label>
+        <input
+          id="grade-{course.id}"
+          type="number"
+          min="1"
+          max="6"
+          step="0.5"
+          class="input !py-1 text-xs w-20"
+          value={course.grade ?? ''}
+          placeholder="–"
+          aria-label="Grade (1–6)"
+          onchange={(e) => onGrade(e.target.value)}
+        />
+        <span class="text-[11px] text-zinc-600">1–6 · 6 = best</span>
+      </div>
       {#if groups}
         <div class="flex items-center gap-2 px-4 pt-2.5">
           <label class="text-xs text-zinc-500 shrink-0" for="group-{course.id}">Module group</label>

@@ -130,6 +130,11 @@
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
   const bySemThenName = (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b);
 
+  // Courses with an entered grade, most recent semester first, then by name.
+  const gradedCourses = $derived(
+    courses.filter((c) => c.grade != null).sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester) || byName(a, b))
+  );
+
   // "My Courses": calendar courses grouped by semester, most recent first
   const mySemesters = $derived.by(() => {
     const map = new Map();
@@ -228,6 +233,13 @@
     load();
   }
 
+  async function setCourseGrade(c, value) {
+    const grade = value === '' ? null : Number(value);
+    if (grade !== null && (Number.isNaN(grade) || grade < 1 || grade > 6)) return;
+    await api.patch(`/api/study/courses/${c.id}`, { grade });
+    load();
+  }
+
   // Toggle the per-semester editor in "My Courses".
   function toggleSemesterEdit(label) {
     editingSemester = editingSemester === label ? null : label;
@@ -271,6 +283,7 @@
       onStatus: (v) => setCourseStatus(c, v),
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
+      onGrade: (v) => setCourseGrade(c, v),
     };
   }
 </script>
@@ -591,6 +604,41 @@
             No study calendar selected — mark your FHNW calendar in Settings to import courses automatically.
           </p>
         {/if}
+      </div>
+
+      <div class="card p-5 lg:col-span-3">
+        <div class="flex flex-col md:flex-row gap-6">
+          <div class="md:w-52 shrink-0">
+            <h2 class="text-sm font-semibold text-zinc-200">Grades</h2>
+            <div class="mt-3">
+              <div class="text-5xl font-semibold text-zinc-100 leading-none tabular-nums">
+                {summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}
+              </div>
+              <p class="mt-3 text-sm text-zinc-400 tabular-nums">
+                {#if summary?.gradedCount}
+                  average of {summary.gradedCount} graded course{summary.gradedCount === 1 ? '' : 's'}
+                {:else}
+                  no grades yet
+                {/if}
+              </p>
+              <p class="text-[11px] text-zinc-600">FHNW scale · 6 = best</p>
+            </div>
+          </div>
+          <div class="flex-1 min-w-0">
+            {#if gradedCourses.length}
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-1.5">
+                {#each gradedCourses as c (c.id)}
+                  <div class="flex items-baseline justify-between gap-2 text-sm">
+                    <span class="text-zinc-300 truncate" title={c.name}>{c.name}</span>
+                    <span class="font-medium text-zinc-100 tabular-nums shrink-0">{c.grade}</span>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="text-zinc-600 text-sm py-2">No grades yet — open a course and enter its grade.</p>
+            {/if}
+          </div>
+        </div>
       </div>
 
       <div class="card p-5 lg:col-span-3">

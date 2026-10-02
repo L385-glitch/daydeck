@@ -236,6 +236,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   // Set once the user assigns a semester by hand; the semester auto-detection
   // then leaves this course alone instead of overwriting the choice.
   if (!cols.has('semester_manual')) db.exec('ALTER TABLE courses ADD COLUMN semester_manual INTEGER NOT NULL DEFAULT 0');
+  // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
+  if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
 }
 
 // Migration: tasks — repeat frequency (daily/weekly/monthly); completing rolls the due date forward
