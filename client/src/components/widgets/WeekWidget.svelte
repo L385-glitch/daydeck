@@ -1,8 +1,8 @@
 <script>
   import Icon from '../../components/Icon.svelte';
-  import { weekDays, localDayIso, fmtTime, isoDate, addDays, WEEKDAYS } from '../../lib/util.js';
+  import { weekDays, localDayIso, fmtTime, isoDate, addDays, isoWeek, WEEKDAYS } from '../../lib/util.js';
 
-  let { weeks, today, showNav = true, onShift, onThisWeek, onOpenDay } = $props();
+  let { weeks, today, showNav = true, showKw = false, onShift, onThisWeek, onOpenDay } = $props();
 
   // weeks: [{ start: Date, events: [] }, ...] in display order (top to bottom).
   // With two entries the first is the current week, the second the following week.
@@ -41,23 +41,28 @@
 
 <div>
   {#if showNav}
-    <div class="flex items-center justify-end gap-1">
-      {#if weekData.length && !weekData[0].isCurrentWeek}
-        <button class="btn btn-ghost !py-1 text-xs" onclick={onThisWeek}>This week</button>
-      {/if}
-      <button class="btn btn-ghost !py-1 px-2" onclick={() => onShift(-1)} aria-label="Previous week">
-        <Icon name="chevronLeft" cls="w-4 h-4" />
-      </button>
-      <button class="btn btn-ghost !py-1 px-2" onclick={() => onShift(1)} aria-label="Next week">
-        <Icon name="chevronRight" cls="w-4 h-4" />
-      </button>
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-medium tabular-nums text-zinc-400">
+        {#if showKw}KW {isoWeek(weekData[0].start)}{/if}
+      </span>
+      <div class="flex items-center gap-1">
+        {#if weekData.length && !weekData[0].isCurrentWeek}
+          <button class="btn btn-ghost !py-1 text-xs" onclick={onThisWeek}>This week</button>
+        {/if}
+        <button class="btn btn-ghost !py-1 px-2" onclick={() => onShift(-1)} aria-label="Previous week">
+          <Icon name="chevronLeft" cls="w-4 h-4" />
+        </button>
+        <button class="btn btn-ghost !py-1 px-2" onclick={() => onShift(1)} aria-label="Next week">
+          <Icon name="chevronRight" cls="w-4 h-4" />
+        </button>
+      </div>
     </div>
   {/if}
   {#each weekData as wd, i (wd.start.getTime())}
     <div class="{showNav ? 'mt-2' : i === 0 ? 'mt-0' : 'mt-3'}">
       {#if weeks.length > 1}
         <p class="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-          {wd.isCurrentWeek ? 'This week' : 'Next week'}
+          {wd.isCurrentWeek ? 'This week' : 'Next week'}{#if showKw} · KW {isoWeek(wd.start)}{/if}
         </p>
       {/if}
       <div class="grid gap-1.5 {isMobile ? 'grid-cols-5' : 'grid-cols-7'}">
