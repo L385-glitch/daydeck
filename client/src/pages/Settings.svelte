@@ -1,6 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { loadWeekCount, saveWeekCount } from '../lib/weekPref.js';
 
   const CAL_COLORS = [
     '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
@@ -19,6 +20,16 @@
   let syncingAll = $state(false);
   let syncMsg = $state('');
   let colorPickerFor = $state(null);
+
+  let weekCount = $state(loadWeekCount());
+  let wkMsg = $state('');
+
+  function setWeekCount(n) {
+    weekCount = n;
+    saveWeekCount(n);
+    wkMsg = 'Saved.';
+    setTimeout(() => (wkMsg = ''), 2000);
+  }
 
   let ktUrl = $state('');
   let ktEnvUrl = $state('');
@@ -237,6 +248,33 @@
 <div class="max-w-2xl">
   <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
   <p class="mt-1 text-sm text-zinc-500">Calendar sync and account.</p>
+
+  <div class="card mt-6 p-5">
+    <h2 class="text-sm font-semibold text-zinc-200">This week widget</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      Choose how many weeks the "This week" widget on the Today page shows. With two weeks, the current week is on top
+      and the next week appears below it.
+    </p>
+    <div class="mt-3 flex gap-2">
+      <button
+        type="button"
+        class="btn {weekCount === 1 ? 'btn-primary' : 'btn-ghost'}"
+        onclick={() => setWeekCount(1)}
+      >
+        1 week
+      </button>
+      <button
+        type="button"
+        class="btn {weekCount === 2 ? 'btn-primary' : 'btn-ghost'}"
+        onclick={() => setWeekCount(2)}
+      >
+        2 weeks
+      </button>
+    </div>
+    {#if wkMsg}
+      <p class="mt-2 text-xs text-emerald-400">{wkMsg}</p>
+    {/if}
+  </div>
 
   <div class="card mt-6 p-5">
     <div class="flex items-center justify-between">

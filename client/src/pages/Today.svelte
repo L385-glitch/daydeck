@@ -4,6 +4,7 @@
   import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
+  import { loadWeekCount } from '../lib/weekPref.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -36,6 +37,9 @@
   let shopping = $state([]);
   let weekStart = $state(weekDays()[0].date);
   let weekEvents = $state([]);
+  let week2Start = $state(null);
+  let week2Events = $state([]);
+  let weekCount = $state(loadWeekCount());
   let noteList = $state([]);
   let health = $state(null);
   let weather = $state(null);
@@ -55,6 +59,7 @@
   const visibleIds = $derived(new Set(layout.map((l) => l.id)));
 
   const weekTitle = $derived.by(() => {
+    if (weekCount === 2) return 'This week & next';
     const list = weekDays(weekStart);
     if (list.some((d) => d.iso === today)) return 'This week';
     const end = addDays(weekStart, 6);
@@ -62,6 +67,17 @@
       undefined,
       { month: 'short', day: 'numeric', year: 'numeric' }
     )}`;
+  });
+
+  // The week(s) the Week widget renders: one (shiftable) week, or the current + next week stacked.
+  const weekList = $derived.by(() => {
+    if (weekCount === 2 && week2Start) {
+      return [
+        { start: weekStart, events: weekEvents },
+        { start: week2Start, events: week2Events },
+      ];
+    }
+    return [{ start: weekStart, events: weekEvents }];
   });
 
   const items = $derived(
@@ -103,9 +119,31 @@
   }
 
   async function loadWeek() {
-    const from = isoDate(addDays(weekStart, -1));
-    const to = isoDate(addDays(weekStart, 7));
-    weekEvents = await api.get(`/api/events?from=${from}&to=${to}`);
+    if (weekCount === 2) {
+      // Pinned: always the current week on top and the following week below it.
+      const monday = weekDays()[0].date;
+      weekStart = monday;
+      week2Start = addDays(monday, 7);
+      const from = isoDate(addDays(monday, -1));
+      const to = isoDate(addDays(week2Start, 7));
+      const all = await api.get(`/api/events?from=${from}&to=${to}`);
+      const w1s = monday.getTime();
+      const w1e = addDays(monday, 7).getTime();
+      const w2e = addDays(week2Start, 7).getTime();
+      const overlaps = (ev, s, e) => {
+        const es = new Date(ev.start).getTime();
+        const ee = ev.end ? new Date(ev.end).getTime() : es;
+        return es < e && ee >= s;
+      };
+      weekEvents = all.filter((ev) => overlaps(ev, w1s, w1e));
+      week2Events = all.filter((ev) => overlaps(ev, w1e, w2e));
+    } else {
+      const from = isoDate(addDays(weekStart, -1));
+      const to = isoDate(addDays(weekStart, 7));
+      weekEvents = await api.get(`/api/events?from=${from}&to=${to}`);
+      week2Start = null;
+      week2Events = [];
+    }
   }
 
   // Schedule widget: upcoming events in the next 24 hours (may span two calendar days)
@@ -285,9 +323,9 @@
         {@const M = WIDGETS[item.id].component}
         {#if item.id === 'week'}
           <M
-            weekStart={weekStart}
-            weekEvents={weekEvents}
+            weeks={weekList}
             {today}
+            showNav={weekCount === 1}
             onShift={shiftWeek}
             onThisWeek={goThisWeek}
             onOpenDay={openDay}
