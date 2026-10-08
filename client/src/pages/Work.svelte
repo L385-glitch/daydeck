@@ -16,6 +16,13 @@
   let targetSaved = $state(false);
   let targetErr = $state(null);
 
+  // Manual month adjustments (e.g. partially logged overtime)
+  let adjustments = $state([]);
+  let adjMonth = $state('');
+  let adjHours = $state('');
+  let adjSaved = $state(false);
+  let adjErr = $state(null);
+
   const DEFAULT_VISIBLE = 7;
   const visibleDays = $derived(expanded ? days : days.slice(0, DEFAULT_VISIBLE));
   const hiddenCount = $derived(days.length - DEFAULT_VISIBLE);
@@ -27,12 +34,19 @@
 
   async function load() {
     try {
-      const [data, cfg] = await Promise.all([api.get('/api/work'), api.get('/api/work/settings')]);
+      const [data, cfg, adj] = await Promise.all([
+        api.get('/api/work'),
+        api.get('/api/work/settings'),
+        api.get('/api/work/adjustments'),
+      ]);
       days = data.days;
       month = data.month;
       targetHpd = String(cfg.hours_per_day);
       targetDpw = String(cfg.days_per_week);
+      adjustments = adj.adjustments;
+      if (!adjMonth) adjMonth = month.month;
       targetErr = null;
+      adjErr = null;
       error = null;
     } catch (e) {
       error = e.message;
@@ -120,6 +134,42 @@
       await load();
     } catch (e) {
       targetErr = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  // --- manual month adjustments ---
+  async function saveAdjustment() {
+    if (busy) return;
+    const hours = adjHours === '' || adjHours === null ? null : parseFloat(adjHours);
+    if (hours !== null && (!Number.isFinite(hours) || Math.abs(hours) > 200)) {
+      adjErr = 'Hours must be a number between -200 and 200 (or empty to remove).';
+      return;
+    }
+    busy = true;
+    adjErr = null;
+    try {
+      await api.put('/api/work/adjustments', { month: adjMonth, hours: hours === null ? 0 : hours });
+      adjSaved = true;
+      setTimeout(() => (adjSaved = false), 2000);
+      await load();
+    } catch (e) {
+      adjErr = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function removeAdjustment(m) {
+    if (busy) return;
+    busy = true;
+    adjErr = null;
+    try {
+      await api.put('/api/work/adjustments', { month: m, hours: 0 });
+      await load();
+    } catch (e) {
+      adjErr = e.message;
     } finally {
       busy = false;
     }
@@ -266,12 +316,19 @@
             </div>
           </div>
 
+          {#if Math.abs(month.carryover_hours) > 0.005}
+            <p class="mt-2 text-[11px] text-zinc-500 tabular-nums">
+              Includes {fmtDiff(month.carryover_hours)} carried over from last month.
+            </p>
+          {/if}
+
           <p class="mt-3 text-[11px] text-zinc-600 leading-4">
-            Pace is the target scaled to the days elapsed this month ({month.prorated_hours}h so far).
-            At month end this becomes the final overtime/under verdict.
+            Target = h/day × days/week × 4.4 weeks (your monthly quota). Pace is the quota scaled to the
+            days elapsed this month ({month.prorated_hours}h so far). At month end this becomes the final
+            overtime/under verdict, which carries into the next month.
           </p>
 
-          <div class="mt-4 border-t border-zinc-800/60 pt-3">
+          <div class="mt-4 border-t border-zinc-800/60 pt-3 space-y-3">
             <div class="flex flex-wrap items-center gap-2">
               <label class="text-xs text-zinc-400 flex items-center gap-1.5">
                 <input
@@ -279,7 +336,7 @@
                   class="input w-20"
                   min="0.5"
                   max="24"
-                  step="0.5"
+                  step="0.1"
                   bind:value={targetHpd}
                   aria-label="hours per day"
                 />
@@ -305,7 +362,58 @@
               {/if}
             </div>
             {#if targetErr}
-              <p class="mt-2 text-xs text-rose-400">{targetErr}</p>
+              <p class="text-xs text-rose-400">{targetErr}</p>
+            {/if}
+          </div>
+
+          <div class="mt-3 border-t border-zinc-800/60 pt-3">
+            <p class="text-[11px] text-zinc-500 mb-2">
+              Adjust hours for a month (e.g. overtime that wasn't logged). Carries into the pace.
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                type="month"
+                class="input w-36"
+                bind:value={adjMonth}
+                aria-label="month to adjust"
+              />
+              <input
+                type="number"
+                class="input w-24"
+                step="0.1"
+                placeholder="+2.5 / -1"
+                bind:value={adjHours}
+                aria-label="adjustment hours"
+              />
+              <span class="text-xs text-zinc-500">h</span>
+              <button type="button" class="btn btn-primary text-xs" disabled={busy || !adjMonth} onclick={saveAdjustment}>
+                Save
+              </button>
+              {#if adjSaved}
+                <span class="text-xs text-emerald-400">Saved.</span>
+              {/if}
+            </div>
+            {#if adjErr}
+              <p class="mt-2 text-xs text-rose-400">{adjErr}</p>
+            {/if}
+            {#if adjustments.length}
+              <ul class="mt-2 space-y-1">
+                {#each adjustments as a (a.month)}
+                  <li class="flex items-center gap-2 text-xs text-zinc-400 tabular-nums">
+                    <span class="w-20">{a.month}</span>
+                    <span class="flex-1">{fmtDiff(a.hours)}</span>
+                    <button
+                      type="button"
+                      class="btn btn-ghost px-1.5 py-0.5 text-[11px]"
+                      aria-label="Remove adjustment"
+                      disabled={busy}
+                      onclick={() => removeAdjustment(a.month)}
+                    >
+                      <Icon name="trash" cls="w-3 h-3" />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
             {/if}
           </div>
         </div>

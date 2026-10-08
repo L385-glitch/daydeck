@@ -182,6 +182,11 @@ CREATE TABLE IF NOT EXISTS work_blocks (
   stop  TEXT
 );
 
+CREATE TABLE IF NOT EXISTS work_adjustments (
+  month TEXT PRIMARY KEY,
+  hours REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
