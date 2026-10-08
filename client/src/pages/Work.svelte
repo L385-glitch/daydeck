@@ -4,10 +4,17 @@
   import Icon from '../components/Icon.svelte';
 
   let days = $state([]);
+  let month = $state(null);
   let loading = $state(true);
   let busy = $state(false);
   let error = $state(null);
   let expanded = $state(false);
+
+  // Monthly target settings
+  let targetHpd = $state('');
+  let targetDpw = $state('');
+  let targetSaved = $state(false);
+  let targetErr = $state(null);
 
   const DEFAULT_VISIBLE = 7;
   const visibleDays = $derived(expanded ? days : days.slice(0, DEFAULT_VISIBLE));
@@ -20,7 +27,12 @@
 
   async function load() {
     try {
-      days = (await api.get('/api/work')).days;
+      const [data, cfg] = await Promise.all([api.get('/api/work'), api.get('/api/work/settings')]);
+      days = data.days;
+      month = data.month;
+      targetHpd = String(cfg.hours_per_day);
+      targetDpw = String(cfg.days_per_week);
+      targetErr = null;
       error = null;
     } catch (e) {
       error = e.message;
@@ -29,6 +41,10 @@
     }
   }
   load();
+
+  const monthLabel = $derived(
+    month ? new Date(`${month.month}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : ''
+  );
 
   const today = $derived(days.find((d) => d.is_today) || { day: '', is_today: true, blocks: [], working: false });
   const openBlock = $derived(today.blocks.find((b) => b.stop === null) || null);
@@ -84,6 +100,35 @@
     } finally {
       busy = false;
     }
+  }
+
+  // --- monthly target settings ---
+  async function saveTarget() {
+    if (busy) return;
+    const hpd = parseFloat(targetHpd);
+    const dpw = parseFloat(targetDpw);
+    if (!Number.isFinite(hpd) || hpd <= 0 || !Number.isFinite(dpw) || dpw <= 0) {
+      targetErr = 'Both values must be positive numbers.';
+      return;
+    }
+    busy = true;
+    targetErr = null;
+    try {
+      await api.patch('/api/work/settings', { hours_per_day: hpd, days_per_week: dpw });
+      targetSaved = true;
+      setTimeout(() => (targetSaved = false), 2000);
+      await load();
+    } catch (e) {
+      targetErr = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** +2.5h / -1h 30m style signed difference */
+  function fmtDiff(hours) {
+    const sign = hours > 0 ? '+' : hours < 0 ? '−' : '';
+    return `${sign}${fmtDuration(Math.abs(hours) * 3600000)}`;
   }
 
   // --- day editor ---
@@ -173,6 +218,98 @@
           </button>
         </div>
       </div>
+
+      <!-- Monthly summary: worked vs. target -->
+      {#if month}
+        <div class="card p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-zinc-200">{monthLabel}</h2>
+            <span
+              class="text-xs font-medium tabular-nums px-2 py-1 rounded-full
+                {month.pace_diff_hours > 0.005
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : month.pace_diff_hours < -0.005
+                    ? 'bg-rose-500/15 text-rose-300'
+                    : 'bg-zinc-500/15 text-zinc-300'}"
+            >
+              {month.pace_diff_hours > 0.005
+                ? `${fmtDiff(month.pace_diff_hours)} ahead of pace`
+                : month.pace_diff_hours < -0.005
+                  ? `${fmtDiff(month.pace_diff_hours)} behind pace`
+                  : 'on pace'}
+            </span>
+          </div>
+
+          <div class="mt-3 grid grid-cols-3 gap-3 text-center">
+            <div class="rounded-lg bg-zinc-950/60 p-3">
+              <div class="text-[11px] text-zinc-500">Target</div>
+              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.target_hours}h</div>
+            </div>
+            <div class="rounded-lg bg-zinc-950/60 p-3">
+              <div class="text-[11px] text-zinc-500">Worked so far</div>
+              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.worked_hours}h</div>
+            </div>
+            <div class="rounded-lg bg-zinc-950/60 p-3">
+              <div class="text-[11px] text-zinc-500">
+                {month.pace_diff_hours >= 0 ? 'Overtime' : 'Under'} vs. pace
+              </div>
+              <div
+                class="mt-1 text-lg font-semibold tabular-nums
+                  {month.pace_diff_hours > 0.005
+                    ? 'text-emerald-300'
+                    : month.pace_diff_hours < -0.005
+                      ? 'text-rose-300'
+                      : 'text-zinc-100'}"
+              >
+                {fmtDiff(month.pace_diff_hours)}
+              </div>
+            </div>
+          </div>
+
+          <p class="mt-3 text-[11px] text-zinc-600 leading-4">
+            Pace is the target scaled to the days elapsed this month ({month.prorated_hours}h so far).
+            At month end this becomes the final overtime/under verdict.
+          </p>
+
+          <div class="mt-4 border-t border-zinc-800/60 pt-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+                <input
+                  type="number"
+                  class="input w-20"
+                  min="0.5"
+                  max="24"
+                  step="0.5"
+                  bind:value={targetHpd}
+                  aria-label="hours per day"
+                />
+                h/day
+              </label>
+              <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+                <input
+                  type="number"
+                  class="input w-20"
+                  min="0.5"
+                  max="7"
+                  step="0.5"
+                  bind:value={targetDpw}
+                  aria-label="days per week"
+                />
+                days/week
+              </label>
+              <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveTarget}>
+                Save target
+              </button>
+              {#if targetSaved}
+                <span class="text-xs text-emerald-400">Saved.</span>
+              {/if}
+            </div>
+            {#if targetErr}
+              <p class="mt-2 text-xs text-rose-400">{targetErr}</p>
+            {/if}
+          </div>
+        </div>
+      {/if}
 
       <!-- Day log: every day is clickable to edit its timestamps -->
       <section class="card divide-y divide-zinc-800/60">

@@ -1,10 +1,15 @@
-import { db } from '../db.js';
+import { db, setting, setSetting } from '../db.js';
 
 // Work time logger: a "Start work" / "Stop work" toggle records the press
 // timestamps as work blocks (start -> stop). Blocks are kept for four weeks and
 // can be adjusted manually (edit a day's blocks) or wiped (reset all).
+//
+// Monthly target: hours_per_day x days_per_week x (days in month / 7).
+// Defaults: 8.5 h/day, 2 days/week.
 
 const RETENTION_DAYS = 28;
+const DEFAULT_HOURS_PER_DAY = 8.5;
+const DEFAULT_DAYS_PER_WEEK = 2;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -26,18 +31,65 @@ function lastOpenBlock(day) {
     .get(day);
 }
 
+function hoursPerDay() {
+  const v = parseFloat(setting('work_hours_per_day'));
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_HOURS_PER_DAY;
+}
+
+function daysPerWeek() {
+  const v = parseFloat(setting('work_days_per_week'));
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_DAYS_PER_WEEK;
+}
+
+/**
+ * { month, target_hours, worked_hours, diff_hours, prorated_hours, pace_diff_hours }
+ * for the month containing `day`.
+ *
+ * target_hours  — full month: hours/day x days/week x (days in month / 7)
+ * worked_hours  — logged (finished) blocks so far this month
+ * diff_hours    — worked - target (final verdict, meaningful at month end)
+ * prorated_hours— target scaled to the days elapsed up to `day` (inclusive)
+ * pace_diff     — worked - prorated (are you ahead/behind pace right now)
+ */
+function monthSummary(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  const prefix = `${day.slice(0, 7)}-`;
+  const rows = db
+    .prepare('SELECT day, start, stop FROM work_blocks WHERE day LIKE ?')
+    .all(`${prefix}%`);
+  const workedMs = rows.reduce((sum, b) => (b.stop ? sum + (new Date(b.stop) - new Date(b.start)) : sum), 0);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const target = (hoursPerDay() * daysPerWeek() * daysInMonth) / 7;
+  const prorated = (target * d) / daysInMonth;
+  const worked = workedMs / 3600000;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  return {
+    month: day.slice(0, 7),
+    target_hours: r2(target),
+    worked_hours: r2(worked),
+    diff_hours: r2(worked - target),
+    prorated_hours: r2(prorated),
+    pace_diff_hours: r2(worked - prorated),
+  };
+}
+
 export default async function (app) {
   // Four weeks of days (today + 27 previous), anything older pruned.
+  // Pruning keeps the full current AND previous month, so the monthly
+  // summary stays accurate until the month before last.
   app.get('/api/work', () => {
     const now = new Date();
     const days = [];
     for (let i = 0; i < RETENTION_DAYS; i++) {
       days.push(localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
     }
-    const oldest = days[days.length - 1];
-    db.prepare('DELETE FROM work_blocks WHERE day < ?').run(oldest);
+    const prevMonthFirst = localDay(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    db.prepare('DELETE FROM work_blocks WHERE day < ?').run(prevMonthFirst);
     const today = localDay(now);
-    return { days: days.map((day) => buildDay(day, day === today)) };
+    return {
+      days: days.map((day) => buildDay(day, day === today)),
+      month: monthSummary(today),
+    };
   });
 
   // "Start work": open a block for today (no-op if one is already open).
@@ -87,5 +139,29 @@ export default async function (app) {
   app.delete('/api/work', () => {
     const r = db.prepare('DELETE FROM work_blocks').run();
     return { ok: true, removed: r.changes };
+  });
+
+  // Monthly target settings: { hours_per_day, days_per_week }
+  app.get('/api/work/settings', () => ({
+    hours_per_day: hoursPerDay(),
+    days_per_week: daysPerWeek(),
+  }));
+
+  app.patch('/api/work/settings', (req, reply) => {
+    const body = req.body || {};
+    const out = {};
+    for (const [key, field] of [
+      ['work_hours_per_day', 'hours_per_day'],
+      ['work_days_per_week', 'days_per_week'],
+    ]) {
+      if (body[field] === undefined) continue;
+      const v = parseFloat(body[field]);
+      if (!Number.isFinite(v) || v <= 0 || v > 24) {
+        return reply.code(400).send({ error: `${field} must be a number between 0 and 24` });
+      }
+      setSetting(key, String(v));
+      out[field] = v;
+    }
+    return { ok: true, ...out };
   });
 }
