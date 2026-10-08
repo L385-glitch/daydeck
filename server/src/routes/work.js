@@ -97,7 +97,8 @@ function workdayCount(y, m0, dayOfMonth) {
  * projected_hours — LIVE month-end projection: hours worked so far + the
  *                   remaining Tue/Thu workdays this month, each at the
  *                   contracted h/day, assuming a regular schedule to month end
- * pace_diff       — projected + carryover - target (ahead/behind at month end)
+ * pace_diff       — projected - target (this month's projected surplus/minus;
+ *                   carryover is shown separately, not folded in)
  */
 function monthSummary(day) {
   const [y, m1, d] = day.split('-').map(Number);
@@ -133,7 +134,7 @@ function monthSummary(day) {
     diff_hours: r2(worked + adjustment - target + carryover),
     prorated_hours: r2(prorated),
     projected_hours: r2(projected),
-    pace_diff_hours: r2(projected + carryover - target),
+    pace_diff_hours: r2(projected - target),
   };
 }
 

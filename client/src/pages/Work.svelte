@@ -283,9 +283,9 @@
                     : 'bg-zinc-500/15 text-zinc-300'}"
             >
               {month.pace_diff_hours > 0.005
-                ? `${fmtDiff(month.pace_diff_hours)} ahead of pace`
+                ? `${fmtDiff(month.pace_diff_hours)} projected surplus`
                 : month.pace_diff_hours < -0.005
-                  ? `${fmtDiff(month.pace_diff_hours)} behind pace`
+                  ? `${fmtDiff(month.pace_diff_hours)} projected minus`
                   : 'on pace'}
             </span>
           </div>
