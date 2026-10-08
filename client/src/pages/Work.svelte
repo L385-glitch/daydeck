@@ -300,19 +300,8 @@
               <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.worked_hours}h</div>
             </div>
             <div class="rounded-lg bg-zinc-950/60 p-3">
-              <div class="text-[11px] text-zinc-500">
-                {month.pace_diff_hours >= 0 ? 'Overtime' : 'Under'} vs. pace
-              </div>
-              <div
-                class="mt-1 text-lg font-semibold tabular-nums
-                  {month.pace_diff_hours > 0.005
-                    ? 'text-emerald-300'
-                    : month.pace_diff_hours < -0.005
-                      ? 'text-rose-300'
-                      : 'text-zinc-100'}"
-              >
-                {fmtDiff(month.pace_diff_hours)}
-              </div>
+              <div class="text-[11px] text-zinc-500">Projected month-end</div>
+              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.projected_hours}h</div>
             </div>
           </div>
 
@@ -323,9 +312,9 @@
           {/if}
 
           <p class="mt-3 text-[11px] text-zinc-600 leading-4">
-            Target = h/day × days/week × 4.4 weeks (your monthly quota). Pace is the quota scaled to the
-            days elapsed this month ({month.prorated_hours}h so far). At month end this becomes the final
-            overtime/under verdict, which carries into the next month.
+            Target = h/day × days/week × 4.4 weeks (your monthly quota). Pace is a live projection: what
+            you've worked so far plus the remaining Tue/Thu workdays at your h/day, assuming a regular
+            schedule to month end. The badge shows where that lands vs. the target.
           </p>
 
           <div class="mt-4 border-t border-zinc-800/60 pt-3 space-y-3">

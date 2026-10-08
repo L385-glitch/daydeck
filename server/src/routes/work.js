@@ -7,7 +7,9 @@ import { db, setting, setSetting } from '../db.js';
 // Monthly target (matches the employer's quota): hours_per_day x days_per_week
 // x 4.4 weeks — the standard monthly-quota formula (e.g. 8.4h x 2d x 4.4 =
 // 73.92h, exactly what the employer billed for September 2026).
-// Pace: the quota scaled linearly to the days elapsed in the month.
+// Pace: a LIVE projection of the month-end total — hours worked so far plus
+// the remaining Tue/Thu workdays this month at the contracted h/day, assuming
+// a regular schedule continues to the end of the month.
 // Carryover: each month's net (worked + adjustments - target) rolls into the
 // next month, so partially logged overtime can be fixed with a monthly
 // adjustment and keeps flowing forward.
@@ -68,16 +70,34 @@ function loggedHours(month) {
 }
 
 /**
+ * Number of contracted workdays (Tue + Thu) on or before `dayOfMonth` in
+ * month `m0` (0-based). Used for the live projection: the schedule is fixed
+ * to Tue/Thu, so "remaining workdays x h/day" is how much more is expected.
+ */
+function workdayCount(y, m0, dayOfMonth) {
+  let n = 0;
+  for (let d = 1; d <= dayOfMonth; d++) {
+    const wd = new Date(y, m0, d).getDay();
+    if (wd === 2 || wd === 4) n++;
+  }
+  return n;
+}
+
+/**
  * { month, target_hours, worked_hours, adjustment_hours, carryover_hours,
- *   diff_hours, prorated_hours, pace_diff_hours } for the month containing `day`.
+ *   diff_hours, prorated_hours, projected_hours, pace_diff_hours } for the
+ * month containing `day`.
  *
  * target_hours    — the employer's quota: hours/day x days/week x 4.4
  * worked_hours    — logged (finished) blocks + adjustments this month
  * carryover_hours — net (worked + adjustments - target) of the previous month,
  *                   plus adjustments for older months (whose blocks are pruned)
  * diff_hours      — worked + adjustments - target + carryover (month-end balance)
- * prorated_hours  — target scaled to the days elapsed in the month (the pace)
- * pace_diff       — worked + adjustments - prorated + carryover (ahead/behind now)
+ * prorated_hours  — target scaled to the days elapsed (a linear reference)
+ * projected_hours — LIVE month-end projection: hours worked so far + the
+ *                   remaining Tue/Thu workdays this month, each at the
+ *                   contracted h/day, assuming a regular schedule to month end
+ * pace_diff       — projected + carryover - target (ahead/behind at month end)
  */
 function monthSummary(day) {
   const [y, m1, d] = day.split('-').map(Number);
@@ -88,6 +108,13 @@ function monthSummary(day) {
   const prorated = target * (d / daysInMonth);
   const worked = loggedHours(month);
   const adjustment = monthAdjustment(month);
+
+  // Live projection: assume the regular Tue/Thu schedule continues to the end
+  // of the month. Each remaining workday adds the contracted hours/day.
+  const workdaysSoFar = workdayCount(y, m0, d);
+  const workdaysTotal = workdayCount(y, m0, daysInMonth);
+  const remaining = Math.max(0, workdaysTotal - workdaysSoFar);
+  const projected = worked + adjustment + remaining * hoursPerDay();
 
   // Carryover: previous month's net + adjustments for months before that.
   const prev = new Date(y, m0 - 1, 1); // first day of the previous month
@@ -105,7 +132,8 @@ function monthSummary(day) {
     carryover_hours: r2(carryover),
     diff_hours: r2(worked + adjustment - target + carryover),
     prorated_hours: r2(prorated),
-    pace_diff_hours: r2(worked + adjustment - prorated + carryover),
+    projected_hours: r2(projected),
+    pace_diff_hours: r2(projected + carryover - target),
   };
 }
 
