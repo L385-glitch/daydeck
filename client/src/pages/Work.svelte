@@ -4,17 +4,10 @@
   import Icon from '../components/Icon.svelte';
 
   let days = $state([]);
-  let month = $state(null);
   let loading = $state(true);
   let busy = $state(false);
   let error = $state(null);
   let expanded = $state(false);
-
-  // Monthly target settings
-  let targetHpd = $state('');
-  let targetDpw = $state('');
-  let targetSaved = $state(false);
-  let targetErr = $state(null);
 
   // Manual month adjustments (e.g. partially logged overtime)
   let adjustments = $state([]);
@@ -40,21 +33,16 @@
 
   async function load() {
     try {
-      const [data, cfg, adj, wt] = await Promise.all([
+      const [data, adj, wt] = await Promise.all([
         api.get('/api/work'),
-        api.get('/api/work/settings'),
         api.get('/api/work/adjustments'),
         api.get('/api/work/weekly-targets'),
       ]);
       days = data.days;
-      month = data.month;
       weekly = data.weekly;
-      targetHpd = String(cfg.hours_per_day);
-      targetDpw = String(cfg.days_per_week);
       if (weeklyTarget === '') weeklyTarget = String(wt.default);
       adjustments = adj.adjustments;
-      if (!adjMonth) adjMonth = month.month;
-      targetErr = null;
+      if (!adjMonth) adjMonth = new Date().toISOString().slice(0, 7);
       adjErr = null;
       weeklyErr = null;
       error = null;
@@ -65,10 +53,6 @@
     }
   }
   load();
-
-  const monthLabel = $derived(
-    month ? new Date(`${month.month}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : ''
-  );
 
   const today = $derived(days.find((d) => d.is_today) || { day: '', is_today: true, blocks: [], working: false });
   const openBlock = $derived(today.blocks.find((b) => b.stop === null) || null);
@@ -121,29 +105,6 @@
       await load();
     } catch (e) {
       error = e.message;
-    } finally {
-      busy = false;
-    }
-  }
-
-  // --- monthly target settings ---
-  async function saveTarget() {
-    if (busy) return;
-    const hpd = parseFloat(targetHpd);
-    const dpw = parseFloat(targetDpw);
-    if (!Number.isFinite(hpd) || hpd <= 0 || !Number.isFinite(dpw) || dpw <= 0) {
-      targetErr = 'Both values must be positive numbers.';
-      return;
-    }
-    busy = true;
-    targetErr = null;
-    try {
-      await api.patch('/api/work/settings', { hours_per_day: hpd, days_per_week: dpw });
-      targetSaved = true;
-      setTimeout(() => (targetSaved = false), 2000);
-      await load();
-    } catch (e) {
-      targetErr = e.message;
     } finally {
       busy = false;
     }
@@ -333,156 +294,71 @@
             {/each}
           </ul>
 
-          <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/60 pt-3">
-            <label class="text-xs text-zinc-400 flex items-center gap-1.5">
-              <input type="number" class="input w-24" min="0.5" max="80" step="0.01" bind:value={weeklyTarget} aria-label="weekly target hours" />
-              h/week target
-            </label>
-            <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveWeeklyTarget}>Save</button>
-            {#if weeklySaved}
-              <span class="text-xs text-emerald-400">Saved.</span>
-            {/if}
-          </div>
-          {#if weeklyErr}
-            <p class="mt-2 text-xs text-rose-400">{weeklyErr}</p>
-          {/if}
-          <p class="mt-2 text-[11px] text-zinc-600 leading-4">
-            Overtime per week (Mon–Sun) = logged − target; the badge is the balance over all recorded weeks.
-            Finished weeks are kept as snapshots even after old logs are pruned.
-          </p>
-        </div>
-      {/if}
-
-      <!-- Monthly summary: worked vs. target -->
-      {#if month}
-        <div class="card p-5">
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-sm font-semibold text-zinc-200">{monthLabel}</h2>
-            <span
-              class="text-xs font-medium tabular-nums px-2 py-1 rounded-full
-                {month.pace_diff_hours > 0.005
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : month.pace_diff_hours < -0.005
-                    ? 'bg-rose-500/15 text-rose-300'
-                    : 'bg-zinc-500/15 text-zinc-300'}"
-            >
-              {month.pace_diff_hours > 0.005
-                ? `${fmtDiff(month.pace_diff_hours)} projected surplus`
-                : month.pace_diff_hours < -0.005
-                  ? `${fmtDiff(month.pace_diff_hours)} projected minus`
-                  : 'on pace'}
-            </span>
-          </div>
-
-          <div class="mt-3 grid grid-cols-3 gap-3 text-center">
-            <div class="rounded-lg bg-zinc-950/60 p-3">
-              <div class="text-[11px] text-zinc-500">Target</div>
-              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.target_hours}h</div>
-            </div>
-            <div class="rounded-lg bg-zinc-950/60 p-3">
-              <div class="text-[11px] text-zinc-500">Worked so far</div>
-              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.worked_hours}h</div>
-            </div>
-            <div class="rounded-lg bg-zinc-950/60 p-3">
-              <div class="text-[11px] text-zinc-500">Projected month-end</div>
-              <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.projected_hours}h</div>
-            </div>
-          </div>
-
-          <p class="mt-3 text-[11px] text-zinc-600 leading-4">
-            Target = h/day × days/week × 4.4 weeks (your monthly quota). Pace is a live projection: what
-            you've worked so far plus the remaining Tue/Thu workdays at your h/day, assuming a regular
-            schedule to month end. The badge shows where that lands vs. the target.
-          </p>
-
-          <div class="mt-4 border-t border-zinc-800/60 pt-3 space-y-3">
+          <div class="mt-3 border-t border-zinc-800/60 pt-3 space-y-3">
             <div class="flex flex-wrap items-center gap-2">
               <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+                <input type="number" class="input w-24" min="0.5" max="80" step="0.01" bind:value={weeklyTarget} aria-label="weekly target hours" />
+                h/week target
+              </label>
+              <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveWeeklyTarget}>Save</button>
+              {#if weeklySaved}
+                <span class="text-xs text-emerald-400">Saved.</span>
+              {/if}
+            </div>
+            {#if weeklyErr}
+              <p class="text-xs text-rose-400">{weeklyErr}</p>
+            {/if}
+
+            <div class="border-t border-zinc-800/60 pt-3">
+              <p class="text-[11px] text-zinc-500 mb-2">
+                Adjust worked hours for a month (e.g. overtime that wasn't logged). Counts into the total.
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="month" class="input w-36" bind:value={adjMonth} aria-label="month to adjust" />
                 <input
                   type="number"
-                  class="input w-20"
-                  min="0.5"
-                  max="24"
+                  class="input w-24"
                   step="0.1"
-                  bind:value={targetHpd}
-                  aria-label="hours per day"
+                  placeholder="+2.5 / -1"
+                  bind:value={adjHours}
+                  aria-label="adjustment hours"
                 />
-                h/day
-              </label>
-              <label class="text-xs text-zinc-400 flex items-center gap-1.5">
-                <input
-                  type="number"
-                  class="input w-20"
-                  min="0.5"
-                  max="7"
-                  step="0.5"
-                  bind:value={targetDpw}
-                  aria-label="days per week"
-                />
-                days/week
-              </label>
-              <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveTarget}>
-                Save target
-              </button>
-              {#if targetSaved}
-                <span class="text-xs text-emerald-400">Saved.</span>
+                <span class="text-xs text-zinc-500">h</span>
+                <button type="button" class="btn btn-primary text-xs" disabled={busy || !adjMonth} onclick={saveAdjustment}>
+                  Save
+                </button>
+                {#if adjSaved}
+                  <span class="text-xs text-emerald-400">Saved.</span>
+                {/if}
+              </div>
+              {#if adjErr}
+                <p class="mt-2 text-xs text-rose-400">{adjErr}</p>
+              {/if}
+              {#if adjustments.length}
+                <ul class="mt-2 space-y-1">
+                  {#each adjustments as a (a.month)}
+                    <li class="flex items-center gap-2 text-xs text-zinc-400 tabular-nums">
+                      <span class="w-20">{a.month}</span>
+                      <span class="flex-1">{fmtDiff(a.hours)}</span>
+                      <button
+                        type="button"
+                        class="btn btn-ghost px-1.5 py-0.5 text-[11px]"
+                        aria-label="Remove adjustment"
+                        disabled={busy}
+                        onclick={() => removeAdjustment(a.month)}
+                      >
+                        <Icon name="trash" cls="w-3 h-3" />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
               {/if}
             </div>
-            {#if targetErr}
-              <p class="text-xs text-rose-400">{targetErr}</p>
-            {/if}
           </div>
-
-          <div class="mt-3 border-t border-zinc-800/60 pt-3">
-            <p class="text-[11px] text-zinc-500 mb-2">
-              Adjust hours for a month (e.g. overtime that wasn't logged). Carries into the pace.
-            </p>
-            <div class="flex flex-wrap items-center gap-2">
-              <input
-                type="month"
-                class="input w-36"
-                bind:value={adjMonth}
-                aria-label="month to adjust"
-              />
-              <input
-                type="number"
-                class="input w-24"
-                step="0.1"
-                placeholder="+2.5 / -1"
-                bind:value={adjHours}
-                aria-label="adjustment hours"
-              />
-              <span class="text-xs text-zinc-500">h</span>
-              <button type="button" class="btn btn-primary text-xs" disabled={busy || !adjMonth} onclick={saveAdjustment}>
-                Save
-              </button>
-              {#if adjSaved}
-                <span class="text-xs text-emerald-400">Saved.</span>
-              {/if}
-            </div>
-            {#if adjErr}
-              <p class="mt-2 text-xs text-rose-400">{adjErr}</p>
-            {/if}
-            {#if adjustments.length}
-              <ul class="mt-2 space-y-1">
-                {#each adjustments as a (a.month)}
-                  <li class="flex items-center gap-2 text-xs text-zinc-400 tabular-nums">
-                    <span class="w-20">{a.month}</span>
-                    <span class="flex-1">{fmtDiff(a.hours)}</span>
-                    <button
-                      type="button"
-                      class="btn btn-ghost px-1.5 py-0.5 text-[11px]"
-                      aria-label="Remove adjustment"
-                      disabled={busy}
-                      onclick={() => removeAdjustment(a.month)}
-                    >
-                      <Icon name="trash" cls="w-3 h-3" />
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
+          <p class="mt-2 text-[11px] text-zinc-600 leading-4">
+            Overtime per week (Mon–Sun) = logged − target; the badge is the balance since 1 Oct 2026 plus
+            your month adjustments. Finished weeks are kept as snapshots even after old logs are pruned.
+          </p>
         </div>
       {/if}
 

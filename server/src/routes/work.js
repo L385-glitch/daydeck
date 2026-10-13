@@ -13,19 +13,18 @@ import { db, setting, setSetting } from '../db.js';
 // live blocks only: every month, the previous month's net silently shrank as
 // its logs aged out, producing a large fake "overtime debt".)
 //
-// Monthly target (matches the employer's quota): hours_per_day x days_per_week
-// x 4.4 weeks — the standard monthly-quota formula (e.g. 8.4h x 2d x 4.4 =
-// 73.92h, exactly what the employer billed for September 2026).
-// Pace: a LIVE projection of the month-end total — hours worked so far plus
-// the remaining Tue/Thu workdays this month at the contracted h/day, assuming
-// a regular schedule continues to the end of the month.
-// Defaults: 8.4 h/day, 2 days/week (8.4 x 2 x 4.4 = 73.92h, matching the
-// employer's September quota). Change in settings if your contract differs.
+// Monthly quota card was removed; manual month adjustments (work_adjustments)
+// now feed directly into the overtime balance.
+//
+// The ledger starts at 2026-W40 (Mon 2026-09-28, the week containing
+// 2026-10-01): September was only partially logged, so its weeks must not
+// seed the overtime balance. Adjustments count from 2026-10 onward.
 const RETENTION_WEEKS = 5; // current week + 4 previous, Monday-aligned
 const WEEK_LIST_SIZE = 8; // weeks shown in the weekly overtime list
 const DEFAULT_HOURS_PER_DAY = 8.4;
 const DEFAULT_DAYS_PER_WEEK = 2;
-const WEEKS_PER_MONTH = 4.4;
+const LEDGER_START_WEEK = '2026-W40'; // first week counted (Mon 2026-09-28, contains Oct 1)
+const LEDGER_START_MONTH = '2026-10'; // first month whose adjustment counts
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -58,9 +57,12 @@ function daysPerWeek() {
   return Number.isFinite(v) && v > 0 ? v : DEFAULT_DAYS_PER_WEEK;
 }
 
-/** Monthly target = the employer's quota: hours/day x days/week x 4.4 weeks. */
-function monthlyTarget() {
-  return hoursPerDay() * daysPerWeek() * WEEKS_PER_MONTH;
+/** Sum of manual month adjustments from the ledger start month onward. */
+function adjustmentTotal() {
+  const row = db
+    .prepare('SELECT COALESCE(SUM(hours), 0) AS total FROM work_adjustments WHERE month >= ?')
+    .get(LEDGER_START_MONTH);
+  return row.total;
 }
 
 /** Weekly target: per-week override, else the weekly-target setting, else h/day x days/week. */
@@ -70,19 +72,6 @@ function weeklyTarget(week) {
   const v = parseFloat(setting('work_weekly_target'));
   if (Number.isFinite(v) && v > 0) return v;
   return hoursPerDay() * daysPerWeek();
-}
-
-function monthAdjustment(month) {
-  const row = db.prepare('SELECT hours FROM work_adjustments WHERE month = ?').get(month);
-  return row ? row.hours : 0;
-}
-
-/** Finished (logged) hours for a month, "YYYY-MM". */
-function loggedHours(month) {
-  const rows = db
-    .prepare('SELECT start, stop FROM work_blocks WHERE day LIKE ?')
-    .all(`${month}%`);
-  return rows.reduce((sum, b) => (b.stop ? sum + (new Date(b.stop) - new Date(b.start)) : sum), 0) / 3600000;
 }
 
 // --- week helpers (Mon-Sun weeks, ISO calendar week numbering) ---
@@ -149,6 +138,12 @@ function snapshotAndPrune(now) {
     for (const mondayIso of mondays) {
       const key = weekKey(mondayIso);
       if (key >= currentWeek) continue; // the current week stays live
+      if (key < LEDGER_START_WEEK) {
+        // Before the ledger start (partially-logged September): never counted,
+        // and drop any stale snapshot from earlier runs.
+        db.prepare('DELETE FROM work_week_nets WHERE week = ?').run(key);
+        continue;
+      }
       const logged = weekLogged(mondayIso);
       if (logged <= 0) {
         // Nothing actually worked that week: no overtime, no debt. Drop any
@@ -164,10 +159,10 @@ function snapshotAndPrune(now) {
 }
 
 /**
- * Weekly overtime: the last WEEK_LIST_SIZE weeks (newest first), each with
- * logged hours, target and overtime (logged - target). Weeks whose blocks were
- * pruned are reconstructed from the work_week_nets snapshots, so finished
- * weeks are never lost from the balance.
+ * Weekly overtime: weeks from LEDGER_START_WEEK up to the current week
+ * (newest first, max WEEK_LIST_SIZE), each with logged hours, target and
+ * overtime (logged - target). Weeks whose blocks were pruned are reconstructed
+ * from the work_week_nets snapshots, so finished weeks are never lost.
  *
  * { current_week, overtime_total_hours, weeks: [{ week, monday, sunday,
  *   target_hours, logged_hours, overtime_hours, snapshot }] }
@@ -184,6 +179,7 @@ function weeklySummary(now) {
   for (let i = 0; i < WEEK_LIST_SIZE; i++) {
     const mondayIso = localDay(monday);
     const key = weekKey(mondayIso);
+    if (key < LEDGER_START_WEEK) break; // ledger starts in October 2026
     const target = weeklyTarget(key);
     let logged, overtime, snapshot = false;
     if (key === currentWeek) {
@@ -212,69 +208,15 @@ function weeklySummary(now) {
     monday.setDate(monday.getDate() - 7);
   }
 
-  // Cumulative overtime balance: every FINISHED week's snapshot. The current
-  // week is deliberately excluded — mid-week it would swing the total by
-  // a fake -target debt; its live figure is shown in its own row.
-  const snapTotal = snaps.reduce((s, r) => (r.week < currentWeek ? s + r.net : s), 0);
-  return { current_week: currentWeek, overtime_total_hours: r2(snapTotal), weeks };
-}
-
-/**
- * Number of contracted workdays (Tue + Thu) on or before `dayOfMonth` in
- * month `m0` (0-based). Used for the live projection: the schedule is fixed
- * to Tue/Thu, so "remaining workdays x h/day" is how much more is expected.
- */
-function workdayCount(y, m0, dayOfMonth) {
-  let n = 0;
-  for (let d = 1; d <= dayOfMonth; d++) {
-    const wd = new Date(y, m0, d).getDay();
-    if (wd === 2 || wd === 4) n++;
-  }
-  return n;
-}
-
-/**
- * { month, target_hours, worked_hours, adjustment_hours, prorated_hours,
- *   projected_hours, pace_diff_hours } for the month containing `day`.
- *
- * target_hours    — the employer's quota: hours/day x days/week x 4.4
- * worked_hours    — logged (finished) blocks + adjustments this month
- * adjustment_hours— the manual correction for this month
- * prorated_hours  — target scaled to the days elapsed (a linear reference)
- * projected_hours — LIVE month-end projection: hours worked so far + the
- *                   remaining Tue/Thu workdays this month, each at the
- *                   contracted h/day, assuming a regular schedule to month end
- * pace_diff       — projected - target (this month's projected surplus/minus)
- *
- * Overtime itself is reported weekly (see weeklySummary); the monthly
- * card is about this month's pace only, so no fabricated multi-month debt.
- */
-function monthSummary(day) {
-  const [y, m1, d] = day.split('-').map(Number);
-  const m0 = m1 - 1; // 0-based month index for Date (split gives 1-based)
-  const month = day.slice(0, 7);
-  const target = monthlyTarget();
-  const daysInMonth = new Date(y, m0 + 1, 0).getDate();
-  const prorated = target * (d / daysInMonth);
-  const worked = loggedHours(month);
-  const adjustment = monthAdjustment(month);
-
-  // Live projection: assume the regular Tue/Thu schedule continues to the end
-  // of the month. Each remaining workday adds the contracted hours/day.
-  const workdaysSoFar = workdayCount(y, m0, d);
-  const workdaysTotal = workdayCount(y, m0, daysInMonth);
-  const remaining = Math.max(0, workdaysTotal - workdaysSoFar);
-  const projected = worked + adjustment + remaining * hoursPerDay();
-
-  return {
-    month,
-    target_hours: r2(target),
-    worked_hours: r2(worked + adjustment),
-    adjustment_hours: r2(adjustment),
-    prorated_hours: r2(prorated),
-    projected_hours: r2(projected),
-    pace_diff_hours: r2(projected - target),
-  };
+  // Cumulative overtime balance: finished weeks' snapshots (from the ledger
+  // start) + manual month adjustments. The current week is deliberately
+  // excluded — mid-week it would swing the total by a fake -target debt; its
+  // live figure is shown in its own row.
+  const snapTotal = snaps.reduce(
+    (s, r) => (r.week < currentWeek && r.week >= LEDGER_START_WEEK ? s + r.net : s),
+    0
+  );
+  return { current_week: currentWeek, overtime_total_hours: r2(snapTotal + adjustmentTotal()), weeks };
 }
 
 export default async function (app) {
@@ -298,7 +240,6 @@ export default async function (app) {
     days.reverse(); // newest first, as the UI expects
     return {
       days: days.map((day) => buildDay(day, day === today)),
-      month: monthSummary(today),
       weekly: weeklySummary(now),
     };
   });
@@ -358,7 +299,6 @@ export default async function (app) {
   app.get('/api/work/settings', () => ({
     hours_per_day: hoursPerDay(),
     days_per_week: daysPerWeek(),
-    weeks_per_month: WEEKS_PER_MONTH,
     weekly_target: weeklyTarget(weekKey(localDay(new Date()))),
   }));
 
