@@ -23,6 +23,12 @@
   let adjSaved = $state(false);
   let adjErr = $state(null);
 
+  // Weekly overtime (target e.g. 16.81h, Tue+Thu)
+  let weekly = $state(null);
+  let weeklyTarget = $state('');
+  let weeklySaved = $state(false);
+  let weeklyErr = $state(null);
+
   const DEFAULT_VISIBLE = 7;
   const visibleDays = $derived(expanded ? days : days.slice(0, DEFAULT_VISIBLE));
   const hiddenCount = $derived(days.length - DEFAULT_VISIBLE);
@@ -34,19 +40,23 @@
 
   async function load() {
     try {
-      const [data, cfg, adj] = await Promise.all([
+      const [data, cfg, adj, wt] = await Promise.all([
         api.get('/api/work'),
         api.get('/api/work/settings'),
         api.get('/api/work/adjustments'),
+        api.get('/api/work/weekly-targets'),
       ]);
       days = data.days;
       month = data.month;
+      weekly = data.weekly;
       targetHpd = String(cfg.hours_per_day);
       targetDpw = String(cfg.days_per_week);
+      if (weeklyTarget === '') weeklyTarget = String(wt.default);
       adjustments = adj.adjustments;
       if (!adjMonth) adjMonth = month.month;
       targetErr = null;
       adjErr = null;
+      weeklyErr = null;
       error = null;
     } catch (e) {
       error = e.message;
@@ -175,6 +185,28 @@
     }
   }
 
+  // --- weekly overtime ---
+  async function saveWeeklyTarget() {
+    if (busy) return;
+    const v = parseFloat(weeklyTarget);
+    if (!Number.isFinite(v) || v <= 0 || v > 80) {
+      weeklyErr = 'Weekly target must be a number between 0 and 80.';
+      return;
+    }
+    busy = true;
+    weeklyErr = null;
+    try {
+      await api.patch('/api/work/weekly-targets', { default: v });
+      weeklySaved = true;
+      setTimeout(() => (weeklySaved = false), 2000);
+      await load();
+    } catch (e) {
+      weeklyErr = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
   /** +2.5h / -1h 30m style signed difference */
   function fmtDiff(hours) {
     const sign = hours > 0 ? '+' : hours < 0 ? '−' : '';
@@ -269,6 +301,58 @@
         </div>
       </div>
 
+      <!-- Weekly overtime: logged vs. weekly target (Tue + Thu) -->
+      {#if weekly}
+        <div class="card p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-zinc-200">Overtime</h2>
+            <span
+              class="text-xs font-medium tabular-nums px-2 py-1 rounded-full
+                {weekly.overtime_total_hours > 0.005
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : weekly.overtime_total_hours < -0.005
+                    ? 'bg-rose-500/15 text-rose-300'
+                    : 'bg-zinc-500/15 text-zinc-300'}"
+            >
+              {fmtDiff(weekly.overtime_total_hours)} total
+            </span>
+          </div>
+
+          <ul class="mt-3 divide-y divide-zinc-800/60">
+            {#each weekly.weeks as w (w.week)}
+              <li class="flex items-center gap-3 py-2 text-sm tabular-nums">
+                <span class="w-28 shrink-0 text-zinc-300">
+                  {new Date(`${w.monday}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  –{new Date(`${w.sunday}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                </span>
+                <span class="w-16 shrink-0 text-zinc-500 text-xs">{w.logged_hours}h / {w.target_hours}h</span>
+                <span class="flex-1 text-right {w.overtime_hours > 0.005 ? 'text-emerald-300' : w.overtime_hours < -0.005 ? 'text-rose-300' : 'text-zinc-400'}">
+                  {w.logged_hours === 0 ? '—' : fmtDiff(w.overtime_hours)}
+                </span>
+              </li>
+            {/each}
+          </ul>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/60 pt-3">
+            <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+              <input type="number" class="input w-24" min="0.5" max="80" step="0.01" bind:value={weeklyTarget} aria-label="weekly target hours" />
+              h/week target
+            </label>
+            <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveWeeklyTarget}>Save</button>
+            {#if weeklySaved}
+              <span class="text-xs text-emerald-400">Saved.</span>
+            {/if}
+          </div>
+          {#if weeklyErr}
+            <p class="mt-2 text-xs text-rose-400">{weeklyErr}</p>
+          {/if}
+          <p class="mt-2 text-[11px] text-zinc-600 leading-4">
+            Overtime per week (Mon–Sun) = logged − target; the badge is the balance over all recorded weeks.
+            Finished weeks are kept as snapshots even after old logs are pruned.
+          </p>
+        </div>
+      {/if}
+
       <!-- Monthly summary: worked vs. target -->
       {#if month}
         <div class="card p-5">
@@ -304,12 +388,6 @@
               <div class="mt-1 text-lg font-semibold text-zinc-100 tabular-nums">{month.projected_hours}h</div>
             </div>
           </div>
-
-          {#if Math.abs(month.carryover_hours) > 0.005}
-            <p class="mt-2 text-[11px] text-zinc-500 tabular-nums">
-              Includes {fmtDiff(month.carryover_hours)} carried over from last month.
-            </p>
-          {/if}
 
           <p class="mt-3 text-[11px] text-zinc-600 leading-4">
             Target = h/day × days/week × 4.4 weeks (your monthly quota). Pace is a live projection: what

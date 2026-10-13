@@ -187,6 +187,16 @@ CREATE TABLE IF NOT EXISTS work_adjustments (
   hours REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS work_week_nets (
+  week TEXT PRIMARY KEY,
+  net  REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS work_week_targets (
+  week  TEXT PRIMARY KEY,
+  hours REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);
