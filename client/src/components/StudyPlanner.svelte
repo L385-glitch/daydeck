@@ -103,22 +103,47 @@
   }
 
   const placedIds = $derived(new Set(Object.values(placed)));
-  // Pool ordering: by name, by module group (plan order), or by the semester
+  // Pool ordering: by module group (plan order, default) or by the semester
   // the module sits in within the Musterstudienplan (unplaced extras last).
-  let poolSort = $state('name'); // 'name' | 'group' | 'plan'
+  // The pool renders as labelled sections per group/semester.
+  let poolSort = $state('group'); // 'group' | 'plan'
   const groupOrder = $derived(Object.fromEntries(groups.map((g, i) => [g.name, i])));
+  const groupColorByName = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
   const pool = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     const byName = (a, b) => a.name.localeCompare(b.name, 'de');
     const cmp =
       poolSort === 'group'
         ? (a, b) => (groupOrder[a.module_group] ?? 99) - (groupOrder[b.module_group] ?? 99) || byName(a, b)
-        : poolSort === 'plan'
-          ? (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b)
-          : byName;
+        : (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b);
     return courses
       .filter((c) => !placedIds.has(c.id) && (!q || c.name.toLowerCase().includes(q)))
       .sort(cmp);
+  });
+  // Consecutive runs of the same group/semester -> labelled sections.
+  const poolSections = $derived.by(() => {
+    const sections = [];
+    for (const c of pool) {
+      const secKey = poolSort === 'group' ? c.module_group || 'ohne Gruppe' : String(c.roadmap_sem ?? 'x');
+      const last = sections[sections.length - 1];
+      if (last && last.key === secKey) {
+        last.items.push(c);
+        continue;
+      }
+      const label =
+        poolSort === 'group'
+          ? secKey
+          : secKey === 'x'
+            ? 'Ohne Semester im Studienplan'
+            : `Semester ${secKey} · ${semesters[Number(secKey)] || ''}`;
+      sections.push({
+        key: secKey,
+        label,
+        color: poolSort === 'group' ? groupColorByName[c.module_group] || '#71717a' : null,
+        items: [c],
+      });
+    }
+    return sections;
   });
 
   const selectedCourse = $derived(selected != null ? courseById.get(selected) : null);
@@ -314,13 +339,18 @@
       aria-label="Filter modules"
     />
     <select class="input !py-1.5 text-xs" bind:value={poolSort} aria-label="Sort modules" title="Sort the module list">
-      <option value="name">Name A–Z</option>
       <option value="group">Modulgruppe</option>
       <option value="plan">Semester (Plan)</option>
     </select>
   </div>
-  <div class="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
-    {#each pool as c (c.id)}
+  <div class="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto">
+    {#each poolSections as sec (sec.key)}
+      <div class="w-full flex items-center gap-1.5 mt-2 first:mt-0 pb-0.5 border-b border-zinc-800">
+        {#if sec.color}<span class="w-2 h-2 rounded-full shrink-0" style="background: {sec.color}"></span>{/if}
+        <span class="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{sec.label}</span>
+        <span class="text-[10px] text-zinc-600">{sec.items.length}</span>
+      </div>
+      {#each sec.items as c (c.id)}
       <button
         type="button"
         draggable="true"
@@ -344,6 +374,7 @@
           <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
         {/if}
       </button>
+      {/each}
     {/each}
     {#if !pool.length}
       <p class="text-zinc-600 text-xs py-2">All modules placed{filter ? ' for this filter' : ''}.</p>

@@ -43,7 +43,7 @@ export const ROADMAP = {
     { name: 'Grundlagen Technologie', required: 9, requirement: 'mind. 9 CP', color: '#bcc8e0' },
     { name: 'Fachgrundlagen', required: 15, requirement: 'mind. 15 CP', color: '#cce4a8' },
     { name: 'Fachvertiefung', required: 39, requirement: 'mind. 39 CP', color: '#a8cc78' },
-    { name: 'Betriebwirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP', color: '#eeeeee' },
+    { name: 'Betriebswirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP', color: '#eeeeee' },
     { name: 'Praktika', required: 21, requirement: 'mind. 21 CP', color: '#f4b8d4' },
     { name: 'English', required: 6, requirement: 'mind. 6 CP', color: '#ede6fa' },
     { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP', color: '#c0c0c0' },
@@ -61,7 +61,7 @@ export const ROADMAP = {
     { name: 'Umweltmanagement Industrie', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
     { name: 'Einführung Umweltwissenschaften', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
     { name: 'Einführung Laborarbeit Umweltwissenschaften', group: 'Praktika', sem: 1, offer: 'HS' },
-    { name: 'Arbeitstechnik I', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE' }, // plan: "AT I (HS, FS)"
+    { name: 'Arbeitstechnik I', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE' }, // plan: "AT I (HS, FS)"
     { name: 'Analytische Trenntechniken I', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
     { name: 'Lineare Algebra', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
     { name: 'Basic English (falls nötig)', group: 'English', sem: 1, offer: 'HS' },
@@ -97,8 +97,8 @@ export const ROADMAP = {
     { name: 'Praktikum Ökotoxikologie', group: 'Praktika', sem: 3, offer: 'HS' },
     { name: 'Praktikum Umwelt und Gesundheit', group: 'Praktika', sem: 3, offer: 'HS' },
     { name: 'Umwelt und Gesundheit', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Wissenskommunikation', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 3, offer: 'HS' },
-    { name: 'Arbeitstechnik II', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 3, offer: 'BEIDE' }, // plan: "AT II (HS, FS)"
+    { name: 'Wissenskommunikation', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 3, offer: 'HS' },
+    { name: 'Arbeitstechnik II', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 3, offer: 'BEIDE' }, // plan: "AT II (HS, FS)"
     // 4. Sem (FS 27)
     { name: 'Angewandte Statistik in Life Sciences', group: 'Grundlagen Mathematik', sem: 4, offer: 'FS' },
     { name: 'Wärme- und Stoffübertragung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
@@ -108,14 +108,14 @@ export const ROADMAP = {
     { name: 'Umwelt und Daten', group: 'Fachvertiefung', sem: 4, offer: 'FS', qsq: true },
     { name: 'Wasseringenieurwesen II', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
     { name: 'Cleaner Production', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Einführung Unternehmensführung', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
+    { name: 'Einführung Unternehmensführung', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
     { name: 'Datenbanken und Datenmodellierung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', qsq: true },
     { name: 'Umweltrecht', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
     { name: 'Allgemeine Pflanzenwissenschaft und Physiologie', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
     { name: 'Praktikum Umweltbiotechnologie', group: 'Praktika', sem: 4, offer: 'FS' },
     { name: 'Umweltbiotechnologie', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
     { name: 'Molekulare Toxikologie', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Ethik für Naturwissenschaften', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
+    { name: 'Ethik für Naturwissenschaften', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
     // 5. Sem (HS 27)
     { name: 'Membranverfahren in der Prozesstechnik', group: 'Praktika', sem: 5, offer: 'HS' },
     { name: 'Umweltverfahrenstechnik II', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
@@ -123,14 +123,14 @@ export const ROADMAP = {
     { name: 'Entwurf, humane Hilfe & Umwelt', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
     { name: 'Nachhaltiges Ressourcenmanagement – Wasser', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
     { name: 'RE & Energie – Industrielle Netzwerke', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Ethik für Ingenieurwissenschaften', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'Ethik für Ingenieurwissenschaften', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
     { name: 'Praktikum Bioinformatik', group: 'Praktika', sem: 5, offer: 'HS' },
     { name: 'Umwelt und Hygiene', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
     { name: 'Bioinformatik und biologische Datenbanken', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
     { name: 'Risikomanagement und Qualitätssicherung', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
     { name: 'IELTS oder TOEFL Preparation', group: 'English', sem: 5, offer: 'HS' },
-    { name: 'My Future + Modul zu 1 Credit', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
-    { name: 'Einführung Betriebswirtschaft', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'My Future + Modul zu 1 Credit', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'Einführung Betriebswirtschaft', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
     // 6. Sem (FS 28)
     { name: 'Praxissemester', group: 'Praxissemester', sem: 6, offer: 'FS', ects: 30 },
     // Additional modules outside the plan (code kept for display; offer from

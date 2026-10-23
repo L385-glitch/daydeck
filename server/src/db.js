@@ -355,6 +355,9 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
     db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
   );
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
+  // Migration: fix group-name typo introduced in the roadmap seed.
+  db.prepare("UPDATE courses SET module_group = 'Betriebswirtschaft, Methodik, Soft Skills' WHERE module_group = 'Betriebwirtschaft, Methodik, Soft Skills'").run();
+
   // Migration: study_plan_slots.span (6-ECTS modules occupy two adjacent slots).
 {
   const slotCols = db.prepare('PRAGMA table_info(study_plan_slots)').all().map((r) => r.name);
