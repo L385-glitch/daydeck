@@ -28,6 +28,29 @@
   const groupColor = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
   const colorOf = (c) => groupColor[c.module_group] || c.color || '#6366f1';
 
+  // Semester type of a planner row (HS 25 -> 'HS', FS 26 -> 'FS').
+  const semType = (sem) => ((semesters[sem] || '').trim().startsWith('HS') ? 'HS' : 'FS');
+  // A module may only be planned in a semester type it is actually offered in
+  // (offer: 'HS' | 'FS' | 'BEIDE'; '' = unknown, e.g. calendar courses).
+  const offerOk = (c, sem) => !c.offer || c.offer === 'BEIDE' || c.offer === semType(sem);
+  const offerLabel = (c) => (c.offer === 'BEIDE' ? 'HS·FS' : c.offer);
+
+  let hint = $state('');
+  let hintTimer = null;
+  function showHint(msg) {
+    hint = msg;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => (hint = ''), 4000);
+  }
+  function rejectOffer(cid, sem) {
+    const c = courseById.get(cid);
+    if (c && !offerOk(c, sem)) {
+      showHint(`"${c.name}" is offered in ${offerLabel(c)} — doesn't fit ${sem}. Sem (${semesters[sem] || ''}).`);
+      return true;
+    }
+    return false;
+  }
+
   const placedIds = $derived(new Set(Object.values(placed)));
   const pool = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -35,6 +58,8 @@
       .filter((c) => !placedIds.has(c.id) && (!q || c.name.toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   });
+
+  const selectedCourse = $derived(selected != null ? courseById.get(selected) : null);
 
   async function loadPlan() {
     const r = await api.get('/api/study/plan');
@@ -74,10 +99,14 @@
     const occupant = placed[target] ?? null;
     if (payload.course != null) {
       if (occupant === payload.course) return;
+      if (rejectOffer(payload.course, sem)) return;
       placed[target] = payload.course; // occupant (if any) returns to the pool
     } else if (payload.from != null && payload.from !== target) {
       const moving = placed[payload.from];
       if (moving == null) return;
+      if (rejectOffer(moving, sem)) return;
+      // On a swap the occupant lands in the source slot — check that too.
+      if (occupant != null && rejectOffer(occupant, Number(payload.from.split(':')[0]))) return;
       delete placed[payload.from];
       if (occupant != null) placed[payload.from] = occupant; // swap
       placed[target] = moving;
@@ -104,6 +133,7 @@
   function tapSlot(sem, slot) {
     const k = key(sem, slot);
     if (selected != null) {
+      if (rejectOffer(selected, sem)) return;
       placed[k] = selected; // occupant returns to the pool
       selected = null;
       save();
@@ -154,6 +184,10 @@
   {/if}
 </div>
 
+{#if hint}
+  <div class="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">{hint}</div>
+{/if}
+
 <!-- Module pool: drag a tile into a slot (or tap tile, then tap a slot) -->
 <div
   class="card p-3 mb-4"
@@ -178,12 +212,15 @@
         draggable="true"
         class="px-2 py-1 rounded-md text-[10px] leading-tight font-medium text-zinc-900 max-w-40 truncate cursor-grab active:cursor-grabbing transition-shadow {selected === c.id && 'ring-2 ring-white'}"
         style="background: {colorOf(c)}"
-        title={c.name}
+        title={c.name + (c.offer ? ` (${offerLabel(c)})` : '')}
         aria-pressed={selected === c.id}
         ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ course: c.id }))}
         onclick={() => tapPool(c)}
       >
         {c.name}
+        {#if c.offer}
+          <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
+        {/if}
       </button>
     {/each}
     {#if !pool.length}
@@ -230,6 +267,9 @@
             onclick={() => tapSlot(sem, slot)}
           >
             <span class="line-clamp-3 pr-3">{c.name}</span>
+            {#if c.offer}
+              <span class="absolute bottom-0.5 left-1 text-[9px] font-semibold text-zinc-900/50">{offerLabel(c)}</span>
+            {/if}
             <button
               type="button"
               class="absolute top-0.5 right-0.5 w-4 h-4 grid place-items-center rounded text-zinc-900/60 hover:text-zinc-900 hover:bg-black/10 cursor-pointer"
@@ -244,7 +284,7 @@
           </div>
         {:else}
           <div
-            class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'}"
+            class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'} {selectedCourse && !offerOk(selectedCourse, sem) && 'opacity-30'}"
             aria-label="Empty slot, {sem}. semester"
             ondragover={(e) => {
               e.preventDefault();

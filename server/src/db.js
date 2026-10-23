@@ -258,6 +258,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   // Set once the user assigns a semester by hand; the semester auto-detection
   // then leaves this course alone instead of overwriting the choice.
   if (!cols.has('semester_manual')) db.exec('ALTER TABLE courses ADD COLUMN semester_manual INTEGER NOT NULL DEFAULT 0');
+  // Semester type a roadmap module is offered in: 'HS', 'FS', 'BEIDE' (both) or '' (calendar courses).
+  if (!cols.has('offer')) db.exec("ALTER TABLE courses ADD COLUMN offer TEXT NOT NULL DEFAULT ''");
   // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
   if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
 }
@@ -349,32 +351,36 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
   );
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
   const ins = db.prepare(
-    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?)"
+    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?)"
   );
   let added = 0;
   for (const c of ROADMAP.courses) {
     if (existing.has(c.name.toLowerCase())) continue;
-    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null);
+    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '');
     existing.add(c.name.toLowerCase());
     added++;
   }
   if (added) console.log(`[db] seeded ${added} roadmap courses (${ROADMAP.program})`);
 }
 
-// Keep roadmap course colors in sync with the group colors (single source of
-// truth: ROADMAP.groups). Runs on every start, so palette corrections in the
-// data file propagate to already-seeded rows.
+// Keep roadmap course colors and offers in sync with the data file (single
+// source of truth: ROADMAP). Runs on every start, so palette/offer corrections
+// propagate to already-seeded rows.
 {
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
+  const offerByName = Object.fromEntries(ROADMAP.courses.map((c) => [c.name.toLowerCase(), c.offer || '']));
   let fixed = 0;
-  for (const r of db.prepare("SELECT id, module_group, color FROM courses WHERE source = 'roadmap'").all()) {
-    const want = groupColor[r.module_group];
-    if (want && r.color !== want) {
-      db.prepare('UPDATE courses SET color = ? WHERE id = ?').run(want, r.id);
+  for (const r of db.prepare("SELECT id, name, module_group, color, offer FROM courses WHERE source = 'roadmap'").all()) {
+    const wantColor = groupColor[r.module_group];
+    const wantOffer = offerByName[r.name.toLowerCase()];
+    const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
+    const newOffer = wantOffer !== undefined && r.offer !== wantOffer ? wantOffer : r.offer;
+    if (newColor !== r.color || newOffer !== r.offer) {
+      db.prepare('UPDATE courses SET color = ?, offer = ? WHERE id = ?').run(newColor, newOffer, r.id);
       fixed++;
     }
   }
-  if (fixed) console.log(`[db] resynced ${fixed} roadmap course color(s) to the plan palette`);
+  if (fixed) console.log(`[db] resynced ${fixed} roadmap course(s) to the plan palette/offers`);
 }
 
 export const CALENDAR_COLORS = [
