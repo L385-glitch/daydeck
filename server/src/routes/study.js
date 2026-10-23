@@ -318,11 +318,60 @@ export default async function (app) {
   const PLAN_SEMS = 8;
   const PLAN_SLOTS = 10;
 
-  app.get('/api/study/plan', () => ({
-    slots: db
-      .prepare('SELECT semester, slot, course_id FROM study_plan_slots ORDER BY semester, slot')
-      .all(),
-  }));
+  app.get('/api/study/plan', () => {
+    // Auto-place passed modules into the planner semester matching the semester
+    // they were passed in (first empty slot). A module already placed anywhere
+    // keeps its position; modules whose passed-semester label is unknown to the
+    // planner stay in the pool. Idempotent: placements are persisted, so later
+    // manual moves survive.
+    const labelToSem = Object.fromEntries(
+      Object.entries(ROADMAP.plannerSemesters).map(([n, l]) => [l, Number(n)])
+    );
+    const placedIds = new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
+    const occupied = new Set(
+      db.prepare('SELECT semester, slot FROM study_plan_slots').all().map((r) => `${r.semester}:${r.slot}`)
+    );
+    // Passed roadmap modules: marked passed directly, or via a linked passed
+    // calendar course. The semester comes from that calendar course when present,
+    // else the plan course's own semester, else its recommended roadmap_sem.
+    const passed = db
+      .prepare(
+        `SELECT c.id, c.name, c.roadmap_sem,
+           COALESCE(
+             NULLIF((SELECT l.semester FROM courses l
+                     WHERE l.roadmap_course_id = c.id AND l.status = 'passed' AND l.semester <> ''
+                     LIMIT 1), ''),
+             NULLIF(c.semester, '')
+           ) AS passed_sem
+         FROM courses c
+         WHERE c.source = 'roadmap' AND (
+           c.status = 'passed'
+           OR EXISTS (SELECT 1 FROM courses l WHERE l.roadmap_course_id = c.id AND l.status = 'passed')
+         )`
+      )
+      .all()
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id) VALUES (?, ?, ?)');
+    for (const c of passed) {
+      if (placedIds.has(c.id)) continue;
+      const sem = labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null;
+      if (!sem || sem < 1 || sem > PLAN_SEMS) continue;
+      for (let slot = 1; slot <= PLAN_SLOTS; slot++) {
+        const k = `${sem}:${slot}`;
+        if (!occupied.has(k)) {
+          ins.run(sem, slot, c.id);
+          occupied.add(k);
+          placedIds.add(c.id);
+          break;
+        }
+      }
+    }
+    return {
+      slots: db
+        .prepare('SELECT semester, slot, course_id FROM study_plan_slots ORDER BY semester, slot')
+        .all(),
+    };
+  });
 
   // Replace the whole grid in one transaction. Invalid entries (out-of-range
   // semester/slot, unknown course) are dropped; a course may occupy at most one
