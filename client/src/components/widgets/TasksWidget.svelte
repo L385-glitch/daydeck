@@ -38,12 +38,7 @@
           onclick={() => onComplete(t)}
         ></button>
         <div class="min-w-0 flex-1">
-          <div class="flex items-start gap-2">
-            <span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-100" title={t.title}>{t.title}</span>
-            {#if t.kind && t.kind !== 'task'}
-              <span class="chip shrink-0 {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
-            {/if}
-          </div>
+          <p class="line-clamp-2 text-sm leading-snug text-zinc-100" title={t.title}>{t.title}</p>
           {#if t.course_id && courseName[t.course_id]}
             <p class="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
               <Icon name="study" cls="w-3 h-3 shrink-0 text-zinc-600" />
@@ -51,12 +46,17 @@
             </p>
           {/if}
         </div>
-        {#if t.due}
-          <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">
-            {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
-            {relDay(t.due)}
-          </span>
-        {/if}
+        <div class="flex shrink-0 flex-col items-end gap-1">
+          {#if t.kind && t.kind !== 'task'}
+            <span class="chip {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
+          {/if}
+          {#if t.due}
+            <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">
+              {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
+              {relDay(t.due)}
+            </span>
+          {/if}
+        </div>
       </div>
     {/each}
   </div>

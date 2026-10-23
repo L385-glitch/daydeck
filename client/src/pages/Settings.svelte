@@ -1,7 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
-  import { loadWeekCount, saveWeekCount, loadShowKw, saveShowKw } from '../lib/weekPref.js';
+  import { loadWeekCount, saveWeekCount } from '../lib/weekPref.js';
 
   const CAL_COLORS = [
     '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
@@ -22,19 +22,11 @@
   let colorPickerFor = $state(null);
 
   let weekCount = $state(loadWeekCount());
-  let showKw = $state(loadShowKw());
   let wkMsg = $state('');
 
   function setWeekCount(n) {
     weekCount = n;
     saveWeekCount(n);
-    wkMsg = 'Saved.';
-    setTimeout(() => (wkMsg = ''), 2000);
-  }
-
-  function toggleShowKw(e) {
-    showKw = e.target.checked;
-    saveShowKw(showKw);
     wkMsg = 'Saved.';
     setTimeout(() => (wkMsg = ''), 2000);
   }
@@ -279,10 +271,6 @@
         2 weeks
       </button>
     </div>
-    <label class="mt-3 flex cursor-pointer select-none items-center gap-2 text-xs text-zinc-400">
-      <input type="checkbox" class="accent-indigo-500" checked={showKw} onchange={toggleShowKw} />
-      Show calendar week (KW)
-    </label>
     {#if wkMsg}
       <p class="mt-2 text-xs text-emerald-400">{wkMsg}</p>
     {/if}

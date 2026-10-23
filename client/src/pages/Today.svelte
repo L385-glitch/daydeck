@@ -4,7 +4,7 @@
   import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
-  import { loadWeekCount, loadShowKw } from '../lib/weekPref.js';
+  import { loadWeekCount } from '../lib/weekPref.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -40,7 +40,6 @@
   let week2Start = $state(null);
   let week2Events = $state([]);
   let weekCount = $state(loadWeekCount());
-  let showKw = $state(loadShowKw());
   let noteList = $state([]);
   let health = $state(null);
   let weather = $state(null);
@@ -327,7 +326,6 @@
             weeks={weekList}
             {today}
             showNav={weekCount === 1}
-            showKw={showKw}
             onShift={shiftWeek}
             onThisWeek={goThisWeek}
             onOpenDay={openDay}

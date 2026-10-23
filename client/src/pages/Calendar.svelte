@@ -25,6 +25,13 @@
   let hidden = $state(new Set());
   let loading = $state(false);
 
+  // Phones: fewer event chips per day cell so titles stay readable in the
+  // narrow 7-column month grid.
+  const mobileQuery = window.matchMedia('(max-width: 767px)');
+  let isMobile = $state(mobileQuery.matches);
+  mobileQuery.addEventListener('change', (e) => (isMobile = e.matches));
+  const maxChips = $derived(isMobile ? 2 : 3);
+
   const grid = $derived(monthGrid(viewY, viewM));
 
   const visibleEvents = $derived(events.filter((ev) => !hidden.has(ev.calendar_id)));
@@ -113,7 +120,7 @@
           {@const dayEvents = byDay.get(cell.iso) || []}
           <button
             type="button"
-            class="min-h-[76px] md:min-h-[104px] rounded-lg p-1.5 flex flex-col items-stretch gap-1 text-left transition-colors cursor-pointer {selected === cell.iso
+            class="min-h-[64px] md:min-h-[104px] rounded-lg p-1 md:p-1.5 flex flex-col items-stretch gap-1 text-left transition-colors cursor-pointer {selected === cell.iso
               ? 'bg-indigo-500/15 ring-1 ring-indigo-500/50'
               : 'hover:bg-zinc-800/50 ring-1 ring-transparent'}"
             onclick={() => (selected = cell.iso)}
@@ -127,7 +134,7 @@
             >
               {cell.date.getDate()}
             </span>
-            {#each dayEvents.slice(0, 3) as ev (ev.uid + ev.start)}
+            {#each dayEvents.slice(0, maxChips) as ev (ev.uid + ev.start)}
               <span
                 class="flex items-center gap-1 rounded border px-1 py-0.5 text-[10px] leading-tight"
                 style="background: {dotColor(ev)}26; border-color: {dotColor(ev)}55"
@@ -142,8 +149,8 @@
                 </span>
               </span>
             {/each}
-            {#if dayEvents.length > 3}
-              <span class="text-[10px] text-zinc-500 leading-none pl-1">+{dayEvents.length - 3} more</span>
+            {#if dayEvents.length > maxChips}
+              <span class="text-[10px] text-zinc-500 leading-none pl-1">+{dayEvents.length - maxChips} more</span>
             {/if}
           </button>
         {/each}
