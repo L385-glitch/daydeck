@@ -19,7 +19,51 @@
   let placed = $state({}); // "sem:slot" -> course id
   let selected = $state(null); // tap-to-place: pool course picked by tap
   let filter = $state('');
-  let dragOverKey = $state(null); // slot key highlighted during dragover
+  let dragOverKey = $state(null);
+
+  // Touch drag (iOS Safari has no HTML5 drag & drop): Pointer Events + a ghost
+  // tile. Mouse keeps native DnD; taps (below 10px movement) keep the tap flow.
+  let touchDrag = $state(null); // { payload, x, y, label, color }
+  let suppressClick = false;
+  function startTouchDrag(e, payload, label, color) {
+    if (e.pointerType === 'mouse') return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const cellUnder = (ev) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-slot-key]') ?? null;
+    const move = (ev) => {
+      if (!touchDrag) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 10) return;
+        touchDrag = { payload, x: ev.clientX, y: ev.clientY, label, color };
+      }
+      touchDrag.x = ev.clientX;
+      touchDrag.y = ev.clientY;
+      const cell = cellUnder(ev);
+      dragOverKey = cell ? cell.dataset.slotKey : null;
+    };
+    const finish = (ev) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', cancel);
+      if (!touchDrag) return;
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 350);
+      if (ev.type !== 'pointercancel') {
+        const cell = cellUnder(ev);
+        if (cell) {
+          const [sem, slot] = cell.dataset.slotKey.split(':').map(Number);
+          dropOnSlot(sem, slot, payload);
+        } else if (payload.from != null && document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pool]')) {
+          dropOnPool(payload); // dragged back to the pool
+        }
+      }
+      touchDrag = null;
+      dragOverKey = null;
+    };
+    const cancel = () => finish({ type: 'pointercancel', clientX: 0, clientY: 0 });
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', cancel);
+  }
   let saving = $state(false);
   let saveError = $state(false);
 
@@ -127,10 +171,12 @@
 
   // Tap fallback (touch): pick a pool module, then tap a slot to place it.
   function tapPool(c) {
+    if (suppressClick) return;
     selected = selected === c.id ? null : c.id;
   }
 
   function tapSlot(sem, slot) {
+    if (suppressClick) return;
     const k = key(sem, slot);
     if (selected != null) {
       if (rejectOffer(selected, sem)) return;
@@ -194,6 +240,7 @@
 <!-- Module pool: drag a tile into a slot (or tap tile, then tap a slot) -->
 <div
   class="card p-3 mb-4"
+  data-pool
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) => dropOnPool(readPayload(e))}
 >
@@ -213,11 +260,12 @@
       <button
         type="button"
         draggable="true"
-        class="px-2 py-1 rounded-md text-[10px] leading-tight font-medium text-zinc-900 max-w-40 truncate cursor-grab active:cursor-grabbing transition-shadow {selected === c.id && 'ring-2 ring-white'}"
-        style="background: {colorOf(c)}"
+        class="px-2 py-1 rounded-md text-[10px] leading-tight font-medium text-zinc-900 max-w-40 truncate cursor-grab active:cursor-grabbing transition-shadow touch-none select-none {selected === c.id && 'ring-2 ring-white'}"
+        style="background: {colorOf(c)}; -webkit-touch-callout: none"
         title={c.name + (c.offer ? ` (${offerLabel(c)})` : '')}
         aria-pressed={selected === c.id}
         ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ course: c.id }))}
+        onpointerdown={(e) => startTouchDrag(e, { course: c.id }, c.name, colorOf(c))}
         onclick={() => tapPool(c)}
       >
         {c.name}
@@ -231,7 +279,7 @@
     {/if}
   </div>
   <p class="mt-2 text-[11px] text-zinc-600">
-    Drag a module into a slot — or tap a module, then tap a slot. Tap a placed module to remove it.
+    Drag a module into a slot (works with touch too) — or tap a module, then tap a slot. Tap a placed module to remove it.
   </p>
 </div>
 
@@ -252,11 +300,13 @@
         {@const c = cid != null ? courseById.get(cid) : null}
         {#if c}
           <div
-            class="relative rounded-md px-1.5 py-1.5 text-[10px] leading-tight font-medium text-zinc-900 min-h-14 cursor-pointer"
-            style="background: {colorOf(c)}"
+            class="relative rounded-md px-1.5 py-1.5 text-[10px] leading-tight font-medium text-zinc-900 min-h-14 cursor-pointer touch-none select-none {dragOverKey === k && 'ring-2 ring-zinc-300'}"
+            style="background: {colorOf(c)}; -webkit-touch-callout: none"
+            data-slot-key={k}
             draggable="true"
             title={c.name}
             ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }))}
+            onpointerdown={(e) => startTouchDrag(e, { from: k }, c.name, colorOf(c))}
             ondragover={(e) => {
               e.preventDefault();
               dragOverKey = k;
@@ -288,6 +338,7 @@
         {:else}
           <div
             class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'} {selectedCourse && !offerOk(selectedCourse, sem) && 'opacity-30'}"
+            data-slot-key={k}
             aria-label="Empty slot, {sem}. semester"
             ondragover={(e) => {
               e.preventDefault();
@@ -335,3 +386,13 @@
     {/each}
   </div>
 </div>
+
+<!-- Floating ghost tile that follows the finger during touch drag -->
+{#if touchDrag}
+  <div
+    class="fixed z-50 pointer-events-none rounded-md px-2 py-1.5 text-[10px] leading-tight font-medium text-zinc-900 shadow-2xl max-w-44 truncate"
+    style="left: {touchDrag.x}px; top: {touchDrag.y}px; transform: translate(-50%, -130%); background: {touchDrag.color}"
+  >
+    {touchDrag.label}
+  </div>
+{/if}
