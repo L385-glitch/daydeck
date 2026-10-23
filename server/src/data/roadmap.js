@@ -20,18 +20,23 @@ export const ROADMAP = {
   // to fulfil the study plan (the overview's "passed / required" denominator).
   // Groups with `unit: 'modules'` are counted in modules instead. The free-text
   // `requirement` is shown next to the group name in the "All Courses" view.
+  // Colors are the exact vector fill values of the Musterstudienplan PDF
+  // (verified 2026-10-23 by extracting every filled rect + its color behind each
+  // group name in the legend and the group tables; legend == table == tiles).
+  // QSQ Digitalisierung has no color in the plan (plain text), so it keeps a
+  // distinct color of its own.
   groups: [
-    { name: 'Grundlagen Mathematik', required: 9, requirement: 'mind. 9 CP', color: '#ffd154' },
-    { name: 'Grundlagen Naturwissenschaft', required: 18, requirement: 'mind. 18 CP', color: '#fffd77' },
-    { name: 'Grundlagen Technologie', required: 9, requirement: 'mind. 9 CP', color: '#ffb385' },
-    { name: 'Fachgrundlagen', required: 15, requirement: 'mind. 15 CP', color: '#a3edd6' },
-    { name: 'Fachvertiefung', required: 39, requirement: 'mind. 39 CP', color: '#a5c8eb' },
-    { name: 'Betriebwirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP', color: '#e8e8e8' },
-    { name: 'Praktika', required: 21, requirement: 'mind. 21 CP', color: '#8ed872' },
-    { name: 'English', required: 6, requirement: 'mind. 6 CP', color: '#f0dfff' },
-    { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP', color: '#bfbfbf' },
+    { name: 'Grundlagen Mathematik', required: 9, requirement: 'mind. 9 CP', color: '#fae898' },
+    { name: 'Grundlagen Naturwissenschaft', required: 18, requirement: 'mind. 18 CP', color: '#fad090' },
+    { name: 'Grundlagen Technologie', required: 9, requirement: 'mind. 9 CP', color: '#bcc8e0' },
+    { name: 'Fachgrundlagen', required: 15, requirement: 'mind. 15 CP', color: '#cce4a8' },
+    { name: 'Fachvertiefung', required: 39, requirement: 'mind. 39 CP', color: '#a8cc78' },
+    { name: 'Betriebwirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP', color: '#eeeeee' },
+    { name: 'Praktika', required: 21, requirement: 'mind. 21 CP', color: '#f4b8d4' },
+    { name: 'English', required: 6, requirement: 'mind. 6 CP', color: '#ede6fa' },
+    { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP', color: '#c0c0c0' },
     { name: 'QSQ Digitalisierung', required: 5, unit: 'modules', requirement: 'min. 5 modules + orientation in the PS', color: '#f97316' },
-    { name: 'Praxissemester', required: 1, unit: 'modules', requirement: '30 ECTS', color: '#ff807c' },
+    { name: 'Praxissemester', required: 1, unit: 'modules', requirement: '30 ECTS', color: '#f8b8a8' },
   ],
   courses: [
     // 1. Sem (HS 25)

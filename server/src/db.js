@@ -361,6 +361,22 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
   if (added) console.log(`[db] seeded ${added} roadmap courses (${ROADMAP.program})`);
 }
 
+// Keep roadmap course colors in sync with the group colors (single source of
+// truth: ROADMAP.groups). Runs on every start, so palette corrections in the
+// data file propagate to already-seeded rows.
+{
+  const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
+  let fixed = 0;
+  for (const r of db.prepare("SELECT id, module_group, color FROM courses WHERE source = 'roadmap'").all()) {
+    const want = groupColor[r.module_group];
+    if (want && r.color !== want) {
+      db.prepare('UPDATE courses SET color = ? WHERE id = ?').run(want, r.id);
+      fixed++;
+    }
+  }
+  if (fixed) console.log(`[db] resynced ${fixed} roadmap course color(s) to the plan palette`);
+}
+
 export const CALENDAR_COLORS = [
   '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
   '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#71717a', '#64748b',
