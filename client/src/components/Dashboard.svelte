@@ -220,6 +220,19 @@
     opacity: 1;
   }
 
+  /* Touch devices have no hover: show the handles always and make them fatter. */
+  @media (hover: none) {
+    .dd-resize {
+      opacity: 0.5;
+    }
+    .dd-resize-h {
+      height: 20px;
+    }
+    .dd-resize-w {
+      width: 20px;
+    }
+  }
+
   .dd-resize-w {
     top: 8px;
     bottom: 8px;

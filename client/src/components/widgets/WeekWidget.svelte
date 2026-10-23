@@ -1,6 +1,6 @@
 <script>
   import Icon from '../../components/Icon.svelte';
-  import { weekDays, localDayIso, fmtTime, isoDate, addDays, isoWeek, WEEKDAYS } from '../../lib/util.js';
+  import { weekDays, localDayIso, fmtTime, isoWeek, WEEKDAYS } from '../../lib/util.js';
 
   let { weeks, today, showNav = true, onShift, onThisWeek, onOpenDay } = $props();
 
@@ -16,15 +16,9 @@
     weeks.map((w) => {
       const fullWeek = weekDays(w.start);
       const isCurrentWeek = fullWeek.some((d) => d.iso === today);
-      const daysList = (() => {
-        if (!isMobile) return fullWeek;
-        // Next 5 days: from today in the current week, else Monday–Friday of the shown week
-        const start = isCurrentWeek ? new Date(`${today}T12:00:00`) : w.start;
-        return Array.from({ length: 5 }, (_, i) => {
-          const date = addDays(start, i);
-          return { date, iso: isoDate(date) };
-        });
-      })();
+      // Always the full Mon–Sun week; on phones the grid scrolls sideways
+      // instead of dropping days (a week that "starts at today" was confusing).
+      const daysList = fullWeek;
       const byDay = new Map();
       for (const ev of w.events) {
         const day = localDayIso(new Date(ev.start));
@@ -40,6 +34,13 @@
 </script>
 
 <div>
+  {#if !showNav && weekData.length > 1}
+    <div class="flex justify-end">
+      <span class="text-[10px] font-medium tabular-nums text-zinc-500">
+        KW {weekData.map((wd) => isoWeek(wd.start)).join(' · ')}
+      </span>
+    </div>
+  {/if}
   {#if showNav}
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium tabular-nums text-zinc-400">
@@ -59,14 +60,9 @@
     </div>
   {/if}
   {#each weekData as wd, i (wd.start.getTime())}
-    <div class="{showNav ? 'mt-2' : i === 0 ? 'mt-0' : 'mt-3'}">
-      {#if weeks.length > 1}
-        <p class="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-          {wd.isCurrentWeek ? 'This week' : 'Next week'} · KW {isoWeek(wd.start)}
-        </p>
-      {/if}
+    <div class="{showNav ? 'mt-2' : i === 0 ? 'mt-0' : 'mt-1.5'}">
       <div class="overflow-x-auto overscroll-x-contain">
-      <div class="grid gap-1.5" style="grid-template-columns: repeat({isMobile ? 5 : 7}, minmax({isMobile ? 76 : 96}px, 1fr))">
+      <div class="grid gap-1.5" style="grid-template-columns: repeat(7, minmax({isMobile ? 72 : 96}px, 1fr))">
         {#each wd.daysList as d (d.iso)}
           {@const dayEvents = wd.byDay.get(d.iso) || []}
           <button
