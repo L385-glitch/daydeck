@@ -153,7 +153,7 @@
     <div
       data-widget={item.id}
       class="dd-item card relative flex min-w-0 flex-col overflow-hidden"
-      style="grid-column: span {item.w}; grid-row: span {item.h};"
+      style="grid-column: span {item.w}; grid-row: span {item.h}; --h: {item.h};"
       bind:this={els[item.id]}
     >
       <header class="flex shrink-0 select-none items-center gap-2 px-4 pb-1 pt-3">
@@ -303,11 +303,21 @@
     }
 
     .dd-item {
-      min-height: 240px;
+      /* grid-row spans are ignored in flex layout — drive height from the saved
+         row count instead: h rows of 48px + (h-1) gaps of 16px */
+      height: calc(var(--h, 5) * 64px - 16px);
+      flex-shrink: 0;
     }
 
-    .dd-resize {
+    /* width is always full-screen here — only the height handle makes sense */
+    .dd-resize-w {
       display: none;
+    }
+
+    .dd-resize-h {
+      display: block;
+      opacity: 0.5;
+      height: 20px;
     }
   }
 </style>
