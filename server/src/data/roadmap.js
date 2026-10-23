@@ -54,7 +54,7 @@ export const ROADMAP = {
     { name: 'Grundlagen Biologie und Genetik', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
     { name: 'Grundlagen Physik', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
     { name: 'Statistik und Computeranwendungen', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Einführung Informatik', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' }, // plan: "Einf. Informatik (HS)"
+    { name: 'Einführung Informatik', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS', qsq: true }, // plan: "Einf. Informatik (HS)"
     { name: 'Grundlagen Mathematik Analysis I', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
     { name: 'Umweltmanagement Industrie', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
     { name: 'Einführung Umweltwissenschaften', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
@@ -69,7 +69,7 @@ export const ROADMAP = {
     { name: 'Mikrobiologie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
     { name: 'Erweiterte mathematische Grundlagen', group: 'Grundlagen Mathematik', sem: 2, offer: 'FS' },
     { name: 'Grundlagen Umwelttechnologie', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
-    { name: 'Einführung Programmieren', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' }, // plan: "Einf. Programmieren (FS)"
+    { name: 'Einführung Programmieren', group: 'Grundlagen Technologie', sem: 2, offer: 'FS', qsq: true }, // plan: "Einf. Programmieren (FS)"
     { name: 'Einführung Ökotoxikologie', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
     { name: 'Umweltchemie', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
     { name: 'Praktikum Grundlagen Umwelttechnologie', group: 'Praktika', sem: 2, offer: 'FS' },
@@ -100,14 +100,14 @@ export const ROADMAP = {
     // 4. Sem (FS 27)
     { name: 'Angewandte Statistik in Life Sciences', group: 'Grundlagen Mathematik', sem: 4, offer: 'FS' },
     { name: 'Wärme- und Stoffübertragung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
-    { name: 'GIS und Geodaten', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
+    { name: 'GIS und Geodaten', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', qsq: true },
     { name: 'Water Lab', group: 'Praktika', sem: 4, offer: 'FS' },
     { name: 'Projektarbeit (6 ECTS)', group: 'Praktika', sem: 4, offer: 'FS' },
-    { name: 'Umwelt und Daten', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
+    { name: 'Umwelt und Daten', group: 'Fachvertiefung', sem: 4, offer: 'FS', qsq: true },
     { name: 'Wasseringenieurwesen II', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
     { name: 'Cleaner Production', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
     { name: 'Einführung Unternehmensführung', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
-    { name: 'Datenbanken und Datenmodellierung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
+    { name: 'Datenbanken und Datenmodellierung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', qsq: true },
     { name: 'Umweltrecht', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
     { name: 'Allgemeine Pflanzenwissenschaft und Physiologie', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
     { name: 'Praktikum Umweltbiotechnologie', group: 'Praktika', sem: 4, offer: 'FS' },
@@ -140,9 +140,15 @@ export const ROADMAP = {
     { name: 'Technische Mechanik', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' },
     { name: 'Verfahrensentwicklung', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable (UT 3. Sem)
     { name: 'Zellbiologie', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable (UT 1./3. Sem)
-    { name: 'Artificial Intelligence', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS' },
-    { name: 'Netzwerke und Kommunikation', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable
-    { name: 'Industrielle Automatisierungssysteme', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable
-    { name: 'Programmieren I', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS' },
+    { name: 'Artificial Intelligence', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS', qsq: true },
+    { name: 'Netzwerke und Kommunikation', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS', qsq: true }, // in HS timetable
+    { name: 'Industrielle Automatisierungssysteme', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS', qsq: true }, // in HS timetable
+    { name: 'Programmieren I', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS', qsq: true },
+    // QSQ modules that also belong to a regular module group (group tables, p.2
+    // of the Musterstudienplan). Einf. Bioinformatik (BZ 049) replaces
+    // Bioinformatik u. biolog. Datenbanken (BZ 004) in the 5. Sem per the plan's
+    // Anpassungen note; both are kept selectable.
+    { name: 'Einführung Bioinformatik', group: 'Fachvertiefung', sem: null, offer: 'HS', qsq: true }, // in HS timetable (Einf. Bioinformatik)
+    { name: 'Fortgeschrittene Bioinformatik', group: 'Praktika', sem: null, offer: 'FS', qsq: true }, // not in HS timetable
   ],
 };

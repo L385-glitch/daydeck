@@ -156,10 +156,13 @@
 
   // Module-group fulfilment from the planner grid: 3 CP per module (same rule as
   // the rest of the study section); `unit: 'modules'` groups count modules.
+  // QSQ Digitalisierung has dual membership: modules flagged `qsq` count toward
+  // it in addition to their primary module group.
   const groupStats = $derived.by(() => {
     const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
+    const inGroup = (c, g) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
     return groups.map((g) => {
-      const n = placedCourses.filter((c) => c.module_group === g.name).length;
+      const n = placedCourses.filter((c) => inGroup(c, g)).length;
       const cp = n * (g.unit === 'modules' ? 1 : 3);
       const req = g.required || 1;
       return { ...g, n, cp, req, met: cp >= req };

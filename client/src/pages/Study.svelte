@@ -95,11 +95,14 @@
     }
     return (roadmap?.groups || [])
       .map((g) => {
-        const plan = roadmapCourses.filter((c) => c.module_group === g.name);
+        // QSQ Digitalisierung has dual membership: qsq-flagged modules count toward
+        // it in addition to their primary group.
+        const inGroup = (c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
+        const plan = roadmapCourses.filter(inGroup);
         const planPassed = plan.filter(
           (c) =>
             c.status === 'passed' ||
-            (calByPlan.get(c.id) || []).some((lc) => lc.module_group === g.name && lc.status === 'passed')
+            (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || (!!c.qsq && g.name === 'QSQ Digitalisierung')) && lc.status === 'passed')
         ).length;
         // Calendar courses assigned to this group that are not folded into a linked
         // plan course of the same group (manual assignment or unlinked) count on
@@ -157,7 +160,9 @@
   const myGroups = $derived.by(() => {
     const out = [];
     for (const g of roadmap?.groups || []) {
-      const list = myCourses.filter((c) => c.module_group === g.name).sort(byName);
+      const list = myCourses
+        .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+        .sort(byName);
       if (list.length) out.push({ name: g.name, color: g.color, list });
     }
     const unlinked = myCourses.filter((c) => !c.module_group).sort(byName);
@@ -178,7 +183,12 @@
   // "All Courses" by module group (document order)
   const roadmapGroups = $derived.by(() =>
     (roadmap?.groups || [])
-      .map((g) => ({ ...g, list: roadmapCourses.filter((c) => c.module_group === g.name).sort(bySemThenName) }))
+      .map((g) => ({
+        ...g,
+        list: roadmapCourses
+          .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+          .sort(bySemThenName),
+      }))
       .filter((g) => g.list.length > 0)
   );
 

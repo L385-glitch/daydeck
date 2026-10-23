@@ -293,13 +293,17 @@ export default async function (app) {
     activateCurrentSemester();
     const rows = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
     const byId = new Map(rows.map((r) => [r.id, r]));
-    // A calendar course inherits its module group + color from the linked plan
-    // course, unless a group was set on it directly (manual override wins).
+    // A calendar course inherits its module group + color + QSQ flag + offer
+    // from the linked plan course, unless set on it directly (manual wins).
     for (const r of rows) {
       const linked = r.roadmap_course_id ? byId.get(r.roadmap_course_id) : null;
-      if (linked && !r.module_group) {
-        r.module_group = linked.module_group;
-        r.color = linked.color;
+      if (linked) {
+        if (!r.module_group) {
+          r.module_group = linked.module_group;
+          r.color = linked.color;
+        }
+        if (!r.qsq) r.qsq = linked.qsq;
+        if (!r.offer) r.offer = linked.offer;
       }
     }
     return rows;
@@ -441,14 +445,15 @@ export default async function (app) {
       )
       .get(courseId, plan.name);
     if (parked) {
-      db.prepare('UPDATE courses SET semester = ?, semester_manual = 1 WHERE id = ?').run(semester, parked.id);
+      db.prepare('UPDATE courses SET semester = ?, semester_manual = 1, qsq = ?, offer = ? WHERE id = ?')
+        .run(semester, parked.qsq ? 1 : (plan.qsq ? 1 : 0), parked.offer || plan.offer || '', parked.id);
       return db.prepare('SELECT * FROM courses WHERE id = ?').get(parked.id);
     }
     const r = db
       .prepare(
-        "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual) VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 1)"
+        "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual, qsq, offer) VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 1, ?, ?)"
       )
-      .run(plan.name, plan.code || '', semester, plan.color || '#6366f1', plan.module_group || '', courseId);
+      .run(plan.name, plan.code || '', semester, plan.color || '#64748b', plan.module_group || '', courseId, plan.qsq ? 1 : 0, plan.offer || '');
     return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
   });
 

@@ -260,6 +260,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('semester_manual')) db.exec('ALTER TABLE courses ADD COLUMN semester_manual INTEGER NOT NULL DEFAULT 0');
   // Semester type a roadmap module is offered in: 'HS', 'FS', 'BEIDE' (both) or '' (calendar courses).
   if (!cols.has('offer')) db.exec("ALTER TABLE courses ADD COLUMN offer TEXT NOT NULL DEFAULT ''");
+  // 1 = module also counts toward the QSQ Digitalisierung qualification (dual membership).
+  if (!cols.has('qsq')) db.exec('ALTER TABLE courses ADD COLUMN qsq INTEGER NOT NULL DEFAULT 0');
   // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
   if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
 }
@@ -351,12 +353,12 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
   );
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
   const ins = db.prepare(
-    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?)"
+    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?)"
   );
   let added = 0;
   for (const c of ROADMAP.courses) {
     if (existing.has(c.name.toLowerCase())) continue;
-    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '');
+    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '', c.qsq ? 1 : 0);
     existing.add(c.name.toLowerCase());
     added++;
   }
@@ -368,15 +370,16 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
 // propagate to already-seeded rows.
 {
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
-  const offerByName = Object.fromEntries(ROADMAP.courses.map((c) => [c.name.toLowerCase(), c.offer || '']));
+  const metaByName = Object.fromEntries(ROADMAP.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', qsq: c.qsq ? 1 : 0 }]));
   let fixed = 0;
-  for (const r of db.prepare("SELECT id, name, module_group, color, offer FROM courses WHERE source = 'roadmap'").all()) {
+  for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq FROM courses WHERE source = 'roadmap'").all()) {
     const wantColor = groupColor[r.module_group];
-    const wantOffer = offerByName[r.name.toLowerCase()];
+    const meta = metaByName[r.name.toLowerCase()];
     const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
-    const newOffer = wantOffer !== undefined && r.offer !== wantOffer ? wantOffer : r.offer;
-    if (newColor !== r.color || newOffer !== r.offer) {
-      db.prepare('UPDATE courses SET color = ?, offer = ? WHERE id = ?').run(newColor, newOffer, r.id);
+    const newOffer = meta && r.offer !== meta.offer ? meta.offer : r.offer;
+    const newQsq = meta ? (r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq : r.qsq;
+    if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq) {
+      db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ? WHERE id = ?').run(newColor, newOffer, newQsq, r.id);
       fixed++;
     }
   }
