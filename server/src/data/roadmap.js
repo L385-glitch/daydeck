@@ -9,6 +9,8 @@
 // QSQ Digitalisierung has no color in the plan (its modules are listed as
 // plain text under "weitere Module"), so it keeps a distinct color of its own.
 //
+// `ects` overrides the default 3 CP per module (Projektarbeit = 6 CP -> two
+// planner slots; Praxissemester = 30 CP but stays one tile).
 // `offer` is the semester type a module is offered in: 'HS' (winter), 'FS'
 // (summer) or 'BEIDE' (both). Derived 2026-10-23 from two sources:
 //  - Stundenplan HS 2026 (FHNW-HLS): every module that appears there is
@@ -102,7 +104,7 @@ export const ROADMAP = {
     { name: 'Wärme- und Stoffübertragung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
     { name: 'GIS und Geodaten', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', qsq: true },
     { name: 'Water Lab', group: 'Praktika', sem: 4, offer: 'FS' },
-    { name: 'Projektarbeit (6 ECTS)', group: 'Praktika', sem: 4, offer: 'FS' },
+    { name: 'Projektarbeit (6 ECTS)', group: 'Praktika', sem: 4, offer: 'FS', ects: 6 },
     { name: 'Umwelt und Daten', group: 'Fachvertiefung', sem: 4, offer: 'FS', qsq: true },
     { name: 'Wasseringenieurwesen II', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
     { name: 'Cleaner Production', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
@@ -130,7 +132,7 @@ export const ROADMAP = {
     { name: 'My Future + Modul zu 1 Credit', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
     { name: 'Einführung Betriebswirtschaft', group: 'Betriebwirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
     // 6. Sem (FS 28)
-    { name: 'Praxissemester', group: 'Praxissemester', sem: 6, offer: 'FS' },
+    { name: 'Praxissemester', group: 'Praxissemester', sem: 6, offer: 'FS', ects: 30 },
     // Additional modules outside the plan (code kept for display; offer from
     // the code marker, cross-checked against the HS 2026 timetable)
     { name: 'Bioprozesstechnik I – Upstream Processing', group: 'Interdisziplinär', sem: null, code: 'FS', offer: 'FS' },

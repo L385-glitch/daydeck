@@ -340,7 +340,7 @@ export default async function (app) {
     // else the plan course's own semester, else its recommended roadmap_sem.
     const passed = db
       .prepare(
-        `SELECT c.id, c.name, c.roadmap_sem,
+        `SELECT c.id, c.name, c.roadmap_sem, c.ects,
            COALESCE(
              NULLIF((SELECT l.semester FROM courses l
                      WHERE l.roadmap_course_id = c.id AND l.status = 'passed' AND l.semester <> ''
@@ -355,24 +355,29 @@ export default async function (app) {
       )
       .all()
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id) VALUES (?, ?, ?)');
+    const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id, span) VALUES (?, ?, ?, ?)');
     for (const c of passed) {
       if (placedIds.has(c.id)) continue;
       const sem = labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null;
       if (!sem || sem < 1 || sem > PLAN_SEMS) continue;
-      for (let slot = 1; slot <= PLAN_SLOTS; slot++) {
-        const k = `${sem}:${slot}`;
-        if (!occupied.has(k)) {
-          ins.run(sem, slot, c.id);
-          occupied.add(k);
-          placedIds.add(c.id);
+      // 6-ECTS modules occupy two adjacent slots; find the first free pair.
+      const span = c.ects === 6 ? 2 : 1;
+      let placedAt = null;
+      for (let slot = 1; slot + span - 1 <= PLAN_SLOTS; slot++) {
+        const free = Array.from({ length: span }, (_, i) => !occupied.has(`${sem}:${slot + i}`)).every(Boolean);
+        if (free) {
+          placedAt = slot;
           break;
         }
       }
+      if (placedAt == null) continue;
+      ins.run(sem, placedAt, c.id, span);
+      for (let i = 0; i < span; i++) occupied.add(`${sem}:${placedAt + i}`);
+      placedIds.add(c.id);
     }
     return {
       slots: db
-        .prepare('SELECT semester, slot, course_id FROM study_plan_slots ORDER BY semester, slot')
+        .prepare('SELECT semester, slot, course_id, span FROM study_plan_slots ORDER BY semester, slot')
         .all(),
     };
   });
@@ -383,22 +388,30 @@ export default async function (app) {
   app.put('/api/study/plan', (req, reply) => {
     const body = Array.isArray(req.body?.slots) ? req.body.slots : null;
     if (!body) return reply.code(400).send({ error: 'slots array is required' });
-    const validIds = new Set(db.prepare('SELECT id FROM courses').all().map((r) => r.id));
+    const courseById = new Map(db.prepare('SELECT id, ects FROM courses').all().map((r) => [r.id, r]));
     const rows = [];
     const seen = new Set();
+    const occupied = new Set(); // "sem:slot" — entries overlapping an earlier one are dropped
     for (const s of body) {
       const sem = Number(s?.semester);
       const slot = Number(s?.slot);
       const cid = Number(s?.course_id);
       if (!Number.isInteger(sem) || sem < 1 || sem > PLAN_SEMS) continue;
       if (!Number.isInteger(slot) || slot < 1 || slot > PLAN_SLOTS) continue;
-      if (!validIds.has(cid) || seen.has(cid)) continue;
+      const course = courseById.get(cid);
+      if (!course || seen.has(cid)) continue;
+      // span is derived from the course (6 ECTS -> 2 slots), not trusted from the client
+      const span = course.ects === 6 ? 2 : 1;
+      if (slot + span - 1 > PLAN_SLOTS) continue;
+      const keys = Array.from({ length: span }, (_, i) => `${sem}:${slot + i}`);
+      if (keys.some((k) => occupied.has(k))) continue;
+      keys.forEach((k) => occupied.add(k));
       seen.add(cid);
-      rows.push([sem, slot, cid]);
+      rows.push([sem, slot, cid, span]);
     }
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM study_plan_slots').run();
-      const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id) VALUES (?, ?, ?)');
+      const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id, span) VALUES (?, ?, ?, ?)');
       for (const r of rows) ins.run(...r);
     });
     tx();

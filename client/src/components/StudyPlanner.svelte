@@ -25,8 +25,10 @@
   // tile. Mouse keeps native DnD; taps (below 10px movement) keep the tap flow.
   let touchDrag = $state(null); // { payload, x, y, label, color }
   let suppressClick = false;
+  let dragCourseId = $state(null); // course being dragged (mouse or touch) -> dims incompatible rows
   function startTouchDrag(e, payload, label, color) {
     if (e.pointerType === 'mouse') return;
+    dragCourseId = payload.course ?? placed[payload.from] ?? null;
     const startX = e.clientX;
     const startY = e.clientY;
     const cellUnder = (ev) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-slot-key]') ?? null;
@@ -44,6 +46,7 @@
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', cancel);
+      dragCourseId = null;
       if (!touchDrag) return;
       suppressClick = true;
       setTimeout(() => (suppressClick = false), 350);
@@ -58,6 +61,7 @@
       }
       touchDrag = null;
       dragOverKey = null;
+      dragCourseId = null;
     };
     const cancel = () => finish({ type: 'pointercancel', clientX: 0, clientY: 0 });
     window.addEventListener('pointermove', move);
@@ -69,6 +73,9 @@
 
   const key = (sem, slot) => `${sem}:${slot}`;
   const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
+  // 6-ECTS modules occupy two adjacent planner slots (one wide tile).
+  const spanOf = (c) => (c && c.ects === 6 ? 2 : 1);
+  const ectsOf = (c) => c.ects || 3;
   const groupColor = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
   const colorOf = (c) => groupColor[c.module_group] || c.color || '#6366f1';
 
@@ -96,18 +103,36 @@
   }
 
   const placedIds = $derived(new Set(Object.values(placed)));
+  // Pool ordering: by name, by module group (plan order), or by the semester
+  // the module sits in within the Musterstudienplan (unplaced extras last).
+  let poolSort = $state('name'); // 'name' | 'group' | 'plan'
+  const groupOrder = $derived(Object.fromEntries(groups.map((g, i) => [g.name, i])));
   const pool = $derived.by(() => {
     const q = filter.trim().toLowerCase();
+    const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+    const cmp =
+      poolSort === 'group'
+        ? (a, b) => (groupOrder[a.module_group] ?? 99) - (groupOrder[b.module_group] ?? 99) || byName(a, b)
+        : poolSort === 'plan'
+          ? (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b)
+          : byName;
     return courses
       .filter((c) => !placedIds.has(c.id) && (!q || c.name.toLowerCase().includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      .sort(cmp);
   });
 
   const selectedCourse = $derived(selected != null ? courseById.get(selected) : null);
+  // Course that drives the "dim incompatible semester rows" affordance.
+  const activeCourse = $derived(dragCourseId != null ? (courseById.get(dragCourseId) ?? null) : selectedCourse);
 
   async function loadPlan() {
     const r = await api.get('/api/study/plan');
-    placed = Object.fromEntries(r.slots.map((s) => [key(s.semester, s.slot), s.course_id]));
+    const next = {};
+    for (const s of r.slots) {
+      next[key(s.semester, s.slot)] = s.course_id;
+      for (let i = 1; i < (s.span || 1); i++) next[key(s.semester, s.slot + i)] = s.course_id;
+    }
+    placed = next;
   }
   loadPlan();
 
@@ -116,10 +141,15 @@
     saving = true;
     saveError = false;
     try {
-      const slots = Object.entries(placed).map(([k, cid]) => {
-        const [sem, slot] = k.split(':').map(Number);
-        return { semester: sem, slot, course_id: cid };
-      });
+      const slots = [];
+      for (let sem = 1; sem <= SEMS; sem++) {
+        for (let slot = 1; slot <= SLOTS; slot++) {
+          const cid = placed[key(sem, slot)];
+          if (cid == null) continue;
+          if (placed[key(sem, slot - 1)] === cid) continue; // continuation of a wide tile
+          slots.push({ semester: sem, slot, course_id: cid });
+        }
+      }
       await api.put('/api/study/plan', { slots });
     } catch {
       saveError = true;
@@ -136,37 +166,56 @@
     }
   }
 
-  // Drop onto a slot: place a pool course, or move/swap a placed one.
+  // Drop onto a slot: place a pool course, or move/swap a placed one. 6-ECTS
+  // modules need two adjacent free slots; displaced occupants go back to the
+  // pool (a wide tile only swaps with a normal one when the source is normal).
   function dropOnSlot(sem, slot, payload) {
     if (!payload) return;
-    const target = key(sem, slot);
-    const occupant = placed[target] ?? null;
-    if (payload.course != null) {
-      if (occupant === payload.course) return;
-      if (rejectOffer(payload.course, sem)) return;
-      placed[target] = payload.course; // occupant (if any) returns to the pool
-    } else if (payload.from != null && payload.from !== target) {
-      const moving = placed[payload.from];
-      if (moving == null) return;
-      if (rejectOffer(moving, sem)) return;
-      // On a swap the occupant lands in the source slot — check that too.
-      if (occupant != null && rejectOffer(occupant, Number(payload.from.split(':')[0]))) return;
-      delete placed[payload.from];
-      if (occupant != null) placed[payload.from] = occupant; // swap
-      placed[target] = moving;
-    } else {
+    const cid = payload.course != null ? payload.course : placed[payload.from];
+    if (cid == null) return;
+    const c = courseById.get(cid);
+    const span = spanOf(c);
+    const fromKeys =
+      payload.from != null
+        ? Array.from({ length: spanOf(c) }, (_, i) => {
+            const [fsem, fslot] = payload.from.split(':').map(Number);
+            return key(fsem, fslot + i);
+          })
+        : [];
+    if (payload.from != null && fromKeys[0] === key(sem, slot)) return; // dropped back in place
+    if (rejectOffer(cid, sem)) return;
+    if (slot + span - 1 > SLOTS) {
+      showHint(`"${c.name}" is 6 ECTS and needs 2 slots — doesn't fit starting at slot ${slot}.`);
       return;
     }
+    const targetKeys = Array.from({ length: span }, (_, i) => key(sem, slot + i));
+    const occupants = [...new Set(targetKeys.map((k) => placed[k]).filter((x) => x != null && x !== cid))];
+    const swap =
+      payload.from != null && occupants.length === 1 && span === 1 && fromKeys.length === 1 &&
+      !rejectOffer(occupants[0], Number(payload.from.split(':')[0]));
+    for (const k of targetKeys) delete placed[k];
+    for (const k of fromKeys) delete placed[k];
+    if (swap) placed[fromKeys[0]] = occupants[0];
+    for (const k of targetKeys) placed[k] = cid;
     selected = null;
+    save();
+  }
+
+  // Remove a course from the grid (anchor + continuations).
+  function unplaceKey(k) {
+    const cid = placed[k];
+    if (cid == null) return;
+    const [sem, slot] = k.split(':').map(Number);
+    let anchor = slot;
+    while (anchor > 1 && placed[key(sem, anchor - 1)] === cid) anchor--;
+    const span = spanOf(courseById.get(cid));
+    for (let i = 0; i < span; i++) delete placed[key(sem, anchor + i)];
     save();
   }
 
   // Drop onto the pool area: un-place a dragged slot tile.
   function dropOnPool(payload) {
-    if (payload?.from != null && placed[payload.from] != null) {
-      delete placed[payload.from];
-      save();
-    }
+    if (payload?.from != null && placed[payload.from] != null) unplaceKey(payload.from);
   }
 
   // Tap fallback (touch): pick a pool module, then tap a slot to place it.
@@ -177,27 +226,34 @@
 
   function tapSlot(sem, slot) {
     if (suppressClick) return;
-    const k = key(sem, slot);
     if (selected != null) {
-      if (rejectOffer(selected, sem)) return;
-      placed[k] = selected; // occupant returns to the pool
-      selected = null;
-      save();
-    } else if (placed[k] != null) {
-      delete placed[k];
-      save();
+      dropOnSlot(sem, slot, { course: selected });
+      return;
     }
+    if (placed[key(sem, slot)] != null) unplaceKey(key(sem, slot));
   }
 
   function unplace(k) {
-    delete placed[k];
-    save();
+    unplaceKey(k);
   }
 
   const semCount = (sem) => {
     let n = 0;
     for (let s = 1; s <= SLOTS; s++) if (placed[key(sem, s)] != null) n++;
     return n;
+  };
+  // ECTS of a semester row: each course counted once (wide tiles = one course).
+  const semEcts = (sem) => {
+    let sum = 0;
+    const seen = new Set();
+    for (let s = 1; s <= SLOTS; s++) {
+      const cid = placed[key(sem, s)];
+      if (cid != null && !seen.has(cid)) {
+        seen.add(cid);
+        sum += ectsOf(courseById.get(cid));
+      }
+    }
+    return sum;
   };
 
   // Module-group fulfilment from the planner grid: 3 CP per module (same rule as
@@ -208,14 +264,17 @@
     const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
     const inGroup = (c, g) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
     return groups.map((g) => {
-      const n = placedCourses.filter((c) => inGroup(c, g)).length;
-      const cp = n * (g.unit === 'modules' ? 1 : 3);
+      const members = placedCourses.filter((c) => inGroup(c, g));
+      const n = members.length;
+      const cp = g.unit === 'modules' ? n : members.reduce((s, c) => s + ectsOf(c), 0);
       const req = g.required || 1;
       return { ...g, n, cp, req, met: cp >= req };
     });
   });
   const metCount = $derived(groupStats.filter((g) => g.met).length);
-  const totalCp = $derived(placedIds.size * 3);
+  const totalCp = $derived(
+    [...placedIds].reduce((s, id) => s + ectsOf(courseById.get(id)), 0)
+  );
 </script>
 
 <div class="flex items-center gap-2 mb-4">
@@ -254,6 +313,11 @@
       bind:value={filter}
       aria-label="Filter modules"
     />
+    <select class="input !py-1.5 text-xs" bind:value={poolSort} aria-label="Sort modules" title="Sort the module list">
+      <option value="name">Name A–Z</option>
+      <option value="group">Modulgruppe</option>
+      <option value="plan">Semester (Plan)</option>
+    </select>
   </div>
   <div class="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
     {#each pool as c (c.id)}
@@ -264,11 +328,18 @@
         style="background: {colorOf(c)}; -webkit-touch-callout: none"
         title={c.name + (c.offer ? ` (${offerLabel(c)})` : '')}
         aria-pressed={selected === c.id}
-        ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ course: c.id }))}
+        ondragstart={(e) => {
+          e.dataTransfer.setData('text/plain', JSON.stringify({ course: c.id }));
+          dragCourseId = c.id;
+        }}
+        ondragend={() => (dragCourseId = null)}
         onpointerdown={(e) => startTouchDrag(e, { course: c.id }, c.name, colorOf(c))}
         onclick={() => tapPool(c)}
       >
         {c.name}
+        {#if c.ects === 6}
+          <span class="ml-1 text-[9px] font-semibold opacity-60">6 ECTS · 2 Slots</span>
+        {/if}
         {#if c.offer}
           <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
         {/if}
@@ -288,9 +359,11 @@
   {#each Array(SEMS) as _, si (si)}
     {@const sem = si + 1}
     {@const n = semCount(sem)}
+    <!-- whole row dims while dragging/tapping a module that isn't offered in it -->
+    <div class="{activeCourse && !offerOk(activeCourse, sem) && 'opacity-40'}">
     <div class="flex items-center gap-2 mt-3 first:mt-0 mb-1.5 min-w-fit">
       <span class="text-xs font-semibold text-zinc-300">{sem}. Sem · {semesters[sem] || ''}</span>
-      <span class="text-[11px] text-zinc-600">{n}/10 · {n * 3} ECTS</span>
+      <span class="text-[11px] text-zinc-600">{n}/10 · {semEcts(sem)} ECTS</span>
     </div>
     <div class="grid gap-1.5 mb-1 min-w-fit" style="grid-template-columns: repeat({SLOTS}, minmax(92px, 1fr))">
       {#each Array(SLOTS) as _, sl (sl)}
@@ -298,14 +371,20 @@
         {@const k = key(sem, slot)}
         {@const cid = placed[k] ?? null}
         {@const c = cid != null ? courseById.get(cid) : null}
-        {#if c}
+        {#if c != null && slot > 1 && placed[key(sem, slot - 1)] === cid}
+          <!-- covered by the wide tile to the left -->
+        {:else if c}
           <div
             class="relative rounded-md px-1.5 py-1.5 text-[10px] leading-tight font-medium text-zinc-900 min-h-14 cursor-pointer touch-none select-none {dragOverKey === k && 'ring-2 ring-zinc-300'}"
-            style="background: {colorOf(c)}; -webkit-touch-callout: none"
+            style="background: {colorOf(c)}; -webkit-touch-callout: none; grid-column: span {spanOf(c)}"
             data-slot-key={k}
             draggable="true"
-            title={c.name}
-            ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }))}
+            title={c.name + (c.ects === 6 ? ' (6 ECTS, 2 slots)' : '')}
+            ondragstart={(e) => {
+              e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }));
+              dragCourseId = cid;
+            }}
+            ondragend={() => (dragCourseId = null)}
             onpointerdown={(e) => startTouchDrag(e, { from: k }, c.name, colorOf(c))}
             ondragover={(e) => {
               e.preventDefault();
@@ -337,7 +416,7 @@
           </div>
         {:else}
           <div
-            class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'} {selectedCourse && !offerOk(selectedCourse, sem) && 'opacity-30'}"
+            class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'}"
             data-slot-key={k}
             aria-label="Empty slot, {sem}. semester"
             ondragover={(e) => {
@@ -354,6 +433,7 @@
           ></div>
         {/if}
       {/each}
+    </div>
     </div>
   {/each}
 </div>

@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS study_plan_slots (
   semester  INTEGER NOT NULL,
   slot      INTEGER NOT NULL,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  span      INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (semester, slot)
 );
 
@@ -262,6 +263,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('offer')) db.exec("ALTER TABLE courses ADD COLUMN offer TEXT NOT NULL DEFAULT ''");
   // 1 = module also counts toward the QSQ Digitalisierung qualification (dual membership).
   if (!cols.has('qsq')) db.exec('ALTER TABLE courses ADD COLUMN qsq INTEGER NOT NULL DEFAULT 0');
+  // Credit points of a roadmap module (default 3; Projektarbeit = 6 -> two planner slots).
+  if (!cols.has('ects')) db.exec('ALTER TABLE courses ADD COLUMN ects INTEGER NOT NULL DEFAULT 3');
   // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
   if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
 }
@@ -352,13 +355,19 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
     db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
   );
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
+  // Migration: study_plan_slots.span (6-ECTS modules occupy two adjacent slots).
+{
+  const slotCols = db.prepare('PRAGMA table_info(study_plan_slots)').all().map((r) => r.name);
+  if (!slotCols.includes('span')) db.exec('ALTER TABLE study_plan_slots ADD COLUMN span INTEGER NOT NULL DEFAULT 1');
+}
+
   const ins = db.prepare(
-    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?)"
+    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq, ects) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?, ?)"
   );
   let added = 0;
   for (const c of ROADMAP.courses) {
     if (existing.has(c.name.toLowerCase())) continue;
-    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '', c.qsq ? 1 : 0);
+    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '', c.qsq ? 1 : 0, c.ects ?? 3);
     existing.add(c.name.toLowerCase());
     added++;
   }
@@ -370,16 +379,19 @@ db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run(
 // propagate to already-seeded rows.
 {
   const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
-  const metaByName = Object.fromEntries(ROADMAP.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', qsq: c.qsq ? 1 : 0 }]));
+  const metaByName = Object.fromEntries(
+    ROADMAP.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', qsq: c.qsq ? 1 : 0, ects: c.ects ?? 3 }])
+  );
   let fixed = 0;
-  for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq FROM courses WHERE source = 'roadmap'").all()) {
+  for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq, ects FROM courses WHERE source = 'roadmap'").all()) {
     const wantColor = groupColor[r.module_group];
     const meta = metaByName[r.name.toLowerCase()];
     const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
     const newOffer = meta && r.offer !== meta.offer ? meta.offer : r.offer;
-    const newQsq = meta ? (r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq : r.qsq;
-    if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq) {
-      db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ? WHERE id = ?').run(newColor, newOffer, newQsq, r.id);
+    const newQsq = meta ? ((r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq) : r.qsq;
+    const newEcts = meta && r.ects !== meta.ects ? meta.ects : r.ects;
+    if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq || newEcts !== r.ects) {
+      db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ?, ects = ? WHERE id = ?').run(newColor, newOffer, newQsq, newEcts, r.id);
       fixed++;
     }
   }
