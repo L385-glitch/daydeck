@@ -96,6 +96,13 @@ CREATE TABLE IF NOT EXISTS study_items (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS study_plan_slots (
+  semester  INTEGER NOT NULL,
+  slot      INTEGER NOT NULL,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  PRIMARY KEY (semester, slot)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   name         TEXT NOT NULL,

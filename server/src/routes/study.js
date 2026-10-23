@@ -310,8 +310,47 @@ export default async function (app) {
     program: ROADMAP.program,
     ectsRequired: ROADMAP.ectsRequired,
     semesters: ROADMAP.semesters,
+    plannerSemesters: ROADMAP.plannerSemesters,
     groups: ROADMAP.groups,
   }));
+
+  // ---- Study planner: 8 semesters x 10 slots, independent of the schedule ----
+  const PLAN_SEMS = 8;
+  const PLAN_SLOTS = 10;
+
+  app.get('/api/study/plan', () => ({
+    slots: db
+      .prepare('SELECT semester, slot, course_id FROM study_plan_slots ORDER BY semester, slot')
+      .all(),
+  }));
+
+  // Replace the whole grid in one transaction. Invalid entries (out-of-range
+  // semester/slot, unknown course) are dropped; a course may occupy at most one
+  // slot (first occurrence wins), matching the client's uniqueness rule.
+  app.put('/api/study/plan', (req, reply) => {
+    const body = Array.isArray(req.body?.slots) ? req.body.slots : null;
+    if (!body) return reply.code(400).send({ error: 'slots array is required' });
+    const validIds = new Set(db.prepare('SELECT id FROM courses').all().map((r) => r.id));
+    const rows = [];
+    const seen = new Set();
+    for (const s of body) {
+      const sem = Number(s?.semester);
+      const slot = Number(s?.slot);
+      const cid = Number(s?.course_id);
+      if (!Number.isInteger(sem) || sem < 1 || sem > PLAN_SEMS) continue;
+      if (!Number.isInteger(slot) || slot < 1 || slot > PLAN_SLOTS) continue;
+      if (!validIds.has(cid) || seen.has(cid)) continue;
+      seen.add(cid);
+      rows.push([sem, slot, cid]);
+    }
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM study_plan_slots').run();
+      const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id) VALUES (?, ?, ?)');
+      for (const r of rows) ins.run(...r);
+    });
+    tx();
+    return { ok: true, count: rows.length };
+  });
 
   app.post('/api/study/courses', (req, reply) => {
     const name = String(req.body?.name ?? '').trim();

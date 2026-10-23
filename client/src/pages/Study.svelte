@@ -1,6 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import CourseCard from '../components/CourseCard.svelte';
+  import StudyPlanner from '../components/StudyPlanner.svelte';
   import { api } from '../lib/api.js';
   import { todayIso } from '../lib/util.js';
 
@@ -300,10 +301,21 @@
         </p>
       {/if}
     </div>
+    <button class="btn btn-ghost text-xs shrink-0" onclick={() => (view = 'planner')}>
+      <Icon name="grid" cls="w-3.5 h-3.5" /> Study-Planer
+    </button>
   </header>
 
   {#if loading}
     <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+  {:else if view === 'planner'}
+    <StudyPlanner
+      courses={roadmapCourses}
+      groups={roadmap?.groups || []}
+      semesters={roadmap?.plannerSemesters || {}}
+      ectsRequired={roadmap?.ectsRequired ?? 180}
+      onBack={() => (view = 'overview')}
+    />
   {:else if view === 'courses'}
     <!-- Courses -->
     <div class="flex items-center gap-2 mb-4">

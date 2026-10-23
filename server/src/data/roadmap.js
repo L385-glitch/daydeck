@@ -14,6 +14,8 @@ export const ROADMAP = {
   // Minimum ECTS required to finish the degree (the ECTS card's target).
   ectsRequired: 180,
   semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
+  // Luca's part-time plan: 8 semesters (the Musterstudienplan pattern extended).
+  plannerSemesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28', 7: 'HS 28', 8: 'FS 29' },
   // `required` is the minimum CP (credit points) Luca must collect in the group
   // to fulfil the study plan (the overview's "passed / required" denominator).
   // Groups with `unit: 'modules'` are counted in modules instead. The free-text

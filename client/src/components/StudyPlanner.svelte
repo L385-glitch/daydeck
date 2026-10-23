@@ -1,0 +1,294 @@
+<script>
+  import Icon from './Icon.svelte';
+  import { api } from '../lib/api.js';
+
+  // Study planner: 8 semesters x 10 slots, Musterstudienplan style. Modules come
+  // from the study-plan catalog (roadmap courses); the grid is stored server-side
+  // in study_plan_slots and is independent of the "My Courses" schedule.
+  let {
+    courses = [],
+    groups = [],
+    semesters = {},
+    ectsRequired = 180,
+    onBack,
+  } = $props();
+
+  const SEMS = 8;
+  const SLOTS = 10;
+
+  let placed = $state({}); // "sem:slot" -> course id
+  let selected = $state(null); // tap-to-place: pool course picked by tap
+  let filter = $state('');
+  let dragOverKey = $state(null); // slot key highlighted during dragover
+  let saving = $state(false);
+  let saveError = $state(false);
+
+  const key = (sem, slot) => `${sem}:${slot}`;
+  const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
+  const groupColor = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
+  const colorOf = (c) => groupColor[c.module_group] || c.color || '#6366f1';
+
+  const placedIds = $derived(new Set(Object.values(placed)));
+  const pool = $derived.by(() => {
+    const q = filter.trim().toLowerCase();
+    return courses
+      .filter((c) => !placedIds.has(c.id) && (!q || c.name.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  });
+
+  async function loadPlan() {
+    const r = await api.get('/api/study/plan');
+    placed = Object.fromEntries(r.slots.map((s) => [key(s.semester, s.slot), s.course_id]));
+  }
+  loadPlan();
+
+  // Persist the whole grid after every change (80 slots max — cheap and race-free).
+  async function save() {
+    saving = true;
+    saveError = false;
+    try {
+      const slots = Object.entries(placed).map(([k, cid]) => {
+        const [sem, slot] = k.split(':').map(Number);
+        return { semester: sem, slot, course_id: cid };
+      });
+      await api.put('/api/study/plan', { slots });
+    } catch {
+      saveError = true;
+    } finally {
+      saving = false;
+    }
+  }
+
+  function readPayload(e) {
+    try {
+      return JSON.parse(e.dataTransfer.getData('text/plain'));
+    } catch {
+      return null;
+    }
+  }
+
+  // Drop onto a slot: place a pool course, or move/swap a placed one.
+  function dropOnSlot(sem, slot, payload) {
+    if (!payload) return;
+    const target = key(sem, slot);
+    const occupant = placed[target] ?? null;
+    if (payload.course != null) {
+      if (occupant === payload.course) return;
+      placed[target] = payload.course; // occupant (if any) returns to the pool
+    } else if (payload.from != null && payload.from !== target) {
+      const moving = placed[payload.from];
+      if (moving == null) return;
+      delete placed[payload.from];
+      if (occupant != null) placed[payload.from] = occupant; // swap
+      placed[target] = moving;
+    } else {
+      return;
+    }
+    selected = null;
+    save();
+  }
+
+  // Drop onto the pool area: un-place a dragged slot tile.
+  function dropOnPool(payload) {
+    if (payload?.from != null && placed[payload.from] != null) {
+      delete placed[payload.from];
+      save();
+    }
+  }
+
+  // Tap fallback (touch): pick a pool module, then tap a slot to place it.
+  function tapPool(c) {
+    selected = selected === c.id ? null : c.id;
+  }
+
+  function tapSlot(sem, slot) {
+    const k = key(sem, slot);
+    if (selected != null) {
+      placed[k] = selected; // occupant returns to the pool
+      selected = null;
+      save();
+    } else if (placed[k] != null) {
+      delete placed[k];
+      save();
+    }
+  }
+
+  function unplace(k) {
+    delete placed[k];
+    save();
+  }
+
+  const semCount = (sem) => {
+    let n = 0;
+    for (let s = 1; s <= SLOTS; s++) if (placed[key(sem, s)] != null) n++;
+    return n;
+  };
+
+  // Module-group fulfilment from the planner grid: 3 CP per module (same rule as
+  // the rest of the study section); `unit: 'modules'` groups count modules.
+  const groupStats = $derived.by(() => {
+    const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
+    return groups.map((g) => {
+      const n = placedCourses.filter((c) => c.module_group === g.name).length;
+      const cp = n * (g.unit === 'modules' ? 1 : 3);
+      const req = g.required || 1;
+      return { ...g, n, cp, req, met: cp >= req };
+    });
+  });
+  const metCount = $derived(groupStats.filter((g) => g.met).length);
+  const totalCp = $derived(placedIds.size * 3);
+</script>
+
+<div class="flex items-center gap-2 mb-4">
+  <button class="btn btn-ghost px-2" aria-label="Back to overview" onclick={onBack}>
+    <Icon name="chevronLeft" cls="w-4 h-4" />
+  </button>
+  <h2 class="text-sm font-semibold text-zinc-200">Study-Planer</h2>
+  <span class="text-[11px] text-zinc-500">
+    {placedIds.size} modules · {totalCp}/{ectsRequired} ECTS planned
+  </span>
+  {#if saving}
+    <span class="text-[11px] text-zinc-600">Saving…</span>
+  {:else if saveError}
+    <span class="text-[11px] text-rose-400">Save failed — retry by moving a tile</span>
+  {/if}
+</div>
+
+<!-- Module pool: drag a tile into a slot (or tap tile, then tap a slot) -->
+<div
+  class="card p-3 mb-4"
+  ondragover={(e) => e.preventDefault()}
+  ondrop={(e) => dropOnPool(readPayload(e))}
+>
+  <div class="flex flex-wrap items-center gap-2 mb-2">
+    <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+      Modules <span class="text-zinc-600 normal-case">({pool.length} free)</span>
+    </h3>
+    <input
+      class="input !py-1.5 text-xs flex-1 min-w-40 max-w-72"
+      placeholder="Filter modules…"
+      bind:value={filter}
+      aria-label="Filter modules"
+    />
+  </div>
+  <div class="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+    {#each pool as c (c.id)}
+      <button
+        type="button"
+        draggable="true"
+        class="px-2 py-1 rounded-md text-[10px] leading-tight font-medium text-zinc-900 max-w-40 truncate cursor-grab active:cursor-grabbing transition-shadow {selected === c.id && 'ring-2 ring-white'}"
+        style="background: {colorOf(c)}"
+        title={c.name}
+        aria-pressed={selected === c.id}
+        ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ course: c.id }))}
+        onclick={() => tapPool(c)}
+      >
+        {c.name}
+      </button>
+    {/each}
+    {#if !pool.length}
+      <p class="text-zinc-600 text-xs py-2">All modules placed{filter ? ' for this filter' : ''}.</p>
+    {/if}
+  </div>
+  <p class="mt-2 text-[11px] text-zinc-600">
+    Drag a module into a slot — or tap a module, then tap a slot. Tap a placed module to remove it.
+  </p>
+</div>
+
+<!-- 8 semesters x 10 slots -->
+<div class="card p-3 overflow-x-auto">
+  {#each Array(SEMS) as _, si (si)}
+    {@const sem = si + 1}
+    {@const n = semCount(sem)}
+    <div class="flex items-center gap-2 mt-3 first:mt-0 mb-1.5 min-w-fit">
+      <span class="text-xs font-semibold text-zinc-300">{sem}. Sem · {semesters[sem] || ''}</span>
+      <span class="text-[11px] text-zinc-600">{n}/10 · {n * 3} ECTS</span>
+    </div>
+    <div class="grid gap-1.5 mb-1 min-w-fit" style="grid-template-columns: repeat({SLOTS}, minmax(92px, 1fr))">
+      {#each Array(SLOTS) as _, sl (sl)}
+        {@const slot = sl + 1}
+        {@const k = key(sem, slot)}
+        {@const cid = placed[k] ?? null}
+        {@const c = cid != null ? courseById.get(cid) : null}
+        {#if c}
+          <div
+            class="relative rounded-md px-1.5 py-1.5 text-[10px] leading-tight font-medium text-zinc-900 min-h-14 cursor-pointer"
+            style="background: {colorOf(c)}"
+            draggable="true"
+            title={c.name}
+            ondragstart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }))}
+            ondragover={(e) => {
+              e.preventDefault();
+              dragOverKey = k;
+            }}
+            ondragleave={() => (dragOverKey = dragOverKey === k ? null : dragOverKey)}
+            ondrop={(e) => {
+              e.preventDefault();
+              dragOverKey = null;
+              dropOnSlot(sem, slot, readPayload(e));
+            }}
+            onclick={() => tapSlot(sem, slot)}
+          >
+            <span class="line-clamp-3 pr-3">{c.name}</span>
+            <button
+              type="button"
+              class="absolute top-0.5 right-0.5 w-4 h-4 grid place-items-center rounded text-zinc-900/60 hover:text-zinc-900 hover:bg-black/10 cursor-pointer"
+              aria-label="Remove {c.name} from {sem}. semester"
+              onclick={(e) => {
+                e.stopPropagation();
+                unplace(k);
+              }}
+            >
+              <Icon name="x" cls="w-3 h-3" />
+            </button>
+          </div>
+        {:else}
+          <div
+            class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'}"
+            aria-label="Empty slot, {sem}. semester"
+            ondragover={(e) => {
+              e.preventDefault();
+              dragOverKey = k;
+            }}
+            ondragleave={() => (dragOverKey = dragOverKey === k ? null : dragOverKey)}
+            ondrop={(e) => {
+              e.preventDefault();
+              dragOverKey = null;
+              dropOnSlot(sem, slot, readPayload(e));
+            }}
+            onclick={() => tapSlot(sem, slot)}
+          ></div>
+        {/if}
+      {/each}
+    </div>
+  {/each}
+</div>
+
+<!-- Module-group fulfilment: does the planned grid cover every group's minimum? -->
+<div class="card p-5 mt-5">
+  <div class="flex items-baseline gap-2">
+    <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
+    <span class="text-[11px] text-zinc-500">planned CP per group · {metCount}/{groupStats.length} fulfilled</span>
+  </div>
+  <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
+    {#each groupStats as g (g.name)}
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+        <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.name}>{g.name}</span>
+        <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
+          <div
+            class="h-full rounded-full"
+            style="width: {Math.min(1, g.cp / g.req) * 100}%; background: {g.color}"
+            title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : 'CP'} required"
+          ></div>
+        </div>
+        <span class="text-[11px] tabular-nums shrink-0 w-10 text-right {g.met ? 'text-emerald-300' : 'text-zinc-400'}">
+          {g.cp}/{g.req}
+        </span>
+        {#if g.met}
+          <Icon name="check" cls="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        {/if}
+      </div>
+    {/each}
+  </div>
+</div>
