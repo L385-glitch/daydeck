@@ -142,9 +142,6 @@
               >
                 <span class="w-1 h-1 rounded-full shrink-0" style="background: {dotColor(ev)}"></span>
                 <span class="flex min-w-0 flex-1 items-center gap-1 text-zinc-300">
-                  {#if !ev.all_day}
-                    <span class="shrink-0 tabular-nums text-zinc-400">{fmtTime(ev.start)}</span>
-                  {/if}
                   <span class="min-w-0 truncate">{ev.title}</span>
                 </span>
               </span>
