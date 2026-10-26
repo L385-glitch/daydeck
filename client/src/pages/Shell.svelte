@@ -10,8 +10,6 @@
   import Tasks from '../pages/Tasks.svelte';
   import Routines from '../pages/Routines.svelte';
   import Work from '../pages/Work.svelte';
-  import Shopping from '../pages/Shopping.svelte';
-  import Cookbook from '../pages/Cookbook.svelte';
   import Study from '../pages/Study.svelte';
   import Health from '../pages/Health.svelte';
   import Notes from '../pages/Notes.svelte';
@@ -19,7 +17,7 @@
 
   let { page } = $props();
 
-  let counts = $state({ tasks: 0, shopping: 0, routines: 0 });
+  let counts = $state({ tasks: 0, routines: 0 });
   let theme = $state(localStorage.getItem('daydeck-theme') === 'light' ? 'light' : 'dark');
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
   let sidebarMin = $state(localStorage.getItem('daydeck-sidebar-min') === '1');
@@ -78,14 +76,12 @@
 
   async function loadCounts() {
     try {
-      const [tasks, shop, routines] = await Promise.all([
+      const [tasks, routines] = await Promise.all([
         api.get('/api/tasks'),
-        api.get('/api/shopping'),
         api.get(`/api/routines/due?date=${todayIso()}`),
       ]);
       counts = {
         tasks: tasks.length,
-        shopping: shop.filter((i) => !i.done).length,
         routines: routines.filter((r) => !r.done).length,
       };
     } catch {
@@ -152,10 +148,6 @@
           <Routines />
         {:else if page === 'work'}
           <Work />
-        {:else if page === 'shopping'}
-          <Shopping />
-        {:else if page === 'cookbook'}
-          <Cookbook />
         {:else if page === 'study'}
           <Study />
         {:else if page === 'health'}

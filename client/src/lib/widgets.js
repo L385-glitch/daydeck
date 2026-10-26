@@ -2,7 +2,6 @@ import WeekWidget from '../components/widgets/WeekWidget.svelte';
 import ScheduleWidget from '../components/widgets/ScheduleWidget.svelte';
 import RoutinesWidget from '../components/widgets/RoutinesWidget.svelte';
 import TasksWidget from '../components/widgets/TasksWidget.svelte';
-import ShoppingWidget from '../components/widgets/ShoppingWidget.svelte';
 import StudyWidget from '../components/widgets/StudyWidget.svelte';
 import NotesWidget from '../components/widgets/NotesWidget.svelte';
 import NoteChecklistWidget from '../components/widgets/NoteChecklistWidget.svelte';
@@ -39,13 +38,6 @@ export const WIDGETS = {
     component: TasksWidget,
     default: { w: 4, h: 5 },
     action: { href: '#/tasks', label: 'All tasks →' },
-  },
-  shopping: {
-    title: 'Shopping',
-    icon: 'shopping',
-    component: ShoppingWidget,
-    default: { w: 4, h: 4 },
-    action: { href: '#/shopping', label: 'List →' },
   },
   study: {
     title: 'Study',

@@ -14,6 +14,7 @@
   let saving = $state(false);
   let preview = $state(false);
   let flash = $state('');
+  let bodyEl = $state(null);
 
   const selected = $derived(notes.find((n) => n.id === selId) || null);
 
@@ -23,6 +24,7 @@
       selId = notes[0].id;
       draftTitle = notes[0].title;
       draftBody = notes[0].body;
+      preview = true; // notes open in preview; click text (or Edit) to change
     }
     loading = false;
   }
@@ -36,7 +38,7 @@
     draftTitle = n.title;
     draftBody = n.body;
     dirty = false;
-    preview = false;
+    preview = true; // notes open in preview; click text (or Edit) to change
   }
 
   function markDirty() {
@@ -106,6 +108,8 @@
   }
 
   // iOS-Notes style: turn every paragraph/line into a checkbox item.
+  const CHECK_RE = /^[ \t]*[-*] \[[ xX]\] /;
+  const checklistOn = $derived(CHECK_RE.test(draftBody));
   function toChecklist() {
     const paras = draftBody.split(/\n\s*\n/);
     const blocks = [];
@@ -122,13 +126,75 @@
     }
     if (!blocks.length) return;
     draftBody = blocks.join('\n\n');
+  }
+  // Checklist button doubles as the toggle: on converts the note, off strips
+  // the checkbox markers again (the state itself is derived from the body).
+  function toggleChecklist() {
+    if (checklistOn) draftBody = draftBody.replace(/^([ \t]*)[-*] \[[ xX]\] /gm, '$1');
+    else toChecklist();
     markDirty();
   }
 
-  // Clicking a checkbox in the preview edits the draft markdown (auto-save picks it up).
+  // While checklist mode is on, Enter continues the list with a fresh checkbox.
+  function onBodyKeydown(e) {
+    if (e.key !== 'Enter' || e.shiftKey || !checklistOn) return;
+    const ta = e.target;
+    const pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return;
+    const val = ta.value;
+    const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+    const line = val.slice(lineStart, pos);
+    if (!CHECK_RE.test(line)) return; // plain line: normal Enter
+    e.preventDefault();
+    if (/^[ \t]*[-*] \[[ xX]\] \s*$/.test(line)) {
+      // Empty checkbox + Enter ends the list (iOS behaviour): drop the marker.
+      ta.value = val.slice(0, lineStart) + val.slice(pos);
+      draftBody = ta.value;
+      ta.setSelectionRange(lineStart, lineStart);
+    } else {
+      const insert = '\n- [ ] ';
+      ta.value = val.slice(0, pos) + insert + val.slice(pos);
+      draftBody = ta.value;
+      ta.setSelectionRange(pos + insert.length, pos + insert.length);
+    }
+    markDirty();
+  }
+
+  // Bold: wrap the selection (or insert a bold placeholder) with **…**
+  function wrapBold() {
+    const ta = bodyEl;
+    if (!ta) return;
+    const s = ta.selectionStart;
+    const epos = ta.selectionEnd;
+    const val = ta.value;
+    const sel = val.slice(s, epos) || 'Fett';
+    if (val.slice(Math.max(0, s - 2), s) === '**' && val.slice(epos, epos + 2) === '**') {
+      ta.value = val.slice(0, s - 2) + sel + val.slice(epos + 2);
+      draftBody = ta.value;
+      markDirty();
+      ta.focus();
+      ta.setSelectionRange(s - 2, s - 2 + sel.length);
+      return;
+    }
+    ta.value = val.slice(0, s) + '**' + sel + '**' + val.slice(epos);
+    draftBody = ta.value;
+    markDirty();
+    ta.focus();
+    ta.setSelectionRange(s + 2, s + 2 + sel.length);
+  }
+
+  // Preview is read/click mode: checkboxes toggle the draft; clicking plain
+  // text switches to the editor. Auto-save persists checkbox changes.
   function onPreviewClick(e) {
     const btn = e.target && e.target.closest ? e.target.closest('[data-cb]') : null;
-    if (!btn) return;
+    if (!btn) {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        preview = false;
+        setTimeout(() => bodyEl?.focus(), 0);
+      }
+      return;
+    }
     const idx = Number(btn.getAttribute('data-cb'));
     const lines = draftBody.split('\n');
     let seen = -1;
@@ -219,11 +285,23 @@
         <div class="mt-1 flex items-center gap-2 text-[11px] text-zinc-600">
           <span>{dirty ? 'Unsaved changes' : flash || `Created ${fmtDate(selected.created_at)}`}</span>
           <span class="ml-auto flex gap-1">
+            {#if !preview}
+              <button
+                type="button"
+                class="btn btn-ghost text-xs"
+                title="Bold (wraps the selection in **)"
+                onclick={wrapBold}
+              >
+                <span class="font-bold">B</span>
+              </button>
+            {/if}
             <button
               type="button"
-              class="btn btn-ghost text-xs"
-              title="Turn every paragraph into a checkbox item"
-              onclick={toChecklist}
+              class="btn text-xs {checklistOn
+                ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50 hover:bg-indigo-500/25'
+                : 'btn-ghost'}"
+              title={checklistOn ? 'Turn checkboxes off' : 'Turn every paragraph into a checkbox item'}
+              onclick={toggleChecklist}
             >
               <Icon name="checklist" cls="w-3.5 h-3.5" />
               Checklist
@@ -253,10 +331,12 @@
             </div>
           {:else}
             <textarea
+              bind:this={bodyEl}
               class="w-full h-full min-h-[300px] bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60 text-sm text-zinc-300 placeholder-zinc-600 outline-none focus:ring-indigo-500/60 resize-none"
               placeholder="Write in markdown… **bold**, *italic*, `code`, - lists, # headings, [links](https://…)"
               bind:value={draftBody}
               oninput={markDirty}
+              onkeydown={onBodyKeydown}
             ></textarea>
           {/if}
         </div>

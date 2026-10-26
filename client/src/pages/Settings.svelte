@@ -38,8 +38,6 @@
   let ktTesting = $state(false);
   let ktMsg = $state('');
 
-  let cbResetting = $state(false);
-  let cbMsg = $state('');
 
   let ntEnabled = $state(false);
   let ntUrl = $state('');
@@ -132,20 +130,6 @@
       ktMsg = `Failed: ${e.message}`;
     } finally {
       ktTesting = false;
-    }
-  }
-
-  async function resetCookbook() {
-    if (!confirm('Reset the cookbook setup? The onboarding wizard will appear again next time you open the Cookbook tab. Your recipes and likes are kept.')) return;
-    cbResetting = true;
-    cbMsg = '';
-    try {
-      await api.del('/api/cookbook/prefs');
-      cbMsg = 'Done — open the Cookbook tab to run the setup again.';
-    } catch (e) {
-      cbMsg = `Failed: ${e.message}`;
-    } finally {
-      cbResetting = false;
     }
   }
 
@@ -505,22 +489,6 @@
         <div class="text-zinc-500">Last error</div>
         <div class="mt-1 text-rose-300 break-all">{ntLastError || '—'}</div>
       </div>
-    </div>
-  </div>
-
-  <div class="card mt-6 p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">Cookbook</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
-      Run the cookbook setup (onboarding) again. This only clears your saved preferences —
-      your recipes, likes and cook history are kept.
-    </p>
-    <div class="mt-3 flex items-center gap-3">
-      <button class="btn btn-danger text-xs" onclick={resetCookbook} disabled={cbResetting}>
-        {cbResetting ? 'Resetting…' : 'Reset onboarding'}
-      </button>
-      {#if cbMsg}
-        <span class="text-xs {cbMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{cbMsg}</span>
-      {/if}
     </div>
   </div>
 </div>

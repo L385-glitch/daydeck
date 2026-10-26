@@ -34,7 +34,6 @@
   let events = $state([]);
   let routines = $state([]);
   let allTasks = $state([]);
-  let shopping = $state([]);
   let weekStart = $state(weekDays()[0].date);
   let weekEvents = $state([]);
   let week2Start = $state(null);
@@ -84,10 +83,7 @@
   const items = $derived(
     layout.map((l) => {
       const meta = WIDGETS[l.id];
-      let action = meta.action ? { ...meta.action } : null;
-      if (l.id === 'shopping') {
-        action = { href: '#/shopping', label: shopping.length > 0 ? `${shopping.length} items →` : 'List →' };
-      }
+      const action = meta.action ? { ...meta.action } : null;
       return { ...l, title: l.id === 'week' ? weekTitle : meta.title, icon: meta.icon, action };
     })
   );
@@ -215,9 +211,6 @@
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/tasks').then((r) => (allTasks = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/study/courses').then((r) => (courses = r)));
-      if (has('shopping')) {
-        jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
-      }
       if (has('notes') || has('notewidget')) jobs.push(loadNotes());
       if (has('health')) {
         jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
@@ -257,16 +250,6 @@
       allTasks = await api.get('/api/tasks');
     } catch {
       /* ignore */
-    }
-  }
-
-  async function toggleShop(item) {
-    item.done = !item.done;
-    try {
-      await api.patch(`/api/shopping/${item.id}`, { done: item.done });
-      if (item.done) shopping = shopping.filter((s) => s.id !== item.id);
-    } catch {
-      item.done = !item.done;
     }
   }
 
@@ -370,8 +353,6 @@
           <M {routines} onToggle={toggleRoutine} />
         {:else if item.id === 'tasks'}
           <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
-        {:else if item.id === 'shopping'}
-          <M items={shopping} onToggle={toggleShop} />
         {:else if item.id === 'study'}
           <M courses={activeCourses} onAdd={addStudyTask} />
         {:else if item.id === 'notes'}
