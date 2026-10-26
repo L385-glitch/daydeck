@@ -41,6 +41,7 @@
   let week2Events = $state([]);
   let weekCount = $state(loadWeekCount());
   let noteList = $state([]);
+  let linkedNotes = $state([]); // notes flagged as widget notes -> the note-checklist tile
   let health = $state(null);
   let weather = $state(null);
   let courses = $state([]);
@@ -104,8 +105,16 @@
     layout = layout.map((l) => (l.id === id ? { ...l, ...patch } : l));
   }
 
-  function toggleWidget(id) {
+  async function toggleWidget(id) {
     if (visibleIds.has(id)) {
+      // The note-checklist tile is the home of all flagged notes: removing it
+      // unlinks them, otherwise loadNotes() would pull it straight back.
+      if (id === 'notewidget') {
+        for (const n of linkedNotes) {
+          api.patch(`/api/notes/${n.id}`, { widget: false }).catch(() => {});
+        }
+        linkedNotes = [];
+      }
       layout = layout.filter((l) => l.id !== id);
     } else {
       layout = [...layout, { id, ...WIDGETS[id].default }];
@@ -184,7 +193,13 @@
   }
 
   async function loadNotes() {
-    noteList = (await api.get('/api/notes')).slice(0, 5);
+    const all = await api.get('/api/notes');
+    noteList = all.slice(0, 5);
+    linkedNotes = all.filter((n) => n.widget);
+    // Flagged notes pull the checklist tile onto the page automatically.
+    if (linkedNotes.length && !layout.some((l) => l.id === 'notewidget')) {
+      layout = [...layout, { id: 'notewidget', ...WIDGETS.notewidget.default }];
+    }
   }
 
   async function load() {
@@ -203,7 +218,7 @@
       if (has('shopping')) {
         jobs.push(api.get('/api/shopping').then((r) => (shopping = r.filter((s) => !s.done).slice(0, 6))));
       }
-      if (has('notes')) jobs.push(loadNotes());
+      if (has('notes') || has('notewidget')) jobs.push(loadNotes());
       if (has('health')) {
         jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
       }
@@ -252,6 +267,25 @@
       if (item.done) shopping = shopping.filter((s) => s.id !== item.id);
     } catch {
       item.done = !item.done;
+    }
+  }
+
+  // Note-checklist tile: the server owns the note body, we swap in its response.
+  async function toggleNoteItem({ noteId, index }) {
+    try {
+      const updated = await api.post(`/api/notes/${noteId}/checklist/toggle`, { index });
+      linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function addNoteItem({ noteId, text }) {
+    try {
+      const updated = await api.post(`/api/notes/${noteId}/checklist/add`, { text });
+      linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
+    } catch {
+      /* ignore */
     }
   }
 </script>
@@ -342,6 +376,8 @@
           <M courses={activeCourses} onAdd={addStudyTask} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
+        {:else if item.id === 'notewidget'}
+          <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={() => (window.location.hash = '#/notes')} />
         {:else if item.id === 'health'}
           <M data={health} />
         {/if}

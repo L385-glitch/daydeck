@@ -5,6 +5,7 @@ import TasksWidget from '../components/widgets/TasksWidget.svelte';
 import ShoppingWidget from '../components/widgets/ShoppingWidget.svelte';
 import StudyWidget from '../components/widgets/StudyWidget.svelte';
 import NotesWidget from '../components/widgets/NotesWidget.svelte';
+import NoteChecklistWidget from '../components/widgets/NoteChecklistWidget.svelte';
 import HealthWidget from '../components/widgets/HealthWidget.svelte';
 
 /**
@@ -60,6 +61,13 @@ export const WIDGETS = {
     default: { w: 4, h: 5 },
     action: { href: '#/notes', label: 'Notes →' },
   },
+  notewidget: {
+    title: 'Note checklist',
+    icon: 'checklist',
+    component: NoteChecklistWidget,
+    default: { w: 4, h: 5 },
+    action: { href: '#/notes', label: 'Notes →' },
+  },
   health: {
     title: 'Health',
     icon: 'heart',
@@ -68,7 +76,10 @@ export const WIDGETS = {
   },
 };
 
-export const DEFAULT_LAYOUT = Object.keys(WIDGETS).map((id) => ({ id, ...WIDGETS[id].default }));
+// `notewidget` is added to the layout automatically when a note is flagged, not by default.
+export const DEFAULT_LAYOUT = Object.keys(WIDGETS)
+  .filter((id) => id !== 'notewidget')
+  .map((id) => ({ id, ...WIDGETS[id].default }));
 
 export const MIN_W = 3;
 export const MAX_W = 12;

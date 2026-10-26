@@ -100,6 +100,53 @@
     notes.sort((a, b) => (b.pinned - a.pinned) || String(b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at));
   }
 
+  async function toggleWidget(n) {
+    const updated = await api.patch(`/api/notes/${n.id}`, { widget: !n.widget });
+    notes = notes.map((x) => (x.id === n.id ? updated : x));
+  }
+
+  // iOS-Notes style: turn every paragraph/line into a checkbox item.
+  function toChecklist() {
+    const paras = draftBody.split(/\n\s*\n/);
+    const blocks = [];
+    for (const p of paras) {
+      const items = [];
+      for (const line of p.split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        if (/^[-*] \[[ xX]\] /.test(t)) { items.push(t); continue; }
+        const m = t.match(/^[-*] (.+)$/);
+        items.push(`- [ ] ${m ? m[1] : t}`);
+      }
+      if (items.length) blocks.push(items.join('\n'));
+    }
+    if (!blocks.length) return;
+    draftBody = blocks.join('\n\n');
+    markDirty();
+  }
+
+  // Clicking a checkbox in the preview edits the draft markdown (auto-save picks it up).
+  function onPreviewClick(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-cb]') : null;
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-cb'));
+    const lines = draftBody.split('\n');
+    let seen = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^[ \t]*[-*] \[[ xX]\] /.test(lines[i])) {
+        seen++;
+        if (seen === idx) {
+          lines[i] = lines[i].includes('[ ]')
+            ? lines[i].replace('[ ]', '[x]')
+            : lines[i].replace(/\[[xX]\]/, '[ ]');
+          break;
+        }
+      }
+    }
+    draftBody = lines.join('\n');
+    markDirty();
+  }
+
   async function remove(n) {
     if (!confirm(`Delete note “${n.title}”?`)) return;
     await api.del(`/api/notes/${n.id}`);
@@ -132,6 +179,9 @@
           <div class="flex items-center gap-2">
             {#if n.pinned}
               <span class="text-amber-400"><Icon name="pin" cls="w-3 h-3 shrink-0" /></span>
+            {/if}
+            {#if n.widget}
+              <span class="text-indigo-400" title="Shown on the Today page"><Icon name="checklist" cls="w-3 h-3 shrink-0" /></span>
             {/if}
             <span class="text-sm font-medium text-zinc-200 truncate flex-1">{n.title}</span>
             <button
@@ -169,13 +219,36 @@
         <div class="mt-1 flex items-center gap-2 text-[11px] text-zinc-600">
           <span>{dirty ? 'Unsaved changes' : flash || `Created ${fmtDate(selected.created_at)}`}</span>
           <span class="ml-auto flex gap-1">
+            <button
+              type="button"
+              class="btn btn-ghost text-xs"
+              title="Turn every paragraph into a checkbox item"
+              onclick={toChecklist}
+            >
+              <Icon name="checklist" cls="w-3.5 h-3.5" />
+              Checklist
+            </button>
+            <button
+              type="button"
+              class="btn text-xs {selected.widget
+                ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50 hover:bg-indigo-500/25'
+                : 'btn-ghost'}"
+              title="Show this note as an interactive checklist on the Today page"
+              onclick={() => toggleWidget(selected)}
+            >
+              <Icon name="pin" cls="w-3.5 h-3.5" />
+              {selected.widget ? 'In widget' : 'Widget'}
+            </button>
             <button class="btn btn-ghost text-xs" onclick={() => (preview = !preview)}>{preview ? 'Edit' : 'Preview'}</button>
             <button class="btn btn-primary text-xs" onclick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
           </span>
         </div>
         <div class="mt-2 flex-1 min-h-0">
           {#if preview}
-            <div class="h-full overflow-y-auto text-sm text-zinc-300 bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60">
+            <div
+              class="h-full overflow-y-auto text-sm text-zinc-300 bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60"
+              onclick={onPreviewClick}
+            >
               {@html md(draftBody)}
             </div>
           {:else}

@@ -288,6 +288,12 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('repeat_period')) db.exec('ALTER TABLE routines ADD COLUMN repeat_period TEXT');
 }
 
+// Migration: notes — 1 = shown in the interactive checklist widget on the Today page
+{
+  const cols = new Set(db.prepare("PRAGMA table_info(notes)").all().map((c) => c.name));
+  if (!cols.has('widget')) db.exec('ALTER TABLE notes ADD COLUMN widget INTEGER NOT NULL DEFAULT 0');
+}
+
 // Migration: shopping_items — source tag (e.g. items added by the cookbook)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(shopping_items)").all().map((c) => c.name));
