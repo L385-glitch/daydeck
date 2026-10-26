@@ -1,9 +1,25 @@
 /** Tiny, safe markdown renderer (no library). Input is HTML-escaped first. */
-export function md(src) {
-  let s = String(src ?? '')
+const escapeMd = (s) =>
+  String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+
+/** Inline markdown only (code/bold/italic/links) -> HTML. Input is escaped. */
+export function mdInline(src) {
+  let s = escapeMd(src);
+  s = s.replace(/`([^`\n]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-0.5 text-[13px] text-indigo-300">$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-zinc-100">$1</strong>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(
+    /\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener" class="text-indigo-400 underline underline-offset-2 hover:text-indigo-300">$1</a>'
+  );
+  return s;
+}
+
+export function md(src) {
+  let s = escapeMd(src);
 
   s = s.replace(/`([^`\n]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-0.5 text-[13px] text-indigo-300">$1</code>');
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-zinc-100">$1</strong>');

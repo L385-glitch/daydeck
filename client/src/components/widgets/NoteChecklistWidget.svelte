@@ -1,5 +1,6 @@
 <script>
   import Icon from '../../components/Icon.svelte';
+  import { mdInline } from '../../lib/md.js';
 
   // One dashboard tile for ALL notes flagged as widget notes: a horizontally
   // scrollable tab row switches between them; the body is an interactive
@@ -82,7 +83,7 @@
               {#if it.done}<Icon name="check" cls="w-3 h-3" />{/if}
             </button>
             <span class="min-w-0 flex-1 break-words text-sm leading-snug {it.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}"
-              >{it.text}</span
+              >{@html mdInline(it.text)}</span
             >
           </div>
         {/each}

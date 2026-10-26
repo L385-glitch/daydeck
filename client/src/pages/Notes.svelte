@@ -1,8 +1,8 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
-  import { md } from '../lib/md.js';
+  import { mdInline } from '../lib/md.js';
   import { fmtDate } from '../lib/util.js';
 
   let notes = $state([]);
@@ -12,9 +12,8 @@
   let draftBody = $state('');
   let dirty = $state(false);
   let saving = $state(false);
-  let preview = $state(false);
   let flash = $state('');
-  let bodyEl = $state(null);
+  let rootEl = $state(null);
 
   const selected = $derived(notes.find((n) => n.id === selId) || null);
 
@@ -24,13 +23,14 @@
       selId = notes[0].id;
       draftTitle = notes[0].title;
       draftBody = notes[0].body;
-      preview = true; // notes open in preview; click text (or Edit) to change
     }
     loading = false;
+    await tick();
+    renderAll();
   }
   onMount(load);
 
-  function select(n) {
+  async function select(n) {
     if (dirty && selId !== n.id) {
       if (!confirm('Discard unsaved changes?')) return;
     }
@@ -38,7 +38,8 @@
     draftTitle = n.title;
     draftBody = n.body;
     dirty = false;
-    preview = true; // notes open in preview; click text (or Edit) to change
+    await tick();
+    renderAll();
   }
 
   function markDirty() {
@@ -93,7 +94,9 @@
     draftTitle = n.title;
     draftBody = n.body;
     dirty = false;
-    preview = false;
+    await tick();
+    renderAll();
+    rootEl?.querySelector('.wz')?.focus();
   }
 
   async function togglePin(n) {
@@ -107,112 +110,6 @@
     notes = notes.map((x) => (x.id === n.id ? updated : x));
   }
 
-  // iOS-Notes style: turn every paragraph/line into a checkbox item.
-  const CHECK_RE = /^[ \t]*[-*] \[[ xX]\] /;
-  const checklistOn = $derived(CHECK_RE.test(draftBody));
-  function toChecklist() {
-    const paras = draftBody.split(/\n\s*\n/);
-    const blocks = [];
-    for (const p of paras) {
-      const items = [];
-      for (const line of p.split('\n')) {
-        const t = line.trim();
-        if (!t) continue;
-        if (/^[-*] \[[ xX]\] /.test(t)) { items.push(t); continue; }
-        const m = t.match(/^[-*] (.+)$/);
-        items.push(`- [ ] ${m ? m[1] : t}`);
-      }
-      if (items.length) blocks.push(items.join('\n'));
-    }
-    if (!blocks.length) return;
-    draftBody = blocks.join('\n\n');
-  }
-  // Checklist button doubles as the toggle: on converts the note, off strips
-  // the checkbox markers again (the state itself is derived from the body).
-  function toggleChecklist() {
-    if (checklistOn) draftBody = draftBody.replace(/^([ \t]*)[-*] \[[ xX]\] /gm, '$1');
-    else toChecklist();
-    markDirty();
-  }
-
-  // While checklist mode is on, Enter continues the list with a fresh checkbox.
-  function onBodyKeydown(e) {
-    if (e.key !== 'Enter' || e.shiftKey || !checklistOn) return;
-    const ta = e.target;
-    const pos = ta.selectionStart;
-    if (pos !== ta.selectionEnd) return;
-    const val = ta.value;
-    const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
-    const line = val.slice(lineStart, pos);
-    if (!CHECK_RE.test(line)) return; // plain line: normal Enter
-    e.preventDefault();
-    if (/^[ \t]*[-*] \[[ xX]\] \s*$/.test(line)) {
-      // Empty checkbox + Enter ends the list (iOS behaviour): drop the marker.
-      ta.value = val.slice(0, lineStart) + val.slice(pos);
-      draftBody = ta.value;
-      ta.setSelectionRange(lineStart, lineStart);
-    } else {
-      const insert = '\n- [ ] ';
-      ta.value = val.slice(0, pos) + insert + val.slice(pos);
-      draftBody = ta.value;
-      ta.setSelectionRange(pos + insert.length, pos + insert.length);
-    }
-    markDirty();
-  }
-
-  // Bold: wrap the selection (or insert a bold placeholder) with **…**
-  function wrapBold() {
-    const ta = bodyEl;
-    if (!ta) return;
-    const s = ta.selectionStart;
-    const epos = ta.selectionEnd;
-    const val = ta.value;
-    const sel = val.slice(s, epos) || 'Fett';
-    if (val.slice(Math.max(0, s - 2), s) === '**' && val.slice(epos, epos + 2) === '**') {
-      ta.value = val.slice(0, s - 2) + sel + val.slice(epos + 2);
-      draftBody = ta.value;
-      markDirty();
-      ta.focus();
-      ta.setSelectionRange(s - 2, s - 2 + sel.length);
-      return;
-    }
-    ta.value = val.slice(0, s) + '**' + sel + '**' + val.slice(epos);
-    draftBody = ta.value;
-    markDirty();
-    ta.focus();
-    ta.setSelectionRange(s + 2, s + 2 + sel.length);
-  }
-
-  // Preview is read/click mode: checkboxes toggle the draft; clicking plain
-  // text switches to the editor. Auto-save persists checkbox changes.
-  function onPreviewClick(e) {
-    const btn = e.target && e.target.closest ? e.target.closest('[data-cb]') : null;
-    if (!btn) {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        preview = false;
-        setTimeout(() => bodyEl?.focus(), 0);
-      }
-      return;
-    }
-    const idx = Number(btn.getAttribute('data-cb'));
-    const lines = draftBody.split('\n');
-    let seen = -1;
-    for (let i = 0; i < lines.length; i++) {
-      if (/^[ \t]*[-*] \[[ xX]\] /.test(lines[i])) {
-        seen++;
-        if (seen === idx) {
-          lines[i] = lines[i].includes('[ ]')
-            ? lines[i].replace('[ ]', '[x]')
-            : lines[i].replace(/\[[xX]\]/, '[ ]');
-          break;
-        }
-      }
-    }
-    draftBody = lines.join('\n');
-    markDirty();
-  }
-
   async function remove(n) {
     if (!confirm(`Delete note “${n.title}”?`)) return;
     await api.del(`/api/notes/${n.id}`);
@@ -221,6 +118,310 @@
       if (notes.length) select(notes[0]);
       else { selId = null; draftTitle = ''; draftBody = ''; }
     }
+  }
+
+  /* ---------- WYSIWYG editor ----------
+   * The editor is one contenteditable block per line; markdown syntax is
+   * rendered on load and never shown. On every input the DOM is serialized
+   * back into markdown, so the saved body stays plain markdown (widgets,
+   * snippets and the API keep working unchanged).
+   */
+
+  const CHECK_RE = /^[ \t]*[-*] \[[ xX]\] /;
+  const CHECK_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="w-3 h-3"><path d="m5 13 4 4L19 7"/></svg>';
+  const KINDS = ['h1', 'h2', 'h3', 'li', 'cb'];
+
+  const checklistOn = $derived(CHECK_RE.test(draftBody));
+
+  function bodyToHtml(body) {
+    const ls = String(body || '').split('\n');
+    return ls
+      .map((l) => {
+        let m;
+        if (!l.trim()) return '<div class="wz p"><br></div>';
+        if ((m = l.match(/^[-*] \[([ xX])\] (.*)$/))) {
+          const on = m[1] !== ' ';
+          return `<div class="wz cb${on ? ' checked' : ''}"><span class="wz-box" contenteditable="false">${on ? CHECK_SVG : ''}</span><span class="wz-text">${m[2] ? mdInline(m[2]) : '<br>'}</span></div>`;
+        }
+        if ((m = l.match(/^### (.*)$/))) return `<div class="wz h3">${mdInline(m[1])}</div>`;
+        if ((m = l.match(/^## (.*)$/))) return `<div class="wz h2">${mdInline(m[1])}</div>`;
+        if ((m = l.match(/^# (.*)$/))) return `<div class="wz h1">${mdInline(m[1])}</div>`;
+        if ((m = l.match(/^[-*] (.*)$/))) return `<div class="wz li">${mdInline(m[1])}</div>`;
+        return `<div class="wz p">${mdInline(l)}</div>`;
+      })
+      .join('');
+  }
+
+  function renderAll() {
+    if (!rootEl) return;
+    rootEl.innerHTML = bodyToHtml(draftBody);
+  }
+
+  function inlineToMd(node) {
+    let out = '';
+    for (const n of node.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        out += n.nodeValue.replace(/\u00a0/g, ' ');
+        continue;
+      }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      if (n.classList && n.classList.contains('wz-box')) continue;
+      const nn = n.nodeName;
+      if (nn === 'BR') continue;
+      if (nn === 'B' || nn === 'STRONG') out += '**' + inlineToMd(n) + '**';
+      else if (nn === 'I' || nn === 'EM') out += '*' + inlineToMd(n) + '*';
+      else if (nn === 'CODE') out += '`' + n.textContent + '`';
+      else if (nn === 'A') {
+        const href = n.getAttribute('href') || '';
+        out += href ? `[${inlineToMd(n)}](${href})` : inlineToMd(n);
+      } else if (nn === 'DIV' || nn === 'P') out += ' ' + inlineToMd(n);
+      else out += inlineToMd(n); // span/font and other pasted wrappers
+    }
+    return out;
+  }
+
+  function lineKind(div) {
+    for (const k of KINDS) if (div.classList.contains(k)) return k;
+    return 'p';
+  }
+
+  function bodyFromDOM() {
+    const out = [];
+    for (const el of rootEl.childNodes) {
+      if (el.nodeType === Node.ELEMENT_NODE && el.classList.contains('wz')) {
+        const kind = lineKind(el);
+        const text = inlineToMd(el).replace(/\n/g, ' ').trimEnd();
+        if (kind === 'cb') out.push(`- [${el.classList.contains('checked') ? 'x' : ' '}] ${text}`);
+        else if (kind === 'h1') out.push(text ? '# ' + text : '');
+        else if (kind === 'h2') out.push(text ? '## ' + text : '');
+        else if (kind === 'h3') out.push(text ? '### ' + text : '');
+        else if (kind === 'li') out.push(text ? '- ' + text : '');
+        else out.push(text);
+      } else {
+        const stray = (el.textContent || '').trim();
+        if (stray) out.push(stray);
+      }
+    }
+    return out.join('\n');
+  }
+
+  function afterDomChange() {
+    draftBody = bodyFromDOM();
+    markDirty();
+  }
+
+  function caretWz() {
+    const s = window.getSelection();
+    if (!s || !s.rangeCount) return null;
+    const n = s.anchorNode;
+    const el = n && (n.nodeType === Node.TEXT_NODE ? n.parentElement : n);
+    return el && el.closest ? el.closest('.wz') : null;
+  }
+
+  function mkLineEl(kind) {
+    const d = document.createElement('div');
+    d.className = 'wz ' + kind;
+    if (kind === 'cb') {
+      const b = document.createElement('span');
+      b.className = 'wz-box';
+      b.setAttribute('contenteditable', 'false');
+      const t = document.createElement('span');
+      t.className = 'wz-text';
+      t.innerHTML = '<br>';
+      d.append(b, t);
+    } else {
+      d.innerHTML = '<br>';
+    }
+    return d;
+  }
+
+  function focusStart(el) {
+    el.focus();
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.collapse(true);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+
+  function focusEnd(el) {
+    el.focus();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+
+  function onInput() {
+    afterDomChange();
+    applyLineShortcuts();
+  }
+
+  // Markdown shortcuts applied live while typing (the syntax disappears):
+  // "# "/"## "/"### " -> heading, "[] " or "[ ] " -> checkbox line.
+  function applyLineShortcuts() {
+    const div = caretWz();
+    if (!div || !rootEl.contains(div)) return;
+    if (lineKind(div) !== 'p') return;
+    const text = inlineToMd(div);
+    const hm = text.match(/^(#{1,3}) (.+)$/);
+    if (hm) {
+      div.className = 'wz h' + hm[1].length;
+      div.innerHTML = mdInline(hm[2]);
+      focusEnd(div);
+      afterDomChange();
+      return;
+    }
+    const cm = text.match(/^\[\s?\]\s(.*)$/);
+    if (cm) {
+      div.className = 'wz cb';
+      const b = document.createElement('span');
+      b.className = 'wz-box';
+      b.setAttribute('contenteditable', 'false');
+      const t = document.createElement('span');
+      t.className = 'wz-text';
+      t.innerHTML = cm[1] ? mdInline(cm[1]) : '<br>';
+      div.replaceChildren(b, t);
+      focusEnd(t);
+      afterDomChange();
+    }
+  }
+
+  function onKeydown(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      applyBold();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault(); // keep blocks flat: Enter always starts the next line
+      insertNextLine();
+      return;
+    }
+    if (e.key === 'Backspace') {
+      backspaceEmptyLine(e);
+      return;
+    }
+  }
+
+  // Enter continues the current block type (iOS Notes behaviour):
+  // checkbox -> next checkbox (empty checkbox ends the list), bullet -> bullet.
+  function insertNextLine() {
+    const div = caretWz();
+    if (!div) return;
+    const k = lineKind(div);
+    if (k === 'cb') {
+      const txt = div.querySelector('.wz-text');
+      if (!(txt?.textContent || '').trim()) {
+        const nd = mkLineEl('p');
+        div.replaceWith(nd);
+        focusStart(nd);
+        afterDomChange();
+        return;
+      }
+      const nd = mkLineEl('cb');
+      div.after(nd);
+      focusStart(nd);
+      afterDomChange();
+      return;
+    }
+    const nd = mkLineEl(k === 'li' ? 'li' : 'p');
+    div.after(nd);
+    focusStart(nd);
+    afterDomChange();
+  }
+
+  // Backspace on an empty line steps the block type down (h->p, cb->p) or
+  // removes the line entirely when it is already a plain empty paragraph.
+  function backspaceEmptyLine(e) {
+    const div = caretWz();
+    if (!div) return;
+    const k = lineKind(div);
+    const txt = (k === 'cb' ? div.querySelector('.wz-text')?.textContent : div.textContent) || '';
+    if (txt.trim()) return;
+    e.preventDefault();
+    if (k === 'p') {
+      const prev = div.previousElementSibling;
+      if (!prev || !rootEl.querySelectorAll('.wz').length || rootEl.querySelectorAll('.wz').length <= 1) return;
+      div.remove();
+      focusEnd(prev);
+    } else {
+      const nd = mkLineEl('p');
+      div.replaceWith(nd);
+      focusStart(nd);
+    }
+    afterDomChange();
+  }
+
+  function onRootClick(e) {
+    const box = e.target && e.target.closest ? e.target.closest('.wz-box') : null;
+    if (!box) return;
+    e.preventDefault();
+    const div = box.closest('.wz');
+    const on = div.classList.toggle('checked');
+    box.innerHTML = on ? CHECK_SVG : '';
+    afterDomChange();
+  }
+
+  function onPaste(e) {
+    // plain text only: keeps the block model clean, pasted markdown stays literal
+    e.preventDefault();
+    const text = e.clipboardData?.getData('text/plain') || '';
+    document.execCommand('insertText', false, text);
+  }
+
+  function applyBold() {
+    if (!rootEl) return;
+    const s = window.getSelection();
+    if (!s || !s.rangeCount || !rootEl.contains(s.anchorNode)) return;
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand('bold');
+    normalizeRows();
+    afterDomChange();
+  }
+
+  // execCommand can restructure blocks (e.g. moving text out of the .wz-text
+  // span when a whole line is selected). Rebuild those rows so the box/text
+  // structure stays canonical; no text is lost (markdown round-trip).
+  function normalizeRows() {
+    for (const div of rootEl.querySelectorAll('.wz.cb')) {
+      const box = div.querySelector('.wz-box');
+      const text = div.querySelector('.wz-text');
+      if (!box || !text) continue;
+      let broken = false;
+      for (const n of div.childNodes) {
+        if (n !== box && n !== text) { broken = true; break; }
+      }
+      if (broken) {
+        const md = inlineToMd(div);
+        text.innerHTML = md ? mdInline(md) : '<br>';
+        div.replaceChildren(box, text);
+      }
+    }
+  }
+
+  // Checklist button toggles the whole note: on converts every line into a
+  // checkbox item, off strips the checkbox markers again.
+  function toggleChecklist() {
+    if (checklistOn) draftBody = draftBody.replace(/^([ \t]*)[-*] \[[ xX]\] /gm, '$1');
+    else {
+      const items = [];
+      for (const l of draftBody.split('\n')) {
+        const t = l.trim();
+        if (!t) continue;
+        if (/^[-*] \[[ xX]\] /.test(t)) { items.push(t); continue; }
+        const m = t.match(/^[-*] (.+)$/);
+        items.push(`- [ ] ${m ? m[1] : t}`);
+      }
+      if (items.length) draftBody = items.join('\n');
+    }
+    markDirty();
+    renderAll();
   }
 </script>
 
@@ -285,22 +486,21 @@
         <div class="mt-1 flex items-center gap-2 text-[11px] text-zinc-600">
           <span>{dirty ? 'Unsaved changes' : flash || `Created ${fmtDate(selected.created_at)}`}</span>
           <span class="ml-auto flex gap-1">
-            {#if !preview}
-              <button
-                type="button"
-                class="btn btn-ghost text-xs"
-                title="Bold (wraps the selection in **)"
-                onclick={wrapBold}
-              >
-                <span class="font-bold">B</span>
-              </button>
-            {/if}
+            <button
+              type="button"
+              class="btn btn-ghost text-xs"
+              title="Bold (or Ctrl/Cmd+B)"
+              onmousedown={(e) => e.preventDefault()}
+              onclick={applyBold}
+            >
+              <span class="font-bold">B</span>
+            </button>
             <button
               type="button"
               class="btn text-xs {checklistOn
                 ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50 hover:bg-indigo-500/25'
                 : 'btn-ghost'}"
-              title={checklistOn ? 'Turn checkboxes off' : 'Turn every paragraph into a checkbox item'}
+              title={checklistOn ? 'Turn checkboxes off' : 'Turn every line into a checkbox item'}
               onclick={toggleChecklist}
             >
               <Icon name="checklist" cls="w-3.5 h-3.5" />
@@ -317,27 +517,26 @@
               <Icon name="pin" cls="w-3.5 h-3.5" />
               {selected.widget ? 'In widget' : 'Widget'}
             </button>
-            <button class="btn btn-ghost text-xs" onclick={() => (preview = !preview)}>{preview ? 'Edit' : 'Preview'}</button>
             <button class="btn btn-primary text-xs" onclick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
           </span>
         </div>
-        <div class="mt-2 flex-1 min-h-0">
-          {#if preview}
-            <div
-              class="h-full overflow-y-auto text-sm text-zinc-300 bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60"
-              onclick={onPreviewClick}
-            >
-              {@html md(draftBody)}
-            </div>
-          {:else}
-            <textarea
-              bind:this={bodyEl}
-              class="w-full h-full min-h-[300px] bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60 text-sm text-zinc-300 placeholder-zinc-600 outline-none focus:ring-indigo-500/60 resize-none"
-              placeholder="Write in markdown… **bold**, *italic*, `code`, - lists, # headings, [links](https://…)"
-              bind:value={draftBody}
-              oninput={markDirty}
-              onkeydown={onBodyKeydown}
-            ></textarea>
+        <div class="relative mt-2 flex-1 min-h-0 overflow-y-auto bg-zinc-950/50 rounded-lg p-3 ring-1 ring-zinc-800/60 focus-within:ring-indigo-500/60">
+          <div
+            class="wz-root min-h-full text-sm leading-6 text-zinc-300 outline-none"
+            contenteditable="true"
+            spellcheck="false"
+            bind:this={rootEl}
+            oninput={onInput}
+            onkeydown={onKeydown}
+            onclick={onRootClick}
+            onpaste={onPaste}
+            aria-label="Note content"
+          ></div>
+          {#if draftBody.trim() === ''}
+            <p class="pointer-events-none absolute inset-x-3 top-3 text-sm text-zinc-600">
+              Write freely — formatting stays invisible. “# ” makes a heading, “[] ” starts a checkbox, Enter continues the
+              list, Ctrl/Cmd+B bolds.
+            </p>
           {/if}
         </div>
       </div>
@@ -347,3 +546,80 @@
   </div>
   {/if}
 </div>
+
+<style>
+  .wz {
+    min-height: 1.5em;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .wz.h1 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: rgb(244 244 245);
+    margin-top: 0.4em;
+  }
+  .wz.h2 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: rgb(244 244 245);
+    margin-top: 0.35em;
+  }
+  .wz.h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: rgb(228 228 231);
+    margin-top: 0.3em;
+  }
+  .wz.li {
+    position: relative;
+    padding-left: 1.15em;
+  }
+  .wz.li::before {
+    content: '•';
+    position: absolute;
+    left: 0.2em;
+    color: rgb(113 113 122);
+  }
+  .wz.cb {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+  }
+  .wz-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .wz.cb.checked .wz-text {
+    text-decoration: line-through;
+    color: rgb(113 113 122);
+  }
+  .wz-box {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+    border-radius: 9999px;
+    box-shadow: inset 0 0 0 1px rgb(63 63 70);
+    cursor: pointer;
+    color: transparent;
+  }
+  .wz-box:hover {
+    box-shadow: inset 0 0 0 1px rgb(52 211 153);
+  }
+  .wz.cb.checked .wz-box {
+    background: rgb(16 185 129 / 0.3);
+    box-shadow: inset 0 0 0 1px rgb(52 211 153);
+    color: rgb(110 231 183);
+  }
+  :global(.light) .wz.h1,
+  :global(.light) .wz.h2 {
+    color: rgb(24 24 27);
+  }
+  :global(.light) .wz.h3 {
+    color: rgb(39 39 42);
+  }
+</style>
