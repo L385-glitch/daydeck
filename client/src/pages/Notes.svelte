@@ -17,6 +17,57 @@
 
   const selected = $derived(notes.find((n) => n.id === selId) || null);
 
+  /* ---------- WYSIWYG editor ----------
+   * The editor is one contenteditable block per line; markdown syntax is
+   * rendered on load and never shown. On every input the DOM is serialized
+   * back into markdown, so the saved body stays plain markdown (widgets,
+   * snippets and the API keep working unchanged). Storage mapping:
+   * bold -> **text**, underline -> ++text++, checkbox -> "- [ ] text".
+   */
+
+  const KINDS = ['h1', 'h2', 'h3', 'li', 'cb'];
+
+  // Last selection that was inside the editor. Toolbar taps (especially on
+  // touch devices) can blur the editor and drop the selection; we restore
+  // from this so Bold/Underline/Checkbox always act on the line the user
+  // was just working on.
+  let savedRange = null;
+  // Mirror of the caret context for toolbar active states.
+  let caretKind = $state('');
+  let caretBold = $state(false);
+  let caretUnderline = $state(false);
+  function refreshCaretKind() {
+    const s = window.getSelection();
+    const inRoot = s && s.rangeCount && rootEl && rootEl.contains(s.anchorNode);
+    const div = inRoot ? caretWz() : null;
+    caretKind = div && rootEl.contains(div) ? lineKind(div) : '';
+    try {
+      caretBold = !!(inRoot && document.queryCommandState('bold'));
+      caretUnderline = !!(inRoot && document.queryCommandState('underline'));
+    } catch {
+      caretBold = caretUnderline = false;
+    }
+  }
+  function onSelChange() {
+    const s = window.getSelection();
+    if (!s || !s.rangeCount || !rootEl) return;
+    const r = s.getRangeAt(0);
+    if (rootEl.contains(r.startContainer) && rootEl.contains(r.endContainer)) {
+      savedRange = r.cloneRange();
+      refreshCaretKind();
+    }
+  }
+  function restoreSel() {
+    const s = window.getSelection();
+    if (s && s.rangeCount && rootEl && rootEl.contains(s.anchorNode)) return true;
+    if (!savedRange || !rootEl || !rootEl.contains(savedRange.startContainer)) return false;
+    rootEl.focus();
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+    return true;
+  }
+
   async function load() {
     notes = await api.get('/api/notes');
     if (!selId && notes.length) {
@@ -28,7 +79,10 @@
     await tick();
     renderAll();
   }
-  onMount(load);
+  onMount(() => {
+    load();
+    document.addEventListener('selectionchange', onSelChange);
+  });
 
   async function select(n) {
     if (dirty && selId !== n.id) {
@@ -81,6 +135,7 @@
 
   // Flush anything still pending when leaving the page.
   onDestroy(() => {
+    document.removeEventListener('selectionchange', onSelChange);
     clearTimeout(saveTimer);
     if (dirty && selId) {
       api.patch(`/api/notes/${selId}`, { title: draftTitle.trim() || 'Untitled', body: draftBody }).catch(() => {});
@@ -127,12 +182,8 @@
    * snippets and the API keep working unchanged).
    */
 
-  const CHECK_RE = /^[ \t]*[-*] \[[ xX]\] /;
   const CHECK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="w-3 h-3"><path d="m5 13 4 4L19 7"/></svg>';
-  const KINDS = ['h1', 'h2', 'h3', 'li', 'cb'];
-
-  const checklistOn = $derived(CHECK_RE.test(draftBody));
 
   function bodyToHtml(body) {
     const ls = String(body || '').split('\n');
@@ -171,6 +222,7 @@
       if (nn === 'BR') continue;
       if (nn === 'B' || nn === 'STRONG') out += '**' + inlineToMd(n) + '**';
       else if (nn === 'I' || nn === 'EM') out += '*' + inlineToMd(n) + '*';
+      else if (nn === 'U' || nn === 'INS') out += '++' + inlineToMd(n) + '++';
       else if (nn === 'CODE') out += '`' + n.textContent + '`';
       else if (nn === 'A') {
         const href = n.getAttribute('href') || '';
@@ -259,6 +311,8 @@
   function onInput() {
     afterDomChange();
     applyLineShortcuts();
+    applyInlineTyping();
+    refreshCaretKind();
   }
 
   // Markdown shortcuts applied live while typing (the syntax disappears):
@@ -291,11 +345,51 @@
     }
   }
 
+  // Typing "**bold**" or "++underlined++" converts the moment the closing
+  // marker is finished — the user never sees markdown inside the editor.
+  function applyInlineTyping() {
+    const s = window.getSelection();
+    if (!s || !s.rangeCount || !s.isCollapsed) return;
+    const node = s.anchorNode;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+    if (s.anchorOffset !== node.nodeValue.length) return;
+    const parent = node.parentElement;
+    if (!parent) return;
+    if (parent.closest('code')) return;
+    const div = parent.closest ? parent.closest('.wz') : null;
+    if (!div || !rootEl.contains(div)) return;
+    const t = node.nodeValue;
+    let m;
+    // bold: convert inside underline/italic, but not inside already-bold text
+    if ((m = t.match(/^(.*)\*\*([^*\n]+)\*\*$/)) && !parent.closest('b,strong')) wrapTyped(node, m, 'strong');
+    // underline: convert inside bold, but not inside already-underlined text
+    else if ((m = t.match(/^(.*)\+\+([^+\n]+)\+\+$/)) && !parent.closest('u,ins')) wrapTyped(node, m, 'u');
+  }
+
+  function wrapTyped(node, m, tag) {
+    const strong = document.createElement(tag);
+    strong.textContent = m[2];
+    node.nodeValue = m[1];
+    node.after(strong);
+    const r = document.createRange();
+    r.setStartAfter(strong);
+    r.collapse(true);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    afterDomChange();
+  }
+
   function onKeydown(e) {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') {
       e.preventDefault();
-      applyBold();
+      applyFormat('bold');
+      return;
+    }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'u') {
+      e.preventDefault();
+      applyFormat('underline');
       return;
     }
     if (e.key === 'Enter') {
@@ -375,19 +469,10 @@
     document.execCommand('insertText', false, text);
   }
 
-  function applyBold() {
-    if (!rootEl) return;
-    const s = window.getSelection();
-    if (!s || !s.rangeCount || !rootEl.contains(s.anchorNode)) return;
-    document.execCommand('styleWithCSS', false, false);
-    document.execCommand('bold');
-    normalizeRows();
-    afterDomChange();
-  }
-
   // execCommand can restructure blocks (e.g. moving text out of the .wz-text
   // span when a whole line is selected). Rebuild those rows so the box/text
-  // structure stays canonical; no text is lost (markdown round-trip).
+  // structure stays canonical; no text is lost (markdown round-trip) and the
+  // caret is restored at the same text offset so the user keeps typing.
   function normalizeRows() {
     for (const div of rootEl.querySelectorAll('.wz.cb')) {
       const box = div.querySelector('.wz-box');
@@ -398,30 +483,84 @@
         if (n !== box && n !== text) { broken = true; break; }
       }
       if (broken) {
+        const offset = caretOffsetIn(div);
         const md = inlineToMd(div);
         text.innerHTML = md ? mdInline(md) : '<br>';
         div.replaceChildren(box, text);
+        if (offset >= 0) setCaretOffset(text, offset);
       }
     }
   }
 
-  // Checklist button toggles the whole note: on converts every line into a
-  // checkbox item, off strips the checkbox markers again.
-  function toggleChecklist() {
-    if (checklistOn) draftBody = draftBody.replace(/^([ \t]*)[-*] \[[ xX]\] /gm, '$1');
-    else {
-      const items = [];
-      for (const l of draftBody.split('\n')) {
-        const t = l.trim();
-        if (!t) continue;
-        if (/^[-*] \[[ xX]\] /.test(t)) { items.push(t); continue; }
-        const m = t.match(/^[-*] (.+)$/);
-        items.push(`- [ ] ${m ? m[1] : t}`);
+  // Caret position as a plain text offset inside el (-1 if caret is not in el).
+  function caretOffsetIn(el) {
+    const s = window.getSelection();
+    if (!s || !s.rangeCount) return -1;
+    const r = s.getRangeAt(0);
+    if (!el.contains(r.startContainer)) return -1;
+    const pre = r.cloneRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(r.startContainer, r.startOffset);
+    return pre.toString().length;
+  }
+
+  function setCaretOffset(el, offset) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let rest = offset;
+    let n;
+    while ((n = walker.nextNode())) {
+      if (rest <= n.nodeValue.length) {
+        const r = document.createRange();
+        r.setStart(n, rest);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        return;
       }
-      if (items.length) draftBody = items.join('\n');
+      rest -= n.nodeValue.length;
     }
-    markDirty();
-    renderAll();
+    focusEnd(el);
+  }
+
+  // Bold/Underline via toolbar button or shortcut. Works even if tapping the
+  // button blurred the editor: the last editor selection is restored first.
+  function applyFormat(cmd) {
+    if (!rootEl) return;
+    restoreSel();
+    const s = window.getSelection();
+    if (!s || !s.rangeCount || !rootEl.contains(s.anchorNode)) return;
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand(cmd);
+    normalizeRows();
+    afterDomChange();
+    refreshCaretKind();
+  }
+
+  // Checkbox button: toggles ONLY the current line (iOS Notes behaviour).
+  // p/li/h -> checkbox line, checkbox -> plain line; caret is preserved.
+  function toggleCheckboxLine() {
+    if (!rootEl) return;
+    restoreSel();
+    const div = caretWz();
+    if (!div || !rootEl.contains(div)) return;
+    const k = lineKind(div);
+    const offset = Math.max(caretOffsetIn(div), 0);
+    if (k === 'cb') {
+      const txt = div.querySelector('.wz-text');
+      const nd = mkLineEl('p');
+      nd.innerHTML = txt && txt.innerHTML && txt.innerHTML !== '<br>' ? txt.innerHTML : '<br>';
+      div.replaceWith(nd);
+      setCaretOffset(nd, offset);
+    } else {
+      const nd = mkLineEl('cb');
+      const t = nd.querySelector('.wz-text');
+      t.innerHTML = (div.textContent || '').trim() ? div.innerHTML : '<br>';
+      div.replaceWith(nd);
+      setCaretOffset(t, offset);
+    }
+    afterDomChange();
+    refreshCaretKind();
   }
 </script>
 
@@ -469,7 +608,7 @@
             </button>
           </div>
           <p class="mt-0.5 text-xs text-zinc-500 truncate">
-            {n.body.replace(/[#*`>\-\[\]()]/g, '').trim().slice(0, 60) || 'Empty'}
+            {n.body.replace(/[#*`+>\-\[\]()]/g, '').trim().slice(0, 60) || 'Empty'}
           </p>
           <p class="mt-0.5 text-[10px] text-zinc-600">{fmtDate(n.updated_at || n.created_at)}</p>
         </div>
@@ -488,23 +627,42 @@
           <span class="ml-auto flex gap-1">
             <button
               type="button"
-              class="btn btn-ghost text-xs"
+              class="btn text-xs {caretBold ? 'bg-zinc-700/60 text-zinc-100 ring-1 ring-zinc-500/60' : 'btn-ghost'}"
               title="Bold (or Ctrl/Cmd+B)"
+              aria-label="Bold"
+              aria-pressed={caretBold}
+              onpointerdown={(e) => e.preventDefault()}
               onmousedown={(e) => e.preventDefault()}
-              onclick={applyBold}
+              onclick={() => applyFormat('bold')}
             >
               <span class="font-bold">B</span>
             </button>
             <button
               type="button"
-              class="btn text-xs {checklistOn
-                ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50 hover:bg-indigo-500/25'
+              class="btn text-xs {caretUnderline ? 'bg-zinc-700/60 text-zinc-100 ring-1 ring-zinc-500/60' : 'btn-ghost'}"
+              title="Underline (or Ctrl/Cmd+U)"
+              aria-label="Underline"
+              aria-pressed={caretUnderline}
+              onpointerdown={(e) => e.preventDefault()}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => applyFormat('underline')}
+            >
+              <span class="underline">U</span>
+            </button>
+            <button
+              type="button"
+              class="btn text-xs {caretKind === 'cb'
+                ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50'
                 : 'btn-ghost'}"
-              title={checklistOn ? 'Turn checkboxes off' : 'Turn every line into a checkbox item'}
-              onclick={toggleChecklist}
+              title="Checkbox for the current line"
+              aria-label="Checkbox"
+              aria-pressed={caretKind === 'cb'}
+              onpointerdown={(e) => e.preventDefault()}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={toggleCheckboxLine}
             >
               <Icon name="checklist" cls="w-3.5 h-3.5" />
-              Checklist
+              Check
             </button>
             <button
               type="button"
@@ -534,8 +692,8 @@
           ></div>
           {#if draftBody.trim() === ''}
             <p class="pointer-events-none absolute inset-x-3 top-3 text-sm text-zinc-600">
-              Write freely — formatting stays invisible. “# ” makes a heading, “[] ” starts a checkbox, Enter continues the
-              list, Ctrl/Cmd+B bolds.
+              Write freely — formatting stays invisible. “B”/“U” bold or underline the selection, the “Check” button makes
+              the current line a checkbox, “# ” makes a heading, Enter continues the list.
             </p>
           {/if}
         </div>

@@ -10,6 +10,7 @@ export function mdInline(src) {
   let s = escapeMd(src);
   s = s.replace(/`([^`\n]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-0.5 text-[13px] text-indigo-300">$1</code>');
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-zinc-100">$1</strong>');
+  s = s.replace(/\+\+([^+\n]+)\+\+/g, '<u>$1</u>');
   s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   s = s.replace(
     /\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g,
@@ -23,6 +24,7 @@ export function md(src) {
 
   s = s.replace(/`([^`\n]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-0.5 text-[13px] text-indigo-300">$1</code>');
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-zinc-100">$1</strong>');
+  s = s.replace(/\+\+([^+\n]+)\+\+/g, '<u>$1</u>');
   s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   s = s.replace(
     /\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g,
