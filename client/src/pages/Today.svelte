@@ -256,7 +256,7 @@
   async function toggleNoteItem({ noteId, index }) {
     try {
       const updated = await api.post(`/api/notes/${noteId}/checklist/toggle`, { index });
-      linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
+      if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
     } catch {
       /* ignore */
     }
@@ -265,7 +265,7 @@
   async function addNoteItem({ noteId, text }) {
     try {
       const updated = await api.post(`/api/notes/${noteId}/checklist/add`, { text });
-      linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
+      if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
     } catch {
       /* ignore */
     }

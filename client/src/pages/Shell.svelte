@@ -2,6 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
+  import { replayQueue, queueSize } from '../lib/offline.js';
   import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder } from '../lib/nav.js';
   import { attachDragReorder } from '../lib/dnd.js';
   import { todayIso } from '../lib/util.js';
@@ -96,6 +97,52 @@
   });
 
   const Current = NAV.find((n) => n.id === page) || NAV[0];
+
+  // ---------- connection status + offline write queue ----------
+  let online = $state(navigator.onLine);
+  let queued = $state(queueSize());
+  let syncNote = $state('');
+  let syncSeq = $state(0); // bump to remount the current page after a sync
+
+  async function checkNet() {
+    try {
+      const res = await fetch('/api/ping', { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      online = true;
+      if (queueSize() > 0) {
+        const { synced } = await replayQueue();
+        queued = queueSize();
+        if (synced) {
+          syncNote = `Synced ${synced} change${synced === 1 ? '' : 's'}`;
+          setTimeout(() => (syncNote = ''), 4000);
+          syncSeq++; // remount page so fresh server data replaces the cache
+          loadCounts();
+        }
+      }
+    } catch {
+      online = false;
+    }
+  }
+
+  $effect(() => {
+    checkNet();
+    const t = setInterval(checkNet, 45_000);
+    const goOnline = () => checkNet();
+    const goOffline = () => {
+      online = false;
+      queued = queueSize();
+    };
+    const queueChanged = () => (queued = queueSize());
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('daydeck:queue', queueChanged);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('daydeck:queue', queueChanged);
+    };
+  });
 </script>
 
 <div class="min-h-screen flex">
@@ -135,9 +182,9 @@
     <main
       class="flex-1 max-w-[calc(50%_+_36rem)] w-full mx-auto {navMode === 'sidebar'
         ? 'p-4 md:p-8'
-        : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_1rem)] md:p-8'}"
+        : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] md:p-8'}"
     >
-      {#key page}
+      {#key `${page}:${syncSeq}`}
         {#if page === 'today'}
           <Today />
         {:else if page === 'calendar'}
@@ -199,6 +246,22 @@
         </a>
       </nav>
     {/if}
+  </div>
+
+  <!-- connection status dot (top-right) -->
+  <div
+    class="fixed z-50 flex items-center gap-1.5 select-none"
+    style="top: calc(env(safe-area-inset-top, 0px) + 0.65rem); right: 0.85rem;"
+    title={online
+      ? (queued ? `Online — ${queued} queued change${queued === 1 ? '' : 's'} syncing now` : 'Online — connected to Daydeck')
+      : (queued ? `Offline — ${queued} change${queued === 1 ? '' : 's'} queued, will sync on reconnect` : 'Offline — no connection to Daydeck')}
+  >
+    {#if syncNote}
+      <span class="rounded-full bg-zinc-900/85 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-zinc-700/60 backdrop-blur">{syncNote}</span>
+    {:else if queued > 0}
+      <span class="rounded-full bg-zinc-900/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-300 ring-1 ring-zinc-700/60 backdrop-blur">{queued}</span>
+    {/if}
+    <span class="h-2.5 w-2.5 rounded-full {online ? 'bg-emerald-400' : 'bg-zinc-500'}" style="box-shadow: 0 0 6px {online ? 'rgba(52,211,153,.5)' : 'rgba(0,0,0,.45)'}"></span>
   </div>
 
   {#if navMode === 'sidebar' && drawerOpen}

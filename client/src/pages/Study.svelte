@@ -49,7 +49,11 @@
   async function load() {
     loading = true;
     try {
-      syncInfo = await api.post('/api/study/courses/sync');
+      try {
+        syncInfo = await api.post('/api/study/courses/sync');
+      } catch {
+        syncInfo = null; // offline/course-catalog unreachable — load from cache anyway
+      }
       [summary, courses, items, roadmap] = await Promise.all([
         api.get('/api/study/summary'),
         api.get('/api/study/courses'),

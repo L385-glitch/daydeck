@@ -108,7 +108,7 @@
     saving = true;
     try {
       const updated = await api.patch(`/api/notes/${id}`, { title: title.trim() || 'Untitled', body });
-      notes = notes.map((n) => (n.id === id ? updated : n));
+      if (updated && !updated.queued) notes = notes.map((n) => (n.id === id ? updated : n));
       // Only clear dirty if nothing was typed while the save was in flight —
       // otherwise the pending auto-save will persist the newer draft.
       if (id === selId && title === draftTitle && body === draftBody) {
@@ -144,6 +144,11 @@
 
   async function create() {
     const n = await api.post('/api/notes', { title: 'Untitled', body: '' });
+    if (n.queued) {
+      flash = 'Offline — creating notes needs the server';
+      setTimeout(() => (flash = ''), 2500);
+      return;
+    }
     notes = [n, ...notes];
     selId = n.id;
     draftTitle = n.title;
@@ -156,13 +161,13 @@
 
   async function togglePin(n) {
     const updated = await api.patch(`/api/notes/${n.id}`, { pinned: !n.pinned });
-    notes = notes.map((x) => (x.id === n.id ? updated : x));
+    if (updated && !updated.queued) notes = notes.map((x) => (x.id === n.id ? updated : x));
     notes.sort((a, b) => (b.pinned - a.pinned) || String(b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at));
   }
 
   async function toggleWidget(n) {
     const updated = await api.patch(`/api/notes/${n.id}`, { widget: !n.widget });
-    notes = notes.map((x) => (x.id === n.id ? updated : x));
+    if (updated && !updated.queued) notes = notes.map((x) => (x.id === n.id ? updated : x));
   }
 
   async function remove(n) {

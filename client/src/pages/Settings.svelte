@@ -198,10 +198,10 @@
     syncMsg = '';
     try {
       const r = await api.post(`/api/calendars/${cal.id}/sync`);
-      syncMsg = `Synced ${r.count} events from "${cal.name}"`;
+      syncMsg = r.queued ? 'Offline — sync queued, runs when back online' : `Synced ${r.count} events from "${cal.name}"`;
       await load();
     } catch (e) {
-      syncMsg = `Failed: ${e.message}`;
+      syncMsg = e.message === 'Offline' ? 'Offline — no connection to Daydeck' : `Failed: ${e.message}`;
       await load();
     } finally {
       syncingId = null;
@@ -213,10 +213,10 @@
     syncMsg = '';
     try {
       const r = await api.post('/api/calendar/sync');
-      syncMsg = `Synced ${r.count} events`;
+      syncMsg = r.queued ? 'Offline — sync queued, runs when back online' : `Synced ${r.count} events`;
       await load();
     } catch (e) {
-      syncMsg = `Failed: ${e.message}`;
+      syncMsg = e.message === 'Offline' ? 'Offline — no connection to Daydeck' : `Failed: ${e.message}`;
     } finally {
       syncingAll = false;
     }

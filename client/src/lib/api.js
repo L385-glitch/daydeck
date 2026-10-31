@@ -1,16 +1,39 @@
+import { cacheGet, saveCache, queueMutation } from './offline.js';
+
+// Sync-trigger endpoints (server-side ICS/course fetches) make no sense
+// queued offline — the server itself needs internet for those.
+const NO_QUEUE = /\/sync(\/|$)/;
+
 async function req(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
   const hasBody = opts.body !== undefined;
-  const res = await fetch(path, {
-    method: opts.method || 'GET',
-    headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
-    body: hasBody ? JSON.stringify(opts.body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
+      body: hasBody ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    // No connection to the server (network failure, not an HTTP error).
+    if (method === 'GET') {
+      const cached = cacheGet(path);
+      if (cached) return cached.data; // serve last-known data while offline
+      throw new Error('Offline');
+    }
+    // Queue writes and replay them when the connection returns.
+    if (!NO_QUEUE.test(path) && queueMutation(method, path, hasBody ? opts.body : undefined))
+      return { queued: true };
+    throw new Error('Offline');
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `HTTP ${res.status}`);
   }
   if (res.status === 204) return null;
-  return res.json();
+  const data = await res.json();
+  if (method === 'GET') saveCache(path, data);
+  return data;
 }
 
 export const api = {
