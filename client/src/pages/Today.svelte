@@ -151,17 +151,16 @@
     }
   }
 
-  // Schedule widget: upcoming events in the next 24 hours (may span two calendar days)
+  // Schedule widget: upcoming events for the next 7 days (day-column time grid).
   async function loadSchedule() {
     const now = new Date();
-    const end = new Date(now.getTime() + 24 * 3600 * 1000);
+    const end = addDays(now, 6);
     const all = await api.get(`/api/events?from=${isoDate(now)}&to=${isoDate(end)}`);
     const ws = now.getTime();
-    const we = end.getTime();
     events = all.filter((ev) => {
       const s = new Date(ev.start).getTime();
       const e = ev.end ? new Date(ev.end).getTime() : s;
-      return s <= we && e >= ws;
+      return e >= ws;
     });
   }
 
