@@ -140,7 +140,9 @@
 
       {#if !editable}
         <p class="text-xs text-amber-400/90 bg-amber-500/10 ring-1 ring-amber-500/20 rounded-lg px-3 py-2">
-          {#if isRecurring}
+          {#if isCreate}
+            No CalDAV calendar connected yet — events can only be created in a CalDAV calendar. Open the gear icon below the calendar list to connect openCloud/Radicale first.
+          {:else if isRecurring}
             This is a recurring event — edit it in your synced calendar app (Apple/Google) for now. Occurrences shown here are read-only.
           {:else}
             This event lives in another calendar feed and cannot be edited from here.

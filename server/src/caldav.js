@@ -120,6 +120,48 @@ export function removeCaldavAccount() {
 
 const PROP_CALENDARS = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:displayname/><D:resourcetype/><C:calendar-color/></D:prop></D:propfind>`;
 
+// depth-0 probe: where do this account's calendars actually live?
+const PROP_HOME_PROBE = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:resourcetype/><C:calendar-home-set/><D:current-user-principal/></D:prop></D:propfind>`;
+
+// Extract <href>…</href> from inside a property element (e.g. calendar-home-set).
+function hrefInside(xml, name) {
+  const m = String(xml).match(new RegExp(`<(?:[\\w.-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[\\w.-]+:)?${name}>`, 'i'));
+  if (!m) return null;
+  const h = m[1].match(/<(?:[\w.-]+:)?href[^>]*>([\s\S]*?)</i);
+  return h ? decodeEntities(h[1]).trim() : null;
+}
+
+/**
+ * Resolve the calendar home collection from the configured URL. Handles the
+ * three shapes users actually paste:
+ *   .../remote.php/dav/                (Nextcloud/openCloud dav root)
+ *   .../principals/users/jane/         (principal, what openCloud "shows")
+ *   .../dav/calendars/jane/            (home) or a Radicale user home
+ * Falls back to the URL itself (plain PROPFIND Depth 1).
+ */
+async function resolveCalendarHome(base) {
+  const probe = async (url) => {
+    const { res, text } = await dav('PROPFIND', url, PROP_HOME_PROBE, {
+      Depth: '0',
+      'Content-Type': 'application/xml',
+    });
+    return res.status === 207 || res.status === 200 || res.status === 424 ? text : null;
+  };
+  let text = await probe(base);
+  let home = text && hrefInside(text, 'calendar-home-set');
+  if (!home && text) {
+    const principal = hrefInside(text, 'current-user-principal');
+    if (principal) {
+      const purl = joinUrl(base, principal);
+      if (purl.replace(/\/+$/, '') !== base.replace(/\/+$/, '')) {
+        const ptext = await probe(purl);
+        home = ptext && hrefInside(ptext, 'calendar-home-set');
+      }
+    }
+  }
+  return home ? joinUrl(base, home) : null;
+}
+
 /**
  * PROPFIND the configured principal URL (the "CalDAV URL" openCloud shows in
  * its account settings) and upsert a calendars row per calendar collection.
@@ -128,7 +170,15 @@ const PROP_CALENDARS = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xm
 export async function discoverCalendars() {
   const base = setting('caldav_url');
   if (!base) throw new Error('No CalDAV account configured');
-  const { res, text } = await dav('PROPFIND', base, PROP_CALENDARS, {
+  // Try the resolved calendar home first, then the raw URL as-is.
+  let target = base;
+  try {
+    const home = await resolveCalendarHome(base);
+    if (home && home.replace(/\/+$/, '') !== base.replace(/\/+$/, '')) target = home;
+  } catch {
+    /* probe failures fall back to the raw URL */
+  }
+  const { res, text } = await dav('PROPFIND', target, PROP_CALENDARS, {
     Depth: '1',
     'Content-Type': 'application/xml',
   });
