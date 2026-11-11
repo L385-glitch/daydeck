@@ -188,7 +188,7 @@
           onclick={(e) => createAt(e, col.iso)}
         >
           {#each col.items as it (it.ev.id ?? it.ev.uid + it.ev.start)}
-            {@const h = len(it.height)}
+            {@const h = Math.max(len(it.height), 19)}
             {@const past = new Date(it.ev.end).getTime() < nowMs}
             <button
               type="button"
