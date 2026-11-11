@@ -50,7 +50,8 @@
   const hourPx = $derived(fit && viewH ? Math.max(12, Math.min(72, (viewH - headH - 4) / (endH - startH))) : hourHeight);
   // Tight hours: label every second one so the labels don't collide.
   const labelEvery = $derived(hourPx < 17 ? 2 : 1);
-  const px = (min) => ((min - startH * 60) / 60) * hourPx;
+  const px = (min) => ((min - startH * 60) / 60) * hourPx; // position from the top
+  const len = (min) => (min / 60) * hourPx; // height of a duration
   const nowShown = $derived(days.includes(today) && nowMin >= startH * 60 && nowMin <= endH * 60);
   // Events clipped to the visible hours.
   const visibleColumns = $derived(
@@ -108,7 +109,7 @@
     <!-- day headers + all-day bars stay put while the hours scroll -->
     <div class="sticky top-0 z-20" bind:clientHeight={headH} style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
       <div class="grid" style="grid-template-columns: {cols}">
-        <div class="flex items-center justify-end whitespace-nowrap pb-1.5 pr-1 text-[10px] tabular-nums text-zinc-500">{cornerLabel}</div>
+        <div class="sticky left-0 z-10 flex items-center justify-end whitespace-nowrap pb-1.5 pr-1 text-[10px] tabular-nums text-zinc-500" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{cornerLabel}</div>
         {#each days as iso (iso)}
           {@const isToday = iso === today}
           <button
@@ -129,7 +130,7 @@
 
       {#if laneCount > 0}
         <div class="grid border-b border-zinc-800 pb-1" style="grid-template-columns: {cols}; grid-auto-rows: {BAR_H}px; row-gap: 2px;">
-          <div class="self-center pr-2 text-right text-[10px] text-zinc-500" style="grid-row: 1;">{compact ? '' : 'all-day'}</div>
+          <div class="sticky left-0 z-10 self-stretch pr-2 text-right text-[10px] leading-[20px] text-zinc-500" style="grid-column: 1; grid-row: 1 / span {Math.max(1, shownLanes + (laneCount > shownLanes || barsOpen ? 1 : 0))}; background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{compact ? '' : 'all-day'}</div>
           {#each bars.filter((b) => b.lane < shownLanes) as b (b.ev.id ?? b.ev.uid + b.ev.start)}
             <button
               type="button"
@@ -159,11 +160,11 @@
 
     <!-- hours -->
     <div class="relative grid" style="grid-template-columns: {cols}; height: {px(endH * 60)}px;">
-      <div class="relative">
-        {#each Array.from({ length: endH - startH }, (_, i) => startH + i).filter((h) => h > 0 && (h - startH) % labelEvery === 0) as h (h)}
+      <div class="sticky left-0 z-10" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
+        {#each Array.from({ length: endH - startH }, (_, i) => startH + i).filter((h) => h > startH && (h - startH) % labelEvery === 0) as h (h)}
           <span
-            class="absolute right-2 tabular-nums text-zinc-500 {h === startH ? 'top-0.5' : '-translate-y-1/2'} {compact ? 'text-[10px]' : 'text-[11px]'}"
-            style={h === startH ? '' : `top: ${px(h * 60)}px`}
+            class="absolute right-2 -translate-y-1/2 tabular-nums text-zinc-500 {compact ? 'text-[10px]' : 'text-[11px]'}"
+            style="top: {px(h * 60)}px"
             class:invisible={nowShown && Math.abs(h * 60 - nowMin) < 14}
           >{String(h).padStart(2, '0')}:00</span>
         {/each}
@@ -187,7 +188,7 @@
           onclick={(e) => createAt(e, col.iso)}
         >
           {#each col.items as it (it.ev.id ?? it.ev.uid + it.ev.start)}
-            {@const h = px(it.height)}
+            {@const h = len(it.height)}
             {@const past = new Date(it.ev.end).getTime() < nowMs}
             <button
               type="button"
