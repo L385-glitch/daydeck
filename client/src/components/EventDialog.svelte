@@ -12,6 +12,61 @@
   let error = $state('');
   let scope = $state('this');
 
+  // Repeat presets (what Apple and Google offer first) ↔ RRULE --------------------
+  const REPEATS = [
+    { id: 'none', label: 'Never' },
+    { id: 'daily', label: 'Every day', rule: { freq: 'daily' } },
+    { id: 'weekdays', label: 'Every weekday (Mon–Fri)', rule: { freq: 'weekly', byday: ['MO', 'TU', 'WE', 'TH', 'FR'] } },
+    { id: 'weekly', label: 'Every week', rule: { freq: 'weekly' } },
+    { id: 'biweekly', label: 'Every 2 weeks', rule: { freq: 'weekly', interval: 2 } },
+    { id: 'monthly', label: 'Every month', rule: { freq: 'monthly' } },
+    { id: 'yearly', label: 'Every year', rule: { freq: 'yearly' } },
+  ];
+
+  function parseRrule(str) {
+    const empty = { repeat: 'none', repeatEnd: 'never', repeatUntil: '', repeatCount: 10 };
+    if (!str) return empty;
+    const p = Object.fromEntries(str.split(';').map((kv) => kv.split('=')));
+    const interval = Number(p.INTERVAL || 1);
+    const byday = p.BYDAY || '';
+    let repeat = 'custom';
+    if (!p.BYMONTH && !p.BYMONTHDAY && !p.BYSETPOS) {
+      if (p.FREQ === 'DAILY' && interval === 1) repeat = 'daily';
+      else if (p.FREQ === 'WEEKLY' && byday === 'MO,TU,WE,TH,FR' && interval === 1) repeat = 'weekdays';
+      else if (p.FREQ === 'WEEKLY' && !byday.includes(',') && interval <= 2) repeat = interval === 1 ? 'weekly' : 'biweekly';
+      else if (p.FREQ === 'MONTHLY' && !byday && interval === 1) repeat = 'monthly';
+      else if (p.FREQ === 'YEARLY' && !byday && interval === 1) repeat = 'yearly';
+    }
+    const until = p.UNTIL ? `${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}` : '';
+    return { repeat, repeatEnd: p.COUNT ? 'after' : until ? 'on' : 'never', repeatUntil: until, repeatCount: Number(p.COUNT || 10) };
+  }
+
+  const repeatKey = (f) => JSON.stringify([f.repeat, f.repeat === 'none' ? '' : f.repeatEnd, f.repeatEnd === 'on' ? f.repeatUntil : '', f.repeatEnd === 'after' ? f.repeatCount : '']);
+  let initialRepeat = '';
+
+  function repeatBody() {
+    if (form.repeat === 'none') return null;
+    const preset = REPEATS.find((r) => r.id === form.repeat);
+    if (!preset) return undefined; // custom rule from another app: left as it is
+    return {
+      ...preset.rule,
+      ...(form.repeatEnd === 'on' && form.repeatUntil ? { until: form.repeatUntil } : {}),
+      ...(form.repeatEnd === 'after' ? { count: Math.max(1, Number(form.repeatCount) || 1) } : {}),
+    };
+  }
+
+  // Location → Google Maps (link + embedded preview, updated after typing pauses).
+  let mapQuery = $state('');
+  let mapTimer;
+  $effect(() => {
+    const q = (form.location || '').trim();
+    clearTimeout(mapTimer);
+    mapTimer = setTimeout(() => (mapQuery = q), q && mapQuery ? 700 : 0);
+    return () => clearTimeout(mapTimer);
+  });
+  const mapsLink = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  const mapsEmbed = (q) => `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=15&output=embed`;
+
   // Local helpers -------------------------------------------------------------
   function toLocalParts(iso) {
     const d = new Date(iso);
@@ -44,11 +99,12 @@
     error = '';
     scope = 'this';
     const ev = event;
+    let f;
     if (ev && !ev.__new) {
       const allDay = !!ev.all_day;
       const s = toLocalParts(ev.start);
       const e = ev.end ? toLocalParts(ev.end) : s;
-      form = {
+      f = {
         title: ev.title || '',
         date: allDay ? utcDate(ev.start) : s.date,
         time: allDay ? '09:00' : s.time,
@@ -58,10 +114,11 @@
         location: ev.location || '',
         description: ev.description || '',
         calendar_id: ev.calendar_id,
+        ...parseRrule(ev.rrule),
       };
     } else {
       const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0);
-      form = {
+      f = {
         title: '',
         date: defaultDate || localToday(),
         time: defaultTime || '09:00',
@@ -71,8 +128,12 @@
         location: '',
         description: '',
         calendar_id: selectable.length ? selectable[0].id : null,
+        ...parseRrule(null),
       };
     }
+    // Read the plain object, not `form`: reading form here would re-run this effect on every edit.
+    initialRepeat = repeatKey(f);
+    form = f;
   });
 
   const isCreate = $derived(!event || event.__new);
@@ -83,6 +144,8 @@
   );
   const isRecurring = $derived(!isCreate && !!event.recurring);
   const calOptions = $derived(calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0));
+  // A single occurrence can't change the series' rule: that's "All events".
+  const repeatEditable = $derived(isCreate || !isRecurring || scope === 'all');
 
   async function save() {
     saving = true;
@@ -93,7 +156,12 @@
         all_day: !!form.all_day,
         description: form.description,
         location: form.location,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
+      if (repeatEditable && repeatKey(form) !== initialRepeat) {
+        const r = repeatBody();
+        if (r !== undefined) body.repeat = r;
+      }
       if (form.all_day) {
         body.start = form.date;
         body.end = form.enddate;
@@ -176,6 +244,24 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet mapPreview(q)}
+  <div class="relative border-t border-zinc-800">
+    <iframe
+      title="Map of {q}"
+      src={mapsEmbed(q)}
+      class="block h-36 w-full border-0 bg-zinc-800"
+      loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"
+    ></iframe>
+    <a
+      href={mapsLink(q)}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="absolute bottom-2 right-2 rounded-md bg-zinc-900/90 px-2 py-1 text-xs font-medium text-zinc-100 shadow ring-1 ring-zinc-700 hover:bg-zinc-800"
+    >Open in Google Maps</a>
+  </div>
+{/snippet}
+
 {#if open}
   <div
     class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
@@ -217,6 +303,9 @@
               {#if event?.calendar_name}<p class="text-zinc-500">{event.calendar_name}</p>{/if}
               {#if event?.description}<p class="whitespace-pre-line pt-1 text-zinc-400">{event.description}</p>{/if}
             </div>
+            {#if event?.location}
+              <div class="overflow-hidden rounded-xl ring-1 ring-zinc-800">{@render mapPreview(event.location)}</div>
+            {/if}
             <p class="text-xs text-zinc-500">This calendar is a read-only feed, so this event can only be changed where it comes from.</p>
           {/if}
         {:else}
@@ -227,22 +316,49 @@
               <span class="relative h-5 w-9 rounded-full bg-zinc-700 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
             </label>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Starts</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Starts</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
               {/if}
             </div>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Ends</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Ends</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" bind:value={form.enddate} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" bind:value={form.endtime} />
               {/if}
             </div>
+            {#if repeatEditable}
+              <label class="flex items-center gap-2 px-3 py-2">
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Repeat</span>
+                <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.repeat}>
+                  {#each REPEATS as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+                  {#if form.repeat === 'custom'}<option value="custom">Custom (keep as is)</option>{/if}
+                </select>
+              </label>
+              {#if form.repeat !== 'none' && form.repeat !== 'custom'}
+                <div class="flex items-center gap-2 px-3 py-2">
+                  <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">End repeat</span>
+                  <select class="input ml-auto !py-1.5 !px-2 w-auto" bind:value={form.repeatEnd} aria-label="End repeat">
+                    <option value="never">Never</option>
+                    <option value="on">On date</option>
+                    <option value="after">After</option>
+                  </select>
+                  {#if form.repeatEnd === 'on'}
+                    <input class="input !py-1.5 !px-2 w-[9rem]" type="date" min={form.date} bind:value={form.repeatUntil} aria-label="Last day" />
+                  {:else if form.repeatEnd === 'after'}
+                    <span class="flex items-center gap-1.5 text-[13px] text-zinc-400">
+                      <input class="input !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="999" bind:value={form.repeatCount} aria-label="Number of times" />
+                      times
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+            {/if}
             {#if isCreate && calOptions.length > 1}
               <label class="flex items-center gap-2 px-3 py-2">
-                <span class="w-14 shrink-0 text-[13px] text-zinc-400">Calendar</span>
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Calendar</span>
                 <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.calendar_id}>
                   {#each calOptions as c (c.id)}
                     <option value={c.id}>{c.name}</option>
@@ -253,10 +369,17 @@
           </div>
 
           <div class="overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
-            <input class="w-full bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Location" bind:value={form.location} />
+            <div class="flex items-center gap-2 px-3">
+              <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
+              <input class="min-w-0 flex-1 bg-transparent py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Location or address" bind:value={form.location} />
+            </div>
+            {#if mapQuery}{@render mapPreview(mapQuery)}{/if}
             <textarea class="block min-h-20 w-full resize-y border-t border-zinc-800 bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Notes" bind:value={form.description}></textarea>
           </div>
 
+          {#if isRecurring && !repeatEditable && form.repeat !== 'none'}
+            <p class="-mb-2 text-xs text-zinc-500">Repeats {(REPEATS.find((r) => r.id === form.repeat)?.label || 'on a custom schedule').toLowerCase()}. To change the repeat, choose All events.</p>
+          {/if}
           {#if isRecurring}
             <div class="flex items-center gap-2">
               <span class="text-[13px] text-zinc-400">Apply changes to</span>

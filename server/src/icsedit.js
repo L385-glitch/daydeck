@@ -5,7 +5,7 @@
 // into a tree, only the properties Daydeck owns are replaced, and everything
 // else is written back untouched.
 import crypto from 'node:crypto';
-import { parseDateValue, tzParts } from './ics.js';
+import { parseDateValue, tzParts, tzOffsetMinutes, tzInstant } from './ics.js';
 
 // ---------- tree ------------------------------------------------------------------
 
@@ -119,7 +119,7 @@ export function escapeText(v) {
 
 // ---------- dates -----------------------------------------------------------------
 
-function validTz(tz) {
+export function validTz(tz) {
   if (!tz) return false;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
@@ -221,6 +221,125 @@ function cleanCalendar(cal) {
   setProp(cal, 'METHOD', null);
 }
 
+// ---------- repeat rules -----------------------------------------------------------
+
+const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
+const WD = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+/**
+ * Validate a repeat rule from the client: undefined = leave as is, null = no
+ * repeat, else { freq, interval, byday, count, until } (until = YYYY-MM-DD).
+ */
+export function normalizeRepeat(r) {
+  if (r === undefined) return undefined;
+  if (r === null || r === 'none' || r === false) return null;
+  const freq = String(r.freq || '').toUpperCase();
+  if (!FREQS.includes(freq)) throw Object.assign(new Error('Unknown repeat frequency'), { status: 400 });
+  const interval = Math.min(99, Math.max(1, parseInt(r.interval, 10) || 1));
+  const byday = Array.isArray(r.byday) ? r.byday.map((d) => String(d).toUpperCase()).filter((d) => WD.includes(d)) : [];
+  const count = r.count ? Math.min(999, Math.max(1, parseInt(r.count, 10) || 0)) : null;
+  const until = !count && /^\d{4}-\d{2}-\d{2}$/.test(String(r.until || '')) ? String(r.until) : null;
+  return { freq, interval, byday: freq === 'WEEKLY' ? byday : [], count, until };
+}
+
+function rruleLine(rule, style) {
+  let v = `FREQ=${rule.freq}`;
+  if (rule.interval > 1) v += `;INTERVAL=${rule.interval}`;
+  if (rule.byday.length) v += `;BYDAY=${rule.byday.join(',')}`;
+  if (rule.count) v += `;COUNT=${rule.count}`;
+  else if (rule.until) {
+    const [y, m, d] = rule.until.split('-').map(Number);
+    // UNTIL is a DATE for all-day series, otherwise the end of that day as UTC.
+    if (style.kind === 'date') v += `;UNTIL=${rule.until.replace(/-/g, '')}`;
+    else {
+      const ms = style.kind === 'tz' ? tzInstant(y, m, d, 23, 59, 59, style.tzid) : Date.UTC(y, m - 1, d, 23, 59, 59);
+      v += `;UNTIL=${utcStamp(ms)}`;
+    }
+  }
+  return `RRULE:${v}`;
+}
+
+// ---------- VTIMEZONE ---------------------------------------------------------------
+
+const fmtOffset = (min) => `${min < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(min) / 60))}${pad(Math.abs(min) % 60)}`;
+
+function nthWeekdayOfMonth(year, month, jsDow, n) {
+  if (n > 0) {
+    const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    return 1 + ((jsDow - first + 7) % 7) + (n - 1) * 7;
+  }
+  const dim = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const last = new Date(Date.UTC(year, month - 1, dim)).getUTCDay();
+  return dim - ((last - jsDow + 7) % 7);
+}
+
+/**
+ * A VTIMEZONE for an IANA zone, derived from the platform's tz database: the
+ * year's DST transitions become yearly rules (e.g. last Sunday of March).
+ * RFC 5545 requires one for every TZID an object uses.
+ */
+export function vtimezone(tzid, year = new Date().getUTCFullYear()) {
+  const off = (ms) => tzOffsetMinutes(tzid, new Date(ms));
+  const start = Date.UTC(year, 0, 1);
+  const transitions = [];
+  let prev = off(start);
+  for (let day = 1; day <= 366; day++) {
+    const t = start + day * 864e5;
+    const cur = off(t);
+    if (cur === prev) continue;
+    let lo = t - 864e5;
+    let hi = t;
+    while (hi - lo > 60000) {
+      const mid = Math.floor((lo + hi) / 2 / 60000) * 60000;
+      if (off(mid) === prev) lo = mid;
+      else hi = mid;
+    }
+    transitions.push({ at: hi, from: prev, to: cur });
+    prev = cur;
+  }
+  const comp = (name, from, to, dtstart, rrule) => ({
+    name,
+    items: [`DTSTART:${dtstart}`, `TZOFFSETFROM:${fmtOffset(from)}`, `TZOFFSETTO:${fmtOffset(to)}`, ...(rrule ? [rrule] : [])],
+  });
+  const tz = { name: 'VTIMEZONE', items: [`TZID:${tzid}`] };
+  if (!transitions.length) {
+    tz.items.push(comp('STANDARD', prev, prev, '19700101T000000'));
+    return tz;
+  }
+  for (const tr of transitions) {
+    const local = new Date(tr.at + tr.from * 60000); // wall clock before the change
+    const m = local.getUTCMonth() + 1;
+    const d = local.getUTCDate();
+    const dow = local.getUTCDay();
+    const dim = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    const n = d + 7 > dim ? -1 : Math.ceil(d / 7);
+    const d1970 = nthWeekdayOfMonth(1970, m, dow, n);
+    const time = `${pad(local.getUTCHours())}${pad(local.getUTCMinutes())}00`;
+    tz.items.push(
+      comp(tr.to > tr.from ? 'DAYLIGHT' : 'STANDARD', tr.from, tr.to, `1970${pad(m)}${pad(d1970)}T${time}`, `RRULE:FREQ=YEARLY;BYMONTH=${m};BYDAY=${n}${WD[(dow + 6) % 7]}`)
+    );
+  }
+  return tz;
+}
+
+function ensureVtimezone(cal, style) {
+  if (style.kind !== 'tz') return;
+  const has = cal.items.some((c) => typeof c === 'object' && c.name === 'VTIMEZONE' && getProp(c, 'TZID')?.value === style.tzid);
+  if (has) return;
+  const at = cal.items.findIndex((c) => typeof c === 'object');
+  cal.items.splice(at < 0 ? cal.items.length : at, 0, vtimezone(style.tzid));
+}
+
+/** Style for timed values of a new or newly repeating event: the user's zone when known. */
+function userStyle(ev) {
+  return !ev.allDay && validTz(ev.tz) ? { kind: 'tz', tzid: ev.tz } : ev.allDay ? { kind: 'date' } : { kind: 'utc' };
+}
+
+function applyCategories(vevent, categories) {
+  if (!categories?.length) return;
+  setProp(vevent, 'CATEGORIES', `CATEGORIES:${categories.map((c) => escapeText(c)).join(',')}`);
+}
+
 // ---------- public operations -----------------------------------------------------
 
 /** A new calendar object with one VEVENT. Returns { uid, ical }. */
@@ -231,12 +350,16 @@ export function newEventIcs(ev) {
     items: ['VERSION:2.0', 'PRODID:-//Daydeck//Daydeck 1.0//EN', 'CALSCALE:GREGORIAN'],
   };
   const vevent = { name: 'VEVENT', items: [`UID:${uid}`] };
-  applyFields(vevent, ev, { kind: 'utc' });
+  const style = userStyle(ev);
+  applyFields(vevent, ev, style);
+  if (ev.repeat) setProp(vevent, 'RRULE', rruleLine(ev.repeat, style));
+  applyCategories(vevent, ev.categories);
   const now = utcStamp(Date.now());
   setProp(vevent, 'DTSTAMP', `DTSTAMP:${now}`);
   setProp(vevent, 'CREATED', `CREATED:${now}`);
   setProp(vevent, 'LAST-MODIFIED', `LAST-MODIFIED:${now}`);
   setProp(vevent, 'SEQUENCE', 'SEQUENCE:0');
+  ensureVtimezone(cal, style);
   cal.items.push(vevent);
   return { uid, ical: serializeTree(cal) };
 }
@@ -246,7 +369,16 @@ export function editSingle(ical, ev) {
   const cal = parseTree(ical);
   const vevent = masterOf(cal);
   if (!vevent) throw new Error('Stored object has no VEVENT');
-  applyFields(vevent, ev, styleOf(getProp(vevent, 'DTSTART')));
+  let style = styleOf(getProp(vevent, 'DTSTART'));
+  // Becoming a series: write times in the user's zone so it follows DST.
+  if (ev.repeat && !ev.allDay && style.kind !== 'tz' && validTz(ev.tz)) style = { kind: 'tz', tzid: ev.tz };
+  applyFields(vevent, ev, style);
+  if (ev.repeat) {
+    const effective = ev.allDay ? { kind: 'date' } : style.kind === 'date' ? { kind: 'utc' } : style;
+    setProp(vevent, 'RRULE', rruleLine(ev.repeat, effective));
+    ensureVtimezone(cal, effective);
+  }
+  applyCategories(vevent, ev.categories);
   touch(vevent);
   cleanCalendar(cal);
   return serializeTree(cal);
@@ -311,6 +443,16 @@ export function editSeries(ical, recurrenceMs, ev) {
   const delta = ev.startMs - recurrenceMs;
   const duration = ev.endMs - ev.startMs;
   applyFields(master, { ...ev, startMs: masterStart + delta, endMs: masterStart + delta + duration }, style);
+  if (ev.repeat === null) {
+    // No longer repeating: a single event at the edited occurrence's time.
+    for (const name of ['RRULE', 'RDATE', 'EXDATE', 'EXRULE']) setProp(master, name, null);
+    cal.items = cal.items.filter((it) => !(typeof it === 'object' && it.name === 'VEVENT' && it !== master));
+    applyFields(master, ev, style);
+    touch(master);
+    cleanCalendar(cal);
+    return serializeTree(cal);
+  }
+  if (ev.repeat) setProp(master, 'RRULE', rruleLine(ev.repeat, style));
   if (delta !== 0) {
     master.items = master.items.map((it) =>
       typeof it === 'string' && (propName(it) === 'EXDATE' || propName(it) === 'RDATE') ? shiftLine(it, delta) : it

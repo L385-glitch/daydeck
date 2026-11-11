@@ -1,5 +1,10 @@
 import { db } from '../db.js';
 import { applyUpdate, nowIso } from './helpers.js';
+import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../studysync.js';
+
+const castTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
+// Changes that the study entry's calendar event has to follow.
+const EVENT_FIELDS = ['title', 'notes', 'due', 'due_end', 'kind', 'course_id'];
 
 const REPEATS = ['daily', 'weekly', 'monthly'];
 const castRepeat = (v) => (v && REPEATS.includes(String(v)) ? String(v) : null);
@@ -14,6 +19,7 @@ const PATCH_SCHEMA = [
   { col: 'repeat', cast: castRepeat },
   { col: 'kind', cast: castKind },
   { col: 'course_id', cast: (v) => (v ? Number(v) : null) },
+  { col: 'due_end', cast: castTime },
 ];
 
 function sanitize(body) {
@@ -27,6 +33,7 @@ function sanitize(body) {
     kind: castKind(body?.kind),
     source: String(body?.source ?? '').trim().slice(0, 20),
     course_id: body?.course_id ? Number(body.course_id) : null,
+    due_end: castTime(body?.due_end),
   };
 }
 
@@ -54,22 +61,35 @@ function nextDue(repeat, today, due) {
 }
 
 export default async function (app) {
+  // Which CalDAV calendar study entries go to ('auto', 'off' or a calendar id).
+  app.get('/api/study/calendar', () => ({
+    setting: studyCalendarSetting(),
+    calendar: resolveStudyCalendar(),
+    calendars: db.prepare("SELECT id, name, color FROM calendars WHERE kind = 'caldav' AND enabled = 1 ORDER BY id").all(),
+  }));
+  app.put('/api/study/calendar', async (req) => {
+    setStudyCalendar(req.body?.calendar);
+    const added = await backfillStudyTasks();
+    return { setting: studyCalendarSetting(), calendar: resolveStudyCalendar(), added };
+  });
+
   app.get('/api/tasks', (req) => {
     const all = req.query.all === '1';
     const order = 'ORDER BY (due IS NULL) ASC, (CASE WHEN done = 0 THEN 0 ELSE 1 END) ASC, due ASC, priority DESC, id DESC';
     return db.prepare(`SELECT * FROM tasks ${all ? '' : 'WHERE done = 0 '}${order}`).all();
   });
 
-  app.post('/api/tasks', (req, reply) => {
+  app.post('/api/tasks', async (req, reply) => {
     const t = sanitize(req.body);
     if (!t.title) return reply.code(400).send({ error: 'title is required' });
     const r = db
-      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source, course_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source, t.course_id);
-    return db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid);
+      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source, course_id, due_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source, t.course_id, t.due_end);
+    const calendar_error = t.source === 'study' ? await syncStudyTask(Number(r.lastInsertRowid)) : null;
+    return { ...db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid), calendar_error };
   });
 
-  app.patch('/api/tasks/:id', (req, reply) => {
+  app.patch('/api/tasks/:id', async (req, reply) => {
     const id = Number(req.params.id);
     const cur = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     if (!cur) return reply.code(404).send({ error: 'not found' });
@@ -99,10 +119,14 @@ export default async function (app) {
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     const stmt = db.prepare(`UPDATE tasks SET ${set} WHERE id = ?`);
     stmt.run(...Object.values(fields), id);
-    return db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+    const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+    const touchesEvent = EVENT_FIELDS.some((c) => c in fields && fields[c] !== cur[c]);
+    const calendar_error = touchesEvent && (updated.source === 'study' || updated.caldav_href) ? await syncStudyTask(updated) : null;
+    return { ...db.prepare('SELECT * FROM tasks WHERE id = ?').get(id), calendar_error };
   });
 
-  app.delete('/api/tasks/:id', (req, reply) => {
+  app.delete('/api/tasks/:id', async (req, reply) => {
+    await unlinkStudyTask(db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(req.params.id)));
     const r = db.prepare('DELETE FROM tasks WHERE id = ?').run(Number(req.params.id));
     if (!r.changes) return reply.code(404).send({ error: 'not found' });
     return { ok: true };

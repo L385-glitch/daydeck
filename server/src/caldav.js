@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
-import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence } from './icsedit.js';
+import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence, normalizeRepeat } from './icsedit.js';
 
 const TIMEOUT_MS = 30000;
 const XMLNS_D = 'DAV:';
@@ -503,10 +503,10 @@ export function rebuildFromItems(cal) {
   );
   const getByStart = db.prepare('SELECT id FROM events WHERE calendar_id = ? AND uid = ? AND start = ?');
   const updRow = db.prepare(
-    'UPDATE events SET title = ?, description = ?, location = ?, start = ?, end = ?, all_day = ?, href = ?, readonly = 0, recurring = ?, recurrence_id = ? WHERE id = ?'
+    'UPDATE events SET title = ?, description = ?, location = ?, start = ?, end = ?, all_day = ?, href = ?, readonly = 0, recurring = ?, recurrence_id = ?, rrule = ? WHERE id = ?'
   );
   const insRow = db.prepare(
-    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly, recurring, recurrence_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly, recurring, recurrence_id, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
   );
   const tx = db.transaction(() => {
     const keep = new Set(); // row ids still present on the server
@@ -517,7 +517,9 @@ export function rebuildFromItems(cal) {
       } catch {
         continue;
       }
+      const seriesRule = new Map(parsed.filter((e) => e.rruleRaw && !e.recurrenceId).map((e) => [e.uid, e.rruleRaw]));
       for (const ev of parsed) {
+        const rr = seriesRule.get(ev.uid) || null;
         // Part of a series: an expanded occurrence or a modified one (RECURRENCE-ID).
         const recurring = !!(ev.rrule && ev.rrule.freq) || !!ev.recurrenceId;
         const occs = ev.rrule && ev.rrule.freq && !ev.recurrenceId ? expandEvents([ev], W0, W1) : [ev];
@@ -527,9 +529,9 @@ export function rebuildFromItems(cal) {
           if (existing && keep.has(existing.id)) continue; // same event listed twice
           if (existing) {
             keep.add(existing.id);
-            updRow.run(o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, existing.id);
+            updRow.run(o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null, existing.id);
           } else {
-            const info = insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid);
+            const info = insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null);
             keep.add(Number(info.lastInsertRowid));
           }
         }
@@ -591,6 +593,8 @@ function normalizeEventInput(body) {
     if (Number.isNaN(endMs)) throw davError(400, 'End time is required');
     if (endMs <= startMs) throw davError(400, 'End must be after start');
   }
+  const repeat = normalizeRepeat(body.repeat);
+  if (repeat?.until && Date.parse(`${repeat.until}T23:59:59Z`) < startMs) throw davError(400, 'The repeat must end after the first event');
   return {
     title,
     allDay,
@@ -598,6 +602,9 @@ function normalizeEventInput(body) {
     endMs,
     description: String(body.description || '').trim(),
     location: String(body.location || '').trim(),
+    repeat,
+    tz: String(body.tz || setting('user_tz') || '').trim() || null,
+    categories: Array.isArray(body.categories) ? body.categories.map(String) : null,
   };
 }
 
@@ -661,6 +668,9 @@ export async function updateEvent(eventId, body) {
   const { row, cal, item } = loadEventForWrite(eventId);
   const ev = normalizeEventInput({ ...body, title: body.title !== undefined ? body.title : row.title });
   let ical;
+  if (row.recurring && ev.repeat !== undefined && body.scope !== 'all') {
+    throw davError(400, 'To change how an event repeats, choose "All events"');
+  }
   if (!row.recurring) ical = editSingle(item.ical, ev);
   else if (body.scope === 'all') ical = editSeries(item.ical, Date.parse(row.recurrence_id), ev);
   else ical = editOccurrence(item.ical, Date.parse(row.recurrence_id), ev);
@@ -690,4 +700,31 @@ export async function deleteEvent(eventId, scope = 'this') {
   }
   storeItem(cal, row.href, null);
   return { ok: true };
+}
+
+// ---------- direct access by object (used by the study sync) -------------------------
+
+/** Create an event in a calendar; returns its href. */
+export async function createEventIn(calendarId, body) {
+  return (await createEvent(calendarId, body)).href;
+}
+
+/** Replace the fields of a non-recurring event addressed by its href. */
+export async function updateEventAt(calendarId, href, body) {
+  const cal = requireEditable(calendarId);
+  const item = itemStmt.get(cal.id, href);
+  if (!item) throw davError(404, 'Event no longer exists on the calendar');
+  const ical = editSingle(item.ical, normalizeEventInput(body));
+  const put = await guardedWrite(cal, 'PUT', href, ical, item.etag);
+  if (!(put.res.status === 204 || put.res.status === 201 || put.res.status === 200)) throw davError(502, `Update failed: HTTP ${put.res.status}`);
+  storeItem(cal, href, ical, put.res.headers.get('etag'));
+}
+
+/** Delete an event addressed by its href (gone already is fine). */
+export async function deleteEventAt(calendarId, href) {
+  const cal = requireEditable(calendarId);
+  const item = itemStmt.get(cal.id, href);
+  const del = await guardedWrite(cal, 'DELETE', href, undefined, item?.etag);
+  if (!(del.res.status === 204 || del.res.status === 200 || del.res.status === 404)) throw davError(502, `Delete failed: HTTP ${del.res.status}`);
+  storeItem(cal, href, null);
 }

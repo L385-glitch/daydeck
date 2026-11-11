@@ -17,7 +17,8 @@ async function check() {
   if (busy || document.hidden) return;
   busy = true;
   try {
-    const res = await fetch('/api/calendar/live', { cache: 'no-store' });
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const res = await fetch(`/api/calendar/live?tz=${encodeURIComponent(tz)}`, { cache: 'no-store' });
     if (!res.ok) return;
     const { version: v } = await res.json();
     if (version !== null && v !== version) for (const fn of subs) fn();

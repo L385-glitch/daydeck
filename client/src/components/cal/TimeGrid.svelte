@@ -15,6 +15,9 @@
     onCreate = null, // ({ date, time }) => void
     onDay = null, // (iso) => void — click on a day header
     dayExtra = null, // snippet(iso) rendered in the day header, e.g. weather
+    range = null, // [startHour, endHour] to show only part of the day
+    fit = false, // stretch the hours to the available height (no vertical scroll)
+    cornerLabel = '', // text in the top-left corner, e.g. "KW 46"
   } = $props();
 
   const GUT = $derived(compact ? 38 : 52);
@@ -39,15 +42,47 @@
 
   const cols = $derived(`${GUT}px repeat(${days.length}, minmax(${minCol}px, 1fr))`);
   const nowMin = $derived(new Date(nowMs).getHours() * 60 + new Date(nowMs).getMinutes());
-  const px = (min) => (min / 60) * hourHeight;
+  const startH = $derived(range ? range[0] : 0);
+  const endH = $derived(range ? range[1] : 24);
+  let viewH = $state(0);
+  let headH = $state(0);
+  // Fitted: the hours share the height left under the header (within reason).
+  const hourPx = $derived(fit && viewH ? Math.max(12, Math.min(72, (viewH - headH - 4) / (endH - startH))) : hourHeight);
+  // Tight hours: label every second one so the labels don't collide.
+  const labelEvery = $derived(hourPx < 17 ? 2 : 1);
+  const px = (min) => ((min - startH * 60) / 60) * hourPx; // position from the top
+  const len = (min) => (min / 60) * hourPx; // height of a duration
+  const nowShown = $derived(days.includes(today) && nowMin >= startH * 60 && nowMin <= endH * 60);
+  // Events clipped to the visible hours.
+  const visibleColumns = $derived(
+    columns.map((c) => ({
+      ...c,
+      items: c.items
+        .map((it) => {
+          const top = Math.max(it.top, startH * 60);
+          const bottom = Math.min(it.top + it.height, endH * 60);
+          return bottom > top ? { ...it, top, height: bottom - top } : null;
+        })
+        .filter(Boolean),
+    }))
+  );
 
   // Scroll to something useful once per set of days: now (today shown), else
   // the first event, else 8:00.
   let scroller = $state(null);
   let scrolledFor = '';
   $effect(() => {
-    const key = days.join();
+    const key = `${days.join()}:${minCol}`;
     if (!scroller || scrolledFor === key) return;
+    if (minCol) {
+      // Narrow: bring today's column into view sideways.
+      const cell = scroller.querySelector(`[data-day="${today}"]`);
+      if (cell) scroller.scrollLeft = Math.max(0, cell.offsetLeft - GUT);
+    }
+    if (fit || range) {
+      scrolledFor = key;
+      return;
+    }
     const firstTop = Math.min(...columns.flatMap((c) => c.items.map((i) => i.top)), Infinity);
     if (!events.length && !days.includes(today)) return; // wait for data
     const target = days.includes(today) ? nowMin - 90 : firstTop < Infinity ? firstTop - 30 : 8 * 60;
@@ -58,7 +93,7 @@
   function createAt(e, iso) {
     if (!onCreate) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const min = Math.max(0, Math.min(23 * 60 + 30, Math.floor(((e.clientY - rect.top) / hourHeight) * 2) * 30));
+    const min = Math.max(0, Math.min(23 * 60 + 30, startH * 60 + Math.floor(((e.clientY - rect.top) / hourPx) * 2) * 30));
     onCreate({ date: iso, time: `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` });
   }
 
@@ -69,16 +104,17 @@
   const timeRange = (ev) => `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
 </script>
 
-<div bind:this={scroller} class="relative h-full min-h-0 overflow-auto overscroll-contain">
+<div bind:this={scroller} bind:clientHeight={viewH} class="relative h-full min-h-0 overflow-auto overscroll-contain">
   <div class="min-w-fit">
     <!-- day headers + all-day bars stay put while the hours scroll -->
-    <div class="sticky top-0 z-20" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
+    <div class="sticky top-0 z-20" bind:clientHeight={headH} style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
       <div class="grid" style="grid-template-columns: {cols}">
-        <div></div>
+        <div class="sticky left-0 z-10 flex items-center justify-end whitespace-nowrap pb-1.5 pr-1 text-[10px] tabular-nums text-zinc-500" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{cornerLabel}</div>
         {#each days as iso (iso)}
           {@const isToday = iso === today}
           <button
             type="button"
+            data-day={iso}
             class="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5 text-left {onDay ? 'cursor-pointer' : 'cursor-default'} {days.length === 1 || dayExtra ? '' : 'justify-center'}"
             onclick={() => onDay?.(iso)}
             tabindex={onDay ? 0 : -1}
@@ -94,7 +130,7 @@
 
       {#if laneCount > 0}
         <div class="grid border-b border-zinc-800 pb-1" style="grid-template-columns: {cols}; grid-auto-rows: {BAR_H}px; row-gap: 2px;">
-          <div class="self-center pr-2 text-right text-[10px] text-zinc-500" style="grid-row: 1;">{compact ? '' : 'all-day'}</div>
+          <div class="sticky left-0 z-10 self-stretch pr-2 text-right text-[10px] leading-[20px] text-zinc-500" style="grid-column: 1; grid-row: 1 / span {Math.max(1, shownLanes + (laneCount > shownLanes || barsOpen ? 1 : 0))}; background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{compact ? '' : 'all-day'}</div>
           {#each bars.filter((b) => b.lane < shownLanes) as b (b.ev.id ?? b.ev.uid + b.ev.start)}
             <button
               type="button"
@@ -123,16 +159,16 @@
     </div>
 
     <!-- hours -->
-    <div class="relative grid" style="grid-template-columns: {cols}; height: {px(24 * 60)}px;">
-      <div class="relative">
-        {#each Array.from({ length: 23 }, (_, i) => i + 1) as h (h)}
+    <div class="relative grid" style="grid-template-columns: {cols}; height: {px(endH * 60)}px;">
+      <div class="sticky left-0 z-10" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
+        {#each Array.from({ length: endH - startH }, (_, i) => startH + i).filter((h) => h > startH && (h - startH) % labelEvery === 0) as h (h)}
           <span
             class="absolute right-2 -translate-y-1/2 tabular-nums text-zinc-500 {compact ? 'text-[10px]' : 'text-[11px]'}"
-            style="top: {h * hourHeight}px"
-            class:invisible={days.includes(today) && Math.abs(h * 60 - nowMin) < 14}
+            style="top: {px(h * 60)}px"
+            class:invisible={nowShown && Math.abs(h * 60 - nowMin) < 14}
           >{String(h).padStart(2, '0')}:00</span>
         {/each}
-        {#if days.includes(today)}
+        {#if nowShown}
           <span
             class="absolute right-1 z-10 -translate-y-1/2 rounded bg-today px-1 tabular-nums font-semibold text-white {compact ? 'text-[10px]' : 'text-[11px]'}"
             style="top: {px(nowMin)}px"
@@ -140,7 +176,7 @@
         {/if}
       </div>
 
-      {#each columns as col (col.iso)}
+      {#each visibleColumns as col (col.iso)}
         <!-- Clicking an empty slot creates an event there (the New event button covers keyboards). -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
@@ -148,11 +184,11 @@
           tabindex="-1"
           aria-label="New event on {col.iso}"
           class="relative border-l border-zinc-800/70 {onCreate ? 'cursor-cell' : ''} {isWeekend(col.iso) && days.length > 1 ? 'bg-zinc-800/15' : ''}"
-          style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourHeight}px;"
+          style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourPx}px;"
           onclick={(e) => createAt(e, col.iso)}
         >
           {#each col.items as it (it.ev.id ?? it.ev.uid + it.ev.start)}
-            {@const h = px(it.height)}
+            {@const h = Math.max(len(it.height), 19)}
             {@const past = new Date(it.ev.end).getTime() < nowMs}
             <button
               type="button"
@@ -179,7 +215,7 @@
             </button>
           {/each}
 
-          {#if col.iso === today}
+          {#if col.iso === today && nowShown}
             <div class="pointer-events-none absolute inset-x-0 z-10" style="top: {px(nowMin)}px">
               <div class="h-[2px] -translate-y-1/2 bg-today"></div>
               <div class="absolute -left-[5px] top-0 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-today"></div>
