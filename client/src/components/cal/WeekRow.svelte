@@ -2,8 +2,9 @@
   // One week of a month-style grid: multi-day events as bars across the days,
   // timed events as "● title  09:00" lines, and as many lines as the cell's
   // height allows before "+N more". Used by the month view and the Week widget.
-  import { layoutBars, dayItems, evColor } from '../../lib/calLayout.js';
+  import { layoutBars, dayItems, evColor, dayDiff, eventDays } from '../../lib/calLayout.js';
   import { fmtTime } from '../../lib/util.js';
+  import { dragMove } from '../../lib/dragMove.js';
 
   let {
     days, // [{ iso, date, inMonth? }] × 7
@@ -15,7 +16,42 @@
     onSelect = null, // (iso) => void
     onOpen = null, // (ev) => void
     onCreate = null, // (iso) => void — double-click
+    onMove = null, // (ev, { days }) => void — an event was dropped on another day
+    dropDay = null, // day highlighted as the drop target (shared across rows)
+    onDragOver = null, // (iso | null) => void
   } = $props();
+
+  // ---- drag to another day --------------------------------------------------------
+  const keyOf = (ev) => ev.id ?? ev.uid + ev.start;
+  const canMove = (ev) => !!onMove && ev.calendar_kind === 'caldav' && !ev.readonly;
+  let drag = $state(null); // { key, ev, dx, dy }
+  const dayAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-day]')?.getAttribute('data-day') || null;
+  const dragOpts = (ev) => ({
+    enabled: canMove(ev),
+    onStart: () => (drag = { key: keyOf(ev), ev, dx: 0, dy: 0 }),
+    onMove: ({ dx, dy, x, y }) => {
+      // The day it was grabbed on (a long bar can be grabbed in any week).
+      const from = drag.from || dayAt(x - dx, y - dy) || eventDays(ev).first;
+      drag = { ...drag, dx, dy, from };
+      onDragOver?.(dayAt(x, y));
+    },
+    onEnd: ({ x, y }) => {
+      const target = dayAt(x, y);
+      const from = drag?.from || eventDays(ev).first;
+      drag = null;
+      onDragOver?.(null);
+      if (target) {
+        const days = dayDiff(from, target);
+        if (days) onMove(ev, { days });
+      }
+    },
+    onCancel: () => {
+      drag = null;
+      onDragOver?.(null);
+    },
+  });
+  const dragStyle = (ev) =>
+    drag && drag.key === keyOf(ev) ? `transform: translate(${drag.dx}px, ${drag.dy}px); z-index: 30; pointer-events: none; opacity: 0.9;` : '';
 
   const LINE = 19;
   const HEAD = $derived(dots ? 30 : 28);
@@ -71,7 +107,8 @@
     {@const isSel = d.iso === selected}
     {@const p = plan.days[i]}
     <div
-      class="@container relative min-w-0 border-zinc-800/70 {i > 0 ? 'border-l' : ''} {d.inMonth === false ? 'bg-zinc-950/35' : ''} {isSel && !dots ? 'bg-indigo-500/[0.07]' : ''}"
+      data-day={d.iso}
+      class="@container relative min-w-0 border-zinc-800/70 {i > 0 ? 'border-l' : ''} {d.inMonth === false ? 'bg-zinc-950/35' : ''} {isSel && !dots ? 'bg-indigo-500/[0.07]' : ''} {dropDay === d.iso ? '!bg-indigo-500/20 ring-2 ring-inset ring-indigo-500/60' : ''}"
     >
       <button
         type="button"
@@ -109,8 +146,9 @@
             <button
               type="button"
               class="relative z-[1] flex w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[11.5px] hover:bg-zinc-800/70"
-              style="height: {LINE}px"
+              style="height: {LINE}px; {dragStyle(ev)}"
               title="{fmtTime(ev.start)} {ev.title}"
+              use:dragMove={dragOpts(ev)}
               onclick={() => onOpen?.(ev)}
             >
               <span class="ev-dot h-1.5 w-1.5 shrink-0 rounded-full" style="--ev: {evColor(ev)}"></span>
@@ -136,8 +174,9 @@
       <button
         type="button"
         class="ev-bar absolute z-[2] truncate px-1.5 text-left text-[11px] font-medium {b.clipStart ? 'rounded-l-none' : 'rounded-l-md'} {b.clipEnd ? 'rounded-r-none' : 'rounded-r-md'}"
-        style="--ev: {evColor(b.ev)}; top: {HEAD + b.lane * LINE + 1}px; height: {LINE - 2}px; line-height: {LINE - 2}px; left: calc({(b.start / 7) * 100}% + {b.clipStart ? 0 : 3}px); width: calc({(b.span / 7) * 100}% - {(b.clipStart ? 0 : 3) + (b.clipEnd ? 0 : 3)}px);"
+        style="--ev: {evColor(b.ev)}; top: {HEAD + b.lane * LINE + 1}px; height: {LINE - 2}px; line-height: {LINE - 2}px; left: calc({(b.start / 7) * 100}% + {b.clipStart ? 0 : 3}px); width: calc({(b.span / 7) * 100}% - {(b.clipStart ? 0 : 3) + (b.clipEnd ? 0 : 3)}px); {dragStyle(b.ev)}"
         title={b.ev.title}
+        use:dragMove={dragOpts(b.ev)}
         onclick={() => onOpen?.(b.ev)}
       >{b.ev.title}</button>
     {/each}

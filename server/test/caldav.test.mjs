@@ -391,6 +391,21 @@ await t('custom cycles: every 3 days; every 2 weeks on Tue and Thu', async () =>
   for (const t2 of ['Water plants', 'Tutorial']) await dav.deleteEvent(rows().find((x) => x.title === t2).id, 'all');
 });
 
+await t('event colour: set on create, kept on other edits, removed with null', async () => {
+  const s0 = Date.parse(new Date(base + 5 * DAY).toISOString().slice(0, 10) + 'T12:00:00Z');
+  const { href } = await dav.createEvent(cal.id, { title: 'Lunch', start: new Date(s0).toISOString(), end: new Date(s0 + 3600000).toISOString(), color: 'tomato' });
+  assert.match(icsOf(href), /COLOR:tomato/);
+  let row = rows().find((x) => x.title === 'Lunch');
+  assert.equal(row.color, 'tomato');
+  await dav.updateEvent(row.id, { title: 'Lunch with Mara', start: row.start, end: row.end });
+  assert.match(icsOf(href), /COLOR:tomato/, 'not sending a colour keeps it');
+  row = rows().find((x) => x.title === 'Lunch with Mara');
+  await dav.updateEvent(row.id, { title: row.title, start: row.start, end: row.end, color: null });
+  assert.doesNotMatch(icsOf(href), /COLOR:/);
+  await assert.rejects(dav.updateEvent(row.id, { title: row.title, start: row.start, end: row.end, color: 'url(x)' }), (e) => e.status === 400);
+  await dav.deleteEvent(row.id);
+});
+
 console.log('study entries');
 const task = (fields) => {
   const r = db.prepare("INSERT INTO tasks (title, due, due_end, kind, source, course_id) VALUES (?, ?, ?, ?, 'study', ?)").run(fields.title, fields.due ?? null, fields.due_end ?? null, fields.kind || 'task', fields.course_id ?? null);

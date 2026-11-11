@@ -85,7 +85,6 @@
   });
 
   const Current = NAV.find((n) => n.id === page) || NAV[0];
-  const wide = $derived(sidebarMin && page === 'today'); // desktop only (md: classes)
 
   // ---------- connection status + offline write queue ----------
   let online = $state(navigator.onLine);
@@ -169,11 +168,11 @@
       </div>
     {/if}
 
-    <!-- Minimized sidebar: the Today grid uses (almost) the whole window. -->
+    <!-- Pages use the whole window, with slim margins on desktop. -->
     <main
-      class="flex-1 w-full mx-auto {wide ? 'max-w-[calc(50%_+_36rem)] md:max-w-none' : 'max-w-[calc(50%_+_36rem)]'} {navMode === 'sidebar'
-        ? `p-4 ${wide ? 'md:px-4 md:py-5' : 'md:p-8'}`
-        : `p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] ${wide ? 'md:px-4 md:py-5' : 'md:p-8'}`}"
+      class="flex-1 w-full min-w-0 {navMode === 'sidebar'
+        ? 'p-4 md:px-5 md:py-5'
+        : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] md:px-5 md:py-5'}"
     >
       {#key `${page}:${syncSeq}:${day}`}
         {#if page === 'today'}

@@ -86,7 +86,7 @@
   }
 </script>
 
-<div class="max-w-3xl">
+<div>
   <header class="flex items-center justify-between mb-6">
     <div>
       <h1 class="text-xl font-semibold text-zinc-100">Routines</h1>

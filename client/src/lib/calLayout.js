@@ -137,5 +137,8 @@ export function untilLabel(ev, nowMs) {
   return m >= 15 && h < 3 ? `in ${h} h ${m} min` : `in ${h} h`;
 }
 
-/** Calendar colour with a fallback. */
-export const evColor = (ev) => ev.calendar_color || '#818cf8';
+/** The event's own colour if it has one, else its calendar's. */
+export const evColor = (ev) => ev.color || ev.calendar_color || '#818cf8';
+
+/** Colours an event can have (CSS names, stored as the iCalendar COLOR property). */
+export const EVENT_COLORS = ['crimson', 'tomato', 'darkorange', 'gold', 'yellowgreen', 'mediumseagreen', 'lightseagreen', 'dodgerblue', 'slateblue', 'mediumorchid', 'hotpink', 'slategray'];

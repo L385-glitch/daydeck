@@ -503,10 +503,10 @@ export function rebuildFromItems(cal) {
   );
   const getByStart = db.prepare('SELECT id FROM events WHERE calendar_id = ? AND uid = ? AND start = ?');
   const updRow = db.prepare(
-    'UPDATE events SET title = ?, description = ?, location = ?, start = ?, end = ?, all_day = ?, href = ?, readonly = 0, recurring = ?, recurrence_id = ?, rrule = ? WHERE id = ?'
+    'UPDATE events SET title = ?, description = ?, location = ?, start = ?, end = ?, all_day = ?, href = ?, readonly = 0, recurring = ?, recurrence_id = ?, rrule = ?, color = ? WHERE id = ?'
   );
   const insRow = db.prepare(
-    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly, recurring, recurrence_id, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
+    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly, recurring, recurrence_id, rrule, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
   );
   const tx = db.transaction(() => {
     const keep = new Set(); // row ids still present on the server
@@ -529,9 +529,9 @@ export function rebuildFromItems(cal) {
           if (existing && keep.has(existing.id)) continue; // same event listed twice
           if (existing) {
             keep.add(existing.id);
-            updRow.run(o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null, existing.id);
+            updRow.run(o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null, o.color || null, existing.id);
           } else {
-            const info = insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null);
+            const info = insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, recurring ? rr : null, o.color || null);
             keep.add(Number(info.lastInsertRowid));
           }
         }
@@ -569,6 +569,18 @@ function requireEditable(calendarId) {
 
 const DAY = 86400000;
 
+// Event colours offered by Daydeck (CSS names, as RFC 7986 COLOR requires).
+export const EVENT_COLORS = ['crimson', 'tomato', 'darkorange', 'gold', 'yellowgreen', 'mediumseagreen', 'lightseagreen', 'dodgerblue', 'slateblue', 'mediumorchid', 'hotpink', 'slategray'];
+
+/** undefined = leave as is, null = use the calendar's colour, else a known colour name. */
+function normalizeColor(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const c = String(v).trim().toLowerCase();
+  if (!EVENT_COLORS.includes(c)) throw davError(400, 'Unknown event colour');
+  return c;
+}
+
 /**
  * Validate the dialog's fields. Timed start/end are UTC ISO instants; all-day
  * start/end are YYYY-MM-DD with an inclusive end day. Returns ms values.
@@ -605,6 +617,7 @@ function normalizeEventInput(body) {
     repeat,
     tz: String(body.tz || setting('user_tz') || '').trim() || null,
     categories: Array.isArray(body.categories) ? body.categories.map(String) : null,
+    color: normalizeColor(body.color),
   };
 }
 

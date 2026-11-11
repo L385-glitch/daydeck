@@ -18,7 +18,7 @@
   load();
 </script>
 
-<div class="max-w-2xl">
+<div>
   <header class="mb-6">
     <h1 class="text-xl font-semibold text-zinc-100">Health</h1>
     <p class="mt-1 text-sm text-zinc-500">Your nutrition at a glance — live from KalTrack.</p>

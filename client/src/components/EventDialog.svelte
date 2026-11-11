@@ -1,6 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { EVENT_COLORS } from '../lib/calLayout.js';
 
   // Event create/edit dialog. mode 'create' requires calendar selection;
   // recurring CalDAV events ask whether a change applies to this occurrence or
@@ -88,6 +89,7 @@
       f.repeat === 'custom' ? [f.cFreq, Number(f.cInterval), f.cFreq === 'weekly' ? f.cDays.join() : ''] : '',
     ]);
   let initialRepeat = '';
+  let initialColor = '';
 
   function repeatBody() {
     if (form.repeat === 'none') return null;
@@ -162,6 +164,7 @@
         location: ev.location || '',
         description: ev.description || '',
         calendar_id: ev.calendar_id,
+        color: ev.color || '',
         ...parseRrule(ev.rrule, allDay ? utcDate(ev.start) : s.date),
       };
     } else {
@@ -176,11 +179,13 @@
         location: '',
         description: '',
         calendar_id: selectable.length ? selectable[0].id : null,
+        color: '',
         ...parseRrule(null, defaultDate || localToday()),
       };
     }
     // Read the plain object, not `form`: reading form here would re-run this effect on every edit.
     initialRepeat = repeatKey(f);
+    initialColor = f.color;
     form = f;
   });
 
@@ -206,6 +211,7 @@
         location: form.location,
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
+      if (form.color !== initialColor) body.color = form.color || null;
       if (repeatEditable && repeatKey(form) !== initialRepeat) {
         const r = repeatBody();
         if (r !== undefined) body.repeat = r;
@@ -322,7 +328,7 @@
   >
     <div class="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-zinc-900 shadow-2xl ring-1 ring-zinc-800 sm:max-w-[440px] sm:rounded-2xl">
       <div class="flex items-start gap-3 px-5 pt-4">
-        <span class="ev-dot mt-2.5 h-3 w-3 shrink-0 rounded-full" style="--ev: {selectedCal?.color || '#818cf8'}"></span>
+        <span class="ev-dot mt-2.5 h-3 w-3 shrink-0 rounded-full" style="--ev: {(editable && form.color) || (!editable && event?.color) || selectedCal?.color || '#818cf8'}"></span>
         {#if editable}
           <!-- svelte-ignore a11y_autofocus -->
           <input
@@ -429,6 +435,33 @@
                 </div>
               {/if}
             {/if}
+            <div class="flex items-center gap-2 px-3 py-2">
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Colour</span>
+              <div class="ml-auto flex flex-wrap justify-end gap-1.5" role="radiogroup" aria-label="Event colour">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!form.color}
+                  title="Calendar colour"
+                  aria-label="Calendar colour"
+                  class="grid h-5 w-5 place-items-center rounded-full ring-2 ring-offset-2 ring-offset-zinc-900 {!form.color ? 'ring-zinc-200' : 'ring-transparent'}"
+                  style="background: {selectedCal?.color || '#818cf8'}"
+                  onclick={() => (form.color = '')}
+                ><svg viewBox="0 0 12 12" class="h-2.5 w-2.5 text-white/90" aria-hidden="true"><path d="M3 9 9 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg></button>
+                {#each EVENT_COLORS as c (c)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={form.color === c}
+                    aria-label={c}
+                    title={c}
+                    class="h-5 w-5 rounded-full ring-2 ring-offset-2 ring-offset-zinc-900 {form.color === c ? 'ring-zinc-200' : 'ring-transparent hover:ring-zinc-600'}"
+                    style="background: {c}"
+                    onclick={() => (form.color = c)}
+                  ></button>
+                {/each}
+              </div>
+            </div>
             {#if isCreate && calOptions.length > 1}
               <label class="flex items-center gap-2 px-3 py-2">
                 <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Calendar</span>

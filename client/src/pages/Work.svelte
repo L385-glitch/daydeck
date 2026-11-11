@@ -212,7 +212,7 @@
   }
 </script>
 
-<div class="max-w-2xl">
+<div>
   <header class="flex items-start justify-between gap-3 mb-6">
     <div>
       <h1 class="text-xl font-semibold text-zinc-100">Work</h1>

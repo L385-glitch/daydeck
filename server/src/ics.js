@@ -319,7 +319,9 @@ function finalizeEvent(props) {
   const cancelled = props.STATUS ? /^CANCELLED$/i.test(String(props.STATUS.value).trim()) : false;
 
   const rruleRaw = props.RRULE ? String(props.RRULE.value).trim() : null;
-  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, rruleRaw, exdates, recurrenceId, cancelled };
+  // RFC 7986 COLOR: a CSS colour name set on this event (overrides the calendar's).
+  const color = props.COLOR ? String(props.COLOR.value).trim().toLowerCase() : null;
+  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, rruleRaw, color, exdates, recurrenceId, cancelled };
 }
 
 /**

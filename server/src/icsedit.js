@@ -191,6 +191,7 @@ function applyFields(vevent, ev, timedStyle) {
   setProp(vevent, 'SUMMARY', `SUMMARY:${escapeText(ev.title)}`);
   setProp(vevent, 'DESCRIPTION', ev.description ? `DESCRIPTION:${escapeText(ev.description)}` : null);
   setProp(vevent, 'LOCATION', ev.location ? `LOCATION:${escapeText(ev.location)}` : null);
+  if (ev.color !== undefined) setProp(vevent, 'COLOR', ev.color ? `COLOR:${ev.color}` : null);
 }
 
 function touch(vevent) {
