@@ -141,8 +141,12 @@
       </div>
 
       {#each columns as col (col.iso)}
-        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+        <!-- Clicking an empty slot creates an event there (the New event button covers keyboards). -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
+          role="button"
+          tabindex="-1"
+          aria-label="New event on {col.iso}"
           class="relative border-l border-zinc-800/70 {onCreate ? 'cursor-cell' : ''} {isWeekend(col.iso) && days.length > 1 ? 'bg-zinc-800/15' : ''}"
           style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourHeight}px;"
           onclick={(e) => createAt(e, col.iso)}
