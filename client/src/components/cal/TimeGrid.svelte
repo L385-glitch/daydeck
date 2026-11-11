@@ -32,14 +32,19 @@
     const rects = [...scroller.querySelectorAll(sel)].map((el) => el.getBoundingClientRect());
     drag = { key: keyOf(ev), ev, kind, col, rects, days: 0, minutes: 0, offX: 0, offY: 0 };
   }
-  function moveDrag({ x, dy }) {
+  const colAt = (r, x) => {
+    const i = r.findIndex((b) => x >= b.left && x < b.right);
+    return i >= 0 ? i : x < r[0].left ? 0 : r.length - 1;
+  };
+  function moveDrag({ x, dx, dy }) {
     if (!drag) return;
     const r = drag.rects;
-    let i = r.findIndex((b) => x >= b.left && x < b.right);
-    if (i < 0) i = x < r[0].left ? 0 : r.length - 1;
-    const days = i - drag.col;
+    // Measure from the column it was grabbed in (a long bar spans several).
+    if (drag.from === undefined) drag.from = colAt(r, x - dx);
+    const i = colAt(r, x);
+    const days = i - drag.from;
     const minutes = drag.kind === 'bar' ? 0 : Math.round(((dy / hourPx) * 60) / 15) * 15;
-    drag = { ...drag, days, minutes, offX: r[i].left - r[drag.col].left, offY: len(minutes) };
+    drag = { ...drag, days, minutes, offX: r[i].left - r[drag.from].left, offY: len(minutes) };
   }
   function endDrag() {
     const d = drag;
