@@ -41,7 +41,12 @@ export default async function (app) {
     if (!caldavAccount().configured && (!url || !user || !token)) {
       return reply.code(400).send({ error: 'URL, user and app token are required' });
     }
-    return saveCaldavAccount({ url, user, token: token || undefined });
+    return saveCaldavAccount({
+      url,
+      user,
+      token: token || undefined,
+      insecure: body.insecure === undefined ? undefined : !!body.insecure,
+    });
   });
 
   app.delete('/api/caldav', () => removeCaldavAccount());

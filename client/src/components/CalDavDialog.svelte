@@ -6,7 +6,7 @@
   let { open = $bindable(false), onsaved = () => {} } = $props();
 
   let status = $state(null);
-  let form = $state({ url: '', user: '', token: '' });
+  let form = $state({ url: '', user: '', token: '', insecure: false });
   let saving = $state(false);
   let error = $state('');
   let info = $state('');
@@ -14,7 +14,7 @@
   async function load() {
     try {
       status = await api.get('/api/caldav');
-      form = { url: status.url || '', user: status.user || '', token: '' };
+      form = { url: status.url || '', user: status.user || '', token: '', insecure: !!status.insecure };
     } catch (e) {
       error = e.message;
     }
@@ -33,7 +33,7 @@
     error = '';
     info = '';
     try {
-      const body = { url: form.url.trim(), user: form.user.trim() };
+      const body = { url: form.url.trim(), user: form.user.trim(), insecure: !!form.insecure };
       if (form.token.trim()) body.token = form.token.trim();
       await api.put('/api/caldav', body);
       const res = await api.post('/api/caldav/discover');
@@ -106,6 +106,10 @@
         <label class="block text-[11px] text-zinc-500 space-y-1">
           App token{status?.configured ? ' (leave empty to keep current)' : ''}
           <input class="input" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
+        </label>
+        <label class="flex items-center gap-2 text-[11px] text-zinc-500">
+          <input type="checkbox" class="accent-indigo-500" checked={!!status?.insecure} onchange={(e) => (form.insecure = e.target.checked)} />
+          <span>Allow self-signed certificate <span class="text-zinc-600">(insecure TLS — for homelab certs)</span></span>
         </label>
         {#if error}<p class="text-xs text-red-400">{error}</p>{/if}
         {#if info}<p class="text-xs text-emerald-400">{info}</p>{/if}

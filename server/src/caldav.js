@@ -21,15 +21,49 @@ function authHeaders(extra = {}) {
   return headers;
 }
 
-async function dav(method, url, body, headers = {}) {
-  const res = await fetch(url, {
-    method,
-    headers: authHeaders(headers),
-    body,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+// Raw http/https transport (instead of fetch) so a self-signed server cert
+// can be accepted on demand via the caldav_insecure setting.
+import https from 'node:https';
+import http from 'node:http';
+
+class DavResponse {
+  constructor(status, rawHeaders) {
+    this.status = status;
+    const map = {};
+    for (const [k, v] of Object.entries(rawHeaders)) map[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : v;
+    this.headers = { get: (h) => map[String(h).toLowerCase()] ?? null };
+  }
+}
+
+function rawDav(method, urlStr, body, headers, insecure) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(
+      u,
+      { method, headers, timeout: TIMEOUT_MS, rejectUnauthorized: !insecure },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve({ res: new DavResponse(res.statusCode, res.headers), text }));
+      }
+    );
+    req.on('error', (e) => {
+      if (/self-?signed|self signed|unable to verify|issuer cert|depth|unable to get local/i.test(`${e.code} ${e.message}`)) {
+        e.message = `TLS certificate is self-signed/untrusted ("${e.code || e.message}"). Daydeck cannot verify it — enable "Allow self-signed certificate" in the connection settings, or use a trusted certificate on the calendar server.`;
+      }
+      reject(e);
+    });
+    req.on('timeout', () => req.destroy(new Error('CalDAV request timed out')));
+    if (body) req.write(body);
+    req.end();
   });
-  const text = await res.text().catch(() => '');
-  return { res, text };
+}
+
+async function dav(method, url, body, headers = {}) {
+  const insecure = setting('caldav_insecure') === '1';
+  return rawDav(method, url, body, authHeaders(headers), insecure);
 }
 
 function decodeEntities(s) {
@@ -91,13 +125,15 @@ export function caldavAccount() {
     url: setting('caldav_url') || null,
     user: setting('caldav_user') || null,
     token_set: !!setting('caldav_token'),
+    insecure: setting('caldav_insecure') === '1',
   };
 }
 
-export function saveCaldavAccount({ url, user, token }) {
+export function saveCaldavAccount({ url, user, token, insecure }) {
   if (url) setSetting('caldav_url', String(url).trim().replace(/\/+$/, ''));
   if (user !== undefined) setSetting('caldav_user', String(user).trim());
   if (token) setSetting('caldav_token', String(token).trim());
+  if (insecure !== undefined) setSetting('caldav_insecure', insecure ? '1' : '0');
   return caldavAccount();
 }
 
@@ -105,6 +141,7 @@ export function removeCaldavAccount() {
   delSetting('caldav_url');
   delSetting('caldav_user');
   delSetting('caldav_token');
+  delSetting('caldav_insecure');
   const tx = db.transaction(() => {
     for (const c of db.prepare("SELECT id FROM calendars WHERE kind = 'caldav'").all()) {
       db.prepare('DELETE FROM events WHERE calendar_id = ?').run(c.id);
@@ -184,6 +221,14 @@ export async function discoverCalendars() {
   });
   if (res.status === 401 || res.status === 403) {
     throw new Error('Authentication failed (401) — check user and app token');
+  }
+  if (res.status === 400 && base.startsWith('http://')) {
+    throw new Error('This calendar server speaks HTTPS — use an https:// URL instead of http://');
+  }
+  if (res.status === 404 || res.status === 405) {
+    throw new Error(
+      `The URL is not a CalDAV endpoint (HTTP ${res.status}). For openCloud/Nextcloud use the address ending in /remote.php/dav (shown under Settings → CalDAV).`
+    );
   }
   if (res.status !== 207 && res.status !== 200) {
     throw new Error(`CalDAV discovery failed: HTTP ${res.status}`);
