@@ -1,6 +1,8 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import EventDialog from '../components/EventDialog.svelte';
+  import CalDavDialog from '../components/CalDavDialog.svelte';
   import {
     isoDate,
     todayIso,
@@ -24,6 +26,24 @@
   let calendars = $state([]);
   let hidden = $state(new Set());
   let loading = $state(false);
+  let caldav = $state(null);
+
+  let dialogOpen = $state(false);
+  let dialogEvent = $state(null);
+  let davOpen = $state(false);
+
+  function openCreate(isoDay) {
+    dialogEvent = { __new: true };
+    dialogDate = isoDay || selected;
+    dialogOpen = true;
+  }
+  let dialogDate = $state(null);
+
+  function openEvent(ev) {
+    dialogEvent = ev;
+    dialogDate = null;
+    dialogOpen = true;
+  }
 
   // Phones: fewer event chips per day cell so titles stay readable in the
   // narrow 7-column month grid.
@@ -72,6 +92,7 @@
         api.get(`/api/events?from=${from}&to=${to}`),
         api.get('/api/calendars'),
       ]);
+      caldav = await api.get('/api/caldav').catch(() => null);
     } finally {
       loading = false;
     }
@@ -104,6 +125,7 @@
       <button class="btn btn-ghost px-2" onclick={() => shiftMonth(-1)} aria-label="Previous month"><Icon name="chevronLeft" cls="w-4 h-4" /></button>
       <button class="btn btn-ghost" onclick={goToday}>Today</button>
       <button class="btn btn-ghost px-2" onclick={() => shiftMonth(1)} aria-label="Next month"><Icon name="chevronRight" cls="w-4 h-4" /></button>
+      <button class="btn btn-primary text-xs ml-2" onclick={() => openCreate(selected)}><Icon name="plus" cls="w-3.5 h-3.5" /> New event</button>
     </div>
   </header>
 
@@ -123,7 +145,9 @@
             class="min-h-[64px] md:min-h-[104px] rounded-lg p-1 md:p-1.5 flex flex-col items-stretch gap-1 text-left transition-colors cursor-pointer {selected === cell.iso
               ? 'bg-indigo-500/15 ring-1 ring-indigo-500/50'
               : 'hover:bg-zinc-800/50 ring-1 ring-transparent'}"
-            onclick={() => (selected = cell.iso)}
+            onclick={(e) => (selected = cell.iso)}
+            ondblclick={() => openCreate(cell.iso)}
+            title={cell.iso !== selected ? 'Click to select, double-click for new event' : ''}
           >
             <span
               class="self-start text-xs font-medium w-6 h-6 grid place-items-center rounded-full {cell.iso === todayIso()
@@ -136,7 +160,11 @@
             </span>
             {#each dayEvents.slice(0, maxChips) as ev (ev.uid + ev.start)}
               <span
-                class="flex items-center gap-1 rounded border px-1 py-0.5 text-[10px] leading-tight"
+                class="flex items-center gap-1 rounded border px-1 py-0.5 text-[10px] leading-tight cursor-pointer hover:brightness-125"
+                role="button"
+                tabindex="0"
+                onclick={(e) => { e.stopPropagation(); openEvent(ev); }}
+                onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); openEvent(ev); } }}
                 style="background: {dotColor(ev)}26; border-color: {dotColor(ev)}55"
                 title={`${ev.all_day ? 'All day · ' : ''}${ev.title}${ev.calendar_name ? ` (${ev.calendar_name})` : ''}`}
               >
@@ -167,14 +195,28 @@
               {cal.name}
             </button>
           {/each}
+          <button
+            type="button"
+            class="ml-auto text-zinc-600 hover:text-zinc-400 cursor-pointer p-1 rounded"
+            title="Calendar sync & CalDAV settings"
+            aria-label="Calendar sync settings"
+            onclick={() => (davOpen = true)}
+          >
+            <Icon name="gear" cls="w-3.5 h-3.5" />
+          </button>
         </div>
       {/if}
     </section>
 
     <!-- Day agenda -->
     <section class="card p-5 h-fit">
-      <h2 class="text-sm font-semibold text-zinc-200 capitalize">{relDay(selected)}</h2>
-      <p class="text-xs text-zinc-500">{new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</p>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-zinc-200 capitalize">{relDay(selected)}</h2>
+          <p class="text-xs text-zinc-500">{new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</p>
+        </div>
+        <button class="btn btn-ghost px-1.5 text-xs" onclick={() => openCreate(selected)} aria-label="New event on this day" title="New event"><Icon name="plus" cls="w-4 h-4" /></button>
+      </div>
       <div class="mt-4 space-y-1.5">
         {#if loading}
           <p class="text-sm text-zinc-600 py-3 text-center">Loading…</p>
@@ -182,7 +224,13 @@
           <p class="text-sm text-zinc-600 py-3 text-center">No events.</p>
         {/if}
         {#each selectedEvents as ev (ev.uid + ev.start)}
-          <div class="flex gap-3 rounded-lg p-2.5 bg-zinc-950/50 ring-1 ring-zinc-800/60">
+          <div
+            class="flex gap-3 rounded-lg p-2.5 bg-zinc-950/50 ring-1 ring-zinc-800/60 cursor-pointer hover:ring-zinc-700 transition-colors"
+            role="button"
+            tabindex="0"
+            onclick={() => openEvent(ev)}
+            onkeydown={(e) => e.key === 'Enter' && openEvent(ev)}
+          >
             <div class="w-11 shrink-0 text-right">
               {#if ev.all_day}
                 <span class="chip ring-sky-500/30 text-sky-300 bg-sky-500/10">all day</span>
@@ -211,4 +259,7 @@
       </div>
     </section>
   </div>
+
+  <EventDialog bind:open={dialogOpen} event={dialogEvent} calendars={calendars} defaultDate={dialogDate} onsaved={load} />
+  <CalDavDialog bind:open={davOpen} onsaved={load} />
 </div>

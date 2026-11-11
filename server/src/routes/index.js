@@ -2,9 +2,10 @@ async function registerRoutes(app) {
   // Cheap reachability probe for the client's online/offline dot.
   app.get('/api/ping', (req, reply) => reply.send({ ok: true, ts: Date.now() }));
 
-  const [settings, tasks, routines, notes, study, health, weather, notifications, work] =
+  const [settings, tasks, routines, notes, study, health, weather, notifications, work, events] =
     await Promise.all([
       import('./settings.js'),
+      import('./events.js'),
       import('./tasks.js'),
       import('./routines.js'),
       import('./notes.js'),
@@ -23,6 +24,7 @@ async function registerRoutes(app) {
   await app.register(weather.default);
   await app.register(notifications.default);
   await app.register(work.default);
+  await app.register(events.default);
 }
 
 export default registerRoutes;

@@ -141,7 +141,7 @@ export default async function (app) {
     const toIso = `${to}T23:59:59Z`;
     const events = db
       .prepare(
-        `SELECT e.*, c.name AS calendar_name, c.color AS calendar_color
+        `SELECT e.*, c.name AS calendar_name, c.color AS calendar_color, c.kind AS calendar_kind
          FROM events e
          LEFT JOIN calendars c ON c.id = e.calendar_id
          WHERE c.enabled = 1 AND e.start <= ? AND (e.end IS NULL OR e.end >= ?)

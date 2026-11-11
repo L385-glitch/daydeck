@@ -249,6 +249,25 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   db.exec('CREATE INDEX IF NOT EXISTS idx_events_cal ON events (calendar_id)');
 }
 
+// Migration: CalDAV support — calendars.kind/sync_token, events.href/readonly
+{
+  const ccols = new Set(db.prepare("PRAGMA table_info(calendars)").all().map((c) => c.name));
+  if (!ccols.has('kind')) db.exec("ALTER TABLE calendars ADD COLUMN kind TEXT NOT NULL DEFAULT 'ics'");
+  if (!ccols.has('sync_token')) db.exec('ALTER TABLE calendars ADD COLUMN sync_token TEXT');
+  const ecol = new Set(db.prepare("PRAGMA table_info(events)").all().map((c) => c.name));
+  if (!ecol.has('href')) db.exec('ALTER TABLE events ADD COLUMN href TEXT');
+  // readonly=1 rows (expanded recurrences, ICS-feed rows) must never be edited.
+  if (!ecol.has('readonly')) db.exec('ALTER TABLE events ADD COLUMN readonly INTEGER NOT NULL DEFAULT 1');
+  db.exec(`CREATE TABLE IF NOT EXISTS caldav_items (
+    calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+    href        TEXT NOT NULL,
+    etag        TEXT,
+    ical        TEXT NOT NULL,
+    PRIMARY KEY (calendar_id, href)
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_caldav_items ON caldav_items (calendar_id)');
+}
+
 // Migration: courses — roadmap columns (source, module_group, roadmap_sem)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name));

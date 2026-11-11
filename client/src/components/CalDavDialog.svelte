@@ -1,0 +1,118 @@
+<script>
+  import Icon from '../components/Icon.svelte';
+  import { api } from '../lib/api.js';
+
+  // CalDAV connection setup (Radicale / openCloud app-token style).
+  let { open = $bindable(false), onsaved = () => {} } = $props();
+
+  let status = $state(null);
+  let form = $state({ url: '', user: '', token: '' });
+  let saving = $state(false);
+  let error = $state('');
+  let info = $state('');
+
+  async function load() {
+    try {
+      status = await api.get('/api/caldav');
+      form = { url: status.url || '', user: status.user || '', token: '' };
+    } catch (e) {
+      error = e.message;
+    }
+  }
+
+  $effect(() => {
+    if (open) {
+      error = '';
+      info = '';
+      load();
+    }
+  });
+
+  async function connect() {
+    saving = true;
+    error = '';
+    info = '';
+    try {
+      const body = { url: form.url.trim(), user: form.user.trim() };
+      if (form.token.trim()) body.token = form.token.trim();
+      await api.put('/api/caldav', body);
+      const res = await api.post('/api/caldav/discover');
+      info = `Connected — ${res.found} calendar${res.found === 1 ? '' : 's'} found.`;
+      await load();
+      await onsaved();
+    } catch (e) {
+      error = e.message;
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function disconnect() {
+    if (!confirm('Disconnect this CalDAV account? Synced calendars are removed from Daydeck (your calendar app keeps its data).')) return;
+    saving = true;
+    error = '';
+    try {
+      await api.del('/api/caldav');
+      status = null;
+      await load();
+      await onsaved();
+    } catch (e) {
+      error = e.message;
+    } finally {
+      saving = false;
+    }
+  }
+</script>
+
+{#if open}
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    role="dialog"
+    aria-modal="true"
+    onclick={(e) => e.target === e.currentTarget && (open = false)}
+    onkeydown={(e) => e.key === 'Escape' && (open = false)}
+    tabindex="-1"
+  >
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-zinc-200 flex items-center gap-2">
+          <Icon name="cloud" cls="w-4 h-4 text-indigo-400" />
+          CalDAV calendar
+        </h2>
+        <button class="btn btn-ghost px-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
+      </div>
+
+      {#if status?.configured}
+        <p class="text-xs text-zinc-400">
+          Connected as <span class="text-zinc-200">{status.user}</span>
+          ({status.url}) — {status.calendars} calendar{status.calendars === 1 ? '' : 's'} synced.
+        </p>
+        <div class="flex gap-2">
+          <button class="btn btn-primary text-xs" onclick={connect} disabled={saving}>Re-discover calendars</button>
+          <button class="btn btn-ghost text-xs text-red-400 hover:text-red-300 ml-auto" onclick={disconnect} disabled={saving}>Disconnect</button>
+        </div>
+      {/if}
+
+      <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); connect(); }}>
+        <label class="block text-[11px] text-zinc-500 space-y-1">
+          Server URL
+          <input class="input" placeholder="https://opencloud.example/remote.php/dav" bind:value={form.url} required />
+          <span class="block text-[10px] text-zinc-600">The principal / calendar-home URL shown in your calendar account settings.</span>
+        </label>
+        <label class="block text-[11px] text-zinc-500 space-y-1">
+          Username
+          <input class="input" autocomplete="username" bind:value={form.user} required />
+        </label>
+        <label class="block text-[11px] text-zinc-500 space-y-1">
+          App token{status?.configured ? ' (leave empty to keep current)' : ''}
+          <input class="input" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
+        </label>
+        {#if error}<p class="text-xs text-red-400">{error}</p>{/if}
+        {#if info}<p class="text-xs text-emerald-400">{info}</p>{/if}
+        <button class="btn btn-primary text-xs w-full" type="submit" disabled={saving}>
+          {saving ? 'Connecting…' : status?.configured ? 'Save & re-discover' : 'Connect'}
+        </button>
+      </form>
+    </div>
+  </div>
+{/if}

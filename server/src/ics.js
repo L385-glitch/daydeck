@@ -339,8 +339,17 @@ export function parseICS(text) {
   return rawEvents.filter((e) => e.DTSTART).map(finalizeEvent).filter(Boolean);
 }
 
-/** Fetch + parse + store events for one calendar row. Returns event count. */
+/** Sync one calendar row: CalDAV rows go through the CalDAV client. */
 export async function syncCalendar(cal) {
+  if (cal.kind === 'caldav') {
+    const m = await import('./caldav.js');
+    return m.syncCaldavCalendar(cal);
+  }
+  return syncIcsCalendar(cal);
+}
+
+/** Fetch + parse + store events for one ICS-feed calendar row. Returns event count. */
+async function syncIcsCalendar(cal) {
   const res = await fetchIcs(cal.url);
   if (!res.ok) throw new Error(`Calendar fetch failed: HTTP ${res.status}`);
   const parsed = parseICS(await res.text());
@@ -373,6 +382,7 @@ export async function syncCalendar(cal) {
 /** Sync every enabled calendar; per-calendar errors are stored on the row. */
 export async function syncAll() {
   const cals = db.prepare('SELECT * FROM calendars WHERE enabled = 1').all();
+
   if (!cals.length) return 0;
   const results = await Promise.allSettled(cals.map((c) => syncCalendar(c)));
   let total = 0;
