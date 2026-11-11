@@ -87,7 +87,7 @@
             <span
               class="grid shrink-0 place-items-center rounded-full tabular-nums font-semibold {compact ? 'h-6 min-w-6 px-1 text-xs' : 'h-7 min-w-7 px-1.5 text-sm'} {isToday ? 'bg-today text-white' : isWeekend(iso) ? 'text-zinc-500' : 'text-zinc-200'}"
             >{Number(iso.slice(8))}</span>
-            {#if dayExtra}<span class="ml-auto shrink-0">{@render dayExtra(iso)}</span>{/if}
+            {#if dayExtra}<span class="ml-1 shrink-0">{@render dayExtra(iso)}</span>{/if}
           </button>
         {/each}
       </div>
