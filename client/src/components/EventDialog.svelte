@@ -99,11 +99,12 @@
     error = '';
     scope = 'this';
     const ev = event;
+    let f;
     if (ev && !ev.__new) {
       const allDay = !!ev.all_day;
       const s = toLocalParts(ev.start);
       const e = ev.end ? toLocalParts(ev.end) : s;
-      form = {
+      f = {
         title: ev.title || '',
         date: allDay ? utcDate(ev.start) : s.date,
         time: allDay ? '09:00' : s.time,
@@ -117,7 +118,7 @@
       };
     } else {
       const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0);
-      form = {
+      f = {
         title: '',
         date: defaultDate || localToday(),
         time: defaultTime || '09:00',
@@ -130,7 +131,9 @@
         ...parseRrule(null),
       };
     }
-    initialRepeat = repeatKey(form);
+    // Read the plain object, not `form`: reading form here would re-run this effect on every edit.
+    initialRepeat = repeatKey(f);
+    form = f;
   });
 
   const isCreate = $derived(!event || event.__new);
