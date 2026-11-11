@@ -5,7 +5,7 @@
   // Event create/edit dialog. mode 'create' requires calendar selection;
   // recurring CalDAV events ask whether a change applies to this occurrence or
   // the whole series; non-CalDAV rows open read-only.
-  let { open = $bindable(false), event = null, calendars = [], defaultDate = null, onsaved = () => {} } = $props();
+  let { open = $bindable(false), event = null, calendars = [], defaultDate = null, defaultTime = null, onsaved = () => {} } = $props();
 
   let form = $state({});
   let saving = $state(false);
@@ -25,6 +25,10 @@
   // read their dates in UTC so they don't shift by the local offset.
   function utcDate(iso) {
     return new Date(iso).toISOString().slice(0, 10);
+  }
+  function plusHour(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    return `${String(Math.min(23, h + 1)).padStart(2, '0')}:${String(h >= 23 ? 59 : m).padStart(2, '0')}`;
   }
   function localToday() {
     return toLocalParts(new Date().toISOString()).date;
@@ -60,9 +64,9 @@
       form = {
         title: '',
         date: defaultDate || localToday(),
-        time: '09:00',
+        time: defaultTime || '09:00',
         enddate: defaultDate || localToday(),
-        endtime: '10:00',
+        endtime: plusHour(defaultTime || '09:00'),
         all_day: false,
         location: '',
         description: '',

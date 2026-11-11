@@ -1,4 +1,5 @@
 <script>
+  import { onDayChange } from '../lib/live.js';
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
@@ -103,6 +104,9 @@
   let queued = $state(queueSize());
   let syncNote = $state('');
   let syncSeq = $state(0); // bump to remount the current page after a sync
+  // A new day remounts the page, so a Daydeck left open overnight shows today.
+  let day = $state(todayIso());
+  $effect(() => onDayChange((d) => (day = d)));
 
   async function checkNet() {
     try {
@@ -184,7 +188,7 @@
         ? 'p-4 md:p-8'
         : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] md:p-8'}"
     >
-      {#key `${page}:${syncSeq}`}
+      {#key `${page}:${syncSeq}:${day}`}
         {#if page === 'today'}
           <Today />
         {:else if page === 'calendar'}

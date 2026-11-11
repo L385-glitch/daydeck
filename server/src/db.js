@@ -467,6 +467,17 @@ export function studyCalendarId() {
   return fallback ? fallback.id : null;
 }
 
+/** Bumped whenever calendar events change, so open clients know to reload. */
+export function bumpCalendarVersion() {
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('calendar_version', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1"
+  ).run();
+}
+
+export function calendarVersion() {
+  return Number(setting('calendar_version') || 0);
+}
+
 export function setting(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : null;
