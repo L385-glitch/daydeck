@@ -41,7 +41,15 @@ function rawDav(method, urlStr, body, headers, insecure) {
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(
       u,
-      { method, headers, timeout: TIMEOUT_MS, rejectUnauthorized: !insecure },
+      {
+        method,
+        // Content-Length required: sabre/Nextcloud refuses PROPFIND bodies sent chunked.
+        headers: body
+          ? { ...headers, 'Content-Length': Buffer.byteLength(body) }
+          : headers,
+        timeout: TIMEOUT_MS,
+        rejectUnauthorized: !insecure,
+      },
       (res) => {
         let text = '';
         res.setEncoding('utf8');
@@ -212,6 +220,10 @@ export async function discoverCalendars() {
   try {
     const home = await resolveCalendarHome(base);
     if (home && home.replace(/\/+$/, '') !== base.replace(/\/+$/, '')) target = home;
+    else if (!home && /\/remote\.php\/dav\/?$/i.test(base) && setting('caldav_user')) {
+      // sabre fallback: home is /remote.php/dav/calendars/<user>/
+      target = base.replace(/\/+$/, '') + `/calendars/${encodeURIComponent(setting('caldav_user'))}/`;
+    }
   } catch {
     /* probe failures fall back to the raw URL */
   }
@@ -227,7 +239,7 @@ export async function discoverCalendars() {
   }
   if (res.status === 404 || res.status === 405) {
     throw new Error(
-      `The URL is not a CalDAV endpoint (HTTP ${res.status}). For openCloud/Nextcloud use the address ending in /remote.php/dav (shown under Settings → CalDAV).`
+      `The URL is not a CalDAV endpoint (HTTP ${res.status} at ${target}). For openCloud/Nextcloud use the address ending in /remote.php/dav (shown under Settings → CalDAV).`
     );
   }
   if (res.status !== 207 && res.status !== 200) {
