@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db, setSetting, delSetting } from './db.js';
+import { db, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -416,15 +416,18 @@ async function syncIcsCalendar(cal) {
     now,
     cal.id,
   );
+  bumpCalendarVersion();
   setSetting('calendar_synced_at', now);
   setSetting('calendar_count', String(db.prepare('SELECT COUNT(*) AS n FROM events').get().n));
   delSetting('calendar_last_error');
   return events.length;
 }
 
-/** Sync every enabled calendar; per-calendar errors are stored on the row. */
-export async function syncAll() {
-  const cals = db.prepare('SELECT * FROM calendars WHERE enabled = 1').all();
+/** Sync every enabled calendar (optionally only one kind); per-calendar errors are stored on the row. */
+export async function syncAll(kind = null) {
+  const cals = db
+    .prepare(`SELECT * FROM calendars WHERE enabled = 1${kind ? ' AND kind = ?' : ''}`)
+    .all(...(kind ? [kind] : []));
 
   if (!cals.length) return 0;
   const results = await Promise.allSettled(cals.map((c) => syncCalendar(c)));
@@ -433,7 +436,7 @@ export async function syncAll() {
     const cal = cals[i];
     if (r.status === 'fulfilled') {
       total += r.value;
-      console.log(`[calendar] synced ${r.value} events from "${cal.name}"`);
+      if (cal.kind !== 'caldav') console.log(`[calendar] synced ${r.value} events from "${cal.name}"`);
     } else {
       db.prepare('UPDATE calendars SET last_error = ? WHERE id = ?').run(r.reason?.message || String(r.reason), cal.id);
       setSetting('calendar_last_error', `"${cal.name}": ${r.reason?.message || r.reason}`);
@@ -443,16 +446,35 @@ export async function syncAll() {
   return total;
 }
 
+/**
+ * Background polling. ICS feeds are full downloads, so they stay on a slow
+ * interval (CAL_SYNC_MINUTES, default 5). CalDAV calendars sync incrementally
+ * — usually one tiny request with nothing to do — so they run every
+ * CALDAV_SYNC_SECONDS (default 30). Open clients additionally trigger a sync
+ * every few seconds through /api/calendar/live.
+ */
 export function startPoller() {
   const minutes = Math.max(1, Number(process.env.CAL_SYNC_MINUTES || 5));
-  const tick = async () => {
+  const seconds = Math.max(5, Number(process.env.CALDAV_SYNC_SECONDS || 30));
+  const every = (ms, fn) => {
+    const t = setInterval(fn, ms);
+    if (typeof t.unref === 'function') t.unref();
+  };
+  const run = (kind) => async () => {
     try {
-      await syncAll();
+      await syncAll(kind);
     } catch (e) {
       console.error(`[calendar] poller error: ${e.message}`);
     }
   };
-  tick();
-  const t = setInterval(tick, minutes * 60000);
-  if (typeof t.unref === 'function') t.unref();
+  run(null)();
+  every(minutes * 60000, run('ics'));
+  every(seconds * 1000, async () => {
+    try {
+      const { ensureCaldavFresh } = await import('./caldav.js');
+      await ensureCaldavFresh(seconds * 1000 - 1000);
+    } catch (e) {
+      console.error(`[calendar] caldav poller error: ${e.message}`);
+    }
+  });
 }

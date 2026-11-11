@@ -3,7 +3,7 @@
 // The Daydeck server is the only consumer — credentials live in the settings
 // table, calendars are stored in the CalDAV server itself (Radicale on openCloud).
 import crypto from 'node:crypto';
-import { db, setting, setSetting, delSetting } from './db.js';
+import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
 import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence } from './icsedit.js';
 
@@ -402,6 +402,15 @@ export async function syncCaldavCalendar(cal) {
     token = '';
     report = await runReport(cal, '');
   }
+  // Nothing changed since the last token: skip the (comparatively expensive)
+  // rebuild, unless the expansion window has moved on since the last one.
+  if (!report.retry && !report.fallback && token && report.responses.length === 0) {
+    if (report.syncToken) setSyncToken.run(report.syncToken, cal.id);
+    if (Date.now() - (lastRebuild.get(cal.id) || 0) < 6 * 3600e3) {
+      db.prepare('UPDATE calendars SET last_synced_at = ?, last_error = NULL WHERE id = ?').run(new Date().toISOString(), cal.id);
+      return db.prepare('SELECT event_count FROM calendars WHERE id = ?').get(cal.id)?.event_count ?? 0;
+    }
+  }
   if (report.fallback) {
     // Server cannot do sync-collection: fetch every event object instead.
     const { res, text } = await dav('REPORT', cal.url, CALENDAR_QUERY, {
@@ -449,6 +458,33 @@ export async function syncCaldavCalendar(cal) {
 }
 
 const setSyncToken = db.prepare('UPDATE calendars SET sync_token = ? WHERE id = ?');
+const lastRebuild = new Map(); // calendar id -> ms of the last events rebuild
+
+// ---------- freshness -----------------------------------------------------------
+
+let inflight = null;
+let lastFreshAt = 0;
+
+/**
+ * Incrementally sync every enabled CalDAV calendar unless that happened within
+ * maxAgeMs. Concurrent callers share one run. Cheap when nothing changed: one
+ * small sync-collection REPORT per calendar.
+ */
+export function ensureCaldavFresh(maxAgeMs = 10000) {
+  if (inflight) return inflight;
+  if (Date.now() - lastFreshAt < maxAgeMs) return Promise.resolve();
+  inflight = (async () => {
+    const cals = db.prepare("SELECT * FROM calendars WHERE kind = 'caldav' AND enabled = 1").all();
+    const results = await Promise.allSettled(cals.map((c) => syncCaldavCalendar(c)));
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        db.prepare('UPDATE calendars SET last_error = ? WHERE id = ?').run(r.reason?.message || String(r.reason), cals[i].id);
+      }
+    });
+    lastFreshAt = Date.now();
+  })().finally(() => (inflight = null));
+  return inflight;
+}
 
 
 // ---------- rebuild events rows from stored items ---------------------------------
@@ -510,6 +546,8 @@ export function rebuildFromItems(cal) {
     return count;
   });
   const total = tx();
+  lastRebuild.set(cal.id, Date.now());
+  bumpCalendarVersion();
   setSetting('calendar_synced_at', new Date().toISOString());
   setSetting('calendar_count', String(db.prepare('SELECT COUNT(*) AS n FROM events').get().n));
   return total;

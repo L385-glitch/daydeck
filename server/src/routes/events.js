@@ -1,6 +1,6 @@
 // CalDAV account settings + event CRUD (writes go to the CalDAV server,
 // the NAS-side calendar stays the single source of truth).
-import { db, setting } from '../db.js';
+import { db, setting, calendarVersion } from '../db.js';
 import {
   caldavAccount,
   saveCaldavAccount,
@@ -9,6 +9,7 @@ import {
   createEvent,
   updateEvent,
   deleteEvent,
+  ensureCaldavFresh,
 } from '../caldav.js';
 
 // Wrap CalDAV calls so failures become clean 4xx/5xx JSON errors.
@@ -67,6 +68,17 @@ export default async function (app) {
       };
     })
   );
+
+  // ---- live updates ----------------------------------------------------------
+  // Open clients poll this every few seconds while visible. It pulls CalDAV
+  // changes (at most every LIVE_MAX_AGE_MS, never longer than 4s per call) and
+  // returns a counter that changes whenever any calendar's events changed.
+  app.get('/api/calendar/live', async (req, reply) => {
+    const timeout = new Promise((r) => setTimeout(r, 4000));
+    await Promise.race([ensureCaldavFresh(Number(process.env.LIVE_MAX_AGE_MS || 8000)).catch(() => {}), timeout]);
+    reply.header('Cache-Control', 'no-store');
+    return { version: calendarVersion() };
+  });
 
   // ---- events ----------------------------------------------------------------
 

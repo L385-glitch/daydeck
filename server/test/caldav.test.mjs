@@ -7,7 +7,7 @@ import { startFake } from './fake-opencloud.mjs';
 
 const src = process.argv[2] || new URL('../src', import.meta.url).pathname;
 const imp = (f) => import(pathToFileURL(path.join(src, f)).href);
-const { db, setting } = await imp('db.js');
+const { db, setting, calendarVersion } = await imp('db.js');
 const dav = await imp('caldav.js');
 const { parseICS } = await imp('ics.js');
 
@@ -169,6 +169,32 @@ await t('incremental sync picks up a change made on the phone', async () => {
   fake.del(fake.personal, 'phone.ics');
   await sync();
   assert.ok(!rows().some((x) => x.title === 'From phone'), 'deletion propagated');
+});
+
+console.log('live updates');
+await t('a sync with nothing new is one request, no rebuild, same version', async () => {
+  await sync();
+  const v = calendarVersion();
+  const n = fake.requests.length;
+  await sync();
+  assert.equal(fake.requests.length, n + 1);
+  assert.equal(calendarVersion(), v);
+});
+await t('a change on the phone bumps the version through ensureCaldavFresh', async () => {
+  const v = calendarVersion();
+  fake.put(fake.personal, 'live.ics', item('trip.ics').replace('UID:trip-1', 'UID:live-1').replace('SUMMARY:Trip', 'SUMMARY:Live'));
+  await dav.ensureCaldavFresh(0);
+  assert.ok(calendarVersion() > v);
+  assert.ok(rows().some((x) => x.title === 'Live'));
+  fake.del(fake.personal, 'live.ics');
+  await dav.ensureCaldavFresh(0);
+});
+await t('concurrent viewers share one sync, and a fresh result is reused', async () => {
+  const n = fake.requests.length;
+  await Promise.all([dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0)]);
+  assert.equal(fake.requests.length, n + 1);
+  await dav.ensureCaldavFresh(60000);
+  assert.equal(fake.requests.length, n + 1);
 });
 
 console.log('writes');

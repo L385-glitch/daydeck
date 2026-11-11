@@ -5,7 +5,7 @@
   // Event create/edit dialog. mode 'create' requires calendar selection;
   // recurring CalDAV events ask whether a change applies to this occurrence or
   // the whole series; non-CalDAV rows open read-only.
-  let { open = $bindable(false), event = null, calendars = [], defaultDate = null, onsaved = () => {} } = $props();
+  let { open = $bindable(false), event = null, calendars = [], defaultDate = null, defaultTime = null, onsaved = () => {} } = $props();
 
   let form = $state({});
   let saving = $state(false);
@@ -25,6 +25,10 @@
   // read their dates in UTC so they don't shift by the local offset.
   function utcDate(iso) {
     return new Date(iso).toISOString().slice(0, 10);
+  }
+  function plusHour(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    return `${String(Math.min(23, h + 1)).padStart(2, '0')}:${String(h >= 23 ? 59 : m).padStart(2, '0')}`;
   }
   function localToday() {
     return toLocalParts(new Date().toISOString()).date;
@@ -60,9 +64,9 @@
       form = {
         title: '',
         date: defaultDate || localToday(),
-        time: '09:00',
+        time: defaultTime || '09:00',
         enddate: defaultDate || localToday(),
-        endtime: '10:00',
+        endtime: plusHour(defaultTime || '09:00'),
         all_day: false,
         location: '',
         description: '',
@@ -129,6 +133,42 @@
     }
   }
 
+  // Moving the start keeps the event's length, like Apple Calendar.
+  function minutesOf(hhmm) {
+    const [h, m] = String(hhmm || '00:00').split(':').map(Number);
+    return h * 60 + m;
+  }
+  function shiftStartDate(next) {
+    const prev = form.date;
+    form.date = next;
+    if (!prev || !next || !form.enddate) return;
+    const delta = Math.round((Date.parse(`${next}T12:00Z`) - Date.parse(`${prev}T12:00Z`)) / 864e5);
+    const end = new Date(`${form.enddate}T12:00Z`);
+    end.setUTCDate(end.getUTCDate() + delta);
+    form.enddate = end.toISOString().slice(0, 10);
+  }
+  function shiftStartTime(next) {
+    const prev = form.time;
+    form.time = next;
+    if (!prev || !next || !form.endtime || form.enddate !== form.date) return;
+    const end = Math.min(23 * 60 + 59, minutesOf(form.endtime) + minutesOf(next) - minutesOf(prev));
+    if (end <= minutesOf(next)) return;
+    form.endtime = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+  }
+
+  const selectedCal = $derived(calendars.find((c) => c.id === (isCreate ? form.calendar_id : event?.calendar_id)));
+  const readonlyWhen = $derived.by(() => {
+    if (!event || isCreate) return '';
+    const day = (iso, utc) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(utc ? { timeZone: 'UTC' } : {}) });
+    const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (event.all_day) {
+      const a = day(event.start, true);
+      const b = day(event.end || event.start, true);
+      return a === b ? `${a}, all day` : `${a} – ${b}`;
+    }
+    return `${day(event.start)}, ${time(event.start)} – ${time(event.end)}`;
+  });
+
   function onKey(e) {
     if (e.key === 'Escape') open = false;
   }
@@ -138,112 +178,119 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
     role="dialog"
     aria-modal="true"
+    aria-label={isCreate ? 'New event' : event?.title || 'Event'}
     onclick={(e) => e.target === e.currentTarget && (open = false)}
     onkeydown={(e) => e.key === 'Escape' && (open = false)}
     tabindex="-1"
   >
-    <div class="card w-full max-w-md p-5 space-y-3 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-200">{isCreate ? 'New event' : (event?.title || 'Event')}</h2>
-        <button class="btn btn-ghost px-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
+    <div class="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-zinc-900 shadow-2xl ring-1 ring-zinc-800 sm:max-w-[440px] sm:rounded-2xl">
+      <div class="flex items-start gap-3 px-5 pt-4">
+        <span class="ev-dot mt-2.5 h-3 w-3 shrink-0 rounded-full" style="--ev: {selectedCal?.color || '#818cf8'}"></span>
+        {#if editable}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input
+            class="min-w-0 flex-1 bg-transparent py-1 text-lg font-semibold text-zinc-100 placeholder-zinc-600 outline-none"
+            placeholder={isCreate ? 'New event' : 'Title'}
+            bind:value={form.title}
+            autofocus
+            onkeydown={(e) => e.key === 'Enter' && form.title?.trim() && save()}
+          />
+        {:else}
+          <h2 class="min-w-0 flex-1 py-1 text-lg font-semibold text-zinc-100">{event?.title}</h2>
+        {/if}
+        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
       </div>
 
-      {#if !editable}
-        <p class="text-xs text-amber-400/90 bg-amber-500/10 ring-1 ring-amber-500/20 rounded-lg px-3 py-2">
+      <div class="space-y-4 px-5 pb-5 pt-2">
+        {#if !editable}
           {#if isCreate}
-            No CalDAV calendar connected yet — events can only be created in a CalDAV calendar. Open the gear icon below the calendar list to connect openCloud/Radicale first.
+            <p class="rounded-lg bg-amber-500/10 px-3 py-2 text-[13px] text-amber-300 ring-1 ring-amber-500/20">
+              Connect a CalDAV calendar to create events here: Calendar accounts, below the calendar.
+            </p>
           {:else}
-            This event lives in another calendar feed and cannot be edited from here.
+            <div class="space-y-1.5 text-[13px]">
+              <p class="text-zinc-300">{readonlyWhen}</p>
+              {#if event?.location}<p class="text-zinc-400">{event.location}</p>{/if}
+              {#if event?.calendar_name}<p class="text-zinc-500">{event.calendar_name}</p>{/if}
+              {#if event?.description}<p class="whitespace-pre-line pt-1 text-zinc-400">{event.description}</p>{/if}
+            </div>
+            <p class="text-xs text-zinc-500">This calendar is a read-only feed, so this event can only be changed where it comes from.</p>
           {/if}
-        </p>
-      {/if}
-
-      {#if editable}
-        <input class="input" placeholder="Title" bind:value={form.title} autofocus />
-
-        <label class="flex items-center gap-2 text-xs text-zinc-400">
-          <input type="checkbox" class="accent-indigo-500" bind:checked={form.all_day} />
-          All day
-        </label>
-
-        <div class="grid grid-cols-2 gap-2">
-          <label class="text-[11px] text-zinc-500 space-y-1">
-            Start
-            <input class="input" type="date" bind:value={form.date} />
-          </label>
-          {#if !form.all_day}
-            <label class="text-[11px] text-zinc-500 space-y-1">
-              From
-              <input class="input" type="time" bind:value={form.time} />
-            </label>
-          {/if}
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="text-[11px] text-zinc-500 space-y-1">
-            End
-            <input class="input" type="date" bind:value={form.enddate} />
-          </label>
-          {#if !form.all_day}
-            <label class="text-[11px] text-zinc-500 space-y-1">
-              To
-              <input class="input" type="time" bind:value={form.endtime} />
-            </label>
-          {/if}
-        </div>
-
-        {#if isCreate}
-          <label class="block text-[11px] text-zinc-500 space-y-1">
-            Calendar
-            <select class="input" bind:value={form.calendar_id}>
-              {#each calOptions as c (c.id)}
-                <option value={c.id}>{c.name}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-
-        {#if isRecurring}
-          <div class="flex items-center gap-1 rounded-lg bg-zinc-800/60 p-1 text-xs" role="radiogroup" aria-label="Apply changes to">
-            <span class="px-2 text-zinc-500">Repeats ·</span>
-            {#each [['this', 'This event'], ['all', 'All events']] as [val, label] (val)}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={scope === val}
-                class="flex-1 rounded-md px-2 py-1 {scope === val ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40' : 'text-zinc-400 hover:text-zinc-200'}"
-                onclick={() => (scope = val)}
-              >{label}</button>
-            {/each}
-          </div>
-        {/if}
-
-        <input class="input" placeholder="Location" bind:value={form.location} />
-        <textarea class="input min-h-16 resize-y" placeholder="Notes" bind:value={form.description}></textarea>
-      {:else}
-        <div class="text-sm text-zinc-300 space-y-1">
-          <p class="font-medium">{event?.title}</p>
-          {#if event?.location}<p class="text-xs text-zinc-500">{event.location}</p>{/if}
-          {#if event?.description}<p class="text-xs text-zinc-500 whitespace-pre-line">{event.description}</p>{/if}
-        </div>
-      {/if}
-
-      {#if error}
-        <p class="text-xs text-red-400">{error}</p>
-      {/if}
-
-      <div class="flex items-center justify-between pt-1">
-        {#if !isCreate && editable}
-          <button class="btn btn-ghost text-red-400 hover:text-red-300 text-xs" onclick={deleteEvent} disabled={saving}>Delete</button>
         {:else}
-          <span></span>
+          <div class="divide-y divide-zinc-800 overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
+            <label class="flex items-center justify-between px-3 py-2.5 text-[13px] text-zinc-300">
+              All-day
+              <input type="checkbox" class="peer sr-only" bind:checked={form.all_day} />
+              <span class="relative h-5 w-9 rounded-full bg-zinc-700 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
+            </label>
+            <div class="flex items-center gap-2 px-3 py-2">
+              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Starts</span>
+              <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
+              {#if !form.all_day}
+                <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
+              {/if}
+            </div>
+            <div class="flex items-center gap-2 px-3 py-2">
+              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Ends</span>
+              <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" bind:value={form.enddate} />
+              {#if !form.all_day}
+                <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" bind:value={form.endtime} />
+              {/if}
+            </div>
+            {#if isCreate && calOptions.length > 1}
+              <label class="flex items-center gap-2 px-3 py-2">
+                <span class="w-14 shrink-0 text-[13px] text-zinc-400">Calendar</span>
+                <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.calendar_id}>
+                  {#each calOptions as c (c.id)}
+                    <option value={c.id}>{c.name}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+          </div>
+
+          <div class="overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
+            <input class="w-full bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Location" bind:value={form.location} />
+            <textarea class="block min-h-20 w-full resize-y border-t border-zinc-800 bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Notes" bind:value={form.description}></textarea>
+          </div>
+
+          {#if isRecurring}
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] text-zinc-400">Apply changes to</span>
+              <div class="ml-auto flex rounded-lg bg-zinc-800/70 p-0.5" role="radiogroup" aria-label="Apply to">
+                {#each [['this', 'This event'], ['all', 'All events']] as [val, label] (val)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={scope === val}
+                    class="seg rounded-md px-2.5 py-1 text-xs font-medium {scope === val ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
+                    onclick={() => (scope = val)}
+                  >{label}</button>
+                {/each}
+              </div>
+            </div>
+          {/if}
         {/if}
+
+        {#if error}
+          <p class="rounded-lg bg-red-500/10 px-3 py-2 text-[13px] text-red-400 ring-1 ring-red-500/20">{error}</p>
+        {/if}
+
         {#if editable}
-          <button class="btn btn-primary text-xs" onclick={save} disabled={saving || !form.title?.trim()}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
+          <div class="flex items-center gap-2">
+            {#if !isCreate}
+              <button class="btn btn-ghost -ml-2 !px-2 text-[13px] !text-red-400 hover:!text-red-300" onclick={deleteEvent} disabled={saving}>
+                {isRecurring && scope === 'all' ? 'Delete all events' : 'Delete event'}
+              </button>
+            {/if}
+            <button class="btn btn-ghost ml-auto text-[13px]" onclick={() => (open = false)}>Cancel</button>
+            <button class="btn btn-primary text-[13px]" onclick={save} disabled={saving || !form.title?.trim()}>
+              {saving ? 'Saving…' : isCreate ? 'Add event' : 'Save'}
+            </button>
+          </div>
         {/if}
       </div>
     </div>

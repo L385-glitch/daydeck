@@ -27,6 +27,8 @@
   --dd-sky-500: #0ea5e9;
   --dd-sky-400: #38bdf8;
   --dd-sky-300: #7dd3fc;
+  /* Calendar: red means today / now, as in Apple Calendar. */
+  --dd-today: #ff453a;
 }
 
 .light {
@@ -56,6 +58,7 @@
   --dd-sky-500: #0284c7;
   --dd-sky-400: #0284c7;
   --dd-sky-300: #0369a1;
+  --dd-today: #e5372d;
 }
 
 @theme inline {
@@ -84,6 +87,7 @@
   --color-sky-500: var(--dd-sky-500);
   --color-sky-400: var(--dd-sky-400);
   --color-sky-300: var(--dd-sky-300);
+  --color-today: var(--dd-today);
 }
 
 /* Phone view: allow scrolling, but no pinch/double-tap zoom */
@@ -142,4 +146,36 @@ body {
   outline: 2px solid var(--dd-indigo-500);
   outline-offset: -2px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+/* Calendar events, tinted with their calendar's colour (set --ev on the element).
+   Text is mixed toward the foreground so it stays readable in light and dark. */
+.ev-block {
+  background: color-mix(in srgb, var(--ev) 22%, var(--dd-zinc-900));
+  color: color-mix(in srgb, var(--ev) 45%, var(--dd-zinc-100));
+  box-shadow: inset 3px 0 0 var(--ev);
+}
+.ev-block:hover {
+  background: color-mix(in srgb, var(--ev) 32%, var(--dd-zinc-900));
+}
+.ev-bar {
+  background: color-mix(in srgb, var(--ev) 30%, var(--dd-zinc-900));
+  color: color-mix(in srgb, var(--ev) 45%, var(--dd-zinc-100));
+}
+.ev-bar:hover {
+  background: color-mix(in srgb, var(--ev) 42%, var(--dd-zinc-900));
+}
+.ev-dot {
+  background: var(--ev);
+}
+
+/* Segmented control (Day / Week / Month): Apple uses a lifted pill. */
+.seg-on {
+  background: var(--dd-zinc-700);
+  color: var(--dd-zinc-100);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+.light .seg-on {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06);
 }

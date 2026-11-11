@@ -5,6 +5,7 @@
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
   import { loadWeekCount } from '../lib/weekPref.js';
+  import { onCalendarChange } from '../lib/live.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -221,6 +222,15 @@
     }
   }
   load();
+
+  // Calendar changes (from Daydeck, a phone, or another device) refresh the
+  // calendar tiles in place, within a few seconds.
+  $effect(() =>
+    onCalendarChange(() => {
+      if (layout.some((l) => l.id === 'schedule')) loadSchedule().catch(() => {});
+      if (layout.some((l) => l.id === 'week')) loadWeek().catch(() => {});
+    })
+  );
 
   async function toggleRoutine(r) {
     const done = !r.done;

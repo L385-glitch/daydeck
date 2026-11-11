@@ -1,0 +1,192 @@
+<script>
+  // Day/week time grid in the style of Apple Calendar: all-day bars on top,
+  // 24 scrollable hours, overlapping events side by side, a red "now" line,
+  // and empty slots that create an event at that time.
+  import { layoutDay, layoutBars, evColor } from '../../lib/calLayout.js';
+  import { fmtTime, isoDate } from '../../lib/util.js';
+
+  let {
+    days, // ['YYYY-MM-DD', …]
+    events = [],
+    hourHeight = 48,
+    minCol = 0, // px; >0 lets narrow screens scroll sideways instead of squeezing
+    compact = false,
+    onOpen = null,
+    onCreate = null, // ({ date, time }) => void
+    onDay = null, // (iso) => void — click on a day header
+    dayExtra = null, // snippet(iso) rendered in the day header, e.g. weather
+  } = $props();
+
+  const GUT = $derived(compact ? 38 : 52);
+  const BAR_H = 20;
+  const MAX_BAR_LANES = 3;
+
+  let nowMs = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (nowMs = Date.now()), 30_000);
+    return () => clearInterval(t);
+  });
+  const today = $derived(isoDate(new Date(nowMs)));
+
+  const columns = $derived(days.map((iso) => ({ iso, items: layoutDay(events, iso) })));
+  const bars = $derived(layoutBars(events, days));
+  const laneCount = $derived(bars.reduce((n, b) => Math.max(n, b.lane + 1), 0));
+  let barsOpen = $state(false);
+  const shownLanes = $derived(barsOpen || laneCount <= MAX_BAR_LANES ? laneCount : MAX_BAR_LANES - 1);
+  const hiddenPerDay = $derived(
+    days.map((_, i) => bars.filter((b) => b.lane >= shownLanes && b.start <= i && b.start + b.span > i).length)
+  );
+
+  const cols = $derived(`${GUT}px repeat(${days.length}, minmax(${minCol}px, 1fr))`);
+  const nowMin = $derived(new Date(nowMs).getHours() * 60 + new Date(nowMs).getMinutes());
+  const px = (min) => (min / 60) * hourHeight;
+
+  // Scroll to something useful once per set of days: now (today shown), else
+  // the first event, else 8:00.
+  let scroller = $state(null);
+  let scrolledFor = '';
+  $effect(() => {
+    const key = days.join();
+    if (!scroller || scrolledFor === key) return;
+    const firstTop = Math.min(...columns.flatMap((c) => c.items.map((i) => i.top)), Infinity);
+    if (!events.length && !days.includes(today)) return; // wait for data
+    const target = days.includes(today) ? nowMin - 90 : firstTop < Infinity ? firstTop - 30 : 8 * 60;
+    scroller.scrollTop = Math.max(0, px(target));
+    scrolledFor = key;
+  });
+
+  function createAt(e, iso) {
+    if (!onCreate) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const min = Math.max(0, Math.min(23 * 60 + 30, Math.floor(((e.clientY - rect.top) / hourHeight) * 2) * 30));
+    onCreate({ date: iso, time: `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` });
+  }
+
+  function weekday(iso) {
+    return new Date(`${iso}T12:00`).toLocaleDateString(undefined, { weekday: compact ? 'short' : days.length === 1 ? 'long' : 'short' });
+  }
+  const isWeekend = (iso) => [0, 6].includes(new Date(`${iso}T12:00`).getDay());
+  const timeRange = (ev) => `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
+</script>
+
+<div bind:this={scroller} class="relative h-full min-h-0 overflow-auto overscroll-contain">
+  <div class="min-w-fit">
+    <!-- day headers + all-day bars stay put while the hours scroll -->
+    <div class="sticky top-0 z-20" style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
+      <div class="grid" style="grid-template-columns: {cols}">
+        <div></div>
+        {#each days as iso (iso)}
+          {@const isToday = iso === today}
+          <button
+            type="button"
+            class="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5 text-left {onDay ? 'cursor-pointer' : 'cursor-default'} {days.length === 1 || dayExtra ? '' : 'justify-center'}"
+            onclick={() => onDay?.(iso)}
+            tabindex={onDay ? 0 : -1}
+          >
+            <span class="truncate {compact ? 'text-[11px]' : 'text-xs'} {isToday ? 'text-today font-semibold' : isWeekend(iso) ? 'text-zinc-500' : 'text-zinc-400'}">{weekday(iso)}</span>
+            <span
+              class="grid shrink-0 place-items-center rounded-full tabular-nums font-semibold {compact ? 'h-6 min-w-6 px-1 text-xs' : 'h-7 min-w-7 px-1.5 text-sm'} {isToday ? 'bg-today text-white' : isWeekend(iso) ? 'text-zinc-500' : 'text-zinc-200'}"
+            >{Number(iso.slice(8))}</span>
+            {#if dayExtra}<span class="ml-1 shrink-0">{@render dayExtra(iso)}</span>{/if}
+          </button>
+        {/each}
+      </div>
+
+      {#if laneCount > 0}
+        <div class="grid border-b border-zinc-800 pb-1" style="grid-template-columns: {cols}; grid-auto-rows: {BAR_H}px; row-gap: 2px;">
+          <div class="self-center pr-2 text-right text-[10px] text-zinc-500" style="grid-row: 1;">{compact ? '' : 'all-day'}</div>
+          {#each bars.filter((b) => b.lane < shownLanes) as b (b.ev.id ?? b.ev.uid + b.ev.start)}
+            <button
+              type="button"
+              class="ev-bar mx-px min-w-0 truncate px-1.5 text-left text-[11px] font-medium leading-[20px] {b.clipStart ? 'rounded-l-none' : 'rounded-l-md'} {b.clipEnd ? 'rounded-r-none' : 'rounded-r-md'}"
+              style="--ev: {evColor(b.ev)}; grid-column: {b.start + 2} / span {b.span}; grid-row: {b.lane + 1};"
+              title={b.ev.title}
+              onclick={() => onOpen?.(b.ev)}
+            >{b.ev.title}</button>
+          {/each}
+          {#if laneCount > shownLanes || barsOpen}
+            {#each days as iso, i (iso)}
+              {#if hiddenPerDay[i] || (barsOpen && i === 0)}
+                <button
+                  type="button"
+                  class="px-1.5 text-left text-[11px] text-zinc-400 hover:text-zinc-200"
+                  style="grid-column: {i + 2}; grid-row: {shownLanes + 1};"
+                  onclick={() => (barsOpen = !barsOpen)}
+                >{barsOpen ? 'Show less' : `${hiddenPerDay[i]} more`}</button>
+              {/if}
+            {/each}
+          {/if}
+        </div>
+      {:else}
+        <div class="border-b border-zinc-800"></div>
+      {/if}
+    </div>
+
+    <!-- hours -->
+    <div class="relative grid" style="grid-template-columns: {cols}; height: {px(24 * 60)}px;">
+      <div class="relative">
+        {#each Array.from({ length: 23 }, (_, i) => i + 1) as h (h)}
+          <span
+            class="absolute right-2 -translate-y-1/2 tabular-nums text-zinc-500 {compact ? 'text-[10px]' : 'text-[11px]'}"
+            style="top: {h * hourHeight}px"
+            class:invisible={days.includes(today) && Math.abs(h * 60 - nowMin) < 14}
+          >{String(h).padStart(2, '0')}:00</span>
+        {/each}
+        {#if days.includes(today)}
+          <span
+            class="absolute right-1 z-10 -translate-y-1/2 rounded bg-today px-1 tabular-nums font-semibold text-white {compact ? 'text-[10px]' : 'text-[11px]'}"
+            style="top: {px(nowMin)}px"
+          >{fmtTime(new Date(nowMs).toISOString())}</span>
+        {/if}
+      </div>
+
+      {#each columns as col (col.iso)}
+        <!-- Clicking an empty slot creates an event there (the New event button covers keyboards). -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div
+          role="button"
+          tabindex="-1"
+          aria-label="New event on {col.iso}"
+          class="relative border-l border-zinc-800/70 {onCreate ? 'cursor-cell' : ''} {isWeekend(col.iso) && days.length > 1 ? 'bg-zinc-800/15' : ''}"
+          style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourHeight}px;"
+          onclick={(e) => createAt(e, col.iso)}
+        >
+          {#each col.items as it (it.ev.id ?? it.ev.uid + it.ev.start)}
+            {@const h = px(it.height)}
+            {@const past = new Date(it.ev.end).getTime() < nowMs}
+            <button
+              type="button"
+              class="ev-block absolute overflow-hidden rounded-md px-1.5 text-left {h < 30 ? 'py-0' : 'py-1'} {past ? 'opacity-60' : ''}"
+              style="--ev: {evColor(it.ev)}; top: {px(it.top) + 1}px; height: {h - 2}px; left: calc({(it.col / it.cols) * 100}% + 1px); width: calc({100 / it.cols}% - 3px);"
+              title="{it.ev.title} · {timeRange(it.ev)}{it.ev.location ? `\n${it.ev.location}` : ''}"
+              onclick={(e) => {
+                e.stopPropagation();
+                onOpen?.(it.ev);
+              }}
+            >
+              {#if h < 30}
+                <span class="block truncate text-[11px] font-semibold leading-[18px]">{it.ev.title}<span class="ml-1 font-normal tabular-nums opacity-75">{fmtTime(it.ev.start)}</span></span>
+              {:else}
+                {@const narrow = it.cols > 1 && (compact || it.cols > 2)}
+                <span class="block text-[11.5px] font-semibold leading-tight {h < 48 || narrow ? 'truncate' : 'line-clamp-2'}">{it.ev.title}</span>
+                {#if !narrow || h >= 48}
+                  <span class="block truncate text-[10.5px] tabular-nums opacity-80">{fmtTime(it.ev.start)}</span>
+                {/if}
+                {#if h >= 64 && it.ev.location}
+                  <span class="block truncate text-[10.5px] opacity-70">{it.ev.location}</span>
+                {/if}
+              {/if}
+            </button>
+          {/each}
+
+          {#if col.iso === today}
+            <div class="pointer-events-none absolute inset-x-0 z-10" style="top: {px(nowMin)}px">
+              <div class="h-[2px] -translate-y-1/2 bg-today"></div>
+              <div class="absolute -left-[5px] top-0 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-today"></div>
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+</div>
