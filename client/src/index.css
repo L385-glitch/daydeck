@@ -31,35 +31,7 @@
   --dd-today: #ff453a;
 }
 
-.light {
-  color-scheme: light;
-  --dd-zinc-950: #ffffff;
-  --dd-zinc-900: #ffffff;
-  --dd-zinc-800: #e4e4e7;
-  --dd-zinc-700: #d4d4d8;
-  --dd-zinc-600: #52525b;
-  --dd-zinc-500: #71717a;
-  --dd-zinc-400: #52525b;
-  --dd-zinc-300: #3f3f46;
-  --dd-zinc-200: #18181b;
-  --dd-zinc-100: #09090b;
-  --dd-indigo-500: #4f46e5;
-  --dd-indigo-400: #4338ca;
-  --dd-indigo-300: #4338ca;
-  --dd-rose-500: #e11d48;
-  --dd-rose-400: #e11d48;
-  --dd-rose-300: #e11d48;
-  --dd-emerald-500: #059669;
-  --dd-emerald-400: #059669;
-  --dd-emerald-300: #047857;
-  --dd-amber-500: #d97706;
-  --dd-amber-400: #d97706;
-  --dd-amber-300: #b45309;
-  --dd-sky-500: #0284c7;
-  --dd-sky-400: #0284c7;
-  --dd-sky-300: #0369a1;
-  --dd-today: #e5372d;
-}
+
 
 @theme inline {
   --color-zinc-950: var(--dd-zinc-950);
@@ -175,7 +147,4 @@ body {
   color: var(--dd-zinc-100);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 }
-.light .seg-on {
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06);
-}
+

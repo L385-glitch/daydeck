@@ -377,6 +377,20 @@ await t('change a series from weekly to every 2 weeks', async () => {
   await dav.deleteEvent(rows().find((x) => x.title === 'Standup').id, 'all');
 });
 
+await t('custom cycles: every 3 days; every 2 weeks on Tue and Thu', async () => {
+  const s0 = Date.parse(new Date(base + 7 * DAY).toISOString().slice(0, 10) + 'T06:00:00Z');
+  const a = await dav.createEvent(cal.id, { title: 'Water plants', start: new Date(s0).toISOString(), end: new Date(s0 + 600000).toISOString(), tz: 'Europe/Zurich', repeat: { freq: 'daily', interval: 3, count: 4 } });
+  assert.match(icsOf(a.href), /RRULE:FREQ=DAILY;INTERVAL=3;COUNT=4/);
+  const days = rows().filter((x) => x.title === 'Water plants').map((x) => Math.round((Date.parse(x.start) - s0) / DAY));
+  assert.deepEqual(days, [0, 3, 6, 9]);
+  const b = await dav.createEvent(cal.id, { title: 'Tutorial', start: new Date(s0).toISOString(), end: new Date(s0 + 3600000).toISOString(), tz: 'Europe/Zurich', repeat: { freq: 'weekly', interval: 2, byday: ['TU', 'TH'], count: 4 } });
+  assert.match(icsOf(b.href), /RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=4/);
+  const wd = rows().filter((x) => x.title === 'Tutorial').map((x) => new Date(x.start).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Zurich' }));
+  assert.deepEqual([...new Set(wd)].sort(), ['Thu', 'Tue']);
+  assert.equal(wd.length, 4);
+  for (const t2 of ['Water plants', 'Tutorial']) await dav.deleteEvent(rows().find((x) => x.title === t2).id, 'all');
+});
+
 console.log('study entries');
 const task = (fields) => {
   const r = db.prepare("INSERT INTO tasks (title, due, due_end, kind, source, course_id) VALUES (?, ?, ?, ?, 'study', ?)").run(fields.title, fields.due ?? null, fields.due_end ?? null, fields.kind || 'task', fields.course_id ?? null);

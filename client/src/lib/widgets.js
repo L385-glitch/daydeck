@@ -1,4 +1,3 @@
-import WeekWidget from '../components/widgets/WeekWidget.svelte';
 import ScheduleWidget from '../components/widgets/ScheduleWidget.svelte';
 import RoutinesWidget from '../components/widgets/RoutinesWidget.svelte';
 import TasksWidget from '../components/widgets/TasksWidget.svelte';
@@ -12,12 +11,6 @@ import HealthWidget from '../components/widgets/HealthWidget.svelte';
  * `default` is the size used when a widget is (re)added: w = grid columns (of 12), h = grid rows.
  */
 export const WIDGETS = {
-  week: {
-    title: 'Week',
-    icon: 'grid',
-    component: WeekWidget,
-    default: { w: 12, h: 4 },
-  },
   schedule: {
     title: 'Schedule',
     icon: 'calendar',

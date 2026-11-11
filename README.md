@@ -134,8 +134,8 @@ You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailsca
 Add as many calendars as you like — each is just an ICS feed URL.
 
 1. In [Google Calendar](https://calendar.google.com) → settings (⚙) → the calendar you want → **Settings and sharing** → **Integrate with other calendars** → copy the **Private address (iCal)** URL. (Any ICS feed works — CalDAV, other providers, …)
-2. Open **Settings** in the app → **Calendars** → fill in a name, paste the URL, pick a color, click **Add**. Events appear immediately; the poller keeps them fresh every 5 minutes.
-3. Each calendar row has **Sync** (force one), a **hide/show** toggle, and **Remove**. **Sync all now** refreshes everything at once.
+2. In the app open **Calendar** → **Calendar accounts** (below the calendar) → **Add a calendar feed (ICS)**, fill in a name and the URL, pick a color. Events appear immediately; the poller keeps them fresh every 5 minutes.
+3. The same list has, per calendar, a colour picker, **show/hide**, the **study** flag (import courses into Study), **Sync** and **Remove**.
 
 > Recurring events are expanded server-side (no client-side ICS engine needed). Timezones are converted to UTC and rendered in the browser's local timezone.
 >
@@ -151,7 +151,7 @@ ICS feeds are read-only. To create, edit and delete events from Daydeck, connect
 
 Changes show up within about 10 seconds while Daydeck is open in a browser (it checks for calendar changes every 10 s and pulls them from the CalDAV server), and within 30 s otherwise. How quickly your phone shows Daydeck's changes is up to the phone's own calendar refresh.
 
-Events can repeat (every day, weekday, week, 2 weeks, month or year, ending never, on a date or after a number of times). Repeating events are written in your browser's timezone, so they stay at the same local time across daylight-saving changes. A location shows a map preview and an "Open in Google Maps" link in the event dialog.
+Events can repeat (every day, weekday, week, 2 weeks, month or year, or a custom cycle such as every 3 days or every 2 weeks on Tuesday and Thursday; ending never, on a date or after a number of times). Repeating events are written in your browser's timezone, so they stay at the same local time across daylight-saving changes. A location shows a map preview and an "Open in Google Maps" link in the event dialog.
 
 **Study entries in the calendar.** Tasks, deadlines and exams added in the Study widget with a date are also created as events in a CalDAV calendar, so they show on your phone. The calendar is chosen below the widget's form ("Entries with a date go to…"); by default it's one whose name sounds like university (Uni, Study, ETH, …), otherwise the first one. Entries with a time become timed events (exams default to 2 hours), others are all-day. Editing or deleting the task updates or removes the event; completing it keeps the event. Choosing a calendar also adds your upcoming study entries that aren't in a calendar yet.
 
@@ -222,7 +222,7 @@ The **Cookbook** tab is a personal meal planner:
 
 ## Weather
 
-The **Schedule** and **This week** widgets on the Today page show a small
+The **Schedule** widget on the Today page shows a small
 weather icon for each day (hover for label + temperature range). Forecasts come
 from [Open-Meteo](https://open-meteo.com) (free, no API key) for the location
 set via `WEATHER_LAT` / `WEATHER_LON` (defaults to Muttenz, CH) and are cached

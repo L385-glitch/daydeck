@@ -14,12 +14,8 @@
     <meta name="theme-color" content="#09090b" />
     <link rel="manifest" href="/manifest.json" />
     <script>
-      try {
-        if (localStorage.getItem('daydeck-theme') === 'light') {
-          document.documentElement.classList.add('light');
-          document.querySelector('meta[name="theme-color"]').content = '#ffffff';
-        }
-      } catch (e) {}
+      // Daydeck is dark only; forget a light-mode choice from older versions.
+      try { localStorage.removeItem('daydeck-theme'); } catch (e) {}
     </script>
   </head>
   <body>
