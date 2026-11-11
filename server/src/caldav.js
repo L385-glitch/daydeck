@@ -212,7 +212,7 @@ async function resolveCalendarHome(base) {
  * its account settings) and upsert a calendars row per calendar collection.
  * Returns the upserted rows.
  */
-export async function discoverCalendars() {
+export async function discoverCalendars(allowCreate = true) {
   const base = setting('caldav_url');
   if (!base) throw new Error('No CalDAV account configured');
   // Try the resolved calendar home first, then the raw URL as-is.
@@ -227,10 +227,24 @@ export async function discoverCalendars() {
   } catch {
     /* probe failures fall back to the raw URL */
   }
-  const { res, text } = await dav('PROPFIND', target, PROP_CALENDARS, {
+  let { res, text } = await dav('PROPFIND', target, PROP_CALENDARS, {
     Depth: '1',
     'Content-Type': 'application/xml',
   });
+  // The CalDAV address openCloud shows is often just the server root; the
+  // actual dav endpoint lives under /remote.php/dav. Retry there on failure.
+  if ((res.status === 404 || res.status === 405) && !/\/remote\.php\//.test(target)) {
+    const retryTarget = `${target.replace(/\/+$/, '')}/remote.php/dav/`;
+    const retry = await dav('PROPFIND', retryTarget, PROP_CALENDARS, {
+      Depth: '1',
+      'Content-Type': 'application/xml',
+    });
+    if (retry.res.status === 207 || retry.res.status === 200) {
+      res = retry.res;
+      text = retry.text;
+      target = retryTarget;
+    }
+  }
   if (res.status === 401 || res.status === 403) {
     throw new Error('Authentication failed (401) — check user and app token');
   }
@@ -270,7 +284,30 @@ export async function discoverCalendars() {
       out.push(getRow.get(info.lastInsertRowid !== undefined ? info.lastInsertRowid : url) || { id: info.lastInsertRowid, name, url });
     }
   }
+  if (out.length === 0 && allowCreate) {
+    // Home exists but holds no calendars (a brand-new openCloud account):
+    // create a default Personal collection once, then discover again.
+    const created = await tryMkcalendar(`${target.replace(/\/+$/, '')}/personal`, 'Personal');
+    if (created) return discoverCalendars(false);
+  }
+  if (out.length === 0) {
+    throw new Error(
+      'Connected — but the account has no calendars yet. Create one first (openCloud web → Calendar → New calendar, or any CalDAV client), then run Re-discover.'
+    );
+  }
   return out.filter(Boolean);
+}
+
+async function tryMkcalendar(url, displayname) {
+  const body = `<?xml version="1.0"?><C:mkcalendar xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:displayname>${escapeXml(displayname)}</D:displayname></D:prop></C:mkcalendar>`;
+  try {
+    const { res } = await dav('MKCALENDAR', url, body, { 'Content-Type': 'application/xml' });
+    if (res.status !== 201 && res.status !== 204) console.warn(`MKCALENDAR ${url} -> ${res.status}`);
+    return res.status === 201 || res.status === 204;
+  } catch (e) {
+    console.warn(`MKCALENDAR ${url} threw: ${e.message}`);
+    return false;
+  }
 }
 
 // ---------- sync -----------------------------------------------------------------
