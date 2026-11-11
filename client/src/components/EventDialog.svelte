@@ -228,16 +228,16 @@
             </label>
             <div class="flex items-center gap-2 px-3 py-2">
               <span class="w-14 shrink-0 text-[13px] text-zinc-400">Starts</span>
-              <input class="input ml-auto !py-1.5 !px-2 w-[9.5rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
+              <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
               {#if !form.all_day}
-                <input class="input !py-1.5 !px-2 w-[6.5rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
+                <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
               {/if}
             </div>
             <div class="flex items-center gap-2 px-3 py-2">
               <span class="w-14 shrink-0 text-[13px] text-zinc-400">Ends</span>
-              <input class="input ml-auto !py-1.5 !px-2 w-[9.5rem]" type="date" bind:value={form.enddate} />
+              <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" bind:value={form.enddate} />
               {#if !form.all_day}
-                <input class="input !py-1.5 !px-2 w-[6.5rem]" type="time" bind:value={form.endtime} />
+                <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" bind:value={form.endtime} />
               {/if}
             </div>
             {#if isCreate && calOptions.length > 1}
@@ -282,7 +282,7 @@
         {#if editable}
           <div class="flex items-center gap-2">
             {#if !isCreate}
-              <button class="btn btn-ghost -ml-2 !px-2 text-[13px] text-red-400 hover:text-red-300" onclick={deleteEvent} disabled={saving}>
+              <button class="btn btn-ghost -ml-2 !px-2 text-[13px] !text-red-400 hover:!text-red-300" onclick={deleteEvent} disabled={saving}>
                 {isRecurring && scope === 'all' ? 'Delete all events' : 'Delete event'}
               </button>
             {/if}

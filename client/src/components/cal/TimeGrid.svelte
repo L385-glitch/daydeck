@@ -79,7 +79,7 @@
           {@const isToday = iso === today}
           <button
             type="button"
-            class="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5 text-left {onDay ? 'cursor-pointer' : 'cursor-default'} {days.length === 1 ? '' : 'justify-center'}"
+            class="flex min-w-0 items-center gap-1.5 px-1.5 pb-1.5 text-left {onDay ? 'cursor-pointer' : 'cursor-default'} {days.length === 1 || dayExtra ? '' : 'justify-center'}"
             onclick={() => onDay?.(iso)}
             tabindex={onDay ? 0 : -1}
           >

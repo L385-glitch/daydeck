@@ -149,6 +149,10 @@ ICS feeds are read-only. To create, edit and delete events from Daydeck, connect
 2. In openCloud, open your account settings → **App Tokens** and create a token for Daydeck. Your login password won't work for CalDAV.
 3. In Daydeck, open **Calendar** → the gear icon below the calendar list → enter the server address (just `https://<your-domain>`), your openCloud username and the app token → **Connect**. Calendars are discovered via `/.well-known/caldav`; task-only lists and address books are skipped.
 
+Changes show up within about 10 seconds while Daydeck is open in a browser (it checks for calendar changes every 10 s and pulls them from the CalDAV server), and within 30 s otherwise. How quickly your phone shows Daydeck's changes is up to the phone's own calendar refresh.
+
+The Calendar page has Day, Week and Month views (keys: ← → to move, T today, D / W / M to switch, N new event). Click an empty time slot to create an event there.
+
 Edits only touch title, time, location and notes — alarms, attendees and anything else other apps set are kept. Recurring events ask whether a change applies to **this event** or **all events**. If an event was changed on another device since the last sync, Daydeck refuses to overwrite it, reloads, and asks you to redo the change.
 
 ## Health (KalTrack bridge)
@@ -228,7 +232,9 @@ for an hour. If the service is unreachable the icons simply don't show.
 | `HOST` | `0.0.0.0` | Listen address |
 | `DATA_DIR` | `/data` | Where `app.db` lives (back this volume up!) |
 | `TZ` | — | Timezone for container logs (cosmetic) |
-| `CAL_SYNC_MINUTES` | `5` | Google Calendar poll interval |
+| `CAL_SYNC_MINUTES` | `5` | Poll interval for ICS feeds (e.g. Google Calendar) |
+| `CALDAV_SYNC_SECONDS` | `30` | Background sync interval for CalDAV calendars (incremental, so cheap) |
+| `LIVE_MAX_AGE_MS` | `8000` | While Daydeck is open, CalDAV changes are pulled at most this often |
 | `NTFY_URL` | `http://ntfy:2020` | ntfy server base URL (fallback for Settings → Notifications) |
 | `NTFY_TOPIC` | *(empty)* | ntfy topic (fallback for Settings → Notifications) |
 | `NOTIFY_CHECK_MINUTES` | `15` | How often due/overdue tasks are checked for a push reminder |
