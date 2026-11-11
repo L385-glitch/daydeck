@@ -32,21 +32,21 @@ export default async function (app) {
 
   app.put('/api/caldav', async (req, reply) => {
     const body = req.body || {};
-    const url = String(body.url || '').trim();
-    const user = String(body.user || '').trim();
-    const token = String(body.token || '').trim();
-    if (url && !/^https?:\/\//.test(url)) {
-      return reply.code(400).send({ error: 'URL must start with http:// or https://' });
+    // Forward only the fields that were actually sent (partial saves keep the rest).
+    const fields = {};
+    if (body.url !== undefined) {
+      fields.url = String(body.url).trim();
+      if (fields.url && !/^https?:\/\//.test(fields.url)) {
+        return reply.code(400).send({ error: 'URL must start with http:// or https://' });
+      }
     }
-    if (!caldavAccount().configured && (!url || !user || !token)) {
+    if (body.user !== undefined) fields.user = String(body.user).trim();
+    if (body.token !== undefined && String(body.token).trim()) fields.token = String(body.token).trim();
+    if (body.insecure !== undefined) fields.insecure = !!body.insecure;
+    if (!caldavAccount().configured && !(fields.url && fields.user && fields.token)) {
       return reply.code(400).send({ error: 'URL, user and app token are required' });
     }
-    return saveCaldavAccount({
-      url,
-      user,
-      token: token || undefined,
-      insecure: body.insecure === undefined ? undefined : !!body.insecure,
-    });
+    return saveCaldavAccount(fields);
   });
 
   app.delete('/api/caldav', () => removeCaldavAccount());
