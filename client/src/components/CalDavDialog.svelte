@@ -97,17 +97,17 @@
       <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); connect(); }}>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           Server URL
-          <input class="input" placeholder="https://cloud.example.com" bind:value={form.url} required />
+          <input class="input w-full" placeholder="https://cloud.example.com" bind:value={form.url} required />
           <span class="block text-[10px] text-zinc-600">For openCloud just the server address — calendars are found automatically. A full CalDAV calendar or principal URL also works.</span>
         </label>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           Username
-          <input class="input" autocomplete="username" bind:value={form.user} required />
+          <input class="input w-full" autocomplete="username" bind:value={form.user} required />
         </label>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           App token{status?.configured ? ' (leave empty to keep current)' : ''}
           <span class="block text-[10px] text-zinc-600">Create one in openCloud under your account settings → App Tokens. Your normal password won't work.</span>
-          <input class="input" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
+          <input class="input w-full" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
         </label>
         <label class="flex items-center gap-2 text-[11px] text-zinc-500">
           <input type="checkbox" class="accent-indigo-500" checked={!!status?.insecure} onchange={(e) => (form.insecure = e.target.checked)} />
