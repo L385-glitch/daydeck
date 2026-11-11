@@ -1,6 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import CalendarList from './cal/CalendarList.svelte';
 
   // CalDAV connection setup (openCloud + Radicale with an app token, or any CalDAV server).
   let { open = $bindable(false), onsaved = () => {} } = $props();
@@ -73,11 +74,11 @@
     onkeydown={(e) => e.key === 'Escape' && (open = false)}
     tabindex="-1"
   >
-    <div class="card w-full max-w-md p-5 space-y-3">
+    <div class="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-semibold text-zinc-200 flex items-center gap-2">
           <Icon name="cloud" cls="w-4 h-4 text-indigo-400" />
-          CalDAV calendar
+          Calendar accounts
         </h2>
         <button class="btn btn-ghost px-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
       </div>
@@ -118,6 +119,12 @@
           {saving ? 'Connecting…' : status?.configured ? 'Save & re-discover' : 'Connect'}
         </button>
       </form>
+
+      {#key status?.calendars}
+        <div class="border-t border-zinc-800 pt-4">
+          <CalendarList onchange={onsaved} />
+        </div>
+      {/key}
     </div>
   </div>
 {/if}

@@ -4,7 +4,6 @@
   import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
-  import { loadWeekCount } from '../lib/weekPref.js';
   import { onCalendarChange } from '../lib/live.js';
 
   const today = todayIso();
@@ -35,11 +34,6 @@
   let events = $state([]);
   let routines = $state([]);
   let allTasks = $state([]);
-  let weekStart = $state(weekDays()[0].date);
-  let weekEvents = $state([]);
-  let week2Start = $state(null);
-  let week2Events = $state([]);
-  let weekCount = $state(loadWeekCount());
   let noteList = $state([]);
   let linkedNotes = $state([]); // notes flagged as widget notes -> the note-checklist tile
   let health = $state(null);
@@ -59,33 +53,11 @@
 
   const visibleIds = $derived(new Set(layout.map((l) => l.id)));
 
-  const weekTitle = $derived.by(() => {
-    if (weekCount === 2) return 'This week & next';
-    const list = weekDays(weekStart);
-    if (list.some((d) => d.iso === today)) return 'This week';
-    const end = addDays(weekStart, 6);
-    return `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(
-      undefined,
-      { month: 'short', day: 'numeric', year: 'numeric' }
-    )}`;
-  });
-
-  // The week(s) the Week widget renders: one (shiftable) week, or the current + next week stacked.
-  const weekList = $derived.by(() => {
-    if (weekCount === 2 && week2Start) {
-      return [
-        { start: weekStart, events: weekEvents },
-        { start: week2Start, events: week2Events },
-      ];
-    }
-    return [{ start: weekStart, events: weekEvents }];
-  });
-
   const items = $derived(
     layout.map((l) => {
       const meta = WIDGETS[l.id];
       const action = meta.action ? { ...meta.action } : null;
-      return { ...l, title: l.id === 'week' ? weekTitle : meta.title, icon: meta.icon, action };
+      return { ...l, title: meta.title, icon: meta.icon, action };
     })
   );
 
@@ -124,55 +96,12 @@
     load();
   }
 
-  async function loadWeek() {
-    if (weekCount === 2) {
-      // Pinned: always the current week on top and the following week below it.
-      const monday = weekDays()[0].date;
-      weekStart = monday;
-      week2Start = addDays(monday, 7);
-      const from = isoDate(addDays(monday, -1));
-      const to = isoDate(addDays(week2Start, 7));
-      const all = await api.get(`/api/events?from=${from}&to=${to}`);
-      const w1s = monday.getTime();
-      const w1e = addDays(monday, 7).getTime();
-      const w2e = addDays(week2Start, 7).getTime();
-      const overlaps = (ev, s, e) => {
-        const es = new Date(ev.start).getTime();
-        const ee = ev.end ? new Date(ev.end).getTime() : es;
-        return es < e && ee >= s;
-      };
-      weekEvents = all.filter((ev) => overlaps(ev, w1s, w1e));
-      week2Events = all.filter((ev) => overlaps(ev, w1e, w2e));
-    } else {
-      const from = isoDate(addDays(weekStart, -1));
-      const to = isoDate(addDays(weekStart, 7));
-      weekEvents = await api.get(`/api/events?from=${from}&to=${to}`);
-      week2Start = null;
-      week2Events = [];
-    }
-  }
-
   // Schedule widget: the current calendar week, Monday to Sunday.
   async function loadSchedule() {
     const monday = weekDays()[0].date;
     events = await api.get(`/api/events?from=${isoDate(addDays(monday, -1))}&to=${isoDate(addDays(monday, 7))}`);
   }
 
-  function shiftWeek(delta) {
-    weekStart = addDays(weekStart, 7 * delta);
-    loadWeek();
-  }
-
-  function goThisWeek() {
-    weekStart = weekDays()[0].date;
-    loadWeek();
-  }
-
-  function openDay(iso) {
-    window.location.hash = `#/calendar?date=${iso}`;
-  }
-
-  // Returns the created task (with calendar_error if the calendar copy failed).
   async function addStudyTask({ title, due, due_end, kind, course_id }) {
     const task = await api.post('/api/tasks', { title, due: due || null, due_end: due_end || null, kind, source: 'study', course_id: course_id || null });
     allTasks = await api.get('/api/tasks').catch(() => allTasks);
@@ -195,7 +124,6 @@
       const has = (id) => layout.some((l) => l.id === id);
       const jobs = [];
       if (has('schedule')) jobs.push(loadSchedule());
-      if (has('week')) jobs.push(loadWeek());
       if (has('schedule')) {
         jobs.push(api.get('/api/weather').then((r) => (weather = r.days)).catch(() => (weather = null)));
       }
@@ -219,7 +147,6 @@
   $effect(() =>
     onCalendarChange(() => {
       if (layout.some((l) => l.id === 'schedule')) loadSchedule().catch(() => {});
-      if (layout.some((l) => l.id === 'week')) loadWeek().catch(() => {});
     })
   );
 
@@ -338,16 +265,7 @@
     <Dashboard items={items} onReorder={reorder} onResize={resize}>
       {#snippet body(item)}
         {@const M = WIDGETS[item.id].component}
-        {#if item.id === 'week'}
-          <M
-            weeks={weekList}
-            {today}
-            showNav={weekCount === 1}
-            onShift={shiftWeek}
-            onThisWeek={goThisWeek}
-            onOpenDay={openDay}
-          />
-        {:else if item.id === 'schedule'}
+        {#if item.id === 'schedule'}
           <M {events} {weather} />
         {:else if item.id === 'routines'}
           <M {routines} onToggle={toggleRoutine} />

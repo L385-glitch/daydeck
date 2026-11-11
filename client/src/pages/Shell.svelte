@@ -20,7 +20,6 @@
   let { page } = $props();
 
   let counts = $state({ tasks: 0, routines: 0 });
-  let theme = $state(localStorage.getItem('daydeck-theme') === 'light' ? 'light' : 'dark');
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
   let sidebarMin = $state(localStorage.getItem('daydeck-sidebar-min') === '1');
   let drawerOpen = $state(false);
@@ -64,18 +63,6 @@
     }
   }
 
-  function toggleTheme() {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.classList.toggle('light', theme === 'light');
-    try {
-      localStorage.setItem('daydeck-theme', theme);
-    } catch {
-      /* ignore */
-    }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = theme === 'light' ? '#ffffff' : '#09090b';
-  }
-
   async function loadCounts() {
     try {
       const [tasks, routines] = await Promise.all([
@@ -98,6 +85,7 @@
   });
 
   const Current = NAV.find((n) => n.id === page) || NAV[0];
+  const wide = $derived(sidebarMin && page === 'today'); // desktop only (md: classes)
 
   // ---------- connection status + offline write queue ----------
   let online = $state(navigator.onLine);
@@ -156,8 +144,6 @@
     <SideNav
       page={page}
       counts={counts}
-      theme={theme}
-      onThemeToggle={toggleTheme}
       order={navItems}
       onReorder={reorderNav}
       min={sidebarMin}
@@ -183,10 +169,11 @@
       </div>
     {/if}
 
+    <!-- Minimized sidebar: the Today grid uses (almost) the whole window. -->
     <main
-      class="flex-1 max-w-[calc(50%_+_36rem)] w-full mx-auto {navMode === 'sidebar'
-        ? 'p-4 md:p-8'
-        : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] md:p-8'}"
+      class="flex-1 w-full mx-auto {wide ? 'max-w-[calc(50%_+_36rem)] md:max-w-none' : 'max-w-[calc(50%_+_36rem)]'} {navMode === 'sidebar'
+        ? `p-4 ${wide ? 'md:px-4 md:py-5' : 'md:p-8'}`
+        : `p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] ${wide ? 'md:px-4 md:py-5' : 'md:p-8'}`}"
     >
       {#key `${page}:${syncSeq}:${day}`}
         {#if page === 'today'}
@@ -237,14 +224,6 @@
         >
           <Icon name="panelLeft" cls="w-4 h-4" />
         </button>
-        <button
-          type="button"
-          aria-label="Toggle theme"
-          onclick={toggleTheme}
-          class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400"
-        >
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} cls="w-4 h-4" />
-        </button>
         <a href="#/settings" class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400 {page === 'settings' ? 'bg-zinc-800 text-zinc-100' : ''}">
           <Icon name="gear" cls="w-4 h-4" />
         </a>
@@ -278,8 +257,6 @@
         <SideNav
           page={page}
           counts={counts}
-          theme={theme}
-          onThemeToggle={toggleTheme}
           navMode={navMode}
           onNavModeToggle={toggleNavMode}
           onNavigate={() => (drawerOpen = false)}

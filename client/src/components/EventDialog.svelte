@@ -22,15 +22,48 @@
     { id: 'monthly', label: 'Every month', rule: { freq: 'monthly' } },
     { id: 'yearly', label: 'Every year', rule: { freq: 'yearly' } },
   ];
+  const UNITS = [
+    { freq: 'daily', one: 'day', many: 'days' },
+    { freq: 'weekly', one: 'week', many: 'weeks' },
+    { freq: 'monthly', one: 'month', many: 'months' },
+    { freq: 'yearly', one: 'year', many: 'years' },
+  ];
+  const DAYS = [['MO', 'Mon'], ['TU', 'Tue'], ['WE', 'Wed'], ['TH', 'Thu'], ['FR', 'Fri'], ['SA', 'Sat'], ['SU', 'Sun']];
+  const dayCode = (iso) => DAYS[(new Date(`${iso}T12:00`).getDay() + 6) % 7][0];
 
-  function parseRrule(str) {
-    const empty = { repeat: 'none', repeatEnd: 'never', repeatUntil: '', repeatCount: 10 };
+  function toggleDay(code) {
+    const set = new Set(form.cDays);
+    if (set.has(code)) set.delete(code);
+    else set.add(code);
+    if (!set.size) set.add(dayCode(form.date)); // a weekly rule needs at least one day
+    form.cDays = DAYS.map(([c]) => c).filter((c) => set.has(c));
+  }
+  function pickRepeat(id) {
+    form.repeat = id;
+    if (id === 'custom' && !form.cDays.length) form.cDays = [dayCode(form.date)];
+  }
+  const customSummary = $derived.by(() => {
+    if (form.repeat !== 'custom') return '';
+    const u = UNITS.find((x) => x.freq === form.cFreq);
+    const n = Math.max(1, Number(form.cInterval) || 1);
+    let t = n === 1 ? `Every ${u.one}` : `Every ${n} ${u.many}`;
+    if (form.cFreq === 'weekly') t += ` on ${DAYS.filter(([c]) => form.cDays.includes(c)).map(([, l]) => l).join(', ')}`;
+    if (form.cFreq === 'monthly' && form.date) t += ` on day ${Number(form.date.slice(8, 10))}`;
+    if (form.cFreq === 'yearly' && form.date) t += ` on ${new Date(`${form.date}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+    return t;
+  });
+
+  function parseRrule(str, startIso) {
+    const custom = { cFreq: 'weekly', cInterval: 1, cDays: startIso ? [dayCode(startIso)] : [] };
+    const empty = { repeat: 'none', repeatEnd: 'never', repeatUntil: '', repeatCount: 10, ...custom };
     if (!str) return empty;
     const p = Object.fromEntries(str.split(';').map((kv) => kv.split('=')));
     const interval = Number(p.INTERVAL || 1);
     const byday = p.BYDAY || '';
-    let repeat = 'custom';
-    if (!p.BYMONTH && !p.BYMONTHDAY && !p.BYSETPOS) {
+    // 'other' = a rule this dialog can't express (e.g. "2nd Tuesday"): kept as it is.
+    const simple = !p.BYMONTH && !p.BYMONTHDAY && !p.BYSETPOS && !p.BYYEARDAY && !p.BYWEEKNO && !/\d/.test(byday);
+    let repeat = simple && ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(p.FREQ) && (p.FREQ === 'WEEKLY' || !byday) ? 'custom' : 'other';
+    if (simple) {
       if (p.FREQ === 'DAILY' && interval === 1) repeat = 'daily';
       else if (p.FREQ === 'WEEKLY' && byday === 'MO,TU,WE,TH,FR' && interval === 1) repeat = 'weekdays';
       else if (p.FREQ === 'WEEKLY' && !byday.includes(',') && interval <= 2) repeat = interval === 1 ? 'weekly' : 'biweekly';
@@ -38,16 +71,31 @@
       else if (p.FREQ === 'YEARLY' && !byday && interval === 1) repeat = 'yearly';
     }
     const until = p.UNTIL ? `${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}` : '';
-    return { repeat, repeatEnd: p.COUNT ? 'after' : until ? 'on' : 'never', repeatUntil: until, repeatCount: Number(p.COUNT || 10) };
+    if (repeat === 'custom') {
+      custom.cFreq = p.FREQ.toLowerCase();
+      custom.cInterval = interval;
+      if (byday) custom.cDays = byday.split(',');
+    }
+    return { repeat, repeatEnd: p.COUNT ? 'after' : until ? 'on' : 'never', repeatUntil: until, repeatCount: Number(p.COUNT || 10), ...custom };
   }
 
-  const repeatKey = (f) => JSON.stringify([f.repeat, f.repeat === 'none' ? '' : f.repeatEnd, f.repeatEnd === 'on' ? f.repeatUntil : '', f.repeatEnd === 'after' ? f.repeatCount : '']);
+  const repeatKey = (f) =>
+    JSON.stringify([
+      f.repeat,
+      f.repeat === 'none' ? '' : f.repeatEnd,
+      f.repeatEnd === 'on' ? f.repeatUntil : '',
+      f.repeatEnd === 'after' ? f.repeatCount : '',
+      f.repeat === 'custom' ? [f.cFreq, Number(f.cInterval), f.cFreq === 'weekly' ? f.cDays.join() : ''] : '',
+    ]);
   let initialRepeat = '';
 
   function repeatBody() {
     if (form.repeat === 'none') return null;
-    const preset = REPEATS.find((r) => r.id === form.repeat);
-    if (!preset) return undefined; // custom rule from another app: left as it is
+    const preset =
+      form.repeat === 'custom'
+        ? { rule: { freq: form.cFreq, interval: Math.max(1, Number(form.cInterval) || 1), byday: form.cFreq === 'weekly' ? form.cDays : [] } }
+        : REPEATS.find((r) => r.id === form.repeat);
+    if (!preset) return undefined; // a rule from another app this dialog can't express: left as it is
     return {
       ...preset.rule,
       ...(form.repeatEnd === 'on' && form.repeatUntil ? { until: form.repeatUntil } : {}),
@@ -114,7 +162,7 @@
         location: ev.location || '',
         description: ev.description || '',
         calendar_id: ev.calendar_id,
-        ...parseRrule(ev.rrule),
+        ...parseRrule(ev.rrule, allDay ? utcDate(ev.start) : s.date),
       };
     } else {
       const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0);
@@ -128,7 +176,7 @@
         location: '',
         description: '',
         calendar_id: selectable.length ? selectable[0].id : null,
-        ...parseRrule(null),
+        ...parseRrule(null, defaultDate || localToday()),
       };
     }
     // Read the plain object, not `form`: reading form here would re-run this effect on every edit.
@@ -332,12 +380,37 @@
             {#if repeatEditable}
               <label class="flex items-center gap-2 px-3 py-2">
                 <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Repeat</span>
-                <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.repeat}>
+                <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" value={form.repeat} onchange={(e) => pickRepeat(e.currentTarget.value)}>
                   {#each REPEATS as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-                  {#if form.repeat === 'custom'}<option value="custom">Custom (keep as is)</option>{/if}
+                  <option value="custom">Custom…</option>
+                  {#if form.repeat === 'other'}<option value="other">Set in another app (kept)</option>{/if}
                 </select>
               </label>
-              {#if form.repeat !== 'none' && form.repeat !== 'custom'}
+              {#if form.repeat === 'custom'}
+                <div class="space-y-2 px-3 py-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Every</span>
+                    <input class="input ml-auto !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="99" bind:value={form.cInterval} aria-label="Repeat interval" />
+                    <select class="input !py-1.5 !px-2 w-auto" bind:value={form.cFreq} aria-label="Repeat unit">
+                      {#each UNITS as u (u.freq)}<option value={u.freq}>{Number(form.cInterval) === 1 ? u.one : u.many}</option>{/each}
+                    </select>
+                  </div>
+                  {#if form.cFreq === 'weekly'}
+                    <div class="flex justify-end gap-1" role="group" aria-label="Repeat on">
+                      {#each DAYS as [code, label] (code)}
+                        <button
+                          type="button"
+                          aria-pressed={form.cDays.includes(code)}
+                          class="h-8 w-9 rounded-md text-xs font-medium ring-1 {form.cDays.includes(code) ? 'bg-indigo-500 text-white ring-indigo-500' : 'text-zinc-400 ring-zinc-700 hover:text-zinc-200'}"
+                          onclick={() => toggleDay(code)}
+                        >{label.slice(0, 2)}</button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <p class="text-right text-xs text-zinc-500">{customSummary}</p>
+                </div>
+              {/if}
+              {#if form.repeat !== 'none' && form.repeat !== 'other'}
                 <div class="flex items-center gap-2 px-3 py-2">
                   <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">End repeat</span>
                   <select class="input ml-auto !py-1.5 !px-2 w-auto" bind:value={form.repeatEnd} aria-label="End repeat">
@@ -378,7 +451,7 @@
           </div>
 
           {#if isRecurring && !repeatEditable && form.repeat !== 'none'}
-            <p class="-mb-2 text-xs text-zinc-500">Repeats {(REPEATS.find((r) => r.id === form.repeat)?.label || 'on a custom schedule').toLowerCase()}. To change the repeat, choose All events.</p>
+            <p class="-mb-2 text-xs text-zinc-500">Repeats {(form.repeat === 'custom' ? customSummary : REPEATS.find((r) => r.id === form.repeat)?.label || 'on a custom schedule').toLowerCase()}. To change the repeat, choose All events.</p>
           {/if}
           {#if isRecurring}
             <div class="flex items-center gap-2">
