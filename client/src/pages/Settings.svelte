@@ -106,11 +106,12 @@
   }
 </script>
 
-<div class="max-w-2xl">
+<div>
   <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
   <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
 
-  <div class="card mt-6 p-5">
+  <div class="mt-6 grid items-start gap-6 xl:grid-cols-2">
+  <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
       The Health widget on the Today page reads today's protein and energy for profile
@@ -137,7 +138,7 @@
     {/if}
   </div>
 
-  <div class="card mt-6 p-5">
+  <div class="card p-5">
     <div class="flex items-center justify-between">
       <h2 class="text-sm font-semibold text-zinc-200">Notifications (iPhone)</h2>
       <label class="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
@@ -189,4 +190,5 @@
       </div>
     </div>
   </div>
+</div>
 </div>

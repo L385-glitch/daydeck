@@ -155,7 +155,7 @@ Events can repeat (every day, weekday, week, 2 weeks, month or year, or a custom
 
 **Study entries in the calendar.** Tasks, deadlines and exams added in the Study widget with a date are also created as events in a CalDAV calendar, so they show on your phone. The calendar is chosen below the widget's form ("Entries with a date go to…"); by default it's one whose name sounds like university (Uni, Study, ETH, …), otherwise the first one. Entries with a time become timed events (exams default to 2 hours), others are all-day. Editing or deleting the task updates or removes the event; completing it keeps the event. Choosing a calendar also adds your upcoming study entries that aren't in a calendar yet.
 
-The Calendar page has Day, Week and Month views (keys: ← → to move, T today, D / W / M to switch, N new event). Click an empty time slot to create an event there.
+The Calendar page has Day, Week and Month views (keys: ← → to move, T today, D / W / M to switch, N new event). Click an empty time slot to create an event there. Drag an event to move it: in Day and Week views to another time or day (snaps to 15 minutes), in Month view to another day; on touch screens press and hold first. Events can have their own colour (stored as the standard iCalendar COLOR property; Apple Calendar on iPhone shows only the calendar's colour).
 
 Edits only touch title, time, location and notes — alarms, attendees and anything else other apps set are kept. Recurring events ask whether a change applies to **this event** or **all events**. If an event was changed on another device since the last sync, Daydeck refuses to overwrite it, reloads, and asks you to redo the change.
 

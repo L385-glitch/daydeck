@@ -264,6 +264,7 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!ecol.has('recurrence_id')) db.exec('ALTER TABLE events ADD COLUMN recurrence_id TEXT');
   // The series' RRULE (e.g. FREQ=WEEKLY;COUNT=10) so the editor can show and change it.
   if (!ecol.has('rrule')) db.exec('ALTER TABLE events ADD COLUMN rrule TEXT');
+  if (!ecol.has('color')) db.exec('ALTER TABLE events ADD COLUMN color TEXT');
   db.exec(`CREATE TABLE IF NOT EXISTS caldav_items (
     calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
     href        TEXT NOT NULL,

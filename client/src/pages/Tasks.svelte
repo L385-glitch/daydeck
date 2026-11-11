@@ -102,7 +102,7 @@
   }
 </script>
 
-<div class="max-w-3xl">
+<div>
   <header class="mb-6">
     <h1 class="text-xl font-semibold text-zinc-100">Tasks</h1>
     <p class="mt-1 text-sm text-zinc-500">{groups.reduce((n, g) => n + (g.key === 'done' ? 0 : g.items.length), 0)} open · {tasks.filter((t) => t.done).length} done</p>

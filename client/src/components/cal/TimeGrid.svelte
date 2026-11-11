@@ -4,6 +4,7 @@
   // and empty slots that create an event at that time.
   import { layoutDay, layoutBars, evColor } from '../../lib/calLayout.js';
   import { fmtTime, isoDate } from '../../lib/util.js';
+  import { dragMove } from '../../lib/dragMove.js';
 
   let {
     days, // ['YYYY-MM-DD', …]
@@ -18,7 +19,47 @@
     range = null, // [startHour, endHour] to show only part of the day
     fit = false, // stretch the hours to the available height (no vertical scroll)
     cornerLabel = '', // text in the top-left corner, e.g. "KW 46"
+    onMove = null, // (ev, { days, minutes }) => void — an event was dragged
   } = $props();
+
+  // ---- drag to move -------------------------------------------------------------
+  const keyOf = (ev) => ev.id ?? ev.uid + ev.start;
+  const canMove = (ev) => !!onMove && ev.calendar_kind === 'caldav' && !ev.readonly;
+  let drag = $state(null); // { key, ev, kind, col, rects, days, minutes, offX, offY }
+
+  function startDrag(ev, kind, col) {
+    const sel = kind === 'bar' ? '[data-day]' : '[data-col]';
+    const rects = [...scroller.querySelectorAll(sel)].map((el) => el.getBoundingClientRect());
+    drag = { key: keyOf(ev), ev, kind, col, rects, days: 0, minutes: 0, offX: 0, offY: 0 };
+  }
+  function moveDrag({ x, dy }) {
+    if (!drag) return;
+    const r = drag.rects;
+    let i = r.findIndex((b) => x >= b.left && x < b.right);
+    if (i < 0) i = x < r[0].left ? 0 : r.length - 1;
+    const days = i - drag.col;
+    const minutes = drag.kind === 'bar' ? 0 : Math.round(((dy / hourPx) * 60) / 15) * 15;
+    drag = { ...drag, days, minutes, offX: r[i].left - r[drag.col].left, offY: len(minutes) };
+  }
+  function endDrag() {
+    const d = drag;
+    drag = null;
+    if (d && (d.days || d.minutes)) onMove(d.ev, { days: d.days, minutes: d.minutes });
+  }
+  const dragOpts = (ev, kind, col) => ({
+    enabled: canMove(ev),
+    onStart: () => startDrag(ev, kind, col),
+    onMove: moveDrag,
+    onEnd: endDrag,
+    onCancel: () => (drag = null),
+  });
+  const dragStyle = (ev) =>
+    drag && drag.key === keyOf(ev) ? `transform: translate(${drag.offX}px, ${drag.offY}px); z-index: 30; pointer-events: none;` : '';
+  const dragTime = (ev) => {
+    const s = new Date(new Date(ev.start).getTime() + drag.minutes * 60000);
+    s.setDate(s.getDate() + drag.days);
+    return fmtTime(s.toISOString());
+  };
 
   const GUT = $derived(compact ? 38 : 52);
   const BAR_H = 20;
@@ -135,8 +176,9 @@
             <button
               type="button"
               class="ev-bar mx-px min-w-0 truncate px-1.5 text-left text-[11px] font-medium leading-[20px] {b.clipStart ? 'rounded-l-none' : 'rounded-l-md'} {b.clipEnd ? 'rounded-r-none' : 'rounded-r-md'}"
-              style="--ev: {evColor(b.ev)}; grid-column: {b.start + 2} / span {b.span}; grid-row: {b.lane + 1};"
+              style="--ev: {evColor(b.ev)}; grid-column: {b.start + 2} / span {b.span}; grid-row: {b.lane + 1}; {dragStyle(b.ev)}"
               title={b.ev.title}
+              use:dragMove={dragOpts(b.ev, 'bar', b.start)}
               onclick={() => onOpen?.(b.ev)}
             >{b.ev.title}</button>
           {/each}
@@ -176,12 +218,13 @@
         {/if}
       </div>
 
-      {#each visibleColumns as col (col.iso)}
+      {#each visibleColumns as col, ci (col.iso)}
         <!-- Clicking an empty slot creates an event there (the New event button covers keyboards). -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
           role="button"
           tabindex="-1"
+          data-col={col.iso}
           aria-label="New event on {col.iso}"
           class="relative border-l border-zinc-800/70 {onCreate ? 'cursor-cell' : ''} {isWeekend(col.iso) && days.length > 1 ? 'bg-zinc-800/15' : ''}"
           style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourPx}px;"
@@ -190,10 +233,12 @@
           {#each col.items as it (it.ev.id ?? it.ev.uid + it.ev.start)}
             {@const h = Math.max(len(it.height), 19)}
             {@const past = new Date(it.ev.end).getTime() < nowMs}
+            {@const dragging = drag && drag.key === keyOf(it.ev)}
             <button
               type="button"
-              class="ev-block absolute overflow-hidden rounded-md px-1.5 text-left {h < 30 ? 'py-0' : 'py-1'} {past ? 'opacity-60' : ''}"
-              style="--ev: {evColor(it.ev)}; top: {px(it.top) + 1}px; height: {h - 2}px; left: calc({(it.col / it.cols) * 100}% + 1px); width: calc({100 / it.cols}% - 3px);"
+              class="ev-block absolute overflow-hidden rounded-md px-1.5 text-left {h < 30 ? 'py-0' : 'py-1'} {past && !dragging ? 'opacity-60' : ''} {dragging ? 'shadow-lg shadow-black/40 ring-1 ring-white/20' : ''}"
+              style="--ev: {evColor(it.ev)}; top: {px(it.top) + 1}px; height: {h - 2}px; left: calc({(it.col / it.cols) * 100}% + 1px); width: calc({100 / it.cols}% - 3px); {dragStyle(it.ev)}"
+              use:dragMove={dragOpts(it.ev, 'timed', ci)}
               title="{it.ev.title} · {timeRange(it.ev)}{it.ev.location ? `\n${it.ev.location}` : ''}"
               onclick={(e) => {
                 e.stopPropagation();
@@ -201,12 +246,12 @@
               }}
             >
               {#if h < 30}
-                <span class="block truncate text-[11px] font-semibold leading-[18px]">{it.ev.title}<span class="ml-1 font-normal tabular-nums opacity-75">{fmtTime(it.ev.start)}</span></span>
+                <span class="block truncate text-[11px] font-semibold leading-[18px]">{it.ev.title}<span class="ml-1 font-normal tabular-nums opacity-75">{dragging ? dragTime(it.ev) : fmtTime(it.ev.start)}</span></span>
               {:else}
                 {@const narrow = it.cols > 1 && (compact || it.cols > 2)}
                 <span class="block text-[11.5px] font-semibold leading-tight {h < 48 || narrow ? 'truncate' : 'line-clamp-2'}">{it.ev.title}</span>
                 {#if !narrow || h >= 48}
-                  <span class="block truncate text-[10.5px] tabular-nums opacity-80">{fmtTime(it.ev.start)}</span>
+                  <span class="block truncate text-[10.5px] tabular-nums opacity-80">{dragging ? dragTime(it.ev) : fmtTime(it.ev.start)}</span>
                 {/if}
                 {#if h >= 64 && it.ev.location}
                   <span class="block truncate text-[10.5px] opacity-70">{it.ev.location}</span>

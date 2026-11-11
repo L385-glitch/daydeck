@@ -133,6 +133,60 @@
     view = 'day';
   }
 
+  // ---- drag and drop -----------------------------------------------------------
+  let dropDay = $state(null);
+  let pendingMove = $state(null); // repeating event waiting for "this / all"
+  let toast = $state(null);
+  let toastTimer;
+  function showToast(text) {
+    toast = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = null), 6000);
+  }
+
+  function movedTimes(ev, { days = 0, minutes = 0 }) {
+    if (ev.all_day) {
+      const shift = (iso) => {
+        const d = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+      };
+      return { all_day: true, start: shift(ev.start), end: shift(ev.end || ev.start) };
+    }
+    const s = new Date(ev.start);
+    const dur = new Date(ev.end || ev.start) - s;
+    s.setDate(s.getDate() + days); // local days, so DST doesn't shift the time
+    s.setMinutes(s.getMinutes() + minutes);
+    return { all_day: false, start: s.toISOString(), end: new Date(s.getTime() + dur).toISOString() };
+  }
+
+  function onMove(ev, delta) {
+    if (ev.recurring) pendingMove = { ev, delta };
+    else commitMove(ev, delta);
+  }
+
+  async function commitMove(ev, delta, scope) {
+    pendingMove = null;
+    const t = movedTimes(ev, delta);
+    // Show it at the new place right away; the reload below brings the server's view.
+    const storedEnd = t.all_day ? `${t.end}T23:59:59.000Z` : t.end;
+    const storedStart = t.all_day ? `${t.start}T00:00:00.000Z` : t.start;
+    events = events.map((e) => (e.id === ev.id ? { ...e, start: storedStart, end: storedEnd } : e));
+    try {
+      await api.patch(`/api/events/${ev.id}`, {
+        title: ev.title,
+        description: ev.description || '',
+        location: ev.location || '',
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...t,
+        ...(scope ? { scope } : {}),
+      });
+    } catch (e) {
+      showToast(`Couldn't move "${ev.title}": ${e.message}`);
+    }
+    await load().catch(() => {});
+  }
+
   function toggleCalendar(id) {
     const next = new Set(hidden);
     if (next.has(id)) next.delete(id);
@@ -141,7 +195,8 @@
   }
 
   function onKey(e) {
-    if (dialogOpen || davOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (pendingMove && e.key === 'Escape') return (pendingMove = null);
+    if (dialogOpen || davOpen || pendingMove || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
     const k = e.key.toLowerCase();
     if (e.key === 'ArrowLeft') step(-1);
@@ -224,6 +279,9 @@ String(anchorDate.getFullYear())
                 onSelect={(iso) => (anchor = iso)}
                 onOpen={openEvent}
                 onCreate={(iso) => openCreate(iso)}
+                {onMove}
+                {dropDay}
+                onDragOver={(iso) => (dropDay = iso)}
               />
             </div>
           {/each}
@@ -244,12 +302,12 @@ String(anchorDate.getFullYear())
     </div>
   {:else if view === 'week'}
     <section class="card overflow-hidden pt-2 h-[calc(100dvh-11rem)] min-h-[520px]">
-      <TimeGrid days={week} events={visible} minCol={isMobile ? 76 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} />
+      <TimeGrid days={week} events={visible} minCol={isMobile ? 76 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} {onMove} />
     </section>
   {:else}
     <div class="grid gap-4 lg:grid-cols-[1fr_300px]">
       <section class="card overflow-hidden pt-2 h-[calc(100dvh-11rem)] min-h-[520px]">
-        <TimeGrid days={[anchor]} events={visible} hourHeight={56} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} />
+        <TimeGrid days={[anchor]} events={visible} hourHeight={56} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} {onMove} />
       </section>
       <aside class="hidden space-y-4 lg:block">
         <div class="card p-4">
@@ -290,6 +348,23 @@ String(anchorDate.getFullYear())
       <Icon name="gear" cls="w-3.5 h-3.5" /> Calendar accounts
     </button>
   </div>
+
+  {#if pendingMove}
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Move repeating event">
+      <div class="w-full max-w-sm space-y-3 rounded-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800">
+        <p class="text-[15px] font-semibold text-zinc-100">Move "{pendingMove.ev.title}"</p>
+        <p class="text-[13px] text-zinc-400">This is a repeating event. Move only this one, or every event in the series by the same amount?</p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button class="btn btn-ghost text-[13px]" onclick={() => (pendingMove = null)}>Cancel</button>
+          <button class="btn btn-ghost text-[13px] ring-1 ring-zinc-700" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'all')}>All events</button>
+          <button class="btn btn-primary text-[13px]" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'this')}>This event</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+  {#if toast}
+    <div class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-zinc-800 px-4 py-2.5 text-[13px] text-zinc-100 shadow-xl ring-1 ring-zinc-700" role="status">{toast}</div>
+  {/if}
 
   <EventDialog bind:open={dialogOpen} event={dialogEvent} {calendars} defaultDate={dialogDate} defaultTime={dialogTime} onsaved={load} />
   <CalDavDialog bind:open={davOpen} onsaved={load} />
