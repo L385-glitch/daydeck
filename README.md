@@ -141,6 +141,16 @@ Add as many calendars as you like — each is just an ICS feed URL.
 >
 > On the **Calendar** page, each calendar's events are colored and the legend chips let you hide/show individual calendars. Your existing single `calendar_url` is migrated automatically to a calendar row on first start.
 
+### Editable calendar (openCloud CalDAV)
+
+ICS feeds are read-only. To create, edit and delete events from Daydeck, connect a CalDAV account — openCloud with its Radicale calendar service, or any other CalDAV server.
+
+1. On the openCloud server, enable the Radicale integration (`radicale/radicale.yml` in the compose deployment). openCloud then serves calendars under `https://<your-domain>/caldav/`.
+2. In openCloud, open your account settings → **App Tokens** and create a token for Daydeck. Your login password won't work for CalDAV.
+3. In Daydeck, open **Calendar** → the gear icon below the calendar list → enter the server address (just `https://<your-domain>`), your openCloud username and the app token → **Connect**. Calendars are discovered via `/.well-known/caldav`; task-only lists and address books are skipped.
+
+Edits only touch title, time, location and notes — alarms, attendees and anything else other apps set are kept. Recurring events ask whether a change applies to **this event** or **all events**. If an event was changed on another device since the last sync, Daydeck refuses to overwrite it, reloads, and asks you to redo the change.
+
 ## Health (KalTrack bridge)
 
 The **Health** page and the **Health** widget on the Today page show today's

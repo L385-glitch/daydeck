@@ -2,7 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
 
-  // CalDAV connection setup (Radicale / openCloud app-token style).
+  // CalDAV connection setup (openCloud + Radicale with an app token, or any CalDAV server).
   let { open = $bindable(false), onsaved = () => {} } = $props();
 
   let status = $state(null);
@@ -96,8 +96,8 @@
       <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); connect(); }}>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           Server URL
-          <input class="input" placeholder="https://opencloud.example/remote.php/dav" bind:value={form.url} required />
-          <span class="block text-[10px] text-zinc-600">The principal / calendar-home URL shown in your calendar account settings.</span>
+          <input class="input" placeholder="https://cloud.example.com" bind:value={form.url} required />
+          <span class="block text-[10px] text-zinc-600">For openCloud just the server address — calendars are found automatically. A full CalDAV calendar or principal URL also works.</span>
         </label>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           Username
@@ -105,6 +105,7 @@
         </label>
         <label class="block text-[11px] text-zinc-500 space-y-1">
           App token{status?.configured ? ' (leave empty to keep current)' : ''}
+          <span class="block text-[10px] text-zinc-600">Create one in openCloud under your account settings → App Tokens. Your normal password won't work.</span>
           <input class="input" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
         </label>
         <label class="flex items-center gap-2 text-[11px] text-zinc-500">

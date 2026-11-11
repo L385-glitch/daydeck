@@ -1,9 +1,11 @@
 // Minimal CalDAV client (PROPFIND / sync-collection REPORT / PUT / DELETE).
+// Tested against Radicale behind openCloud's /caldav proxy; standard RFC 4791/6578/6764.
 // The Daydeck server is the only consumer — credentials live in the settings
 // table, calendars are stored in the CalDAV server itself (Radicale on openCloud).
 import crypto from 'node:crypto';
 import { db, setting, setSetting, delSetting } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
+import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence } from './icsedit.js';
 
 const TIMEOUT_MS = 30000;
 const XMLNS_D = 'DAV:';
@@ -12,7 +14,7 @@ const XMLNS_C = 'urn:ietf:params:xml:ns:caldav';
 // ---------- low level ---------------------------------------------------------
 
 function authHeaders(extra = {}) {
-  const headers = { 'User-Agent': 'Daydeck/1.0 (personal CalDAV sync)', Accept: '*/*;', ...extra };
+  const headers = { 'User-Agent': 'Daydeck/1.0 (personal CalDAV sync)', Accept: '*/*', ...extra };
   const user = setting('caldav_user');
   const token = setting('caldav_token');
   if (user !== null && token) {
@@ -101,7 +103,10 @@ function parseMultiStatus(xml) {
       const mm = chunk.match(r);
       return mm ? decodeEntities(mm[1]).trim() : null;
     };
-    const status = (chunk.match(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?status[^>]*>[\\s\\S]*?(\\d{3})`, 'i')) || [])[1];
+    // Response-level status (e.g. 404 for a removed item in sync-collection).
+    // Statuses inside <propstat> only describe individual properties.
+    const outer = chunk.replace(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?propstat\\b[\\s\\S]*?</(?:[A-Za-z][\\w.-]*:)?propstat>`, 'gi'), '');
+    const status = (outer.match(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?status[^>]*>[\\s\\S]*?(\\d{3})`, 'i')) || [])[1];
     responses.push({
       href: tag('href'),
       status: status ? Number(status) : 200,
@@ -109,11 +114,16 @@ function parseMultiStatus(xml) {
       displayname: tag('displayname'),
       resourcetype: (chunk.match(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?resourcetype[^>]*>([\\s\\S]*?)</(?:[A-Za-z][\\w.-]*:)?resourcetype>`, 'i')) || [])[1] || '',
       calendarData: tag('calendar-data'),
+      calendarColor: tag('calendar-color'),
+      componentSet: (() => {
+        const m = chunk.match(/<(?:[A-Za-z][\w.-]*:)?supported-calendar-component-set\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z][\w.-]*:)?supported-calendar-component-set>/i);
+        return m ? [...m[1].matchAll(/name="([^"]+)"/gi)].map((x) => x[1].toUpperCase()) : null;
+      })(),
     });
   }
-  // Root-level sync-token lives outside any response element.
-  const first = src.search(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?response[\\s>]`, 'i'));
-  const outside = first < 0 ? src : src.slice(0, first);
+  // Root-level sync-token lives outside any response element (Radicale puts it
+  // after the last response, RFC 6578's examples too).
+  const outside = src.replace(re, '');
   const syncToken = (outside.match(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?sync-token[^>]*>([\\s\\S]*?)</(?:[A-Za-z][\\w.-]*:)?sync-token>`, 'i')) || [])[1];
   return { responses, syncToken: syncToken ? decodeEntities(syncToken).trim() : null };
 }
@@ -163,10 +173,18 @@ export function removeCaldavAccount() {
 
 // ---------- discovery -----------------------------------------------------------
 
-const PROP_CALENDARS = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:displayname/><D:resourcetype/><C:calendar-color/></D:prop></D:propfind>`;
+const XMLNS_APPLE = 'http://apple.com/ns/ical/';
+
+const PROP_CALENDARS = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}" xmlns:A="${XMLNS_APPLE}"><D:prop><D:displayname/><D:resourcetype/><A:calendar-color/><C:supported-calendar-component-set/></D:prop></D:propfind>`;
 
 // depth-0 probe: where do this account's calendars actually live?
 const PROP_HOME_PROBE = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:resourcetype/><C:calendar-home-set/><D:current-user-principal/></D:prop></D:propfind>`;
+
+function davError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
 
 // Extract <href>…</href> from inside a property element (e.g. calendar-home-set).
 function hrefInside(xml, name) {
@@ -176,100 +194,127 @@ function hrefInside(xml, name) {
   return h ? decodeEntities(h[1]).trim() : null;
 }
 
+const sameCollection = (a, b) => String(a).replace(/\/+$/, '') === String(b).replace(/\/+$/, '');
+
 /**
- * Resolve the calendar home collection from the configured URL. Handles the
- * three shapes users actually paste:
- *   .../remote.php/dav/                (Nextcloud/openCloud dav root)
- *   .../principals/users/jane/         (principal, what openCloud "shows")
- *   .../dav/calendars/jane/            (home) or a Radicale user home
- * Falls back to the URL itself (plain PROPFIND Depth 1).
+ * Request that follows redirects (RFC 6764 .well-known/caldav answers with one),
+ * but only within the same host so credentials never leave the configured server.
  */
-async function resolveCalendarHome(base) {
-  const probe = async (url) => {
-    const { res, text } = await dav('PROPFIND', url, PROP_HOME_PROBE, {
-      Depth: '0',
-      'Content-Type': 'application/xml',
-    });
-    return res.status === 207 || res.status === 200 || res.status === 424 ? text : null;
-  };
-  let text = await probe(base);
-  let home = text && hrefInside(text, 'calendar-home-set');
-  if (!home && text) {
-    const principal = hrefInside(text, 'current-user-principal');
-    if (principal) {
-      const purl = joinUrl(base, principal);
-      if (purl.replace(/\/+$/, '') !== base.replace(/\/+$/, '')) {
-        const ptext = await probe(purl);
-        home = ptext && hrefInside(ptext, 'calendar-home-set');
-      }
+async function davFollow(method, url, body, headers) {
+  let current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const r = await dav(method, current, body, headers);
+    const loc = r.res.headers.get('location');
+    if (![301, 302, 303, 307, 308].includes(r.res.status) || !loc) return { ...r, url: current };
+    const next = new URL(loc, current);
+    const from = new URL(current);
+    if (next.hostname !== from.hostname) {
+      throw davError(400, `The server redirected to another host (${next.host}). Enter that address as the server URL instead.`);
     }
+    current = next.href;
   }
-  return home ? joinUrl(base, home) : null;
+  throw davError(502, 'Too many redirects while looking for the CalDAV service');
 }
 
 /**
- * PROPFIND the configured principal URL (the "CalDAV URL" openCloud shows in
- * its account settings) and upsert a calendars row per calendar collection.
- * Returns the upserted rows.
+ * Where to look for the CalDAV service, in order. Covers what people paste:
+ *   https://cloud.example.com               → .well-known/caldav, then /caldav/ (openCloud + Radicale)
+ *   https://cloud.example.com/caldav/jane/  → the principal / calendar home itself
+ *   https://cloud.example.com/caldav/jane/<calendar-id>/ → one calendar
+ * Nextcloud-style servers are found through .well-known as well.
+ */
+function candidateUrls(base) {
+  const u = new URL(base);
+  const list = [];
+  if (u.pathname && u.pathname !== '/') list.push(u.href);
+  list.push(new URL('/.well-known/caldav', u.origin).href);
+  list.push(new URL('/caldav/', u.origin).href);
+  return [...new Set(list)];
+}
+
+/**
+ * Resolve the calendar home collection. Returns { home, confirmed, single }:
+ * confirmed = the server named it via calendar-home-set (safe to MKCALENDAR in),
+ * single = the URL is one calendar collection rather than a home.
+ */
+async function resolveCalendarHome(base) {
+  const probe = async (url) => {
+    const r = await davFollow('PROPFIND', url, PROP_HOME_PROBE, { Depth: '0', 'Content-Type': 'application/xml' });
+    if (r.res.status === 401 || r.res.status === 403) {
+      throw davError(400, 'Authentication failed — check the username and the app token (openCloud account settings → App Tokens)');
+    }
+    return r.res.status === 207 ? r : null;
+  };
+  let lastStatus = null;
+  for (const candidate of candidateUrls(base)) {
+    let r;
+    try {
+      r = await probe(candidate);
+    } catch (e) {
+      if (e.status) throw e;
+      lastStatus = e.message;
+      continue;
+    }
+    if (!r) continue;
+    const { responses } = parseMultiStatus(r.text);
+    const self = responses[0];
+    if (self && /calendar/i.test(self.resourcetype) && !/calendar-home/i.test(self.resourcetype)) {
+      return { home: r.url, confirmed: false, single: true };
+    }
+    let home = hrefInside(r.text, 'calendar-home-set');
+    if (!home) {
+      const principal = hrefInside(r.text, 'current-user-principal');
+      if (principal && !sameCollection(joinUrl(r.url, principal), r.url)) {
+        const p = await probe(joinUrl(r.url, principal));
+        home = p && hrefInside(p.text, 'calendar-home-set');
+        if (home) return { home: joinUrl(p.url, home), confirmed: true, single: false };
+      }
+    }
+    if (home) return { home: joinUrl(r.url, home), confirmed: true, single: false };
+    // A DAV collection without discovery properties: try listing it directly.
+    return { home: r.url, confirmed: false, single: false };
+  }
+  throw davError(
+    400,
+    lastStatus
+      ? `Could not reach the calendar server: ${lastStatus}`
+      : 'No CalDAV service found at this address. For openCloud enter the server address (e.g. https://cloud.example.com) and make sure the Radicale calendar service is enabled on the server.'
+  );
+}
+
+function supportsEvents(r) {
+  // No component set advertised = anything goes. Otherwise it must allow VEVENT.
+  const set = r.componentSet;
+  return !set || set.length === 0 || set.includes('VEVENT');
+}
+
+/**
+ * Find the account's calendars and upsert a calendars row for each collection
+ * that can hold events. Returns the upserted rows.
  */
 export async function discoverCalendars(allowCreate = true) {
   const base = setting('caldav_url');
   if (!base) throw new Error('No CalDAV account configured');
-  // Try the resolved calendar home first, then the raw URL as-is.
-  let target = base;
-  try {
-    const home = await resolveCalendarHome(base);
-    if (home && home.replace(/\/+$/, '') !== base.replace(/\/+$/, '')) target = home;
-    else if (!home && /\/remote\.php\/dav\/?$/i.test(base) && setting('caldav_user')) {
-      // sabre fallback: home is /remote.php/dav/calendars/<user>/
-      target = base.replace(/\/+$/, '') + `/calendars/${encodeURIComponent(setting('caldav_user'))}/`;
-    }
-  } catch {
-    /* probe failures fall back to the raw URL */
-  }
-  let { res, text } = await dav('PROPFIND', target, PROP_CALENDARS, {
-    Depth: '1',
+  const { home, confirmed, single } = await resolveCalendarHome(base);
+  const { res, text } = await davFollow('PROPFIND', home, PROP_CALENDARS, {
+    Depth: single ? '0' : '1',
     'Content-Type': 'application/xml',
   });
-  // The CalDAV address openCloud shows is often just the server root; the
-  // actual dav endpoint lives under /remote.php/dav. Retry there on failure.
-  if ((res.status === 404 || res.status === 405) && !/\/remote\.php\//.test(target)) {
-    const retryTarget = `${target.replace(/\/+$/, '')}/remote.php/dav/`;
-    const retry = await dav('PROPFIND', retryTarget, PROP_CALENDARS, {
-      Depth: '1',
-      'Content-Type': 'application/xml',
-    });
-    if (retry.res.status === 207 || retry.res.status === 200) {
-      res = retry.res;
-      text = retry.text;
-      target = retryTarget;
-    }
-  }
   if (res.status === 401 || res.status === 403) {
-    throw new Error('Authentication failed (401) — check user and app token');
+    throw davError(400, 'Authentication failed — check the username and the app token');
   }
-  if (res.status === 400 && base.startsWith('http://')) {
-    throw new Error('This calendar server speaks HTTPS — use an https:// URL instead of http://');
-  }
-  if (res.status === 404 || res.status === 405) {
-    throw new Error(
-      `The URL is not a CalDAV endpoint (HTTP ${res.status} at ${target}). For openCloud/Nextcloud use the address ending in /remote.php/dav (shown under Settings → CalDAV).`
-    );
-  }
-  if (res.status !== 207 && res.status !== 200) {
-    throw new Error(`CalDAV discovery failed: HTTP ${res.status}`);
-  }
+  if (res.status !== 207) throw davError(502, `CalDAV discovery failed: HTTP ${res.status} at ${home}`);
   const { responses } = parseMultiStatus(text);
   const out = [];
   const getRow = db.prepare('SELECT * FROM calendars WHERE url = ?');
   const ins = db.prepare("INSERT INTO calendars (name, url, color, kind) VALUES (?, ?, ?, 'caldav')");
   const upd = db.prepare('UPDATE calendars SET name = ? WHERE id = ?');
   for (const r of responses) {
-    if (!r.href) continue;
-    const isCalendar = /calendar/.test(r.resourcetype);
-    if (!isCalendar) continue;
-    const url = joinUrl(base, r.href);
-    if (url === base) continue; // the home set itself
+    if (!r.href || r.status >= 300) continue;
+    if (!/<(?:[\w.-]+:)?calendar\s*\/?>/i.test(r.resourcetype)) continue;
+    if (!supportsEvents(r)) continue; // e.g. a VTODO-only task list
+    const url = joinUrl(home, r.href);
+    if (!single && sameCollection(url, home)) continue;
     const seg = decodeURIComponent(r.href.replace(/\/+$/, '').split('/').pop() || 'Calendar');
     const name = r.displayname || decodeEntities(seg);
     const existing = getRow.get(url);
@@ -279,27 +324,29 @@ export async function discoverCalendars(allowCreate = true) {
     } else {
       const used = new Set(db.prepare('SELECT color FROM calendars').all().map((x) => x.color));
       const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#84cc16'];
-      const color = colors.find((c) => !used.has(c)) || colors[0];
-      const info = ins.run(name, url, color);
-      out.push(getRow.get(info.lastInsertRowid !== undefined ? info.lastInsertRowid : url) || { id: info.lastInsertRowid, name, url });
+      const serverColor = /^#[0-9a-f]{6}/i.test(r.calendarColor || '') ? r.calendarColor.slice(0, 7) : null;
+      const color = serverColor || colors.find((c) => !used.has(c)) || colors[0];
+      ins.run(name, url, color);
+      out.push(getRow.get(url));
     }
   }
-  if (out.length === 0 && allowCreate) {
-    // Home exists but holds no calendars (a brand-new openCloud account):
-    // create a default Personal collection once, then discover again.
-    const created = await tryMkcalendar(`${target.replace(/\/+$/, '')}/personal`, 'Personal');
+  if (out.length === 0 && allowCreate && confirmed) {
+    // The server's calendar home exists but holds no event calendar yet:
+    // create a default Personal calendar once, then discover again.
+    const created = await tryMkcalendar(`${home.replace(/\/+$/, '')}/${crypto.randomUUID()}/`, 'Personal');
     if (created) return discoverCalendars(false);
   }
   if (out.length === 0) {
-    throw new Error(
-      'Connected — but the account has no calendars yet. Create one first (openCloud web → Calendar → New calendar, or any CalDAV client), then run Re-discover.'
+    throw davError(
+      400,
+      'Connected — but the account has no event calendars yet. Create one in a CalDAV client (e.g. Thunderbird, Apple Calendar, DAVx⁵), then run Re-discover.'
     );
   }
   return out.filter(Boolean);
 }
 
 async function tryMkcalendar(url, displayname) {
-  const body = `<?xml version="1.0"?><C:mkcalendar xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:displayname>${escapeXml(displayname)}</D:displayname></D:prop></C:mkcalendar>`;
+  const body = `<?xml version="1.0"?><C:mkcalendar xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:set><D:prop><D:displayname>${escapeXml(displayname)}</D:displayname><C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>`;
   try {
     const { res } = await dav('MKCALENDAR', url, body, { 'Content-Type': 'application/xml' });
     if (res.status !== 201 && res.status !== 204) console.warn(`MKCALENDAR ${url} -> ${res.status}`);
@@ -312,13 +359,14 @@ async function tryMkcalendar(url, displayname) {
 
 // ---------- sync -----------------------------------------------------------------
 
-function reportBody(token, limit = true) {
-  return `<?xml version="1.0"?><D:sync-collection xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:sync-token>${escapeXml(token || '')}</D:sync-token>${
-    limit ? '<D:limit><D:nthreads>2</D:nthreads></D:limit>' : ''
-  }<D:prop><D:getetag/><C:calendar-data/></D:prop></D:sync-collection>`;
+function reportBody(token) {
+  return `<?xml version="1.0"?><D:sync-collection xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:sync-token>${escapeXml(
+    token || ''
+  )}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/><C:calendar-data/></D:prop></D:sync-collection>`;
 }
 
-const PROPFIND_ITEMS = `<?xml version="1.0"?><D:propfind xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:getetag/><C:calendar-data/></D:prop></D:propfind>`;
+// Fallback for servers without sync-collection: every VEVENT object in the calendar.
+const CALENDAR_QUERY = `<?xml version="1.0"?><C:calendar-query xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`;
 
 const upsertItem = db.prepare(
   'INSERT INTO caldav_items (calendar_id, href, etag, ical) VALUES (?, ?, ?, ?) ON CONFLICT(calendar_id, href) DO UPDATE SET etag = excluded.etag, ical = excluded.ical'
@@ -355,20 +403,20 @@ export async function syncCaldavCalendar(cal) {
     report = await runReport(cal, '');
   }
   if (report.fallback) {
-    // Server cannot do sync-collection: full PROPFIND of items instead.
-    const { res, text } = await dav('PROPFIND', cal.url, PROPFIND_ITEMS, {
+    // Server cannot do sync-collection: fetch every event object instead.
+    const { res, text } = await dav('REPORT', cal.url, CALENDAR_QUERY, {
       Depth: '1',
       'Content-Type': 'application/xml',
     });
-    if (res.status !== 207) throw new Error(`CalDAV PROPFIND failed: HTTP ${res.status}`);
+    if (res.status !== 207) throw new Error(`CalDAV calendar-query failed: HTTP ${res.status}`);
     const all = parseMultiStatus(text);
     const tx = db.transaction(() => {
       const seen = new Set();
       for (const r of all.responses) {
-        if (!r.href || !/\.ics$/i.test(r.href)) continue;
+        if (!r.href || !r.calendarData) continue;
         const href = joinUrl(cal.url, r.href);
         seen.add(href);
-        if (r.calendarData) upsertItem.run(cal.id, href, r.etag, r.calendarData);
+        upsertItem.run(cal.id, href, r.etag, r.calendarData);
       }
       for (const it of db.prepare('SELECT href FROM caldav_items WHERE calendar_id = ?').all(cal.id)) {
         if (!seen.has(it.href)) delItem.run(cal.id, it.href);
@@ -411,17 +459,21 @@ export function rebuildFromItems(cal) {
   const W0 = now - 120 * 86400000; // show ~4 months back
   const W1 = now + 366 * 86400000; // and a year forward
   const items = db.prepare('SELECT * FROM caldav_items WHERE calendar_id = ?').all(cal.id);
-  // Upsert keyed on (calendar_id, uid, start) so row ids survive syncs —
-  // the client (and our own PATCH/DELETE right after a write) keeps valid ids.
-  const getRow = db.prepare('SELECT id FROM events WHERE calendar_id = ? AND uid = ? AND start = ?');
+  // Upsert keyed on the event's identity — UID, plus the original start for
+  // series occurrences — so row ids survive syncs and edits that move an event.
+  // (uid, start) is the fallback for rows written before recurrence_id existed.
+  const getById = db.prepare(
+    "SELECT id FROM events WHERE calendar_id = ? AND uid = ? AND IFNULL(recurrence_id, '') = IFNULL(?, '')"
+  );
+  const getByStart = db.prepare('SELECT id FROM events WHERE calendar_id = ? AND uid = ? AND start = ?');
   const updRow = db.prepare(
-    'UPDATE events SET title = ?, description = ?, location = ?, end = ?, all_day = ?, href = ?, readonly = ? WHERE id = ?'
+    'UPDATE events SET title = ?, description = ?, location = ?, start = ?, end = ?, all_day = ?, href = ?, readonly = 0, recurring = ?, recurrence_id = ? WHERE id = ?'
   );
   const insRow = db.prepare(
-    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day, href, readonly, recurring, recurrence_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
   );
   const tx = db.transaction(() => {
-    const keys = [];
+    const keep = new Set(); // row ids still present on the server
     for (const it of items) {
       let parsed;
       try {
@@ -430,25 +482,27 @@ export function rebuildFromItems(cal) {
         continue;
       }
       for (const ev of parsed) {
-        const recurring = !!(ev.rrule && ev.rrule.freq);
-        const occs = recurring ? expandEvents([ev], W0, W1) : [ev];
+        // Part of a series: an expanded occurrence or a modified one (RECURRENCE-ID).
+        const recurring = !!(ev.rrule && ev.rrule.freq) || !!ev.recurrenceId;
+        const occs = ev.rrule && ev.rrule.freq && !ev.recurrenceId ? expandEvents([ev], W0, W1) : [ev];
         for (const o of occs) {
-          keys.push(`${o.uid}\u0000${o.start}`);
-          const existing = getRow.get(cal.id, o.uid, o.start);
+          const rid = recurring ? o.recurrenceId : null;
+          const existing = getById.get(cal.id, o.uid, rid) || getByStart.get(cal.id, o.uid, o.start);
+          if (existing && keep.has(existing.id)) continue; // same event listed twice
           if (existing) {
-            updRow.run(o.title, o.description, o.location, o.end, o.allDay ? 1 : 0, recurring ? null : it.href, recurring ? 1 : 0, existing.id);
+            keep.add(existing.id);
+            updRow.run(o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid, existing.id);
           } else {
-            insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, recurring ? null : it.href, recurring ? 1 : 0);
+            const info = insRow.run(o.uid, cal.id, o.title, o.description, o.location, o.start, o.end, o.allDay ? 1 : 0, it.href, recurring ? 1 : 0, rid);
+            keep.add(Number(info.lastInsertRowid));
           }
         }
       }
     }
     // Drop rows this calendar no longer has (deleted or moved events).
-    const existing = db.prepare('SELECT id, uid, start FROM events WHERE calendar_id = ?').all(cal.id);
-    const keep = new Set(keys);
     const delRow = db.prepare('DELETE FROM events WHERE id = ?');
-    for (const row of existing) {
-      if (!keep.has(`${row.uid}\u0000${row.start}`)) delRow.run(row.id);
+    for (const row of db.prepare('SELECT id FROM events WHERE calendar_id = ?').all(cal.id)) {
+      if (!keep.has(row.id)) delRow.run(row.id);
     }
     const count = db.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').get(cal.id).n;
     const stamp = new Date().toISOString();
@@ -463,182 +517,139 @@ export function rebuildFromItems(cal) {
 
 // ---------- write (create / update / delete) ---------------------------------------
 
-function foldIcsLine(line) {
-  // RFC 5545 folding: max 75 octets per line, continuation lines start with a space.
-  const bytes = Buffer.from(line, 'utf8');
-  if (bytes.length <= 74) return [line];
-  const out = [];
-  let cur = '';
-  let curLen = 0;
-  for (const ch of line) {
-    const w = Buffer.byteLength(ch, 'utf8');
-    if (curLen + w > 73) {
-      out.push(cur);
-      cur = ' ' + ch;
-      curLen = w + 1;
-    } else {
-      cur += ch;
-      curLen += w;
-    }
-  }
-  if (cur.trim()) out.push(cur);
-  return out;
-}
-
-function escapeText(v) {
-  return String(v)
-    .replace(/\\/g, '\\\\')
-    .replace(/\n/g, '\\n')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,');
-}
-
-function icsUtc(d) {
-  // normalizeEventInput yields "YYYY-MM-DDTHH:MM:SS" without zone — always UTC.
-  const s = typeof d === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(d) ? d + 'Z' : d;
-  return new Date(s).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-}
-
-function icsDate(d) {
-  // Accepts YYYY-MM-DD or ISO — emits basic-format DATE.
-  const s = String(d).slice(0, 10);
-  return s.replace(/-/g, '');
-}
-
-function buildVEvent(ev) {
-  const lines = ['BEGIN:VEVENT', `UID:${ev.uid}`, `DTSTAMP:${icsUtc(Date.now())}`];
-  if (ev.allDay) {
-    lines.push(`DTSTART;VALUE=DATE:${icsDate(ev.start)}`);
-    // DTEND is exclusive for DATE values: next day after the (single-day) event.
-    const startDay = new Date(`${String(ev.start).slice(0, 10)}T00:00:00Z`);
-    lines.push(`DTEND;VALUE=DATE:${icsDate(new Date(startDay.getTime() + 86400000))}`);
-  } else {
-    lines.push(`DTSTART:${icsUtc(ev.start)}`);
-    lines.push(`DTEND:${icsUtc(ev.end)}`);
-  }
-  lines.push(`SUMMARY:${escapeText(ev.title || '(no title)')}`);
-  if (ev.description) lines.push(`DESCRIPTION:${escapeText(ev.description)}`);
-  if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`);
-  lines.push('END:VEVENT');
-  return lines;
-}
-
-function buildIcs(veventLines) {
-  const head = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Daydeck//Daydeck 1.0//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-  ];
-  return [...head, ...veventLines, 'END:VCALENDAR'].flatMap(foldIcsLine).join('\r\n') + '\r\n';
-}
-
 const calStmt = db.prepare("SELECT * FROM calendars WHERE id = ? AND kind = 'caldav' AND enabled = 1");
+const itemStmt = db.prepare('SELECT * FROM caldav_items WHERE calendar_id = ? AND href = ?');
 
 function requireEditable(calendarId) {
   const cal = calStmt.get(calendarId);
-  if (!cal) throw new Error('CalDAV calendar not found (pick a CalDAV calendar)');
-  if (!caldavAccount().token_set) throw new Error('CalDAV account not configured');
+  if (!cal) throw davError(400, 'CalDAV calendar not found (pick a CalDAV calendar)');
+  if (!caldavAccount().token_set) throw davError(400, 'CalDAV account not configured');
   return cal;
 }
 
+const DAY = 86400000;
+
+/**
+ * Validate the dialog's fields. Timed start/end are UTC ISO instants; all-day
+ * start/end are YYYY-MM-DD with an inclusive end day. Returns ms values.
+ */
 function normalizeEventInput(body) {
   const title = String(body.title || '').trim();
-  if (!title) throw new Error('Event title is required');
+  if (!title) throw davError(400, 'Event title is required');
   const allDay = !!body.all_day;
-  const start = String(body.start || '').slice(0, allDay ? 10 : 19);
-  if (!start) throw new Error('Start date is required');
-  let end = body.end ? String(body.end).slice(0, allDay ? 10 : 19) : '';
-  if (!allDay) {
-    if (!end) throw new Error('End time is required');
-    if (new Date(end) <= new Date(start)) throw new Error('End must be after start');
+  let startMs;
+  let endMs;
+  if (allDay) {
+    const s = String(body.start || '').slice(0, 10);
+    const e = String(body.end || '').slice(0, 10) || s;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) throw davError(400, 'Start date is required');
+    startMs = Date.parse(`${s}T00:00:00Z`);
+    endMs = Date.parse(`${e}T00:00:00Z`);
+    if (endMs < startMs) throw davError(400, 'End must not be before start');
+  } else {
+    startMs = Date.parse(String(body.start || ''));
+    endMs = Date.parse(String(body.end || ''));
+    if (Number.isNaN(startMs)) throw davError(400, 'Start date is required');
+    if (Number.isNaN(endMs)) throw davError(400, 'End time is required');
+    if (endMs <= startMs) throw davError(400, 'End must be after start');
   }
   return {
     title,
-    all_day: allDay,
-    start,
-    end,
+    allDay,
+    startMs,
+    endMs,
     description: String(body.description || '').trim(),
     location: String(body.location || '').trim(),
   };
 }
 
-/** Create a new VEVENT on a CalDAV calendar; returns the stored item href. */
+const ICS_TYPE = { 'Content-Type': 'text/calendar; charset=utf-8' };
+
+/** PUT/DELETE guarded by the stored ETag so edits made elsewhere are never overwritten. */
+async function guardedWrite(cal, method, href, ical, etag) {
+  const headers = method === 'PUT' ? { ...ICS_TYPE } : {};
+  if (etag) headers['If-Match'] = etag;
+  const r = await dav(method, href, ical, headers);
+  if (r.res.status === 412) {
+    // Someone changed it since our last sync: pull the latest and let the user retry.
+    await syncCaldavCalendar(calStmt.get(cal.id) || cal).catch(() => {});
+    throw davError(409, 'This event was changed on another device. Daydeck loaded the latest version — please make your change again.');
+  }
+  if (r.res.status === 401 || r.res.status === 403) {
+    throw davError(400, `The calendar server refused the change (HTTP ${r.res.status}) — check the app token and that this calendar is writable`);
+  }
+  return r;
+}
+
+function storeItem(cal, href, ical, etag) {
+  if (ical === null) {
+    db.prepare('DELETE FROM caldav_items WHERE calendar_id = ? AND href = ?').run(cal.id, href);
+  } else {
+    upsertItem.run(cal.id, href, etag, ical);
+  }
+  rebuildFromItems(cal);
+}
+
+/** Create a new event on a CalDAV calendar; returns the stored item href. */
 export async function createEvent(calendarId, body) {
   const cal = requireEditable(calendarId);
   const ev = normalizeEventInput(body);
-  const uid = `${crypto.randomUUID()}@daydeck`;
-  const ical = buildIcs(buildVEvent({ ...ev, uid }));
-  let { res } = await dav('POST', cal.url, ical, {
-    'Content-Type': 'text/calendar; charset=utf-8',
-    'If-None-Match': '*',
-  });
-  let href = res.headers.get('location');
-  if (!(res.status === 201 || res.status === 204) || !href) {
-    // POST unsupported by this server (or no Location header): PUT a generated href.
-    href = `${cal.url.replace(/\/+$/, '')}/${crypto.randomUUID()}.ics`;
-    const put = await dav('PUT', href, ical, { 'Content-Type': 'text/calendar; charset=utf-8' });
-    if (!(put.res.status === 201 || put.res.status === 204)) {
-      throw new Error(`Create failed: HTTP ${res.status} / HTTP ${put.res.status} ${String(put.text).slice(0, 120)}`);
-    }
-    res = put.res;
+  const { uid, ical } = newEventIcs(ev);
+  const href = `${cal.url.replace(/\/+$/, '')}/${uid}.ics`;
+  const { res, text } = await dav('PUT', href, ical, { ...ICS_TYPE, 'If-None-Match': '*' });
+  if (!(res.status === 201 || res.status === 204)) {
+    throw davError(502, `Create failed: HTTP ${res.status} ${String(text).slice(0, 160)}`.trim());
   }
-  const abs = joinUrl(cal.url, href);
-  upsertItem.run(cal.id, abs, res.headers.get('etag'), ical);
-  rebuildFromItems(cal);
-  return { ok: true, href: abs };
+  storeItem(cal, href, ical, res.headers.get('etag'));
+  return { ok: true, href };
+}
+
+function loadEventForWrite(eventId) {
+  const row = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  if (!row) throw davError(404, 'Event not found');
+  const cal = requireEditable(row.calendar_id);
+  const item = row.href ? itemStmt.get(cal.id, row.href) : null;
+  if (!item) throw davError(409, 'This event no longer exists on the calendar server — refresh the calendar');
+  return { row, cal, item };
 }
 
 /**
- * Update a single (non-recurring) event. The stored raw item is rewritten so
- * UID and everything we do not touch (RRULE stays None here) survives.
+ * Update an event. For recurring events body.scope picks what changes:
+ * 'this' (default) = only this occurrence, 'all' = the whole series.
+ * Only title/time/location/notes are touched; alarms, attendees, categories
+ * and other properties set by other clients are kept.
  */
 export async function updateEvent(eventId, body) {
-  const row = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
-  if (!row) throw new Error('Event not found');
-  const cal = requireEditable(row.calendar_id);
-  if (row.readonly) throw new Error('Recurring events cannot be edited here');
-  const item = db.prepare('SELECT * FROM caldav_items WHERE calendar_id = ? AND href = ?').get(cal.id, row.href);
-  if (!item) throw new Error('Event no longer exists on the calendar');
+  const { row, cal, item } = loadEventForWrite(eventId);
   const ev = normalizeEventInput({ ...body, title: body.title !== undefined ? body.title : row.title });
-  // Rebuild the VEVENT from the stored UID + the new fields. Only single
-  // occurrences are editable (recurring rows are marked readonly), so nothing
-  // beyond UID/DT*/text fields can get lost.
-  const uidMatch = item.ical.match(/^UID:(\S+)/im);
-  const uid = uidMatch ? uidMatch[1].trim() : row.uid;
-  const ical = buildIcs(
-    buildVEvent({
-      uid,
-      allDay: ev.all_day,
-      start: ev.start,
-      end: ev.end,
-      title: ev.title,
-      description: ev.description,
-      location: ev.location,
-    })
-  );
-  const put = await dav('PUT', row.href, ical, { 'Content-Type': 'text/calendar; charset=utf-8' });
+  let ical;
+  if (!row.recurring) ical = editSingle(item.ical, ev);
+  else if (body.scope === 'all') ical = editSeries(item.ical, Date.parse(row.recurrence_id), ev);
+  else ical = editOccurrence(item.ical, Date.parse(row.recurrence_id), ev);
+  const put = await guardedWrite(cal, 'PUT', row.href, ical, item.etag);
   if (!(put.res.status === 204 || put.res.status === 201 || put.res.status === 200)) {
-    throw new Error(`Update failed: HTTP ${put.res.status}`);
+    throw davError(502, `Update failed: HTTP ${put.res.status}`);
   }
-  upsertItem.run(cal.id, row.href, put.res.headers.get('etag') || item.etag, ical);
-  rebuildFromItems(cal);
+  storeItem(cal, row.href, ical, put.res.headers.get('etag'));
   return { ok: true };
 }
 
-export async function deleteEvent(eventId) {
-  const row = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
-  if (!row) throw new Error('Event not found');
-  const cal = requireEditable(row.calendar_id);
-  if (row.readonly) throw new Error('Recurring events cannot be deleted here');
-  const item = db.prepare('SELECT * FROM caldav_items WHERE calendar_id = ? AND href = ?').get(cal.id, row.href);
-  const del = await dav('DELETE', row.href, undefined, {});
-  if (!(del.res.status === 204 || del.res.status === 200 || del.res.status === 404)) {
-    throw new Error(`Delete failed: HTTP ${del.res.status}`);
+/** Delete an event; for recurring events scope 'this' removes one occurrence, 'all' the series. */
+export async function deleteEvent(eventId, scope = 'this') {
+  const { row, cal, item } = loadEventForWrite(eventId);
+  if (row.recurring && scope !== 'all') {
+    const ical = deleteOccurrence(item.ical, Date.parse(row.recurrence_id));
+    const put = await guardedWrite(cal, 'PUT', row.href, ical, item.etag);
+    if (!(put.res.status === 204 || put.res.status === 201 || put.res.status === 200)) {
+      throw davError(502, `Delete failed: HTTP ${put.res.status}`);
+    }
+    storeItem(cal, row.href, ical, put.res.headers.get('etag'));
+    return { ok: true };
   }
-  void item;
-  db.prepare('DELETE FROM caldav_items WHERE calendar_id = ? AND href = ?').run(cal.id, row.href);
-  rebuildFromItems(cal);
+  const del = await guardedWrite(cal, 'DELETE', row.href, undefined, item.etag);
+  if (!(del.res.status === 204 || del.res.status === 200 || del.res.status === 404)) {
+    throw davError(502, `Delete failed: HTTP ${del.res.status}`);
+  }
+  storeItem(cal, row.href, null);
   return { ok: true };
 }

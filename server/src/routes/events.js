@@ -16,9 +16,9 @@ async function call(reply, fn) {
   try {
     return await fn();
   } catch (e) {
-    const code = /authentication|401|not configured|not found|cannot be|required|valid|failed: HTTP 4/.test(e.message)
-      ? 400
-      : 502;
+    const code =
+      e.status ||
+      (/authentication|401|not configured|not found|cannot be|required|valid|failed: HTTP 4/.test(e.message) ? 400 : 502);
     return reply.code(code).send({ error: e.message });
   }
 }
@@ -82,6 +82,6 @@ export default async function (app) {
   );
 
   app.delete('/api/events/:id', async (req, reply) =>
-    call(reply, () => deleteEvent(Number(req.params.id)))
+    call(reply, () => deleteEvent(Number(req.params.id), req.query.scope === 'all' ? 'all' : 'this'))
   );
 }

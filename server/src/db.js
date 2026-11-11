@@ -258,6 +258,10 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!ecol.has('href')) db.exec('ALTER TABLE events ADD COLUMN href TEXT');
   // readonly=1 rows (expanded recurrences, ICS-feed rows) must never be edited.
   if (!ecol.has('readonly')) db.exec('ALTER TABLE events ADD COLUMN readonly INTEGER NOT NULL DEFAULT 1');
+  // CalDAV recurring series: recurring=1 rows belong to a series, recurrence_id is
+  // the occurrence's original start (UTC ISO) used to address it on the server.
+  if (!ecol.has('recurring')) db.exec('ALTER TABLE events ADD COLUMN recurring INTEGER NOT NULL DEFAULT 0');
+  if (!ecol.has('recurrence_id')) db.exec('ALTER TABLE events ADD COLUMN recurrence_id TEXT');
   db.exec(`CREATE TABLE IF NOT EXISTS caldav_items (
     calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
     href        TEXT NOT NULL,

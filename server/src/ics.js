@@ -11,7 +11,7 @@ function fetchIcs(url) {
 }
 
 /** Offset in minutes of an IANA timezone at a given instant. */
-function tzOffsetMinutes(timeZone, date) {
+export function tzOffsetMinutes(timeZone, date) {
   try {
     const dtf = new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -41,7 +41,7 @@ function utcIso(y, mo, d, hh, mm, ss, offsetMinutes) {
  * Returns { allDay, start, end } where start/end are UTC ISO strings
  * (end = last instant of the day for all-day events).
  */
-function parseDateValue(params, raw) {
+export function parseDateValue(params, raw) {
   const val = String(raw).trim();
   if (params.VALUE === 'DATE' || /^\d{8}$/.test(val)) {
     const y = +val.slice(0, 4), mo = +val.slice(4, 6), d = +val.slice(6, 8);
@@ -84,7 +84,7 @@ const BYDAY_MAP = { MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6 };
 const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat */
-function tzParts(instantMs, timeZone) {
+export function tzParts(instantMs, timeZone) {
   const dtf = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
@@ -110,7 +110,7 @@ function tzParts(instantMs, timeZone) {
 }
 
 /** UTC instant (ms) of a local wall-clock time in a timezone. */
-function tzInstant(y, mo, d, hh, mi, ss, timeZone) {
+export function tzInstant(y, mo, d, hh, mi, ss, timeZone) {
   const guess = Date.UTC(y, mo - 1, d, hh, mi, ss);
   return guess - tzOffsetMinutes(timeZone, new Date(guess)) * 60000;
 }
@@ -176,11 +176,19 @@ function expandRecurrence(base, rule, windowStartMs, windowEndMs) {
   const MAX = 4000;
 
   const emit = (ms) => {
-    if (ms < startMs || (untilMs != null && ms > untilMs) || exdates.has(ms)) return;
+    if (ms < startMs || (untilMs != null && ms > untilMs)) return;
+    // COUNT applies to the RRULE set before EXDATE exclusions (RFC 5545 §3.8.5.3).
     total++;
     if (rule.count != null && total > rule.count) return;
+    if (exdates.has(ms)) return;
     if (ms < windowStartMs || ms > windowEndMs) return;
-    out.push({ ...base, uid: `${base.uid}@${ms}`, start: new Date(ms).toISOString(), end: new Date(ms + durationMs).toISOString() });
+    out.push({
+      ...base,
+      uid: `${base.uid}@${ms}`,
+      recurrenceId: new Date(ms).toISOString(),
+      start: new Date(ms).toISOString(),
+      end: new Date(ms + durationMs).toISOString(),
+    });
   };
   const reachedCount = () => rule.count != null && total >= rule.count;
 
@@ -296,32 +304,55 @@ function finalizeEvent(props) {
   const tz = props.DTSTART.params.TZID || 'UTC';
   const rrule = props.RRULE ? parseRRule(props.RRULE.value) : null;
   const exdates = [];
-  if (props.EXDATE) {
-    for (const raw of String(props.EXDATE.value).split(',')) {
-      const p = parseDateValue(props.EXDATE.params, raw.trim());
+  for (const ex of props.__exdates || []) {
+    for (const raw of String(ex.value).split(',')) {
+      const p = parseDateValue(ex.params, raw.trim());
       if (p) exdates.push(p.start);
     }
   }
+  // RECURRENCE-ID marks a modified single occurrence of a recurring series.
+  let recurrenceId = null;
+  if (props['RECURRENCE-ID']) {
+    const p = parseDateValue(props['RECURRENCE-ID'].params, props['RECURRENCE-ID'].value);
+    if (p) recurrenceId = p.start;
+  }
+  const cancelled = props.STATUS ? /^CANCELLED$/i.test(String(props.STATUS.value).trim()) : false;
 
-  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, exdates };
+  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, exdates, recurrenceId, cancelled };
 }
 
-/** Parse an ICS document, return a flat array of events. */
+/**
+ * Parse an ICS document, return a flat array of events.
+ * Only top-level VEVENT properties are read (VALARM/other nested components are
+ * skipped, so a reminder's DESCRIPTION never replaces the event's). Modified
+ * occurrences (RECURRENCE-ID) are returned as their own events and removed from
+ * their master's expansion so they do not show twice.
+ */
 export function parseICS(text) {
-  const unfolded = text.replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '');
+  const unfolded = String(text).replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
   const lines = unfolded.split('\n');
   const rawEvents = [];
+  const stack = [];
   let cur = null;
 
   for (const line of lines) {
     const upper = line.toUpperCase();
-    if (upper.startsWith('BEGIN:VEVENT')) { cur = {}; continue; }
-    if (upper.startsWith('END:VEVENT')) {
-      if (cur) rawEvents.push(cur);
-      cur = null;
+    if (upper.startsWith('BEGIN:')) {
+      const name = upper.slice(6).trim();
+      stack.push(name);
+      if (name === 'VEVENT') cur = {};
       continue;
     }
-    if (!cur) continue;
+    if (upper.startsWith('END:')) {
+      const name = upper.slice(4).trim();
+      stack.pop();
+      if (name === 'VEVENT') {
+        if (cur) rawEvents.push(cur);
+        cur = null;
+      }
+      continue;
+    }
+    if (!cur || stack[stack.length - 1] !== 'VEVENT') continue;
     const colon = line.indexOf(':');
     if (colon < 0) continue;
     const head = line.slice(0, colon);
@@ -331,12 +362,24 @@ export function parseICS(text) {
     const params = {};
     for (const s of segs.slice(1)) {
       const eq = s.indexOf('=');
-      if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1);
+      if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
     }
-    cur[name] = { params, value };
+    if (name === 'EXDATE') (cur.__exdates ||= []).push({ params, value });
+    else if (!(name in cur)) cur[name] = { params, value };
   }
 
-  return rawEvents.filter((e) => e.DTSTART).map(finalizeEvent).filter(Boolean);
+  const events = rawEvents.filter((e) => e.DTSTART).map(finalizeEvent).filter(Boolean);
+  // Overridden occurrences: exclude them from the master's expansion.
+  const overridden = new Map();
+  for (const ev of events) {
+    if (!ev.recurrenceId) continue;
+    if (!overridden.has(ev.uid)) overridden.set(ev.uid, []);
+    overridden.get(ev.uid).push(ev.recurrenceId);
+  }
+  for (const ev of events) {
+    if (ev.rrule && !ev.recurrenceId && overridden.has(ev.uid)) ev.exdates = [...ev.exdates, ...overridden.get(ev.uid)];
+  }
+  return events.filter((ev) => !ev.cancelled);
 }
 
 /** Sync one calendar row: CalDAV rows go through the CalDAV client. */

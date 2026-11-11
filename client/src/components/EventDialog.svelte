@@ -3,12 +3,14 @@
   import { api } from '../lib/api.js';
 
   // Event create/edit dialog. mode 'create' requires calendar selection;
-  // recurring CalDAV occurrences and non-CalDAV rows open read-only.
+  // recurring CalDAV events ask whether a change applies to this occurrence or
+  // the whole series; non-CalDAV rows open read-only.
   let { open = $bindable(false), event = null, calendars = [], defaultDate = null, onsaved = () => {} } = $props();
 
   let form = $state({});
   let saving = $state(false);
   let error = $state('');
+  let scope = $state('this');
 
   // Local helpers -------------------------------------------------------------
   function toLocalParts(iso) {
@@ -19,6 +21,14 @@
       time: `${p(d.getHours())}:${p(d.getMinutes())}`,
     };
   }
+  // All-day events are stored as UTC midnight … 23:59:59 UTC of the last day:
+  // read their dates in UTC so they don't shift by the local offset.
+  function utcDate(iso) {
+    return new Date(iso).toISOString().slice(0, 10);
+  }
+  function localToday() {
+    return toLocalParts(new Date().toISOString()).date;
+  }
   function fromLocalParts(dateStr, timeStr) {
     // "YYYY-MM-DD" + "HH:MM" (local wall time) → UTC ISO the server understands.
     const d = new Date(`${dateStr}T${timeStr || '00:00'}:00`);
@@ -28,17 +38,18 @@
   $effect(() => {
     if (!open) return;
     error = '';
+    scope = 'this';
     const ev = event;
     if (ev && !ev.__new) {
+      const allDay = !!ev.all_day;
       const s = toLocalParts(ev.start);
       const e = ev.end ? toLocalParts(ev.end) : s;
-      const allDay = !!ev.all_day;
       form = {
         title: ev.title || '',
-        date: s.date,
-        time: s.time,
-        enddate: e.date,
-        endtime: e.time,
+        date: allDay ? utcDate(ev.start) : s.date,
+        time: allDay ? '09:00' : s.time,
+        enddate: allDay ? utcDate(ev.end || ev.start) : e.date,
+        endtime: allDay ? '10:00' : e.time,
         all_day: allDay,
         location: ev.location || '',
         description: ev.description || '',
@@ -48,9 +59,9 @@
       const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0);
       form = {
         title: '',
-        date: defaultDate || new Date().toISOString().slice(0, 10),
+        date: defaultDate || localToday(),
         time: '09:00',
-        enddate: defaultDate || new Date().toISOString().slice(0, 10),
+        enddate: defaultDate || localToday(),
         endtime: '10:00',
         all_day: false,
         location: '',
@@ -66,7 +77,7 @@
       ? calendars.some((c) => c.kind === 'caldav' && c.enabled !== 0)
       : event.calendar_kind === 'caldav' && !event.readonly
   );
-  const isRecurring = $derived(!isCreate && !!event.readonly);
+  const isRecurring = $derived(!isCreate && !!event.recurring);
   const calOptions = $derived(calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0));
 
   async function save() {
@@ -90,6 +101,7 @@
         body.calendar_id = form.calendar_id;
         await api.post('/api/events', body);
       } else {
+        if (isRecurring) body.scope = scope;
         await api.patch(`/api/events/${event.id}`, body);
       }
       open = false;
@@ -103,10 +115,11 @@
 
   async function deleteEvent() {
     if (!event || isCreate) return;
+    if (isRecurring && scope === 'all' && !confirm(`Delete every occurrence of "${event.title}"?`)) return;
     saving = true;
     error = '';
     try {
-      await api.del(`/api/events/${event.id}`);
+      await api.del(`/api/events/${event.id}${isRecurring ? `?scope=${scope}` : ''}`);
       open = false;
       await onsaved();
     } catch (e) {
@@ -142,8 +155,6 @@
         <p class="text-xs text-amber-400/90 bg-amber-500/10 ring-1 ring-amber-500/20 rounded-lg px-3 py-2">
           {#if isCreate}
             No CalDAV calendar connected yet — events can only be created in a CalDAV calendar. Open the gear icon below the calendar list to connect openCloud/Radicale first.
-          {:else if isRecurring}
-            This is a recurring event — edit it in your synced calendar app (Apple/Google) for now. Occurrences shown here are read-only.
           {:else}
             This event lives in another calendar feed and cannot be edited from here.
           {/if}
@@ -192,6 +203,21 @@
               {/each}
             </select>
           </label>
+        {/if}
+
+        {#if isRecurring}
+          <div class="flex items-center gap-1 rounded-lg bg-zinc-800/60 p-1 text-xs" role="radiogroup" aria-label="Apply changes to">
+            <span class="px-2 text-zinc-500">Repeats ·</span>
+            {#each [['this', 'This event'], ['all', 'All events']] as [val, label] (val)}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={scope === val}
+                class="flex-1 rounded-md px-2 py-1 {scope === val ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40' : 'text-zinc-400 hover:text-zinc-200'}"
+                onclick={() => (scope = val)}
+              >{label}</button>
+            {/each}
+          </div>
         {/if}
 
         <input class="input" placeholder="Location" bind:value={form.location} />
