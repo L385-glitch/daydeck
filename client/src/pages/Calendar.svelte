@@ -156,16 +156,14 @@
     e.preventDefault();
   }
 
-  // Title: "November 2026" (month/week), "Monday, 16 November 2026" (day).
+  // Title: "November 2026" (month/week), "16 November 2026" (day; the weekday is in the grid).
   const titleMain = $derived(
     view === 'day'
       ? anchorDate.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
       : anchorDate.toLocaleDateString(undefined, { month: 'long' })
   );
   const titleSub = $derived(
-    view === 'day'
-      ? `${anchorDate.toLocaleDateString(undefined, { weekday: 'long' })}, ${anchorDate.getFullYear()}`
-      : String(anchorDate.getFullYear())
+String(anchorDate.getFullYear())
   );
   const isCurrent = $derived(
     view === 'day' ? anchor === today : view === 'week' ? week.includes(today) : anchor.slice(0, 7) === today.slice(0, 7)
@@ -190,9 +188,7 @@
             role="tab"
             aria-selected={view === v.id}
             title="{v.label} ({v.key.toUpperCase()})"
-            class="rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === v.id
-              ? 'bg-zinc-600/80 text-zinc-50 shadow-sm'
-              : 'text-zinc-400 hover:text-zinc-200'}"
+            class="rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === v.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
             onclick={() => (view = v.id)}
           >{v.label}</button>
         {/each}
@@ -202,8 +198,8 @@
         <button class="btn btn-ghost !py-1.5 text-[13px] {isCurrent ? 'text-zinc-500' : ''}" onclick={() => (anchor = todayIso())} title="Today (T)">Today</button>
         <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(1)} aria-label="Next" title="Next (→)"><Icon name="chevronRight" cls="w-4 h-4" /></button>
       </div>
-      <button class="btn btn-primary !py-1.5 text-[13px]" onclick={() => openCreate()} title="New event (N)">
-        <Icon name="plus" cls="w-3.5 h-3.5" /> New event
+      <button class="btn btn-primary !py-1.5 text-[13px]" onclick={() => openCreate()} title="New event (N)" aria-label="New event">
+        <Icon name="plus" cls="w-3.5 h-3.5" /><span class="hidden sm:inline">New event</span>
       </button>
     </div>
   </header>

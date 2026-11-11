@@ -94,7 +94,7 @@
 
       {#if laneCount > 0}
         <div class="grid border-b border-zinc-800 pb-1" style="grid-template-columns: {cols}; grid-auto-rows: {BAR_H}px; row-gap: 2px;">
-          <div class="self-center pr-2 text-right text-[10px] text-zinc-500" style="grid-row: 1;">all-day</div>
+          <div class="self-center pr-2 text-right text-[10px] text-zinc-500" style="grid-row: 1;">{compact ? '' : 'all-day'}</div>
           {#each bars.filter((b) => b.lane < shownLanes) as b (b.ev.id ?? b.ev.uid + b.ev.start)}
             <button
               type="button"
@@ -165,10 +165,13 @@
               }}
             >
               {#if h < 30}
-                <span class="block truncate text-[11px] font-semibold leading-[18px]">{it.ev.title}<span class="font-normal opacity-75"> {fmtTime(it.ev.start)}</span></span>
+                <span class="block truncate text-[11px] font-semibold leading-[18px]">{it.ev.title}<span class="ml-1 font-normal tabular-nums opacity-75">{fmtTime(it.ev.start)}</span></span>
               {:else}
-                <span class="block text-[11.5px] font-semibold leading-tight {h < 48 ? 'truncate' : 'line-clamp-2'}">{it.ev.title}</span>
-                <span class="block truncate text-[10.5px] tabular-nums opacity-80">{fmtTime(it.ev.start)}</span>
+                {@const narrow = it.cols > 1 && (compact || it.cols > 2)}
+                <span class="block text-[11.5px] font-semibold leading-tight {h < 48 || narrow ? 'truncate' : 'line-clamp-2'}">{it.ev.title}</span>
+                {#if !narrow || h >= 48}
+                  <span class="block truncate text-[10.5px] tabular-nums opacity-80">{fmtTime(it.ev.start)}</span>
+                {/if}
                 {#if h >= 64 && it.ev.location}
                   <span class="block truncate text-[10.5px] opacity-70">{it.ev.location}</span>
                 {/if}

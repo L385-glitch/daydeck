@@ -152,7 +152,7 @@ body {
    Text is mixed toward the foreground so it stays readable in light and dark. */
 .ev-block {
   background: color-mix(in srgb, var(--ev) 22%, var(--dd-zinc-900));
-  color: color-mix(in srgb, var(--ev) 55%, var(--dd-zinc-100));
+  color: color-mix(in srgb, var(--ev) 45%, var(--dd-zinc-100));
   box-shadow: inset 3px 0 0 var(--ev);
 }
 .ev-block:hover {
@@ -167,4 +167,15 @@ body {
 }
 .ev-dot {
   background: var(--ev);
+}
+
+/* Segmented control (Day / Week / Month): Apple uses a lifted pill. */
+.seg-on {
+  background: var(--dd-zinc-700);
+  color: var(--dd-zinc-100);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+.light .seg-on {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06);
 }
