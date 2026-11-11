@@ -318,7 +318,8 @@ function finalizeEvent(props) {
   }
   const cancelled = props.STATUS ? /^CANCELLED$/i.test(String(props.STATUS.value).trim()) : false;
 
-  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, exdates, recurrenceId, cancelled };
+  const rruleRaw = props.RRULE ? String(props.RRULE.value).trim() : null;
+  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, rruleRaw, exdates, recurrenceId, cancelled };
 }
 
 /**

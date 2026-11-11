@@ -262,6 +262,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   // the occurrence's original start (UTC ISO) used to address it on the server.
   if (!ecol.has('recurring')) db.exec('ALTER TABLE events ADD COLUMN recurring INTEGER NOT NULL DEFAULT 0');
   if (!ecol.has('recurrence_id')) db.exec('ALTER TABLE events ADD COLUMN recurrence_id TEXT');
+  // The series' RRULE (e.g. FREQ=WEEKLY;COUNT=10) so the editor can show and change it.
+  if (!ecol.has('rrule')) db.exec('ALTER TABLE events ADD COLUMN rrule TEXT');
   db.exec(`CREATE TABLE IF NOT EXISTS caldav_items (
     calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
     href        TEXT NOT NULL,
@@ -302,6 +304,10 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   // Optional course link (set from the Today study widget); deleting a course
   // unlinks the task instead of removing it.
   if (!cols.has('course_id')) db.exec('ALTER TABLE tasks ADD COLUMN course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL');
+  // Study entries mirrored to CalDAV: optional end time, and where the event lives.
+  if (!cols.has('due_end')) db.exec('ALTER TABLE tasks ADD COLUMN due_end TEXT');
+  if (!cols.has('caldav_cal_id')) db.exec('ALTER TABLE tasks ADD COLUMN caldav_cal_id INTEGER');
+  if (!cols.has('caldav_href')) db.exec('ALTER TABLE tasks ADD COLUMN caldav_href TEXT');
 }
 
 // Migration: routines — custom repeat schedule (x times per week/month)

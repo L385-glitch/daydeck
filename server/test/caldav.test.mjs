@@ -10,6 +10,8 @@ const imp = (f) => import(pathToFileURL(path.join(src, f)).href);
 const { db, setting, calendarVersion } = await imp('db.js');
 const dav = await imp('caldav.js');
 const { parseICS } = await imp('ics.js');
+const { vtimezone, serializeTree } = await imp('icsedit.js');
+const study = await imp('studysync.js');
 
 let passed = 0;
 async function t(name, fn) {
@@ -304,6 +306,138 @@ await t('a fresh sync agrees with what writes left locally', async () => {
   db.prepare('UPDATE calendars SET sync_token = NULL').run();
   await sync();
   assert.equal(rows().map((r) => `${r.title}|${r.start}`).join('\n'), local);
+});
+
+console.log('repeating events');
+const icsOf = (href) => item(href.split('/').pop());
+await t('VTIMEZONE for Europe/Zurich has the EU DST rules', () => {
+  const text = serializeTree({ name: 'VCALENDAR', items: [vtimezone('Europe/Zurich', 2026)] });
+  assert.match(text, /BEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nTZOFFSETFROM:\+0100\r\nTZOFFSETTO:\+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU/);
+  assert.match(text, /BEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:\+0200\r\nTZOFFSETTO:\+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU/);
+  const utc = serializeTree({ name: 'VCALENDAR', items: [vtimezone('UTC', 2026)] });
+  assert.match(utc, /TZOFFSETFROM:\+0000/);
+});
+await t('weekly event, 10 times, stays at 18:00 local across the DST change', async () => {
+  // Starts 2 weeks before the last Sunday of March 2027 → crosses into summer time.
+  const start = Date.parse('2027-03-15T17:00:00Z'); // 18:00 CET, Monday
+  const { href } = await dav.createEvent(cal.id, {
+    title: 'Choir', start: new Date(start).toISOString(), end: new Date(start + 5400000).toISOString(),
+    tz: 'Europe/Zurich', repeat: { freq: 'weekly', count: 10 },
+  });
+  const ics = icsOf(href);
+  assert.match(ics, /DTSTART;TZID=Europe\/Zurich:20270315T180000/);
+  assert.match(ics, /RRULE:FREQ=WEEKLY;COUNT=10/);
+  assert.match(ics, /BEGIN:VTIMEZONE\r\nTZID:Europe\/Zurich/);
+  const occ = parseICS(ics);
+  const { expandEvents } = await imp('ics.js');
+  const all = expandEvents(occ, Date.parse('2027-01-01'), Date.parse('2028-01-01'));
+  assert.equal(all.length, 10);
+  const local = all.map((o) => new Date(o.start).toLocaleTimeString('de-CH', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' }));
+  assert.deepEqual([...new Set(local)], ['18:00']);
+  await dav.deleteEvent(rows().find((r) => r.title === 'Choir').id, 'all');
+});
+await t('weekdays until a date; series rows carry the rule', async () => {
+  const s0 = Date.parse(new Date(base + 14 * DAY).toISOString().slice(0, 10) + 'T07:00:00Z');
+  const until = new Date(base + 30 * DAY).toISOString().slice(0, 10);
+  const { href } = await dav.createEvent(cal.id, {
+    title: 'Standup', start: new Date(s0).toISOString(), end: new Date(s0 + 900000).toISOString(), tz: 'Europe/Zurich',
+    repeat: { freq: 'weekly', byday: ['MO', 'TU', 'WE', 'TH', 'FR'], until },
+  });
+  assert.match(icsOf(href), /RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=\d{8}T225959Z/);
+  const r = rows().filter((x) => x.title === 'Standup');
+  assert.ok(r.length >= 11 && r.length <= 13, `got ${r.length}`);
+  assert.ok(r.every((x) => x.rrule && x.rrule.startsWith('FREQ=WEEKLY;BYDAY=MO')));
+  assert.ok(r.every((x) => ![0, 6].includes(new Date(x.start).getUTCDay())));
+});
+await t('turn a single event into a monthly series, then stop repeating', async () => {
+  const s0 = Date.parse(new Date(base + 3 * DAY).toISOString().slice(0, 10) + 'T10:00:00Z');
+  const { href } = await dav.createEvent(cal.id, { title: 'Rent', start: new Date(s0).toISOString(), end: new Date(s0 + 1800000).toISOString() });
+  const single = rows().find((x) => x.title === 'Rent');
+  await dav.updateEvent(single.id, { title: 'Rent', start: single.start, end: single.end, tz: 'Europe/Zurich', repeat: { freq: 'monthly' } });
+  assert.match(icsOf(href), /RRULE:FREQ=MONTHLY/);
+  assert.match(icsOf(href), /DTSTART;TZID=Europe\/Zurich:/);
+  const series = rows().filter((x) => x.title === 'Rent');
+  assert.ok(series.length >= 10);
+  await assert.rejects(dav.updateEvent(series[1].id, { scope: 'this', title: 'Rent', start: series[1].start, end: series[1].end, repeat: null }), (e) => e.status === 400);
+  await dav.updateEvent(series[1].id, { scope: 'all', title: 'Rent', start: series[1].start, end: series[1].end, repeat: null });
+  assert.doesNotMatch(icsOf(href), /RRULE:FREQ=MONTHLY/);
+  assert.equal((icsOf(href).match(/BEGIN:VEVENT/g) || []).length, 1);
+  const after = rows().filter((x) => x.title === 'Rent');
+  assert.equal(after.length, 1);
+  assert.equal(after[0].start, series[1].start);
+  assert.equal(after[0].recurring, 0);
+});
+await t('change a series from weekly to every 2 weeks', async () => {
+  const st = rows().find((x) => x.title === 'Standup');
+  const before = rows().filter((x) => x.title === 'Standup').length;
+  const until = new Date(base + 30 * DAY).toISOString().slice(0, 10);
+  await dav.updateEvent(st.id, { scope: 'all', title: 'Standup', start: st.start, end: st.end, repeat: { freq: 'weekly', interval: 2, until } });
+  assert.match(item(st.href.split('/').pop()), /RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=\d{8}T225959Z\r\n/);
+  assert.ok(rows().filter((x) => x.title === 'Standup').length < before);
+  await dav.deleteEvent(rows().find((x) => x.title === 'Standup').id, 'all');
+});
+
+console.log('study entries');
+const task = (fields) => {
+  const r = db.prepare("INSERT INTO tasks (title, due, due_end, kind, source, course_id) VALUES (?, ?, ?, ?, 'study', ?)").run(fields.title, fields.due ?? null, fields.due_end ?? null, fields.kind || 'task', fields.course_id ?? null);
+  return Number(r.lastInsertRowid);
+};
+const taskRow = (id) => db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+await t('an exam with a time becomes a timed event in the Zurich zone', async () => {
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('user_tz', 'Europe/Zurich')").run();
+  const course = Number(db.prepare("INSERT INTO courses (name) VALUES ('Analysis 2')").run().lastInsertRowid);
+  const day = new Date(base + 20 * DAY).toISOString().slice(0, 10);
+  const id = task({ title: 'Final exam', due: `${day}T09:00`, due_end: '11:30', kind: 'exam', course_id: course });
+  assert.equal(await study.syncStudyTask(id), null);
+  const tr = taskRow(id);
+  assert.equal(tr.caldav_cal_id, cal.id);
+  const ics = item(tr.caldav_href.split('/').pop());
+  assert.match(ics, new RegExp(`DTSTART;TZID=Europe/Zurich:${day.replace(/-/g, '')}T090000`));
+  assert.match(ics, new RegExp(`DTEND;TZID=Europe/Zurich:${day.replace(/-/g, '')}T113000`));
+  assert.match(ics, /SUMMARY:Final exam \(Analysis 2\)/);
+  assert.match(ics, /CATEGORIES:Study\,Exam|CATEGORIES:Study,Exam/);
+});
+await t('a deadline without time is all-day; editing the task moves the event', async () => {
+  const d1 = new Date(base + 21 * DAY).toISOString().slice(0, 10);
+  const d2 = new Date(base + 22 * DAY).toISOString().slice(0, 10);
+  const id = task({ title: 'Lab report', due: d1, kind: 'deadline' });
+  await study.syncStudyTask(id);
+  const href = taskRow(id).caldav_href;
+  assert.match(item(href.split('/').pop()), new RegExp(`DTSTART;VALUE=DATE:${d1.replace(/-/g, '')}`));
+  db.prepare('UPDATE tasks SET due = ?, title = ? WHERE id = ?').run(d2, 'Lab report v2', id);
+  await study.syncStudyTask(id);
+  assert.equal(taskRow(id).caldav_href, href, 'same event, updated in place');
+  assert.match(item(href.split('/').pop()), new RegExp(`DTSTART;VALUE=DATE:${d2.replace(/-/g, '')}`));
+  assert.match(item(href.split('/').pop()), /SUMMARY:Lab report v2/);
+  // Removing the date removes the event.
+  db.prepare('UPDATE tasks SET due = NULL WHERE id = ?').run(id);
+  await study.syncStudyTask(id);
+  assert.equal(item(href.split('/').pop()), undefined);
+  assert.equal(taskRow(id).caldav_href, null);
+});
+await t('deleting the task deletes the event; deleted on the phone gets recreated', async () => {
+  const id = task({ title: 'Quiz', due: new Date(base + 23 * DAY).toISOString().slice(0, 10) });
+  await study.syncStudyTask(id);
+  const href = taskRow(id).caldav_href;
+  fake.del(fake.personal, href.split('/').pop());
+  await sync();
+  db.prepare('UPDATE tasks SET title = ? WHERE id = ?').run('Quiz 2', id);
+  assert.equal(await study.syncStudyTask(id), null);
+  const again = taskRow(id).caldav_href;
+  assert.match(item(again.split('/').pop()), /SUMMARY:Quiz 2/);
+  await study.unlinkStudyTask(taskRow(id));
+  assert.equal(item(again.split('/').pop()), undefined);
+});
+await t("'off' stops new events; backfill adds open entries when turned back on", async () => {
+  study.setStudyCalendar('off');
+  const id = task({ title: 'Reading', due: new Date(base + 24 * DAY).toISOString().slice(0, 10) });
+  await study.syncStudyTask(id);
+  assert.equal(taskRow(id).caldav_href, null);
+  study.setStudyCalendar(String(cal.id));
+  assert.equal(await study.backfillStudyTasks(), 1);
+  assert.ok(taskRow(id).caldav_href);
+  study.setStudyCalendar('auto');
+  assert.equal(study.resolveStudyCalendar().id, cal.id);
 });
 
 console.log('empty account');

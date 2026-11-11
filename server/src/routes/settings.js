@@ -176,7 +176,8 @@ export default async function (app) {
       .prepare(
         `SELECT id, title, notes, due
          FROM tasks
-         WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?`
+         WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?
+           AND caldav_href IS NULL`
       )
       .all(from, to);
     for (const t of tasks) {

@@ -152,17 +152,10 @@
     }
   }
 
-  // Schedule widget: upcoming events for the next 7 days (day-column time grid).
+  // Schedule widget: the current calendar week, Monday to Sunday.
   async function loadSchedule() {
-    const now = new Date();
-    const end = addDays(now, 6);
-    const all = await api.get(`/api/events?from=${isoDate(now)}&to=${isoDate(end)}`);
-    const ws = now.getTime();
-    events = all.filter((ev) => {
-      const s = new Date(ev.start).getTime();
-      const e = ev.end ? new Date(ev.end).getTime() : s;
-      return e >= ws;
-    });
+    const monday = weekDays()[0].date;
+    events = await api.get(`/api/events?from=${isoDate(addDays(monday, -1))}&to=${isoDate(addDays(monday, 7))}`);
   }
 
   function shiftWeek(delta) {
@@ -179,13 +172,11 @@
     window.location.hash = `#/calendar?date=${iso}`;
   }
 
-  async function addStudyTask({ title, due, kind, course_id }) {
-    try {
-      await api.post('/api/tasks', { title, due: due || null, kind, source: 'study', course_id: course_id || null });
-      allTasks = await api.get('/api/tasks');
-    } catch {
-      /* ignore */
-    }
+  // Returns the created task (with calendar_error if the calendar copy failed).
+  async function addStudyTask({ title, due, due_end, kind, course_id }) {
+    const task = await api.post('/api/tasks', { title, due: due || null, due_end: due_end || null, kind, source: 'study', course_id: course_id || null });
+    allTasks = await api.get('/api/tasks').catch(() => allTasks);
+    return task;
   }
 
   async function loadNotes() {
