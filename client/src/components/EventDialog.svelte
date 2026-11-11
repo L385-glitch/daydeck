@@ -316,14 +316,14 @@
               <span class="relative h-5 w-9 rounded-full bg-zinc-700 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
             </label>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Starts</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Starts</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
               {/if}
             </div>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-14 shrink-0 text-[13px] text-zinc-400">Ends</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Ends</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" bind:value={form.enddate} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" bind:value={form.endtime} />
@@ -331,7 +331,7 @@
             </div>
             {#if repeatEditable}
               <label class="flex items-center gap-2 px-3 py-2">
-                <span class="w-14 shrink-0 text-[13px] text-zinc-400">Repeat</span>
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Repeat</span>
                 <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.repeat}>
                   {#each REPEATS as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
                   {#if form.repeat === 'custom'}<option value="custom">Custom (keep as is)</option>{/if}
@@ -339,7 +339,7 @@
               </label>
               {#if form.repeat !== 'none' && form.repeat !== 'custom'}
                 <div class="flex items-center gap-2 px-3 py-2">
-                  <span class="w-14 shrink-0 text-[13px] text-zinc-400">Ends</span>
+                  <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">End repeat</span>
                   <select class="input ml-auto !py-1.5 !px-2 w-auto" bind:value={form.repeatEnd} aria-label="End repeat">
                     <option value="never">Never</option>
                     <option value="on">On date</option>
@@ -358,7 +358,7 @@
             {/if}
             {#if isCreate && calOptions.length > 1}
               <label class="flex items-center gap-2 px-3 py-2">
-                <span class="w-14 shrink-0 text-[13px] text-zinc-400">Calendar</span>
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Calendar</span>
                 <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.calendar_id}>
                   {#each calOptions as c (c.id)}
                     <option value={c.id}>{c.name}</option>

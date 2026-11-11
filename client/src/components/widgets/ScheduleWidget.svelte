@@ -17,7 +17,7 @@
 
   let width = $state(0);
   const GUT = 38;
-  const MIN_COL = 92;
+  const MIN_COL = 104;
   const narrow = $derived(width > 0 && width < GUT + 7 * MIN_COL);
 
   // Earliest start and latest end of the week's timed events (whole hours),
@@ -27,6 +27,8 @@
     let hi = 0;
     for (const iso of days) {
       for (const it of layoutDay(events, iso)) {
+        // The morning part of an overnight event doesn't stretch the range.
+        if (it.top === 0 && new Date(it.ev.start) < new Date(`${iso}T00:00`)) continue;
         lo = Math.min(lo, it.top);
         hi = Math.max(hi, it.top + it.height);
       }
@@ -50,7 +52,7 @@
   {#if w}
     <span class="flex items-center gap-1" title="{w.label}, {weather[iso].tmin}–{weather[iso].tmax} °C">
       <Icon name={w.icon} cls="w-4 h-4 {w.color}" />
-      <span class="text-[11px] tabular-nums text-zinc-400">{weather[iso].tmax}°</span>
+      {#if !narrow}<span class="text-[11px] tabular-nums text-zinc-400">{weather[iso].tmax}°</span>{/if}
     </span>
   {/if}
 {/snippet}
