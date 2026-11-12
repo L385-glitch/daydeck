@@ -29,23 +29,6 @@
     { v: 'active', label: 'Active', color: '#6366f1' },
   ];
 
-  const R = 40;
-  const CIRC = 2 * Math.PI * R;
-  const donut = $derived.by(() => {
-    const total = summary?.total || 0;
-    const segs = [];
-    if (!total) return segs;
-    let offset = 0;
-    for (const m of STATUS_META) {
-      const n = summary[m.v] || 0;
-      if (!n) continue;
-      const frac = n / total;
-      segs.push({ ...m, n, dash: `${frac * CIRC} ${CIRC}`, off: -offset * CIRC });
-      offset += frac;
-    }
-    return segs;
-  });
-
   async function load() {
     loading = true;
     try {
@@ -76,6 +59,53 @@
   }
 
   const myCourses = $derived(courses.filter((c) => c.source !== 'roadmap'));
+
+  // ---- overview data --------------------------------------------------------------
+  const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
+  const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
+  const KIND_CLS = {
+    task: 'text-zinc-400 bg-zinc-800',
+    deadline: 'text-rose-300 bg-rose-500/10',
+    exam: 'text-amber-300 bg-amber-500/10',
+  };
+  // Open items with a date: overdue first, then the next ones.
+  const comingUp = $derived(
+    items
+      .filter((i) => !i.done && i.due)
+      .sort((a, b) => a.due.localeCompare(b.due))
+      .slice(0, 8)
+  );
+  const undated = $derived(items.filter((i) => !i.done && !i.due).length);
+  function dueLabel(due) {
+    const day = due.slice(0, 10);
+    const diff = Math.round((new Date(`${day}T12:00`) - new Date(`${today}T12:00`)) / 864e5);
+    const time = due.length > 10 ? `, ${due.slice(11, 16)}` : '';
+    if (diff < 0) return `${-diff} day${diff === -1 ? '' : 's'} overdue`;
+    if (diff === 0) return `Today${time}`;
+    if (diff === 1) return `Tomorrow${time}`;
+    if (diff < 7) return `${new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long' })}${time}`;
+    return `${new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${time}`;
+  }
+  const isOverdue = (due) => due.slice(0, 10) < today;
+
+  // Courses of the current semester (what you're taking now).
+  const thisSemester = $derived(
+    myCourses.filter((c) => semesterKey(c.semester) === semesterKey(summary?.currentSemester) && c.status === 'active').sort(byName)
+  );
+  const openCount = (courseId) => items.filter((i) => i.course_id === courseId && !i.done).length;
+
+  function openCourse(c) {
+    view = 'courses';
+    mySort = 'semesters';
+    expandedId = c.id;
+    setTimeout(() => document.getElementById(`course-${c.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  }
+
+  const TABS = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'courses', label: 'Courses' },
+    { id: 'planner', label: 'Planner' },
+  ];
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
@@ -103,24 +133,25 @@
         // it in addition to their primary group.
         const inGroup = (c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
         const plan = roadmapCourses.filter(inGroup);
-        const planPassed = plan.filter(
+        const planPassedList = plan.filter(
           (c) =>
             c.status === 'passed' ||
             (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || (!!c.qsq && g.name === 'QSQ Digitalisierung')) && lc.status === 'passed')
-        ).length;
+        );
         // Calendar courses assigned to this group that are not folded into a linked
         // plan course of the same group (manual assignment or unlinked) count on
         // their own, so they are no longer ignored by the overview.
         const own = myCourses.filter(
           (c) => c.module_group === g.name && (c.roadmap_course_id == null || planById.get(c.roadmap_course_id)?.module_group !== g.name)
         );
-        const ownPassed = own.filter((c) => c.status === 'passed').length;
+        const ownPassedList = own.filter((c) => c.status === 'passed');
         const total = plan.length + own.length;
-        const per = g.unit === 'modules' ? 1 : 3;
-        // g.required is already in the group's unit (CP or modules); only the
-        // total-modules fallback needs converting.
-        const req = g.required || total * per;
-        return { ...g, total, req, passedCp: (planPassed + ownPassed) * per };
+        // Credits count each module's real ECTS (e.g. 6 for the Projektarbeit);
+        // groups measured in modules count modules.
+        const credits = (c) => (g.unit === 'modules' ? 1 : (c.ects ?? 3));
+        const passedCp = [...planPassedList, ...ownPassedList].reduce((sum, c) => sum + credits(c), 0);
+        const req = g.required || [...plan, ...own].reduce((sum, c) => sum + credits(c), 0);
+        return { ...g, total, req, passedCp };
       })
       .filter((g) => g.total > 0);
   });
@@ -304,19 +335,21 @@
 </script>
 
 <div>
-  <header class="flex flex-wrap items-end justify-between gap-3 mb-6">
-    <div>
-      <h1 class="text-xl font-semibold text-zinc-100">Bachelor Study</h1>
-      {#if summary}
-        <p class="mt-1 text-sm text-zinc-500">
-          {summary.total} courses · <span class="text-emerald-300">{summary.passed} passed</span> ·
-          <span class="text-rose-300">{summary.failed} failed</span> · {summary.open} open items ·
-          <span class="text-amber-300">{summary.dueThisWeek} due this week</span>
-        </p>
-      {/if}
+  <header class="mb-5 flex flex-wrap items-center gap-3">
+    <h1 class="mr-auto text-xl font-semibold text-zinc-100">Study</h1>
+    <div class="flex rounded-lg bg-zinc-800/70 p-0.5" role="tablist" aria-label="Study view">
+      {#each TABS as t (t.id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === t.id}
+          class="rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === t.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
+          onclick={() => (view = t.id)}
+        >{t.label}</button>
+      {/each}
     </div>
-    <button class="btn btn-ghost text-xs shrink-0" onclick={() => (view = 'planner')}>
-      <Icon name="grid" cls="w-3.5 h-3.5" /> Study-Planer
+    <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title="Import new courses from your university calendar">
+      <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /> {syncing ? 'Syncing…' : 'Sync courses'}
     </button>
   </header>
 
@@ -331,26 +364,17 @@
       onBack={() => (view = 'overview')}
     />
   {:else if view === 'courses'}
-    <!-- Courses -->
-    <div class="flex items-center gap-2 mb-4">
-      <button class="btn btn-ghost px-2" aria-label="Back to overview" onclick={() => (view = 'overview')}>
-        <Icon name="chevronLeft" cls="w-4 h-4" />
-      </button>
-      <h2 class="text-sm font-semibold text-zinc-200">Courses</h2>
-      <span class="text-[11px] text-zinc-500">{courses.length}</span>
-    </div>
-
     <!-- My Courses -->
     <section class="mb-8">
       <div class="flex flex-wrap items-center gap-3 mb-3">
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+        <h3 class="text-[13px] font-semibold text-zinc-300">
           My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
         </h3>
         <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
           <button
             type="button"
             class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'groups'
-              ? 'bg-zinc-800 text-zinc-100'
+              ? 'seg-on'
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'groups')}
           >
@@ -359,7 +383,7 @@
           <button
             type="button"
             class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'semesters'
-              ? 'bg-zinc-800 text-zinc-100'
+              ? 'seg-on'
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'semesters')}
           >
@@ -374,7 +398,7 @@
             {#if syncInfo?.calendar}
               The “{syncInfo.calendar}” calendar has no course events right now.
             {:else}
-              Mark your FHNW calendar as study calendar in Settings — courses are imported automatically.
+              Mark your university calendar for course import: Calendar → Calendar accounts → the book icon next to the calendar.
             {/if}
           </p>
         </div>
@@ -454,7 +478,7 @@
           aria-expanded={roadmapOpen}
           onclick={() => (roadmapOpen = !roadmapOpen)}
         >
-          <span class="text-xs font-semibold uppercase tracking-wide text-zinc-500 group-hover:text-zinc-300 transition-colors">
+          <span class="text-[13px] font-semibold text-zinc-300 group-hover:text-zinc-100 transition-colors">
             All Courses <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
           </span>
           <span class="text-[11px] text-zinc-600">{roadmap?.program || ''}</span>
@@ -465,7 +489,7 @@
             <button
               type="button"
               class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
-                ? 'bg-zinc-800 text-zinc-100'
+                ? 'seg-on'
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'groups')}
             >
@@ -474,7 +498,7 @@
             <button
               type="button"
               class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
-                ? 'bg-zinc-800 text-zinc-100'
+                ? 'seg-on'
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'semesters')}
             >
@@ -520,177 +544,160 @@
     </section>
   {:else}
     <!-- Overview -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    {@const ectsReq = roadmap?.ectsRequired ?? 180}
+    {@const ects = summary?.ects ?? 0}
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <div class="card p-5">
-        <div class="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            class="flex items-center gap-1 text-sm font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer"
-            aria-label="Open course list"
-            onclick={() => (view = 'courses')}
-          >
-            Courses
-            <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-600" />
-          </button>
-          <span class="text-[11px] text-zinc-500 truncate">
-            {#if syncInfo?.calendar}from “{syncInfo.calendar}” calendar{:else}no study calendar set{/if}
-          </span>
+        <p class="text-[13px] text-zinc-400">Credits</p>
+        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{ects}<span class="text-lg font-normal text-zinc-500"> / {ectsReq} ECTS</span></p>
+        <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label="Credits toward the degree">
+          <div class="h-full rounded-full bg-sky-400" style="width: {Math.min(100, (ects / ectsReq) * 100)}%"></div>
         </div>
-        <div class="mt-4 flex items-center gap-6">
-          <div class="relative w-36 h-36 shrink-0">
-            <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">
-              <circle cx="50" cy="50" r={R} fill="none" stroke="#27272a" stroke-width="12" />
-              {#each donut as s}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r={R}
-                  fill="none"
-                  stroke={s.color}
-                  stroke-width="12"
-                  stroke-dasharray={s.dash}
-                  stroke-dashoffset={s.off}
-                />
-              {/each}
-            </svg>
-            <div class="absolute inset-0 grid place-items-center">
-              <div class="text-center">
-                <div class="text-2xl font-semibold text-zinc-100">{summary?.total ?? 0}</div>
-                <div class="text-[11px] text-zinc-500">courses</div>
-              </div>
-            </div>
-          </div>
-          <div class="flex-1 min-w-0 space-y-2">
-            {#each STATUS_META as m}
-              <div class="flex items-center gap-2 text-sm">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {m.color}"></span>
-                <span class="text-zinc-400 flex-1 truncate">{m.label}</span>
-                <span class="text-zinc-200 font-medium">{summary?.[m.v] ?? 0}</span>
-              </div>
-            {/each}
-            {#if summary?.passRate !== null && summary?.passRate !== undefined}
-              <div class="pt-2 border-t border-zinc-800/60 text-xs text-zinc-500">
-                Pass rate <span class="text-zinc-200 font-medium">{summary.passRate}%</span>
-                <span class="text-zinc-600">(of {summary.passed + summary.failed} completed)</span>
-              </div>
-            {/if}
-          </div>
-        </div>
+        <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} ECTS to go</p>
       </div>
-
       <div class="card p-5">
-        <h2 class="text-sm font-semibold text-zinc-200">ECTS</h2>
-        <div class="mt-4">
-          <div class="text-5xl font-semibold text-zinc-100 leading-none tabular-nums">{summary?.ects ?? 0}</div>
-          <p class="mt-3 text-sm text-zinc-400 tabular-nums">
-            {summary?.ects ?? 0} <span class="text-zinc-600">/</span> {roadmap?.ectsRequired ?? 180} ECTS
+        <p class="text-[13px] text-zinc-400">Grade average</p>
+        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}</p>
+        <p class="mt-3 text-xs text-zinc-500">
+          {summary?.gradedCount ? `${summary.gradedCount} passed course${summary.gradedCount === 1 ? '' : 's'}, weighted by ECTS` : 'Enter grades on your passed courses'}
+        </p>
+      </div>
+      <div class="card p-5">
+        <p class="text-[13px] text-zinc-400">This semester <span class="text-zinc-500">· {summary?.currentSemester}</span></p>
+        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{thisSemester.length}</p>
+        <p class="mt-3 text-xs text-zinc-500">active course{thisSemester.length === 1 ? '' : 's'} · {summary?.passed ?? 0} passed, {summary?.failed ?? 0} failed in total</p>
+      </div>
+      <div class="card p-5">
+        <p class="text-[13px] text-zinc-400">Due this week</p>
+        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight {summary?.dueThisWeek ? 'text-amber-300' : 'text-zinc-50'}">{summary?.dueThisWeek ?? 0}</p>
+        <p class="mt-3 text-xs text-zinc-500">{summary?.open ?? 0} open item{summary?.open === 1 ? '' : 's'} in total</p>
+      </div>
+    </div>
+
+    <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section class="card p-2">
+        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">Coming up</h2>
+        {#each comingUp as it (it.id)}
+          {@const c = courseById.get(it.course_id)}
+          <div class="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-zinc-800/40">
+            <button
+              type="button"
+              class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-[1.5px] ring-zinc-500 hover:ring-emerald-400"
+              aria-label="Mark “{it.title}” done"
+              onclick={async () => {
+                await api.patch(`/api/study/items/${it.id}`, { done: true });
+                load();
+              }}
+            ></button>
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-2">
+                <span class="truncate text-[13.5px] text-zinc-100">{it.title}</span>
+                <span class="shrink-0 rounded px-1.5 py-px text-[10.5px] font-medium {KIND_CLS[it.kind] || KIND_CLS.task}">{KIND_LABEL[it.kind] || 'Task'}</span>
+              </span>
+              {#if c}
+                <span class="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
+                  <span class="h-2 w-2 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
+                  <span class="truncate">{c.name}</span>
+                </span>
+              {/if}
+            </span>
+            <span class="shrink-0 text-right text-xs tabular-nums {isOverdue(it.due) ? 'font-medium text-rose-300' : 'text-zinc-400'}">{dueLabel(it.due)}</span>
+          </div>
+        {:else}
+          <p class="px-3 py-4 text-sm text-zinc-500">Nothing coming up. Add exams and deadlines on a course or with the Study widget on Today.</p>
+        {/each}
+        {#if undated}
+          <p class="px-3 pb-2 pt-1 text-xs text-zinc-500">+ {undated} open item{undated === 1 ? '' : 's'} without a date</p>
+        {/if}
+      </section>
+
+      <section class="card p-2">
+        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">My courses this semester</h2>
+        {#each thisSemester as c (c.id)}
+          {@const n = openCount(c.id)}
+          <button type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-zinc-800/40" onclick={() => openCourse(c)}>
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
+            <span class="min-w-0 flex-1 truncate text-[13.5px] text-zinc-200">{c.name}</span>
+            {#if n}<span class="shrink-0 text-xs tabular-nums text-zinc-500">{n} open</span>{/if}
+            <Icon name="chevronRight" cls="w-4 h-4 shrink-0 text-zinc-600" />
+          </button>
+        {:else}
+          <p class="px-3 py-4 text-sm text-zinc-500">
+            {#if syncInfo?.calendar}No active courses this semester yet.{:else}No calendar is marked for course import. On the Calendar page open Calendar accounts and click the book icon next to your university calendar.{/if}
           </p>
-          <p class="text-[11px] text-zinc-600">minimum required for the degree</p>
-          <div class="mt-3 h-2 rounded-full overflow-hidden bg-zinc-800/60">
-            <div
-              class="h-full rounded-full bg-sky-400"
-              style="width: {Math.min(1, (summary?.ects ?? 0) / (roadmap?.ectsRequired ?? 180)) * 100}%"
-            />
-          </div>
-        </div>
-      </div>
+        {/each}
+      </section>
+    </div>
 
-      <div class="card p-5">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold text-zinc-200">By semester</h2>
-          <button class="btn btn-ghost text-xs shrink-0" onclick={syncCourses} disabled={syncing}>
-            {syncing ? 'Syncing…' : 'Sync from calendar'}
-          </button>
+    <section class="card mt-4 p-5">
+      <div class="flex items-baseline gap-2">
+        <h2 class="text-[13px] font-semibold text-zinc-200">Module groups</h2>
+        <span class="text-xs text-zinc-500">credits passed of required</span>
+      </div>
+      <div class="mt-4 grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
+        {#each groupProgress as g (g.name)}
+          {@const done = g.passedCp >= g.req}
+          <div class="flex items-center gap-3">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {g.color}"></span>
+            <span class="min-w-0 flex-1 truncate text-[13px] text-zinc-300" title={g.name}>{g.name}</span>
+            <div class="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : 'ECTS'}">
+              <div class="h-full rounded-full" style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"></div>
+            </div>
+            <span class="w-14 shrink-0 text-right text-xs tabular-nums {done ? 'text-emerald-300' : 'text-zinc-400'}">{g.passedCp}/{g.req}</span>
+          </div>
+        {:else}
+          <p class="text-sm text-zinc-500">No module groups yet.</p>
+        {/each}
+      </div>
+    </section>
+
+    <div class="mt-4 grid items-start gap-4 lg:grid-cols-2">
+      <section class="card p-5">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 class="text-[13px] font-semibold text-zinc-200">By semester</h2>
+          <span class="flex gap-3 text-xs text-zinc-500">
+            {#each STATUS_META as m (m.v)}
+              <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" style="background: {m.color}"></span>{m.label}</span>
+            {/each}
+          </span>
         </div>
         <div class="mt-4 space-y-3">
           {#each summary?.bySemester || [] as s (s.key)}
             <div>
-              <div class="flex items-baseline justify-between text-xs mb-1">
-                <span class="text-zinc-300 font-medium">{s.semester || 'No semester'}</span>
-                <span class="text-zinc-500">{s.total} courses · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
+              <div class="mb-1 flex items-baseline justify-between text-xs">
+                <span class="font-medium text-zinc-300">{s.semester || 'No semester'}</span>
+                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
               </div>
-              <div class="flex h-2.5 rounded-full overflow-hidden bg-zinc-800/60">
-                {#each STATUS_META as m}
+              <div class="flex h-2 overflow-hidden rounded-full bg-zinc-800">
+                {#each STATUS_META as m (m.v)}
                   {#if s[m.v]}
-                    <div
-                      class="h-full"
-                      style="width: {(s[m.v] / s.total) * 100}%; background: {m.color}"
-                      title="{m.label}: {s[m.v]}"
-                    />
+                    <div class="h-full" style="width: {(s[m.v] / s.total) * 100}%; background: {m.color}" title="{m.label}: {s[m.v]}"></div>
                   {/if}
                 {/each}
               </div>
             </div>
           {:else}
-            <p class="text-zinc-600 text-sm py-4 text-center">No courses yet.</p>
+            <p class="py-2 text-sm text-zinc-500">No courses yet.</p>
           {/each}
         </div>
-        {#if !syncInfo?.calendar}
-          <p class="mt-3 text-[11px] text-amber-300/80">
-            No study calendar selected — mark your FHNW calendar in Settings to import courses automatically.
-          </p>
+      </section>
+
+      <section class="card p-5">
+        <h2 class="text-[13px] font-semibold text-zinc-200">Grades</h2>
+        {#if gradedCourses.length}
+          <div class="mt-3 grid grid-cols-1 gap-x-8 gap-y-1.5 sm:grid-cols-2">
+            {#each gradedCourses as c (c.id)}
+              <div class="flex items-baseline justify-between gap-2 text-[13px]">
+                <span class="truncate text-zinc-300" title={c.name}>{c.name}</span>
+                <span class="shrink-0 font-medium tabular-nums {c.status === 'failed' ? 'text-rose-300' : 'text-zinc-100'}">{c.grade}</span>
+              </div>
+            {/each}
+          </div>
+          <p class="mt-3 text-xs text-zinc-500">FHNW scale, 6 = best. Failed courses (red) don't count toward the average.</p>
+        {:else}
+          <p class="mt-3 text-sm text-zinc-500">No grades yet. Open a course and enter its grade.</p>
         {/if}
-      </div>
-
-      <div class="card p-5 lg:col-span-3">
-        <div class="flex flex-col md:flex-row gap-6">
-          <div class="md:w-52 shrink-0">
-            <h2 class="text-sm font-semibold text-zinc-200">Grades</h2>
-            <div class="mt-3">
-              <div class="text-5xl font-semibold text-zinc-100 leading-none tabular-nums">
-                {summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}
-              </div>
-              <p class="mt-3 text-sm text-zinc-400 tabular-nums">
-                {#if summary?.gradedCount}
-                  average of {summary.gradedCount} graded course{summary.gradedCount === 1 ? '' : 's'}
-                {:else}
-                  no grades yet
-                {/if}
-              </p>
-              <p class="text-[11px] text-zinc-600">FHNW scale · 6 = best</p>
-            </div>
-          </div>
-          <div class="flex-1 min-w-0">
-            {#if gradedCourses.length}
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-1.5">
-                {#each gradedCourses as c (c.id)}
-                  <div class="flex items-baseline justify-between gap-2 text-sm">
-                    <span class="text-zinc-300 truncate" title={c.name}>{c.name}</span>
-                    <span class="font-medium text-zinc-100 tabular-nums shrink-0">{c.grade}</span>
-                  </div>
-                {/each}
-              </div>
-            {:else}
-              <p class="text-zinc-600 text-sm py-2">No grades yet — open a course and enter its grade.</p>
-            {/if}
-          </div>
-        </div>
-      </div>
-
-      <div class="card p-5 lg:col-span-3">
-        <div class="flex items-baseline gap-2">
-          <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
-          <span class="text-[11px] text-zinc-500">passed CP per group</span>
-        </div>
-        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
-          {#each groupProgress as g (g.name)}
-            <div class="flex items-center gap-2.5">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
-              <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.name}>{g.name}</span>
-              <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
-                <div
-                  class="h-full rounded-full"
-                  style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"
-                  title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : 'CP'} required"
-                />
-              </div>
-              <span class="text-[11px] text-zinc-400 tabular-nums shrink-0 w-9 text-right">{g.passedCp}/{g.req}</span>
-            </div>
-          {:else}
-            <p class="text-zinc-600 text-sm py-2">No module groups yet.</p>
-          {/each}
-        </div>
-      </div>
+      </section>
     </div>
   {/if}
 </div>

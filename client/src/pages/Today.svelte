@@ -276,7 +276,7 @@
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'notewidget'}
-          <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={() => (window.location.hash = '#/notes')} />
+          <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />
         {:else if item.id === 'health'}
           <M data={health} />
         {/if}

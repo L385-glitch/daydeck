@@ -18,7 +18,7 @@
     const out = [];
     for (const line of String(n?.body || '').split('\n')) {
       const m = line.match(CB);
-      if (m) out.push({ index: out.length, done: m[1] !== ' ', text: m[2] });
+      if (m) out.push({ index: out.length, done: m[1] !== ' ', text: m[2].replace(/\\([\\`*_{}\[\]()#+\-.!|<>~])/g, '$1') });
     }
     return out;
   };
@@ -61,7 +61,7 @@
 
     {#if current}
       <div class="mb-1.5 flex shrink-0 items-center gap-2 text-[11px] text-zinc-500">
-        <button type="button" class="cursor-pointer text-zinc-400 hover:text-indigo-300" title="Open note" onclick={() => onOpen()}>
+        <button type="button" class="cursor-pointer text-zinc-400 hover:text-indigo-300" title="Open note" onclick={() => onOpen(current?.id)}>
           {current.title} →
         </button>
         {#if items.length}

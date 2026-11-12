@@ -281,3 +281,7 @@ du -sh data/                       # check DB size
 - Study: exam countdowns on the Today page, per-semester filter views
 - Cookbook: weekly meal plan, meal-prep batch lists, one-tap "log to KalTrack"
 - Export/backup endpoint (download `app.db` from the app)
+
+## Notes
+
+Notes work like Apple Notes: the first line is the title, everything saves automatically, and deleted notes stay in **Recently Deleted** for 30 days. The toolbar has text styles (Title, Heading, Subheading, Body, Monostyled, lists, quote), checklists, tables, bold/italic/underline/strikethrough and links. Shortcuts: ⇧⌘L checklist, ⌥⌘T table, ⇧⌘T/H/J/B title/heading/subheading/body, ⌘⌥N new note, ⌘-click opens a link. Notes are stored as Markdown, so the Today widgets keep working.

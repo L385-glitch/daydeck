@@ -32,7 +32,7 @@
   const meta = $derived([course.code, course.semester, course.module_group].filter(Boolean).join(' · '));
 </script>
 
-<section class="card overflow-hidden">
+<section class="card overflow-hidden" id="course-{course.id}">
   <div class="flex items-center gap-3 px-4 py-3">
     <button
       type="button"

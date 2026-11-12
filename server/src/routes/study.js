@@ -1,7 +1,12 @@
-import { db, getCalendar, studyCalendarId } from '../db.js';
+import { db, getCalendar, studyCalendarId, setting, setSetting } from '../db.js';
+import { userDay } from './helpers.js';
+import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../studysync.js';
 import { ROADMAP } from '../data/roadmap.js';
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
+// Credits of a course: a calendar course linked to a study-plan module has
+// that module's credits (e.g. 6 for the Projektarbeit), else its own.
+const EFFECTIVE_ECTS = `COALESCE((SELECT p.ects FROM courses p WHERE p.id = c.roadmap_course_id), c.ects, 3)`;
 const ITEM_KINDS = new Set(['task', 'deadline', 'exam']);
 const COURSE_COLORS = [
   '#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444',
@@ -144,7 +149,7 @@ function semesterKey(semester) {
 
 /** FHNW semester label for today, e.g. "HS 26" (Aug–Dec) or "FS 27" (Jan–Jul). */
 export function currentSemesterLabel() {
-  return semesterForDate(new Date().toISOString().slice(0, 10));
+  return semesterForDate(userDay());
 }
 
 /**
@@ -196,39 +201,37 @@ export function activateCurrentSemester() {
 export default async function (app) {
   // Overview numbers for the header + charts
   app.get('/api/study/summary', () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const inWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-    const open = db.prepare('SELECT COUNT(*) AS n FROM study_items WHERE done = 0').get().n;
+    const today = userDay();
+    const inWeek = userDay(new Date(Date.now() + 7 * 86400000));
+    const open = db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE source = 'study' AND done = 0").get().n;
     const soon = db
-      .prepare('SELECT COUNT(*) AS n FROM study_items WHERE done = 0 AND due IS NOT NULL AND due >= ? AND due <= ?')
+      .prepare("SELECT COUNT(*) AS n FROM tasks WHERE source = 'study' AND done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?")
       .get(today, inWeek).n;
     const total = db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar'").get().n;
     const buckets = { active: 0, passed: 0, failed: 0 };
     const semMap = new Map();
     for (const r of db
-      .prepare("SELECT status, semester, COUNT(*) AS n FROM courses WHERE source = 'calendar' GROUP BY status, semester")
+      .prepare(
+        `SELECT status, semester, COUNT(*) AS n, SUM(CASE WHEN status = 'passed' THEN ${EFFECTIVE_ECTS} ELSE 0 END) AS ects
+         FROM courses c WHERE source = 'calendar' GROUP BY status, semester`
+      )
       .all()) {
       if (r.status in buckets) buckets[r.status] += r.n;
       const key = semesterKey(r.semester);
-      if (!semMap.has(key)) {
-        semMap.set(key, { key, semester: r.semester || '', active: 0, passed: 0, failed: 0, total: 0 });
-      }
+      if (!semMap.has(key)) semMap.set(key, { key, semester: r.semester || '', active: 0, passed: 0, failed: 0, total: 0, ects: 0 });
       const s = semMap.get(key);
       if (r.status in s) s[r.status] += r.n;
       s.total += r.n;
+      s.ects += r.ects || 0;
     }
-    // Collected ECTS per semester: passed courses only (3 ECTS each, same rule
-    // as the total).
-    const bySemester = [...semMap.values()]
-      .map((s) => ({ ...s, ects: s.passed * 3 }))
-      .sort((a, b) => a.key - b.key);
+    const bySemester = [...semMap.values()].sort((a, b) => a.key - b.key);
     const done = buckets.passed + buckets.failed;
-    // ECTS: every passed module is worth 3 ECTS. A study-plan module counts as
-    // passed if it — or a calendar course linked to it — is passed (same rule as
-    // the module-group progress); unlinked passed calendar courses count directly.
+    // ECTS: the credits of every passed module. A study-plan module counts as
+    // passed if it — or a calendar course linked to it — is passed; passed
+    // calendar courses not linked to a module count with their own credits.
     const planPassed = db
       .prepare(
-        `SELECT COUNT(*) AS n FROM courses
+        `SELECT COALESCE(SUM(ects), 0) AS n FROM courses
          WHERE source = 'roadmap' AND (
            status = 'passed'
            OR EXISTS (SELECT 1 FROM courses l WHERE l.roadmap_course_id = courses.id AND l.status = 'passed')
@@ -236,20 +239,31 @@ export default async function (app) {
       )
       .get().n;
     const unlinkedPassed = db
-      .prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar' AND status = 'passed' AND roadmap_course_id IS NULL")
+      .prepare("SELECT COALESCE(SUM(ects), 0) AS n FROM courses WHERE source = 'calendar' AND status = 'passed' AND roadmap_course_id IS NULL")
       .get().n;
-    // Grade average over every course the user has entered a grade for (1–6 scale).
-    const gradeRow = db.prepare('SELECT COUNT(grade) AS n, AVG(grade) AS avg FROM courses WHERE grade IS NOT NULL').get();
+    // Grade average: ECTS-weighted over passed courses with a grade. A module
+    // graded both on the study plan and on its linked calendar course counts once.
+    const graded = db
+      .prepare(
+        `SELECT c.grade AS grade, ${EFFECTIVE_ECTS} AS ects FROM courses c
+         WHERE c.grade IS NOT NULL AND c.status = 'passed'
+           AND NOT (c.source = 'roadmap' AND EXISTS (
+             SELECT 1 FROM courses l WHERE l.roadmap_course_id = c.id AND l.grade IS NOT NULL AND l.status = 'passed'))`
+      )
+      .all();
+    const credits = graded.reduce((s, g) => s + g.ects, 0);
+    const gradeAvg = credits ? Math.round((graded.reduce((s, g) => s + g.grade * g.ects, 0) / credits) * 100) / 100 : null;
     return {
       total,
       ...buckets,
       passRate: done ? Math.round((buckets.passed / done) * 100) : null,
-      ects: (planPassed + unlinkedPassed) * 3,
-      gradeAvg: gradeRow.n ? Math.round(gradeRow.avg * 100) / 100 : null,
-      gradedCount: gradeRow.n,
+      ects: planPassed + unlinkedPassed,
+      gradeAvg,
+      gradedCount: graded.length,
       open,
       dueThisWeek: soon,
       courses: buckets.active,
+      currentSemester: currentSemesterLabel(),
       bySemester,
     };
   });
@@ -518,38 +532,42 @@ export default async function (app) {
     return { ok: true };
   });
 
+  // Study items are tasks with source 'study' — the same entries the Today
+  // widget creates — so they show everywhere and go to the CalDAV calendar.
+  const ITEM_COLS = 'id, course_id, title, kind, due, due_end, notes, done, caldav_href';
+  const getItem = (id) => db.prepare(`SELECT ${ITEM_COLS} FROM tasks WHERE id = ? AND source = 'study'`).get(id);
+
   app.get('/api/study/items', (req) => {
     const courseId = req.query.course_id ? Number(req.query.course_id) : null;
-    if (courseId) {
-      return db
-        .prepare('SELECT * FROM study_items WHERE course_id = ? ORDER BY (due IS NULL) ASC, due ASC, id ASC')
-        .all(courseId);
-    }
     return db
-      .prepare('SELECT * FROM study_items ORDER BY (due IS NULL) ASC, due ASC, id ASC')
-      .all();
+      .prepare(
+        `SELECT ${ITEM_COLS} FROM tasks WHERE source = 'study' ${courseId ? 'AND course_id = ?' : ''}
+         ORDER BY (due IS NULL) ASC, due ASC, id ASC`
+      )
+      .all(...(courseId ? [courseId] : []));
   });
 
-  app.post('/api/study/items', (req, reply) => {
+  const cleanDue = (v) => {
+    const s = String(v || '').trim();
+    return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s) ? s : null;
+  };
+  const cleanTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
+
+  app.post('/api/study/items', async (req, reply) => {
     const title = String(req.body?.title ?? '').trim();
     if (!title) return reply.code(400).send({ error: 'title is required' });
     const kind = ITEM_KINDS.has(req.body?.kind) ? req.body.kind : 'task';
     const courseId = req.body?.course_id ? Number(req.body.course_id) : null;
     const r = db
-      .prepare('INSERT INTO study_items (course_id, title, kind, due, notes) VALUES (?, ?, ?, ?, ?)')
-      .run(
-        courseId,
-        title,
-        kind,
-        req.body?.due ? String(req.body.due).slice(0, 10) : null,
-        String(req.body?.notes ?? '').trim()
-      );
-    return db.prepare('SELECT * FROM study_items WHERE id = ?').get(r.lastInsertRowid);
+      .prepare("INSERT INTO tasks (title, kind, due, due_end, notes, course_id, source) VALUES (?, ?, ?, ?, ?, ?, 'study')")
+      .run(title, kind, cleanDue(req.body?.due), cleanTime(req.body?.due_end), String(req.body?.notes ?? '').trim(), courseId);
+    const calendar_error = await syncStudyTask(Number(r.lastInsertRowid));
+    return { ...getItem(r.lastInsertRowid), calendar_error };
   });
 
-  app.patch('/api/study/items/:id', (req, reply) => {
+  app.patch('/api/study/items/:id', async (req, reply) => {
     const id = Number(req.params.id);
-    const cur = db.prepare('SELECT * FROM study_items WHERE id = ?').get(id);
+    const cur = getItem(id);
     if (!cur) return reply.code(404).send({ error: 'not found' });
     const fields = {};
     const body = req.body || {};
@@ -559,21 +577,57 @@ export default async function (app) {
       fields.title = t;
     }
     if ('kind' in body && ITEM_KINDS.has(body.kind)) fields.kind = body.kind;
-    if ('due' in body) fields.due = body.due ? String(body.due).slice(0, 10) : null;
+    if ('due' in body) fields.due = cleanDue(body.due);
+    if ('due_end' in body) fields.due_end = cleanTime(body.due_end);
     if ('notes' in body) fields.notes = String(body.notes ?? '').trim();
-    if ('done' in body) fields.done = body.done ? 1 : 0;
+    if ('done' in body) {
+      fields.done = body.done ? 1 : 0;
+      fields.completed_at = body.done ? new Date().toISOString() : null;
+    }
     if ('course_id' in body) fields.course_id = body.course_id ? Number(body.course_id) : null;
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
-    db.prepare(`UPDATE study_items SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
-    return db.prepare('SELECT * FROM study_items WHERE id = ?').get(id);
+    db.prepare(`UPDATE tasks SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
+    // Completing keeps the calendar event; other changes update it.
+    const touchesEvent = ['title', 'kind', 'due', 'due_end', 'notes', 'course_id'].some((k) => k in fields);
+    const calendar_error = touchesEvent ? await syncStudyTask(id) : null;
+    return { ...getItem(id), calendar_error };
   });
 
-  app.delete('/api/study/items/:id', (req, reply) => {
-    const r = db.prepare('DELETE FROM study_items WHERE id = ?').run(Number(req.params.id));
-    if (!r.changes) return reply.code(404).send({ error: 'not found' });
+  app.delete('/api/study/items/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const cur = db.prepare("SELECT * FROM tasks WHERE id = ? AND source = 'study'").get(id);
+    if (!cur) return reply.code(404).send({ error: 'not found' });
+    await unlinkStudyTask(cur);
+    db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
     return { ok: true };
   });
+
+  // One-time: course items used to live in their own table, invisible to the
+  // Today widget, the task list and the calendar. Move them to study tasks.
+  if (!setting('study_items_moved')) {
+    try {
+      const moved = db.transaction(() => {
+        const rows = db.prepare('SELECT * FROM study_items').all();
+        const ins = db.prepare(
+          "INSERT INTO tasks (title, notes, due, kind, source, course_id, done, completed_at, created_at) VALUES (?, ?, ?, ?, 'study', ?, ?, ?, ?)"
+        );
+        for (const r of rows) {
+          ins.run(r.title, r.notes || '', r.due || null, ITEM_KINDS.has(r.kind) ? r.kind : 'task', r.course_id, r.done ? 1 : 0, r.done ? r.created_at : null, r.created_at);
+        }
+        db.prepare('DELETE FROM study_items').run();
+        return rows.length;
+      })();
+      setSetting('study_items_moved', '1');
+      if (moved) {
+        console.log(`[study] moved ${moved} course item(s) to study tasks`);
+        // Put the upcoming ones into the study calendar (in the background).
+        backfillStudyTasks().catch((e) => console.warn(`[study] calendar backfill failed: ${e.message}`));
+      }
+    } catch (e) {
+      console.error('[study] moving course items failed:', e.message);
+    }
+  }
 
   // Backfill on startup: link calendar courses that were imported before the
   // auto-linking feature existed, so they get their module group + color too.

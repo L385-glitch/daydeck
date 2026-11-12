@@ -1,10 +1,20 @@
 import { db } from '../db.js';
 import { nowIso } from './helpers.js';
 
+const KEEP_DELETED_DAYS = 30;
+
 export default async function (app) {
-  app.get('/api/notes', () =>
-    db.prepare('SELECT * FROM notes ORDER BY pinned DESC, COALESCE(updated_at, created_at) DESC, id DESC').all()
-  );
+  // ?deleted=1 lists Recently Deleted (purging notes deleted over 30 days ago).
+  app.get('/api/notes', (req) => {
+    if (req.query?.deleted) {
+      const cutoff = new Date(Date.now() - KEEP_DELETED_DAYS * 864e5).toISOString();
+      db.prepare('DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoff);
+      return db.prepare('SELECT * FROM notes WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all();
+    }
+    return db
+      .prepare('SELECT * FROM notes WHERE deleted_at IS NULL ORDER BY pinned DESC, COALESCE(updated_at, created_at) DESC, id DESC')
+      .all();
+  });
 
   app.post('/api/notes', (req, reply) => {
     const title = String(req.body?.title ?? '').trim() || 'Untitled';
@@ -68,9 +78,20 @@ export default async function (app) {
     return db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
   });
 
+  // Delete moves a note to Recently Deleted; ?permanent=1 removes it for good.
   app.delete('/api/notes/:id', (req, reply) => {
-    const r = db.prepare('DELETE FROM notes WHERE id = ?').run(Number(req.params.id));
+    const id = Number(req.params.id);
+    const r = req.query?.permanent
+      ? db.prepare('DELETE FROM notes WHERE id = ?').run(id)
+      : db.prepare('UPDATE notes SET deleted_at = ?, widget = 0 WHERE id = ? AND deleted_at IS NULL').run(nowIso(), id);
     if (!r.changes) return reply.code(404).send({ error: 'not found' });
     return { ok: true };
+  });
+
+  app.post('/api/notes/:id/restore', (req, reply) => {
+    const id = Number(req.params.id);
+    const r = db.prepare('UPDATE notes SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), id);
+    if (!r.changes) return reply.code(404).send({ error: 'not found' });
+    return db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
   });
 }
