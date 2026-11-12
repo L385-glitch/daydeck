@@ -93,27 +93,6 @@ export function collectDue(now = Date.now()) {
     });
   }
 
-  const items = db
-    .prepare(
-      `SELECT i.id, i.title, i.kind, i.due, c.name AS course_name
-       FROM study_items i
-       LEFT JOIN courses c ON c.id = i.course_id
-       WHERE i.done = 0 AND i.due IS NOT NULL`
-    )
-    .all();
-  for (const it of items) {
-    const status = dueStatus(it.due, today, now);
-    if (!status) continue;
-    const verb = status === 'overdue' ? 'Was due' : 'Due';
-    const lines = [`${KIND_LABELS[it.kind] || 'Item'}${it.course_name ? ` · ${it.course_name}` : ''}`];
-    lines.push(`${verb} ${dueLabel(it.due)}`);
-    out.push({
-      key: `study:${it.id}:${it.due}`,
-      title: `${status === 'overdue' ? 'Overdue' : status === 'soon' ? 'Due soon' : 'Due today'}: ${it.title}`,
-      message: lines.join('\n'),
-      tag: status === 'overdue' ? 'rotating_light' : status === 'soon' ? 'hourglass' : 'alarm_clock',
-    });
-  }
   return out;
 }
 

@@ -1,4 +1,4 @@
-import { db } from '../db.js';
+import { db, setting } from '../db.js';
 
 /**
  * Apply a whitelisted partial update.
@@ -28,3 +28,14 @@ export const clampInt = (v, min, max) => {
   if (!Number.isFinite(n)) return min;
   return Math.min(max, Math.max(min, n));
 };
+
+/** Calendar day ("YYYY-MM-DD") of an instant in the user's timezone (sent by the browser). */
+export function userDay(instant = new Date()) {
+  let tz = setting('user_tz') || undefined;
+  try {
+    if (tz) new Intl.DateTimeFormat('en', { timeZone: tz });
+  } catch {
+    tz = undefined;
+  }
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+}

@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test:caldav": "DATA_DIR=$(mktemp -d) node test/caldav.test.mjs",
-    "test:work": "DATA_DIR=$(mktemp -d) node test/work.test.mjs"
+    "test:work": "DATA_DIR=$(mktemp -d) node test/work.test.mjs",
+    "test:study": "DATA_DIR=$(mktemp -d) node test/study.test.mjs"
   },
   "dependencies": {
     "@fastify/static": "^8.0.4",

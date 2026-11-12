@@ -148,30 +148,6 @@ export default async function (app) {
          ORDER BY e.start ASC`
       )
       .all(toIso, fromIso);
-    const KIND_LABELS = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
-    const items = db
-      .prepare(
-        `SELECT i.id, i.title, i.kind, i.due, i.notes, c.name AS course_name, c.color AS course_color
-         FROM study_items i
-         LEFT JOIN courses c ON c.id = i.course_id
-         WHERE i.done = 0 AND i.due IS NOT NULL AND i.due >= ? AND i.due <= ?`
-      )
-      .all(from, to);
-    for (const it of items) {
-      events.push({
-        id: `study-${it.id}`,
-        uid: `study-item-${it.id}`,
-        calendar_id: -1,
-        title: it.title,
-        description: it.notes || KIND_LABELS[it.kind] || '',
-        location: '',
-        start: `${it.due}T00:00:00Z`,
-        end: `${it.due}T23:59:59Z`,
-        all_day: 1,
-        calendar_name: it.course_name || 'Study',
-        calendar_color: it.course_color || '#6366f1',
-      });
-    }
     const tasks = db
       .prepare(
         `SELECT id, title, notes, due

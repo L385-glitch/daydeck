@@ -328,6 +328,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
 {
   const cols = new Set(db.prepare("PRAGMA table_info(notes)").all().map((c) => c.name));
   if (!cols.has('widget')) db.exec('ALTER TABLE notes ADD COLUMN widget INTEGER NOT NULL DEFAULT 0');
+  // Deleted notes stay in Recently Deleted for 30 days.
+  if (!cols.has('deleted_at')) db.exec('ALTER TABLE notes ADD COLUMN deleted_at TEXT');
 }
 
 // Migration: shopping_items — source tag (e.g. items added by the cookbook)
