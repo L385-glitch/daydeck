@@ -309,6 +309,14 @@
       flex-shrink: 0;
     }
 
+    /* On a phone a list widget is only as tall as its content; the saved
+       height becomes its maximum (it scrolls beyond that). The schedule is a
+       time grid, so it keeps its height. */
+    .dd-item:not([data-widget='schedule']) {
+      height: auto;
+      max-height: calc(var(--h, 5) * 64px - 16px);
+    }
+
     /* width is always full-screen here — only the height handle makes sense */
     .dd-resize-w {
       display: none;

@@ -18,7 +18,7 @@
   let expandedId = $state(null);
   let editingSemester = $state(null); // semester label whose editor is open
   let addCourseId = $state(''); // catalog course picked to add to the open semester
-  let view = $state('overview'); // 'overview' | 'courses'
+  let view = $state('overview'); // 'overview' | 'courses' | 'grades' | 'planner'
   let roadmapOpen = $state(false); // "All Courses" section collapsed by default
   let roadmapSort = $state('groups'); // 'groups' | 'semesters'
   let mySort = $state('semesters'); // 'groups' | 'semesters'
@@ -104,6 +104,7 @@
   const TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'courses', label: 'Courses' },
+    { id: 'grades', label: 'Grades' },
     { id: 'planner', label: 'Planner' },
   ];
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
@@ -174,6 +175,20 @@
     courses.filter((c) => c.grade != null).sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester) || byName(a, b))
   );
 
+  // Grades tab: graded courses grouped by semester, with an ECTS-weighted average of the passed ones.
+  const gradesBySemester = $derived.by(() => {
+    const map = new Map();
+    for (const c of gradedCourses) {
+      const key = semesterKey(c.semester);
+      if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
+      map.get(key).list.push(c);
+    }
+    return [...map.values()].map((g) => {
+      const passed = g.list.filter((c) => c.status === 'passed');
+      const w = passed.reduce((a, c) => a + (c.ects ?? 3), 0);
+      return { ...g, avg: w ? passed.reduce((a, c) => a + Number(c.grade) * (c.ects ?? 3), 0) / w : null };
+    });
+  });
   // "My Courses": calendar courses grouped by semester, most recent first
   const mySemesters = $derived.by(() => {
     const map = new Map();
@@ -337,19 +352,19 @@
 <div>
   <header class="mb-5 flex flex-wrap items-center gap-3">
     <h1 class="mr-auto text-xl font-semibold text-zinc-100">Study</h1>
-    <div class="flex rounded-lg bg-zinc-800/70 p-0.5" role="tablist" aria-label="Study view">
+    <div class="order-last flex w-full rounded-lg bg-zinc-800/70 p-0.5 sm:order-none sm:w-auto" role="tablist" aria-label="Study view">
       {#each TABS as t (t.id)}
         <button
           type="button"
           role="tab"
           aria-selected={view === t.id}
-          class="rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === t.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
+          class="flex-1 rounded-md px-3 py-1 text-[13px] font-medium transition-colors sm:flex-none {view === t.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
           onclick={() => (view = t.id)}
         >{t.label}</button>
       {/each}
     </div>
-    <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title="Import new courses from your university calendar">
-      <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /> {syncing ? 'Syncing…' : 'Sync courses'}
+    <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title="Import new courses from your university calendar" aria-label="Sync courses">
+      <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /><span class="hidden sm:inline">{syncing ? 'Syncing…' : 'Sync courses'}</span>
     </button>
   </header>
 
@@ -363,7 +378,59 @@
       ectsRequired={roadmap?.ectsRequired ?? 180}
       onBack={() => (view = 'overview')}
     />
+  {:else if view === 'grades'}
+    <section class="card p-2">
+      {#each gradesBySemester as g (g.key)}
+        <div class="flex items-baseline justify-between px-3 pb-1 pt-3">
+          <h2 class="text-[13px] font-semibold text-zinc-200">{g.label}</h2>
+          {#if g.avg != null}<span class="text-xs tabular-nums text-zinc-500">Ø {g.avg.toFixed(2)}</span>{/if}
+        </div>
+        {#each g.list as c (c.id)}
+          <button type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-zinc-800/40" onclick={() => openCourse(c)}>
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
+            <span class="min-w-0 flex-1 truncate text-[13.5px] text-zinc-200" title={c.name}>{c.name}</span>
+            <span class="shrink-0 text-xs tabular-nums text-zinc-500">{c.ects ?? 3} ECTS</span>
+            <span class="w-10 shrink-0 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? 'text-rose-300' : 'text-zinc-100'}">{c.grade}</span>
+          </button>
+        {/each}
+      {:else}
+        <p class="px-3 py-6 text-sm text-zinc-500">No grades yet. Open a course on the Courses tab and enter its grade.</p>
+      {/each}
+    </section>
+    {#if gradedCourses.length}
+      <p class="mt-3 px-1 text-xs text-zinc-500">FHNW scale, 6 = best. Failed courses (red) don't count toward the average.</p>
+    {/if}
   {:else if view === 'courses'}
+      <section class="card mb-6 p-5">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 class="text-[13px] font-semibold text-zinc-200">By semester</h2>
+          <span class="flex gap-3 text-xs text-zinc-500">
+            {#each STATUS_META as m (m.v)}
+              <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" style="background: {m.color}"></span>{m.label}</span>
+            {/each}
+          </span>
+        </div>
+        <div class="mt-4 space-y-3">
+          {#each summary?.bySemester || [] as s (s.key)}
+            <div>
+              <div class="mb-1 flex items-baseline justify-between text-xs">
+                <span class="font-medium text-zinc-300">{s.semester || 'No semester'}</span>
+                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
+              </div>
+              <div class="flex h-2 overflow-hidden rounded-full bg-zinc-800">
+                {#each STATUS_META as m (m.v)}
+                  {#if s[m.v]}
+                    <div class="h-full" style="width: {(s[m.v] / s.total) * 100}%; background: {m.color}" title="{m.label}: {s[m.v]}"></div>
+                  {/if}
+                {/each}
+              </div>
+            </div>
+          {:else}
+            <p class="py-2 text-sm text-zinc-500">No courses yet.</p>
+          {/each}
+        </div>
+      </section>
+
     <!-- My Courses -->
     <section class="mb-8">
       <div class="flex flex-wrap items-center gap-3 mb-3">
@@ -546,30 +613,30 @@
     <!-- Overview -->
     {@const ectsReq = roadmap?.ectsRequired ?? 180}
     {@const ects = summary?.ects ?? 0}
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="card p-5">
-        <p class="text-[13px] text-zinc-400">Credits</p>
-        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{ects}<span class="text-lg font-normal text-zinc-500"> / {ectsReq} ECTS</span></p>
+    <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div class="card min-w-0 p-4 sm:p-5">
+        <p class="truncate text-[13px] text-zinc-400">Credits</p>
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg"> / {ectsReq}<span class="hidden sm:inline"> ECTS</span></span></p>
         <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label="Credits toward the degree">
           <div class="h-full rounded-full bg-sky-400" style="width: {Math.min(100, (ects / ectsReq) * 100)}%"></div>
         </div>
         <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} ECTS to go</p>
       </div>
-      <div class="card p-5">
-        <p class="text-[13px] text-zinc-400">Grade average</p>
-        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}</p>
+      <div class="card min-w-0 p-4 sm:p-5">
+        <p class="truncate text-[13px] text-zinc-400">Grade average</p>
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}</p>
         <p class="mt-3 text-xs text-zinc-500">
           {summary?.gradedCount ? `${summary.gradedCount} passed course${summary.gradedCount === 1 ? '' : 's'}, weighted by ECTS` : 'Enter grades on your passed courses'}
         </p>
       </div>
-      <div class="card p-5">
-        <p class="text-[13px] text-zinc-400">This semester <span class="text-zinc-500">· {summary?.currentSemester}</span></p>
-        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{thisSemester.length}</p>
+      <div class="card min-w-0 p-4 sm:p-5">
+        <p class="truncate text-[13px] text-zinc-400">This semester <span class="text-zinc-500">· {summary?.currentSemester}</span></p>
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{thisSemester.length}</p>
         <p class="mt-3 text-xs text-zinc-500">active course{thisSemester.length === 1 ? '' : 's'} · {summary?.passed ?? 0} passed, {summary?.failed ?? 0} failed in total</p>
       </div>
-      <div class="card p-5">
-        <p class="text-[13px] text-zinc-400">Due this week</p>
-        <p class="mt-2 text-4xl font-semibold tabular-nums tracking-tight {summary?.dueThisWeek ? 'text-amber-300' : 'text-zinc-50'}">{summary?.dueThisWeek ?? 0}</p>
+      <div class="card min-w-0 p-4 sm:p-5">
+        <p class="truncate text-[13px] text-zinc-400">Due this week</p>
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl {summary?.dueThisWeek ? 'text-amber-300' : 'text-zinc-50'}">{summary?.dueThisWeek ?? 0}</p>
         <p class="mt-3 text-xs text-zinc-500">{summary?.open ?? 0} open item{summary?.open === 1 ? '' : 's'} in total</p>
       </div>
     </div>
@@ -651,53 +718,5 @@
       </div>
     </section>
 
-    <div class="mt-4 grid items-start gap-4 lg:grid-cols-2">
-      <section class="card p-5">
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 class="text-[13px] font-semibold text-zinc-200">By semester</h2>
-          <span class="flex gap-3 text-xs text-zinc-500">
-            {#each STATUS_META as m (m.v)}
-              <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" style="background: {m.color}"></span>{m.label}</span>
-            {/each}
-          </span>
-        </div>
-        <div class="mt-4 space-y-3">
-          {#each summary?.bySemester || [] as s (s.key)}
-            <div>
-              <div class="mb-1 flex items-baseline justify-between text-xs">
-                <span class="font-medium text-zinc-300">{s.semester || 'No semester'}</span>
-                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
-              </div>
-              <div class="flex h-2 overflow-hidden rounded-full bg-zinc-800">
-                {#each STATUS_META as m (m.v)}
-                  {#if s[m.v]}
-                    <div class="h-full" style="width: {(s[m.v] / s.total) * 100}%; background: {m.color}" title="{m.label}: {s[m.v]}"></div>
-                  {/if}
-                {/each}
-              </div>
-            </div>
-          {:else}
-            <p class="py-2 text-sm text-zinc-500">No courses yet.</p>
-          {/each}
-        </div>
-      </section>
-
-      <section class="card p-5">
-        <h2 class="text-[13px] font-semibold text-zinc-200">Grades</h2>
-        {#if gradedCourses.length}
-          <div class="mt-3 grid grid-cols-1 gap-x-8 gap-y-1.5 sm:grid-cols-2">
-            {#each gradedCourses as c (c.id)}
-              <div class="flex items-baseline justify-between gap-2 text-[13px]">
-                <span class="truncate text-zinc-300" title={c.name}>{c.name}</span>
-                <span class="shrink-0 font-medium tabular-nums {c.status === 'failed' ? 'text-rose-300' : 'text-zinc-100'}">{c.grade}</span>
-              </div>
-            {/each}
-          </div>
-          <p class="mt-3 text-xs text-zinc-500">FHNW scale, 6 = best. Failed courses (red) don't count toward the average.</p>
-        {:else}
-          <p class="mt-3 text-sm text-zinc-500">No grades yet. Open a course and enter its grade.</p>
-        {/if}
-      </section>
-    </div>
   {/if}
 </div>
