@@ -205,6 +205,12 @@ CREATE TABLE IF NOT EXISTS work_week_targets (
   hours REAL NOT NULL
 );
 
+-- Weekly target over time: each row applies from its week until the next row.
+CREATE TABLE IF NOT EXISTS work_target_history (
+  from_week TEXT PRIMARY KEY,
+  hours     REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_range ON events (start, end);
 CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs (routine_id, date);
 CREATE INDEX IF NOT EXISTS idx_study_items  ON study_items (course_id, done);

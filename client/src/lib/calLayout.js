@@ -142,3 +142,29 @@ export const evColor = (ev) => ev.color || ev.calendar_color || '#818cf8';
 
 /** Colours an event can have (CSS names, stored as the iCalendar COLOR property). */
 export const EVENT_COLORS = ['crimson', 'tomato', 'darkorange', 'gold', 'yellowgreen', 'mediumseagreen', 'lightseagreen', 'dodgerblue', 'slateblue', 'mediumorchid', 'hotpink', 'slategray'];
+
+/**
+ * Hours [start, end) to show for some days: from the earliest start to the
+ * latest end of their timed events (whole hours, at least `minSpan` long).
+ * The morning part of an event from the night before doesn't stretch it.
+ * `empty` when there are no timed events.
+ */
+export function fitRange(events, days, { minSpan = 3, empty = [8, 18] } = {}) {
+  let lo = 24 * 60;
+  let hi = 0;
+  for (const iso of days) {
+    for (const it of layoutDay(events, iso)) {
+      if (it.top === 0 && new Date(it.ev.start) < new Date(`${iso}T00:00`)) continue;
+      lo = Math.min(lo, it.top);
+      hi = Math.max(hi, it.top + it.height);
+    }
+  }
+  if (hi <= lo) return empty;
+  let s = Math.floor(lo / 60);
+  let e = Math.ceil(hi / 60);
+  while (e - s < minSpan) {
+    if (e < 24) e++;
+    else s--;
+  }
+  return [Math.max(0, s), Math.min(24, e)];
+}
