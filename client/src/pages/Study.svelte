@@ -418,11 +418,10 @@
               </span>
             </button>
             <input
-              type="number"
+              type="text"
               inputmode="decimal"
-              min="1"
-              max="6"
-              step="0.1"
+              enterkeyhint="done"
+              autocomplete="off"
               class="input !w-[4.25rem] shrink-0 !px-2 !py-1 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? '!text-rose-300' : ''}"
               value={c.grade ?? ''}
               placeholder="–"
