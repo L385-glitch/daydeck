@@ -175,16 +175,22 @@
     courses.filter((c) => c.grade != null).sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester) || byName(a, b))
   );
 
-  // Grades tab: graded courses grouped by semester, with an ECTS-weighted average of the passed ones.
+  // Grades tab: your courses (plus any graded study-plan module) grouped by
+  // semester, most recent first, with an ECTS-weighted average of the passed ones.
+  const gradeRows = $derived(
+    courses
+      .filter((c) => c.source !== 'roadmap' || c.grade != null)
+      .sort((a, b) => semesterKey(b.semester) - semesterKey(a.semester) || byName(a, b))
+  );
   const gradesBySemester = $derived.by(() => {
     const map = new Map();
-    for (const c of gradedCourses) {
+    for (const c of gradeRows) {
       const key = semesterKey(c.semester);
       if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
       map.get(key).list.push(c);
     }
     return [...map.values()].map((g) => {
-      const passed = g.list.filter((c) => c.status === 'passed');
+      const passed = g.list.filter((c) => c.status === 'passed' && c.grade != null);
       const w = passed.reduce((a, c) => a + (c.ects ?? 3), 0);
       return { ...g, avg: w ? passed.reduce((a, c) => a + Number(c.grade) * (c.ects ?? 3), 0) / w : null };
     });
@@ -301,6 +307,21 @@
     load();
   }
 
+  // Grades tab: save the grade typed into a row. A grade on an active course
+  // also settles it (4 or better passes on the FHNW scale).
+  async function gradeFromList(c, input) {
+    const raw = input.value.trim().replace(',', '.');
+    const grade = raw === '' ? null : Number(raw);
+    if (grade !== null && (Number.isNaN(grade) || grade < 1 || grade > 6)) {
+      input.value = c.grade ?? '';
+      return;
+    }
+    const patch = { grade };
+    if (grade !== null && c.status === 'active') patch.status = grade >= 4 ? 'passed' : 'failed';
+    await api.patch(`/api/study/courses/${c.id}`, patch);
+    load();
+  }
+
   // Toggle the per-semester editor in "My Courses".
   function toggleSemesterEdit(label) {
     editingSemester = editingSemester === label ? null : label;
@@ -386,19 +407,37 @@
           {#if g.avg != null}<span class="text-xs tabular-nums text-zinc-500">Ø {g.avg.toFixed(2)}</span>{/if}
         </div>
         {#each g.list as c (c.id)}
-          <button type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-zinc-800/40" onclick={() => openCourse(c)}>
-            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
-            <span class="min-w-0 flex-1 truncate text-[13.5px] text-zinc-200" title={c.name}>{c.name}</span>
-            <span class="shrink-0 text-xs tabular-nums text-zinc-500">{c.ects ?? 3} ECTS</span>
-            <span class="w-10 shrink-0 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? 'text-rose-300' : 'text-zinc-100'}">{c.grade}</span>
-          </button>
+          <div class="flex items-center gap-3 rounded-lg px-3 py-1.5 hover:bg-zinc-800/40">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left" onclick={() => openCourse(c)} title="Open {c.name}">
+              <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13.5px] text-zinc-200">{c.name}</span>
+                <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : 'text-zinc-500'}">
+                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : 'Active'} · {c.ects ?? 3} ECTS
+                </span>
+              </span>
+            </button>
+            <input
+              type="number"
+              inputmode="decimal"
+              min="1"
+              max="6"
+              step="0.1"
+              class="input !w-[4.25rem] shrink-0 !px-2 !py-1 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? '!text-rose-300' : ''}"
+              value={c.grade ?? ''}
+              placeholder="–"
+              aria-label="Grade for {c.name} (1–6)"
+              onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onchange={(e) => gradeFromList(c, e.currentTarget)}
+            />
+          </div>
         {/each}
       {:else}
-        <p class="px-3 py-6 text-sm text-zinc-500">No grades yet. Open a course on the Courses tab and enter its grade.</p>
+        <p class="px-3 py-6 text-sm text-zinc-500">No courses yet. Sync your courses from the university calendar first.</p>
       {/each}
     </section>
-    {#if gradedCourses.length}
-      <p class="mt-3 px-1 text-xs text-zinc-500">FHNW scale, 6 = best. Failed courses (red) don't count toward the average.</p>
+    {#if gradeRows.length}
+      <p class="mt-3 px-1 text-xs text-zinc-500">FHNW scale, 6 = best, 4 to pass. Entering a grade on an active course marks it passed or failed. Failed courses don't count toward the average.</p>
     {/if}
   {:else if view === 'courses'}
       <section class="card mb-6 p-5">

@@ -46,6 +46,25 @@
     if (!moreOpen) editingTabs = false;
   });
 
+  // Slide the phone top bar away while scrolling down, back when scrolling up.
+  let barHidden = $state(false);
+  $effect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y < 48) barHidden = false;
+      else if (y > lastY + 6) barHidden = true;
+      else if (y < lastY - 6) barHidden = false;
+      if (Math.abs(y - lastY) > 6 || y < 48) lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  });
+  $effect(() => {
+    page;
+    barHidden = false;
+  });
+
   function moveNav(id, delta) {
     const ids = [...navOrder];
     const i = ids.indexOf(id);
@@ -95,7 +114,7 @@
     loadCounts();
   });
 
-  const Current = NAV.find((n) => n.id === page) || NAV[0];
+  const Current = $derived(page === 'settings' ? { label: 'Settings' } : NAV.find((n) => n.id === page) || NAV[0]);
 
   // ---------- connection status + offline write queue ----------
   let online = $state(navigator.onLine);
@@ -163,9 +182,10 @@
 
   <div class="flex-1 min-w-0 flex flex-col">
     {#if navMode === 'sidebar'}
+      <!-- Phone top bar: slim, and it slides away while scrolling down. -->
       <div
-        class="md:hidden sticky top-0 z-20 flex items-center gap-3 border-b border-zinc-800/60 bg-zinc-950/90 backdrop-blur px-3 py-2"
-        style="padding-top: calc(env(safe-area-inset-top, 0px) + 0.5rem)"
+        class="md:hidden sticky top-0 z-30 flex items-center gap-2 border-b border-zinc-800/60 bg-zinc-950/90 px-2 pb-1 backdrop-blur transition-transform duration-200 {barHidden ? '-translate-y-full' : ''}"
+        style="padding-top: calc(env(safe-area-inset-top, 0px) + 0.25rem)"
       >
         <button
           type="button"
@@ -175,14 +195,16 @@
         >
           <Icon name="menu" cls="w-5 h-5" />
         </button>
-        <span class="font-semibold text-zinc-100 tracking-tight">Daydeck</span>
+        <span class="text-[15px] font-semibold tracking-tight text-zinc-100">{Current.label}</span>
       </div>
     {/if}
+    <!-- Keeps scrolled content out from under the phone's status bar. -->
+    <div class="md:hidden pointer-events-none fixed inset-x-0 top-0 z-30 bg-zinc-950" style="height: env(safe-area-inset-top, 0px)"></div>
 
     <!-- Pages use the whole window, with slim margins on desktop. -->
     <main
       class="flex-1 w-full min-w-0 {navMode === 'sidebar'
-        ? 'px-3 py-4 sm:px-4 md:px-5 md:py-5'
+        ? 'px-3 pb-6 pt-3 sm:px-4 md:px-5 md:py-5'
         : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'}"
     >
       {#key `${page}:${syncSeq}:${day}`}
