@@ -113,17 +113,25 @@ export function isEmptyNote(editor) {
   return !editor.state.doc.textContent.trim() && !editor.isActive('table');
 }
 
-/** One-line preview: the text after the title. */
+/** One-line preview: the text after the title, without Markdown syntax. */
 export function snippetOf(note) {
-  const body = noteMarkdown(note).split('\n');
-  const firstIdx = body.findIndex((l) => l.trim());
-  return body
+  const lines = noteMarkdown(note).split('\n');
+  const firstIdx = lines.findIndex((l) => l.trim());
+  return lines
     .slice(firstIdx + 1)
-    .join(' ')
+    .map((l) =>
+      l
+        .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, '') // list and checklist markers
+        .replace(/^\s*#{1,6}\s+/, '')
+        .replace(/^\s*\|?\s*:?-{3,}.*$/, '') // table separator rows
+        .replace(/\|/g, ' ')
+    )
+    .filter((l) => l.trim())
+    .join(' · ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links
     .replace(/<[^>]+>/g, '')
     .replace(/\\([\\`*_{}[\]()#+\-.!|<>~])/g, '$1')
-    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
-    .replace(/[#*_~`>|]|\[[ xX]\]|-{3,}/g, ' ')
+    .replace(/[*_~`>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120);
