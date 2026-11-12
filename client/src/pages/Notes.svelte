@@ -78,7 +78,7 @@
 
   // ---- editor ------------------------------------------------------------------------
   let editorEl = $state(null);
-  let editor = null;
+  let editor = $state.raw(null);
   let loadedId = null;
   let dirty = false;
   let saveTimer = null;
@@ -414,8 +414,8 @@
       </div>
 
       {#if styleMenu && !inTrash}
-        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-        <div class="fixed inset-0 z-30" onclick={() => (styleMenu = false)}></div>
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div class="fixed inset-0 z-30" role="presentation" onclick={() => (styleMenu = false)}></div>
         <div class="absolute z-40 ml-2 mt-11 w-56 rounded-xl bg-zinc-800 p-1.5 shadow-2xl ring-1 ring-zinc-700" role="menu">
           {#each STYLES as s (s.id)}
             {@const on = (ui, editor && s.active())}
@@ -451,8 +451,8 @@
         <p class="pt-4 text-center text-xs text-zinc-500">
           {inTrash ? `Deleted ${longDate(selected.deleted_at)}` : longDate(selected.updated_at || selected.created_at)}
         </p>
-        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-        <div class="mx-auto max-w-3xl px-5 pb-24 pt-3 sm:px-8" onclick={(e) => e.target === e.currentTarget && !inTrash && focusEnd()}>
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div class="mx-auto max-w-3xl px-5 pb-24 pt-3 sm:px-8" role="presentation" onclick={(e) => e.target === e.currentTarget && !inTrash && focusEnd()}>
           <div bind:this={editorEl}></div>
         </div>
       </div>

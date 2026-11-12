@@ -179,9 +179,9 @@ body {
 /* Checklists: round boxes, filled when done (Apple style). */
 .note-prose ul[data-type='taskList'] { padding-left: 0.1em; list-style: none; }
 .note-prose ul[data-type='taskList'] ul[data-type='taskList'] { padding-left: 1.6em; margin-top: 0.15em; }
-.note-prose li[data-type='taskItem'] { display: flex; align-items: flex-start; gap: 0.6em; }
-.note-prose li[data-type='taskItem'] > label { flex: none; margin-top: 0.2em; user-select: none; cursor: pointer; }
-.note-prose li[data-type='taskItem'] > label > input {
+.note-prose ul[data-type='taskList'] > li { display: flex; align-items: flex-start; gap: 0.6em; }
+.note-prose ul[data-type='taskList'] > li > label { flex: none; margin-top: 0.2em; user-select: none; cursor: pointer; }
+.note-prose ul[data-type='taskList'] > li > label > input {
   appearance: none;
   width: 1.15em;
   height: 1.15em;
@@ -192,7 +192,7 @@ body {
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s;
 }
-.note-prose li[data-type='taskItem'] > label > input::after {
+.note-prose ul[data-type='taskList'] > li > label > input::after {
   content: '';
   width: 0.32em;
   height: 0.58em;
@@ -201,11 +201,11 @@ body {
   transform: translateY(-0.06em) rotate(45deg);
   opacity: 0;
 }
-.note-prose li[data-type='taskItem'] > label > input:checked { background: #f5c518; border-color: #f5c518; }
-.note-prose li[data-type='taskItem'] > label > input:checked::after { opacity: 1; }
-.note-prose li[data-type='taskItem'] > label > input:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
-.note-prose li[data-type='taskItem'] > div { flex: 1; min-width: 0; }
-.note-prose li[data-type='taskItem'][data-checked='true'] > div { color: var(--dd-zinc-500); }
+.note-prose ul[data-type='taskList'] > li > label > input:checked { background: #f5c518; border-color: #f5c518; }
+.note-prose ul[data-type='taskList'] > li > label > input:checked::after { opacity: 1; }
+.note-prose ul[data-type='taskList'] > li > label > input:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.note-prose ul[data-type='taskList'] > li > div { flex: 1; min-width: 0; }
+.note-prose ul[data-type='taskList'] > li[data-checked='true'] > div { color: var(--dd-zinc-500); }
 
 /* Tables */
 .note-prose .tableWrapper { overflow-x: auto; margin: 0.6em 0; }

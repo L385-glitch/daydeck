@@ -51,8 +51,9 @@ const plainLine = (line) =>
  */
 export function noteMarkdown(note) {
   const body = legacy(note.body);
+  if (!body.trim() || body.trim() === '#') return '# '; // a new, empty note: just the title line
   const first = body.split('\n').find((l) => l.trim()) || '';
-  if (!note.title || note.title === 'Untitled' || plainLine(first) === note.title.trim()) return body || '# ';
+  if (!note.title || note.title === 'Untitled' || note.title === 'New Note' || plainLine(first) === note.title.trim()) return body;
   return `# ${note.title}\n\n${body}`;
 }
 
