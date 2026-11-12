@@ -258,8 +258,8 @@
     {/if}
 
     <!-- At a glance: today (with start/stop), this week, balance -->
-    <section class="card grid divide-y divide-zinc-800 md:grid-cols-3 md:divide-x md:divide-y-0">
-      <div class="flex flex-col gap-4 p-5">
+    <section class="card grid grid-cols-2 md:grid-cols-3">
+      <div class="col-span-2 flex flex-col gap-4 border-b border-zinc-800 p-4 md:col-span-1 md:border-b-0 md:border-r md:p-5">
         <div class="flex items-center gap-2 text-[13px] {stale ? 'text-amber-300' : open ? 'text-emerald-300' : 'text-zinc-400'}">
           <span class="relative flex h-2 w-2">
             {#if open && !stale}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none"></span>{/if}
@@ -297,10 +297,10 @@
       {#if thisWeek}
         {@const pct = Math.min(100, (thisWeekLoggedH / thisWeek.target_hours) * 100)}
         {@const left = thisWeek.target_hours - thisWeekLoggedH}
-        <div class="flex flex-col gap-4 p-5">
+        <div class="flex min-w-0 flex-col gap-3 border-r border-zinc-800 p-4 md:gap-4 md:p-5">
           <p class="text-[13px] text-zinc-400">This week <span class="text-zinc-500">· KW {Number(thisWeek.week.slice(6))}</span></p>
           <div>
-            <p class="text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{fmtH(thisWeekLoggedH)}</p>
+            <p class="text-2xl font-semibold tabular-nums tracking-tight text-zinc-50 md:text-4xl">{fmtH(thisWeekLoggedH)}</p>
             <p class="mt-1 text-[13px] text-zinc-500">of {fmtH(thisWeek.target_hours)}</p>
           </div>
           <div class="mt-auto space-y-2">
@@ -315,11 +315,11 @@
       {/if}
 
       {#if weekly}
-        <div class="flex flex-col gap-4 p-5">
-          <p class="text-[13px] text-zinc-400">Overtime balance</p>
+        <div class="flex min-w-0 flex-col gap-3 p-4 md:gap-4 md:p-5">
+          <p class="text-[13px] text-zinc-400"><span class="md:hidden">Balance</span><span class="hidden md:inline">Overtime balance</span></p>
           <div>
-            <p class="text-4xl font-semibold tabular-nums tracking-tight {tone(weekly.overtime_total_hours)}">{fmtSigned(weekly.overtime_total_hours)}</p>
-            <p class="mt-1 text-[13px] text-zinc-500">finished weeks since October</p>
+            <p class="text-2xl font-semibold tabular-nums tracking-tight md:text-4xl {tone(weekly.overtime_total_hours)}">{fmtSigned(weekly.overtime_total_hours)}</p>
+            <p class="mt-1 text-[13px] text-zinc-500">finished weeks<span class="hidden md:inline"> since October</span></p>
           </div>
           {#if weekly.adjustments_hours}
             <p class="mt-auto text-xs tabular-nums text-zinc-500">

@@ -5,7 +5,6 @@
   import { api } from '../lib/api.js';
   import { replayQueue, queueSize } from '../lib/offline.js';
   import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder } from '../lib/nav.js';
-  import { attachDragReorder } from '../lib/dnd.js';
   import { todayIso } from '../lib/util.js';
   import Today from '../pages/Today.svelte';
   import Calendar from '../pages/Calendar.svelte';
@@ -25,24 +24,36 @@
   let drawerOpen = $state(false);
   let navOrder = $state(loadNavOrder());
   const navItems = $derived(navItemsForOrder(navOrder));
-  let bottomNavEl = $state(null);
 
   function reorderNav(ids) {
     navOrder = ids;
     saveNavOrder(ids);
   }
 
-  // The bottom nav is conditionally rendered, so (re)attach the drag handler
-  // whenever it appears/disappears. getIds reads the live navOrder.
+  // Phone tab bar (iOS style): the first TAB_COUNT pages of the user's order
+  // get a tab, the rest live in the "More" sheet, where the order can be edited.
+  const TAB_COUNT = 4;
+  const tabItems = $derived(navItems.slice(0, TAB_COUNT));
+  const moreItems = $derived(navItems.slice(TAB_COUNT));
+  const onMorePage = $derived(page === 'settings' || moreItems.some((i) => i.id === page));
+  let moreOpen = $state(false);
+  let editingTabs = $state(false);
   $effect(() => {
-    const el = bottomNavEl;
-    if (!el) return;
-    return attachDragReorder(el, {
-      getIds: () => navOrder,
-      onReorder: reorderNav,
-      axis: 'horizontal',
-    });
+    page; // navigating closes the sheet
+    moreOpen = false;
   });
+  $effect(() => {
+    if (!moreOpen) editingTabs = false;
+  });
+
+  function moveNav(id, delta) {
+    const ids = [...navOrder];
+    const i = ids.indexOf(id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    reorderNav(ids);
+  }
 
   function toggleNavMode() {
     navMode = navMode === 'bottom' ? 'sidebar' : 'bottom';
@@ -171,8 +182,8 @@
     <!-- Pages use the whole window, with slim margins on desktop. -->
     <main
       class="flex-1 w-full min-w-0 {navMode === 'sidebar'
-        ? 'p-4 md:px-5 md:py-5'
-        : 'p-4 pb-24 pt-[calc(env(safe-area-inset-top,0px)_+_3rem)] md:px-5 md:py-5'}"
+        ? 'px-3 py-4 sm:px-4 md:px-5 md:py-5'
+        : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'}"
     >
       {#key `${page}:${syncSeq}:${day}`}
         {#if page === 'today'}
@@ -201,32 +212,112 @@
 
     {#if navMode === 'bottom'}
       <nav
-        bind:this={bottomNavEl}
-        class="md:hidden fixed bottom-0 inset-x-0 z-20 flex items-center gap-1 overflow-x-auto border-t border-zinc-800/60 bg-zinc-950/90 backdrop-blur px-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem)"
+        class="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-zinc-800/70 bg-zinc-950/90 backdrop-blur-xl"
+        style="padding-bottom: env(safe-area-inset-bottom, 0px)"
+        aria-label="Pages"
       >
-        {#each navItems as item (item.id)}
+        {#each tabItems as item (item.id)}
+          {@const on = page === item.id && !moreOpen}
           <a
-            data-id={item.id}
             href="#/{item.id}"
-            draggable="false"
-            class="shrink-0 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium {page === item.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'}"
+            class="relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10.5px] font-medium {on ? 'text-indigo-300' : 'text-zinc-500'}"
+            aria-current={on ? 'page' : undefined}
           >
-            <Icon name={item.icon} cls="w-4 h-4" />{item.label}
+            <span class="relative">
+              <Icon name={item.icon} cls="w-6 h-6" />
+              {#if counts[item.id] > 0}
+                <span class="absolute -right-2.5 -top-1 min-w-[16px] rounded-full bg-rose-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{counts[item.id]}</span>
+              {/if}
+            </span>
+            {item.label}
           </a>
         {/each}
         <button
           type="button"
-          aria-label="Use sidebar"
-          onclick={toggleNavMode}
-          class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400"
+          class="relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10.5px] font-medium {moreOpen || onMorePage ? 'text-indigo-300' : 'text-zinc-500'}"
+          aria-expanded={moreOpen}
+          onclick={() => (moreOpen = !moreOpen)}
         >
-          <Icon name="panelLeft" cls="w-4 h-4" />
+          <span class="relative">
+            <Icon name="grid" cls="w-6 h-6" />
+            {#if moreItems.some((i) => counts[i.id] > 0)}
+              <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-500"></span>
+            {/if}
+          </span>
+          More
         </button>
-        <a href="#/settings" class="shrink-0 flex items-center rounded-lg px-2.5 py-2 text-zinc-400 {page === 'settings' ? 'bg-zinc-800 text-zinc-100' : ''}">
-          <Icon name="gear" cls="w-4 h-4" />
-        </a>
       </nav>
+
+      {#if moreOpen}
+        <div class="md:hidden fixed inset-0 z-20" role="presentation" onclick={() => (moreOpen = false)}>
+          <div class="absolute inset-0 bg-black/50"></div>
+          <div
+            class="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-900 px-4 pt-2 shadow-2xl"
+            style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4.75rem)"
+            role="dialog"
+            aria-label="More pages"
+            tabindex="-1"
+            onclick={(e) => e.stopPropagation()}
+            onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)}
+          >
+            <div class="mx-auto mb-3 h-1 w-9 rounded-full bg-zinc-700"></div>
+            {#if editingTabs}
+              <div class="mb-2 flex items-center">
+                <h2 class="flex-1 text-[15px] font-semibold text-zinc-100">Edit tabs</h2>
+                <button type="button" class="rounded-lg px-2 py-1 text-[14px] font-medium text-indigo-300" onclick={() => (editingTabs = false)}>Done</button>
+              </div>
+              <p class="mb-3 text-xs text-zinc-500">The first {TAB_COUNT} pages appear in the tab bar.</p>
+              <ul class="overflow-hidden rounded-xl bg-zinc-800/50">
+                {#each navItems as item, i (item.id)}
+                  {#if i === TAB_COUNT}
+                    <li class="bg-zinc-950/40 px-3 py-1.5 text-[11px] font-medium text-zinc-500">In More</li>
+                  {/if}
+                  <li class="flex items-center gap-3 border-b border-zinc-800/70 px-3 py-2 last:border-b-0">
+                    <Icon name={item.icon} cls="w-5 h-5 text-zinc-400" />
+                    <span class="flex-1 text-[14px] text-zinc-200">{item.label}</span>
+                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label="Move {item.label} up" disabled={i === 0} onclick={() => moveNav(item.id, -1)}>
+                      <Icon name="chevronUp" cls="w-5 h-5" />
+                    </button>
+                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label="Move {item.label} down" disabled={i === navItems.length - 1} onclick={() => moveNav(item.id, 1)}>
+                      <Icon name="chevronDown" cls="w-5 h-5" />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <div class="grid grid-cols-3 gap-2">
+                {#each moreItems as item (item.id)}
+                  <a
+                    href="#/{item.id}"
+                    class="relative flex flex-col items-center gap-1.5 rounded-xl px-2 py-3 text-[12.5px] font-medium {page === item.id ? 'bg-indigo-500/15 text-indigo-200' : 'bg-zinc-800/50 text-zinc-300'}"
+                  >
+                    <Icon name={item.icon} cls="w-6 h-6" />
+                    {item.label}
+                    {#if counts[item.id] > 0}
+                      <span class="absolute right-2 top-2 min-w-[18px] rounded-full bg-rose-500 px-1 text-center text-[10.5px] font-semibold leading-[18px] text-white">{counts[item.id]}</span>
+                    {/if}
+                  </a>
+                {/each}
+                <a
+                  href="#/settings"
+                  class="flex flex-col items-center gap-1.5 rounded-xl px-2 py-3 text-[12.5px] font-medium {page === 'settings' ? 'bg-indigo-500/15 text-indigo-200' : 'bg-zinc-800/50 text-zinc-300'}"
+                >
+                  <Icon name="gear" cls="w-6 h-6" />
+                  Settings
+                </a>
+              </div>
+              <div class="mt-3 overflow-hidden rounded-xl bg-zinc-800/50">
+                <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => (editingTabs = true)}>
+                  <Icon name="edit" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Edit tabs</span><Icon name="chevronRight" cls="w-4 h-4 text-zinc-600" />
+                </button>
+                <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={toggleNavMode}>
+                  <Icon name="panelLeft" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Use side menu instead</span>
+                </button>
+              </div>
+            {/if}
+          </div>
+        </div>
+      {/if}
     {/if}
   </div>
 

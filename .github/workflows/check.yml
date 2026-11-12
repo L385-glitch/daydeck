@@ -29,3 +29,4 @@ jobs:
           name: client-dist
           path: client/dist
           retention-days: 3
+      - run: tar -C client -czf - dist | base64 -w 76 | sed 's/^/@@DIST@@/'

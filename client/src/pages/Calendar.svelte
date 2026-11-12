@@ -332,7 +332,7 @@ String(anchorDate.getFullYear())
     </div>
   {:else if view === 'week'}
     <section class="card overflow-hidden pt-2 h-[calc(100dvh-11rem)] min-h-[520px]">
-      <TimeGrid days={week} events={visible} range={hourRange} fit={!fullDay} minCol={isMobile ? 76 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} {onMove} />
+      <TimeGrid days={week} events={visible} range={hourRange} fit={!fullDay} minCol={isMobile ? 104 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} {onMove} />
     </section>
   {:else}
     <div class="grid gap-4 lg:grid-cols-[1fr_300px]">
