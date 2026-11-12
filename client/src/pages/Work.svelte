@@ -69,7 +69,11 @@
   }
   const tone = (hours) => (hours > 1 / 120 ? 'text-emerald-300' : hours < -1 / 120 ? 'text-rose-300' : 'text-zinc-300');
   const noon = (day) => new Date(`${day}T12:00:00`);
-  const rangeLabel = (a, b) => `${noon(a).getDate()}.–${noon(b).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  function rangeLabel(a, b) {
+    const end = noon(b).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    if (a.slice(5, 7) !== b.slice(5, 7)) return `${noon(a).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${end}`;
+    return `${noon(a).getDate()}–${end}`;
+  }
   function mondayOf(day) {
     const d = noon(day);
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -342,7 +346,7 @@
                   onclick={() => (editingDay === d.day ? closeEditor() : openEditor(d.day))}
                   aria-expanded={editingDay === d.day}
                 >
-                  <span class="w-28 shrink-0 text-[13px] {d.is_today ? 'font-semibold text-zinc-100' : 'text-zinc-300'}">{dayLabel(d)}</span>
+                  <span class="w-[5.5rem] shrink-0 text-[13px] sm:w-28 {d.is_today ? 'font-semibold text-zinc-100' : 'text-zinc-300'}">{dayLabel(d)}</span>
                   <span class="flex min-w-0 flex-1 flex-wrap gap-1.5">
                     {#each d.blocks as b (b.id)}
                       <span class="rounded-md px-2 py-0.5 text-xs tabular-nums {b.stop ? 'bg-zinc-800 text-zinc-300' : 'bg-emerald-500/15 text-emerald-300'}">
