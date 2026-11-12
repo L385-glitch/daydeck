@@ -118,7 +118,7 @@
   let scroller = $state(null);
   let scrolledFor = '';
   $effect(() => {
-    const key = `${days.join()}:${minCol}`;
+    const key = `${days.join()}:${minCol}:${fit}:${range ? range.join('-') : ''}`;
     if (!scroller || scrolledFor === key) return;
     if (minCol) {
       // Narrow: bring today's column into view sideways.

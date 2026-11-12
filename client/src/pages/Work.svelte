@@ -1,50 +1,28 @@
 <script>
+  // Work time: start/stop, today and this week at a glance, the overtime
+  // balance, a day log of the days actually worked, and the weekly history.
+  // Target, month adjustments and reset live in the settings dialog.
   import { api } from '../lib/api.js';
-  import { fmtTime, fmtDuration, relDay } from '../lib/util.js';
+  import { fmtTime, fmtDuration } from '../lib/util.js';
   import Icon from '../components/Icon.svelte';
 
-  let days = $state([]);
+  const H = 3600000;
+  const STALE_HOURS = 16; // a block running longer was probably never stopped
+
+  let data = $state(null); // GET /api/work
   let loading = $state(true);
   let busy = $state(false);
   let error = $state(null);
-  let expanded = $state(false);
 
-  // Manual month adjustments (e.g. partially logged overtime)
-  let adjustments = $state([]);
-  let adjMonth = $state('');
-  let adjHours = $state('');
-  let adjSaved = $state(false);
-  let adjErr = $state(null);
-
-  // Weekly overtime (target e.g. 16.81h, Tue+Thu)
-  let weekly = $state(null);
-  let weeklyTarget = $state('');
-  let weeklySaved = $state(false);
-  let weeklyErr = $state(null);
-
-  const DEFAULT_VISIBLE = 7;
-  const visibleDays = $derived(expanded ? days : days.slice(0, DEFAULT_VISIBLE));
-  const hiddenCount = $derived(days.length - DEFAULT_VISIBLE);
-
-  // Manual editing of a single day
-  let editingDay = $state(null);
-  let draft = $state([]);
-  let draftSeq = 0;
+  let nowMs = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (nowMs = Date.now()), 15_000);
+    return () => clearInterval(t);
+  });
 
   async function load() {
     try {
-      const [data, adj, wt] = await Promise.all([
-        api.get('/api/work'),
-        api.get('/api/work/adjustments'),
-        api.get('/api/work/weekly-targets'),
-      ]);
-      days = data.days;
-      weekly = data.weekly;
-      if (weeklyTarget === '') weeklyTarget = String(wt.default);
-      adjustments = adj.adjustments;
-      if (!adjMonth) adjMonth = new Date().toISOString().slice(0, 7);
-      adjErr = null;
-      weeklyErr = null;
+      data = await api.get('/api/work');
       error = null;
     } catch (e) {
       error = e.message;
@@ -54,37 +32,66 @@
   }
   load();
 
-  const today = $derived(days.find((d) => d.is_today) || { day: '', is_today: true, blocks: [], working: false });
-  const openBlock = $derived(today.blocks.find((b) => b.stop === null) || null);
-  const working = $derived(!!openBlock);
-  const activeStart = $derived(openBlock ? openBlock.start : null);
+  // ---- derived figures ---------------------------------------------------------------
+  const finishedMs = (blocks) => blocks.reduce((s, b) => (b.stop ? s + (new Date(b.stop) - new Date(b.start)) : s), 0);
+  const open = $derived(data?.open_block || null);
+  const runningMs = $derived(open ? Math.max(0, nowMs - new Date(open.start).getTime()) : 0);
+  const stale = $derived(!!open && runningMs > STALE_HOURS * H);
+  const todayDay = $derived(data?.days.find((d) => d.is_today) || null);
+  const todayMs = $derived((todayDay ? finishedMs(todayDay.blocks) : 0) + (open && !stale && open.day === data?.today ? runningMs : 0));
 
-  /** Sum of the finished blocks of a day (an open block has no known end, so it is not counted). */
-  function dayTotal(day) {
-    return day.blocks.reduce((sum, b) => (b.stop ? sum + (new Date(b.stop) - new Date(b.start)) : sum), 0);
-  }
+  const weekly = $derived(data?.weekly || null);
+  const thisWeek = $derived(weekly?.weeks.find((w) => w.current) || null);
+  const thisWeekLoggedH = $derived(
+    thisWeek ? thisWeek.logged_hours + (open && !stale && open.day >= thisWeek.monday ? runningMs / H : 0) : 0
+  );
 
-  // --- time <-> iso helpers (client local timezone) ---
-  const pad = (n) => String(n).padStart(2, '0');
-  function isoToTime(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-  function timeToIso(dayIso, hhmm) {
-    if (!hhmm) return null;
-    const [y, m, d] = dayIso.split('-').map(Number);
-    const [hh, mm] = hhmm.split(':').map(Number);
-    return new Date(y, m - 1, d, hh, mm, 0, 0).toISOString();
-  }
+  // Day log: today plus every day with logged time, grouped by week.
+  const dayGroups = $derived.by(() => {
+    if (!data) return [];
+    const groups = [];
+    for (const d of data.days) {
+      if (!d.is_today && !d.blocks.length) continue;
+      const wk = weekly?.weeks.find((w) => d.day >= w.monday && d.day <= w.sunday);
+      const key = wk?.week || mondayOf(d.day);
+      let g = groups.find((x) => x.key === key);
+      if (!g) groups.push((g = { key, label: wk ? `KW ${Number(wk.week.slice(6))}` : '', range: wk ? rangeLabel(wk.monday, wk.sunday) : '', days: [] }));
+      g.days.push(d);
+    }
+    return groups;
+  });
 
-  // --- start / stop ---
+  // ---- formatting ------------------------------------------------------------------------
+  const fmtH = (hours) => fmtDuration(Math.abs(hours) * H);
+  function fmtSigned(hours) {
+    if (Math.abs(hours) < 1 / 120) return '±0m';
+    return `${hours > 0 ? '+' : '−'}${fmtH(hours)}`;
+  }
+  const tone = (hours) => (hours > 1 / 120 ? 'text-emerald-300' : hours < -1 / 120 ? 'text-rose-300' : 'text-zinc-300');
+  const noon = (day) => new Date(`${day}T12:00:00`);
+  const rangeLabel = (a, b) => `${noon(a).getDate()}.–${noon(b).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  function mondayOf(day) {
+    const d = noon(day);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.toLocaleDateString('sv-SE');
+  }
+  function dayLabel(d) {
+    if (d.is_today) return 'Today';
+    const date = noon(d.day);
+    const yesterday = new Date(noon(data.today).getTime() - 864e5).toLocaleDateString('sv-SE');
+    if (d.day === yesterday) return 'Yesterday';
+    return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  const sinceLabel = (iso, day) =>
+    day === data.today ? fmtTime(iso) : `${noon(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtTime(iso)}`;
+
+  // ---- start / stop ------------------------------------------------------------------------
   async function toggle() {
     if (busy) return;
+    if (stale) return openEditor(open.day);
     busy = true;
     try {
-      if (working) await api.post('/api/work/stop');
-      else await api.post('/api/work/start');
+      await api.post(open ? '/api/work/stop' : '/api/work/start');
       await load();
     } catch (e) {
       error = e.message;
@@ -93,349 +100,412 @@
     }
   }
 
-  // --- reset all logged days ---
-  async function resetWeek() {
-    if (busy) return;
-    if (!confirm('Clear all work logs for the past 4 weeks? This cannot be undone.')) return;
-    busy = true;
-    try {
-      await api.del('/api/work');
-      editingDay = null;
-      draft = [];
-      await load();
-    } catch (e) {
-      error = e.message;
-    } finally {
-      busy = false;
-    }
+  // ---- day editor ----------------------------------------------------------------------------
+  const pad = (n) => String(n).padStart(2, '0');
+  const isoToTime = (iso) => (iso ? `${pad(new Date(iso).getHours())}:${pad(new Date(iso).getMinutes())}` : '');
+  function timeToIso(day, hhmm, plusDays = 0) {
+    const [y, m, d] = day.split('-').map(Number);
+    const [hh, mm] = hhmm.split(':').map(Number);
+    return new Date(y, m - 1, d + plusDays, hh, mm).toISOString();
+  }
+  const mins = (hhmm) => (hhmm ? Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)) : null);
+  /** End before (or at) start = the block runs past midnight. */
+  const overnight = (b) => b.stop && mins(b.stop) <= mins(b.start);
+  function draftMinutes(b) {
+    if (!b.start || !b.stop) return null;
+    return mins(b.stop) - mins(b.start) + (overnight(b) ? 24 * 60 : 0);
   }
 
-  // --- manual month adjustments ---
-  async function saveAdjustment() {
-    if (busy) return;
-    const hours = adjHours === '' || adjHours === null ? null : parseFloat(adjHours);
-    if (hours !== null && (!Number.isFinite(hours) || Math.abs(hours) > 200)) {
-      adjErr = 'Hours must be a number between -200 and 200 (or empty to remove).';
-      return;
-    }
-    busy = true;
-    adjErr = null;
-    try {
-      await api.put('/api/work/adjustments', { month: adjMonth, hours: hours === null ? 0 : hours });
-      adjSaved = true;
-      setTimeout(() => (adjSaved = false), 2000);
-      await load();
-    } catch (e) {
-      adjErr = e.message;
-    } finally {
-      busy = false;
-    }
-  }
+  let editingDay = $state(null);
+  let draft = $state([]);
+  let editError = $state(null);
+  let seq = 0;
 
-  async function removeAdjustment(m) {
-    if (busy) return;
-    busy = true;
-    adjErr = null;
-    try {
-      await api.put('/api/work/adjustments', { month: m, hours: 0 });
-      await load();
-    } catch (e) {
-      adjErr = e.message;
-    } finally {
-      busy = false;
-    }
+  function openEditor(day) {
+    const d = data.days.find((x) => x.day === day);
+    editingDay = day;
+    editError = null;
+    draft = (d?.blocks || []).map((b) => ({ key: ++seq, start: isoToTime(b.start), stop: isoToTime(b.stop), running: !b.stop && !stale }));
+    if (!draft.length) draft = [{ key: ++seq, start: '08:00', stop: '12:00', running: false }];
   }
-
-  // --- weekly overtime ---
-  async function saveWeeklyTarget() {
-    if (busy) return;
-    const v = parseFloat(weeklyTarget);
-    if (!Number.isFinite(v) || v <= 0 || v > 80) {
-      weeklyErr = 'Weekly target must be a number between 0 and 80.';
-      return;
-    }
-    busy = true;
-    weeklyErr = null;
-    try {
-      await api.patch('/api/work/weekly-targets', { default: v });
-      weeklySaved = true;
-      setTimeout(() => (weeklySaved = false), 2000);
-      await load();
-    } catch (e) {
-      weeklyErr = e.message;
-    } finally {
-      busy = false;
-    }
+  function closeEditor() {
+    editingDay = null;
+    draft = [];
+    editError = null;
   }
-
-  /** +2.5h / -1h 30m style signed difference */
-  function fmtDiff(hours) {
-    const sign = hours > 0 ? '+' : hours < 0 ? '−' : '';
-    return `${sign}${fmtDuration(Math.abs(hours) * 3600000)}`;
-  }
-
-  // --- day editor ---
-  function toggleEditor(d) {
-    if (editingDay === d.day) {
-      editingDay = null;
-      draft = [];
-    } else {
-      editingDay = d.day;
-      draft = d.blocks.map((b) => ({ key: ++draftSeq, start: isoToTime(b.start), stop: isoToTime(b.stop) }));
-    }
-  }
-
   function addBlock() {
-    draft = [...draft, { key: ++draftSeq, start: '09:00', stop: '17:00' }];
+    const last = draft[draft.length - 1];
+    const start = last?.stop ? `${pad(Math.min(23, Number(last.stop.slice(0, 2)) + 1))}:00` : '13:00';
+    draft = [...draft, { key: ++seq, start, stop: `${pad(Math.min(23, Number(start.slice(0, 2)) + 4))}:00`, running: false }];
   }
-
-  function removeBlock(key) {
-    draft = draft.filter((b) => b.key !== key);
-  }
+  const draftTotal = $derived(draft.reduce((s, b) => s + (draftMinutes(b) || 0), 0));
 
   async function saveDay() {
     if (busy) return;
-    const blocks = draft
-      .filter((b) => b.start)
-      .map((b) => ({ start: timeToIso(editingDay, b.start), stop: b.stop ? timeToIso(editingDay, b.stop) : null }));
+    if (draft.some((b) => !b.start || (!b.stop && !b.running))) {
+      editError = 'Every block needs a start and an end time.';
+      return;
+    }
+    const blocks = draft.map((b) => ({
+      start: timeToIso(editingDay, b.start),
+      stop: b.stop ? timeToIso(editingDay, b.stop, overnight(b) ? 1 : 0) : null,
+    }));
     busy = true;
     try {
       await api.put('/api/work/day', { day: editingDay, blocks });
-      editingDay = null;
-      draft = [];
+      closeEditor();
       await load();
     } catch (e) {
-      error = e.message;
+      editError = e.message;
     } finally {
       busy = false;
     }
   }
+
+  // "Add time for another day"
+  let addDay = $state('');
+  const oldestDay = $derived(data?.days[data.days.length - 1]?.day || '');
+  function startAddDay() {
+    if (!addDay) return;
+    openEditor(addDay);
+    addDay = '';
+  }
+
+  // ---- settings dialog -------------------------------------------------------------------------
+  let settingsOpen = $state(false);
+  let target = $state('');
+  let targetPast = $state(false);
+  let adjustments = $state([]);
+  let adjMonth = $state('');
+  let adjHours = $state('');
+  let ledgerMonth = $state('2026-10');
+  let settingsMsg = $state(null); // { text, error }
+
+  async function openSettings() {
+    settingsOpen = true;
+    settingsMsg = null;
+    const [wt, adj] = await Promise.all([api.get('/api/work/weekly-targets'), api.get('/api/work/adjustments')]);
+    target = String(wt.default);
+    targetPast = false;
+    adjustments = adj.adjustments;
+    ledgerMonth = adj.ledger_start_month;
+    const d = new Date();
+    adjMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  }
+  const say = (text, isError = false) => (settingsMsg = { text, error: isError });
+
+  async function saveTarget() {
+    const v = parseFloat(String(target).replace(',', '.'));
+    if (!Number.isFinite(v) || v <= 0 || v > 80) return say('The weekly target must be between 0 and 80 hours.', true);
+    try {
+      await api.patch('/api/work/weekly-targets', { default: v, apply_to_past: targetPast });
+      say(targetPast ? `Target set to ${fmtH(v)} for all weeks` : `Target set to ${fmtH(v)} from this week on`);
+      await load();
+    } catch (e) {
+      say(e.message, true);
+    }
+  }
+
+  async function saveAdjustment(month, hours) {
+    try {
+      await api.put('/api/work/adjustments', { month, hours });
+      adjustments = (await api.get('/api/work/adjustments')).adjustments;
+      adjHours = '';
+      await load();
+    } catch (e) {
+      say(e.message, true);
+    }
+  }
+  function addAdjustment() {
+    const v = parseFloat(String(adjHours).replace(',', '.'));
+    if (!Number.isFinite(v) || v === 0 || Math.abs(v) > 200) return say('Enter the hours to add (e.g. 2.5) or remove (e.g. -1).', true);
+    saveAdjustment(adjMonth, v);
+  }
+
+  async function resetAll() {
+    if (!confirm('Delete all logged work times and the weekly overtime history? The weekly target and month adjustments are kept. This cannot be undone.')) return;
+    try {
+      await api.del('/api/work');
+      settingsOpen = false;
+      closeEditor();
+      await load();
+    } catch (e) {
+      say(e.message, true);
+    }
+  }
+  const monthLabel = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 </script>
 
 <div>
-  <header class="flex items-start justify-between gap-3 mb-6">
-    <div>
-      <h1 class="text-xl font-semibold text-zinc-100">Work</h1>
-      <p class="mt-1 text-sm text-zinc-500">Tap when you start and stop — timestamps are kept for 4 weeks.</p>
-    </div>
-    <button
-      type="button"
-      class="btn btn-ghost shrink-0"
-      disabled={busy || !days.some((d) => d.blocks.length)}
-      onclick={resetWeek}
-    >
-      <Icon name="trash" cls="w-4 h-4" /> Reset
+  <header class="mb-5 flex items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold text-zinc-100">Work</h1>
+    <button type="button" class="btn btn-ghost !py-1.5 text-[13px]" onclick={openSettings}>
+      <Icon name="gear" cls="w-4 h-4" /> Settings
     </button>
   </header>
 
   {#if loading}
-    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+    <p class="py-8 text-center text-sm text-zinc-600">Loading…</p>
+  {:else if !data}
+    <div class="card p-4 text-sm text-rose-300">{error}</div>
   {:else}
-    <div class="space-y-5">
-      {#if error}
-        <div class="card p-4 text-sm text-rose-300">{error}</div>
-      {/if}
+    {#if error}
+      <div class="card mb-4 p-3 text-sm text-rose-300">{error}</div>
+    {/if}
 
-      <!-- Hero: current state + start/stop -->
-      <div class="card p-5">
-        <div class="flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <p class="text-sm text-zinc-400">
-              {#if activeStart}
-                Working since {fmtTime(activeStart)}
-              {:else}
-                Not working
-              {/if}
-            </p>
-            <p class="text-2xl font-semibold text-zinc-100 mt-1 tabular-nums">{fmtDuration(dayTotal(today))} today</p>
-          </div>
-          <button
-            type="button"
-            disabled={busy}
-            onclick={toggle}
-            class="inline-flex items-center justify-center rounded-xl px-5 py-3 text-base font-semibold text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed {working
+    <!-- At a glance: today (with start/stop), this week, balance -->
+    <section class="card grid divide-y divide-zinc-800 md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div class="flex flex-col gap-4 p-5">
+        <div class="flex items-center gap-2 text-[13px] {stale ? 'text-amber-300' : open ? 'text-emerald-300' : 'text-zinc-400'}">
+          <span class="relative flex h-2 w-2">
+            {#if open && !stale}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none"></span>{/if}
+            <span class="relative inline-flex h-2 w-2 rounded-full {stale ? 'bg-amber-400' : open ? 'bg-emerald-400' : 'bg-zinc-600'}"></span>
+          </span>
+          {#if stale}
+            Still running since {sinceLabel(open.start, open.day)}
+          {:else if open}
+            Working since {sinceLabel(open.start, open.day)}
+          {:else}
+            Not working
+          {/if}
+        </div>
+        <div>
+          <p class="text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{fmtDuration(todayMs)}</p>
+          <p class="mt-1 text-[13px] text-zinc-500">today</p>
+        </div>
+        {#if stale}
+          <p class="text-xs text-amber-200/80">Looks like work wasn't stopped. Set when you actually finished.</p>
+        {/if}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={toggle}
+          class="mt-auto inline-flex w-full items-center justify-center rounded-xl px-5 py-3 text-[15px] font-semibold text-white transition-colors disabled:opacity-40 {stale
+            ? 'bg-amber-500 hover:bg-amber-400'
+            : open
               ? 'bg-rose-500 hover:bg-rose-400'
               : 'bg-emerald-500 hover:bg-emerald-400'}"
-          >
-            {working ? 'Stop work' : 'Start work'}
-          </button>
-        </div>
+        >
+          {stale ? 'Set end time' : open ? 'Stop work' : 'Start work'}
+        </button>
       </div>
 
-      <!-- Weekly overtime: logged vs. weekly target (Tue + Thu) -->
-      {#if weekly}
-        <div class="card p-5">
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-sm font-semibold text-zinc-200">Overtime</h2>
-            <span
-              class="text-xs font-medium tabular-nums px-2 py-1 rounded-full
-                {weekly.overtime_total_hours > 0.005
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : weekly.overtime_total_hours < -0.005
-                    ? 'bg-rose-500/15 text-rose-300'
-                    : 'bg-zinc-500/15 text-zinc-300'}"
-            >
-              {fmtDiff(weekly.overtime_total_hours)} total
-            </span>
+      {#if thisWeek}
+        {@const pct = Math.min(100, (thisWeekLoggedH / thisWeek.target_hours) * 100)}
+        {@const left = thisWeek.target_hours - thisWeekLoggedH}
+        <div class="flex flex-col gap-4 p-5">
+          <p class="text-[13px] text-zinc-400">This week <span class="text-zinc-500">· KW {Number(thisWeek.week.slice(6))}</span></p>
+          <div>
+            <p class="text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{fmtH(thisWeekLoggedH)}</p>
+            <p class="mt-1 text-[13px] text-zinc-500">of {fmtH(thisWeek.target_hours)}</p>
           </div>
-
-          <ul class="mt-3 divide-y divide-zinc-800/60">
-            {#each weekly.weeks as w (w.week)}
-              <li class="flex items-center gap-3 py-2 text-sm tabular-nums">
-                <span class="w-28 shrink-0 text-zinc-300">
-                  {new Date(`${w.monday}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                  –{new Date(`${w.sunday}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                </span>
-                <span class="w-16 shrink-0 text-zinc-500 text-xs">{w.logged_hours}h / {w.target_hours}h</span>
-                <span class="flex-1 text-right {w.overtime_hours > 0.005 ? 'text-emerald-300' : w.overtime_hours < -0.005 ? 'text-rose-300' : 'text-zinc-400'}">
-                  {w.logged_hours === 0 ? '—' : fmtDiff(w.overtime_hours)}
-                </span>
-              </li>
-            {/each}
-          </ul>
-
-          <div class="mt-3 border-t border-zinc-800/60 pt-3 space-y-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="text-xs text-zinc-400 flex items-center gap-1.5">
-                <input type="number" class="input w-24" min="0.5" max="80" step="0.01" bind:value={weeklyTarget} aria-label="weekly target hours" />
-                h/week target
-              </label>
-              <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveWeeklyTarget}>Save</button>
-              {#if weeklySaved}
-                <span class="text-xs text-emerald-400">Saved.</span>
-              {/if}
+          <div class="mt-auto space-y-2">
+            <div class="h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin="0" aria-valuemax="100" aria-label="This week's progress">
+              <div class="h-full rounded-full {left <= 0 ? 'bg-emerald-400' : 'bg-indigo-400'}" style="width: {pct}%"></div>
             </div>
-            {#if weeklyErr}
-              <p class="text-xs text-rose-400">{weeklyErr}</p>
-            {/if}
-
-            <div class="border-t border-zinc-800/60 pt-3">
-              <p class="text-[11px] text-zinc-500 mb-2">
-                Adjust worked hours for a month (e.g. overtime that wasn't logged). Counts into the total.
-              </p>
-              <div class="flex flex-wrap items-center gap-2">
-                <input type="month" class="input w-36" bind:value={adjMonth} aria-label="month to adjust" />
-                <input
-                  type="number"
-                  class="input w-24"
-                  step="0.1"
-                  placeholder="+2.5 / -1"
-                  bind:value={adjHours}
-                  aria-label="adjustment hours"
-                />
-                <span class="text-xs text-zinc-500">h</span>
-                <button type="button" class="btn btn-primary text-xs" disabled={busy || !adjMonth} onclick={saveAdjustment}>
-                  Save
-                </button>
-                {#if adjSaved}
-                  <span class="text-xs text-emerald-400">Saved.</span>
-                {/if}
-              </div>
-              {#if adjErr}
-                <p class="mt-2 text-xs text-rose-400">{adjErr}</p>
-              {/if}
-              {#if adjustments.length}
-                <ul class="mt-2 space-y-1">
-                  {#each adjustments as a (a.month)}
-                    <li class="flex items-center gap-2 text-xs text-zinc-400 tabular-nums">
-                      <span class="w-20">{a.month}</span>
-                      <span class="flex-1">{fmtDiff(a.hours)}</span>
-                      <button
-                        type="button"
-                        class="btn btn-ghost px-1.5 py-0.5 text-[11px]"
-                        aria-label="Remove adjustment"
-                        disabled={busy}
-                        onclick={() => removeAdjustment(a.month)}
-                      >
-                        <Icon name="trash" cls="w-3 h-3" />
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
+            <p class="text-[13px] tabular-nums {left <= 0 ? 'text-emerald-300' : 'text-zinc-300'}">
+              {left <= 0 ? `${fmtSigned(-left)} over target` : `${fmtH(left)} to go`}
+            </p>
           </div>
-          <p class="mt-2 text-[11px] text-zinc-600 leading-4">
-            Overtime per week (Mon–Sun) = logged − target; the badge is the balance since 1 Oct 2026 plus
-            your month adjustments. Finished weeks are kept as snapshots even after old logs are pruned.
-          </p>
         </div>
       {/if}
 
-      <!-- Day log: every day is clickable to edit its timestamps -->
-      <section class="card divide-y divide-zinc-800/60">
-        {#each visibleDays as d (d.day)}
+      {#if weekly}
+        <div class="flex flex-col gap-4 p-5">
+          <p class="text-[13px] text-zinc-400">Overtime balance</p>
           <div>
-            <button
-              type="button"
-              class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-zinc-800/30 transition-colors cursor-pointer"
-              onclick={() => toggleEditor(d)}
-            >
-              <span class="text-sm shrink-0 w-24 {d.is_today ? 'text-zinc-100 font-medium' : 'text-zinc-300'}">
-                {d.is_today ? 'Today' : relDay(d.day)}
-              </span>
-              <span class="text-sm tabular-nums text-zinc-300 flex-1 min-w-0 truncate">
-                {#if d.blocks.length}
-                  {d.blocks.map((b) => `${fmtTime(b.start)}–${b.stop ? fmtTime(b.stop) : '…'}`).join('   ')}
-                {:else}
-                  <span class="text-zinc-600">no work logged</span>
-                {/if}
-              </span>
-              <span class="text-xs text-zinc-500 tabular-nums w-16 shrink-0 text-right">
-                {dayTotal(d) ? fmtDuration(dayTotal(d)) : ''}
-              </span>
-              <Icon
-                name="chevronRight"
-                cls="w-4 h-4 shrink-0 text-zinc-600 transition-transform {editingDay === d.day ? 'rotate-90' : ''}"
-              />
-            </button>
+            <p class="text-4xl font-semibold tabular-nums tracking-tight {tone(weekly.overtime_total_hours)}">{fmtSigned(weekly.overtime_total_hours)}</p>
+            <p class="mt-1 text-[13px] text-zinc-500">finished weeks since October</p>
+          </div>
+          {#if weekly.adjustments_hours}
+            <p class="mt-auto text-xs tabular-nums text-zinc-500">
+              {fmtSigned(weekly.weeks_balance_hours)} from weeks, {fmtSigned(weekly.adjustments_hours)} adjusted
+            </p>
+          {/if}
+        </div>
+      {/if}
+    </section>
 
-            {#if editingDay === d.day}
-              <div class="px-4 pb-4 pt-1 space-y-2">
-                {#if draft.length}
-                  {#each draft as b (b.key)}
-                    <div class="flex items-center gap-2">
-                      <input type="time" class="input" bind:value={b.start} aria-label="start time" />
-                      <span class="text-zinc-500 text-sm">–</span>
-                      <input type="time" class="input" bind:value={b.stop} aria-label="stop time" />
-                      <button
-                        type="button"
-                        class="btn btn-danger px-1.5"
-                        aria-label="Remove block"
-                        onclick={() => removeBlock(b.key)}
-                      >
-                        <Icon name="trash" cls="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  {/each}
-                {:else}
-                  <p class="text-sm text-zinc-600">No blocks — add one below.</p>
+    <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <!-- Day log -->
+      <section class="card p-2">
+        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">Days</h2>
+        {#each dayGroups as g (g.key)}
+          <div class="mt-2">
+            <p class="px-3 pb-1 text-[11px] tabular-nums text-zinc-500">{g.label} <span class="text-zinc-600">{g.range}</span></p>
+            {#each g.days as d (d.day)}
+              {@const ms = finishedMs(d.blocks) + (open && !stale && open.day === d.day ? runningMs : 0)}
+              <div class="rounded-lg {editingDay === d.day ? 'bg-zinc-800/40 ring-1 ring-zinc-800' : ''}">
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-zinc-800/40"
+                  onclick={() => (editingDay === d.day ? closeEditor() : openEditor(d.day))}
+                  aria-expanded={editingDay === d.day}
+                >
+                  <span class="w-28 shrink-0 text-[13px] {d.is_today ? 'font-semibold text-zinc-100' : 'text-zinc-300'}">{dayLabel(d)}</span>
+                  <span class="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                    {#each d.blocks as b (b.id)}
+                      <span class="rounded-md px-2 py-0.5 text-xs tabular-nums {b.stop ? 'bg-zinc-800 text-zinc-300' : 'bg-emerald-500/15 text-emerald-300'}">
+                        {fmtTime(b.start)}–{b.stop ? fmtTime(b.stop) : 'now'}
+                      </span>
+                    {:else}
+                      <span class="text-xs text-zinc-600">Nothing logged yet</span>
+                    {/each}
+                  </span>
+                  <span class="w-16 shrink-0 text-right text-[13px] font-medium tabular-nums text-zinc-200">{ms ? fmtDuration(ms) : ''}</span>
+                </button>
+                {#if editingDay === d.day}
+                  {@render editor()}
                 {/if}
-
-                <div class="flex items-center gap-2 pt-1">
-                  <button type="button" class="btn btn-ghost text-xs" onclick={addBlock}>
-                    <Icon name="plus" cls="w-3.5 h-3.5" /> Add block
-                  </button>
-                  <span class="flex-1"></span>
-                  <button type="button" class="btn btn-ghost text-xs" onclick={() => toggleEditor(d)}>Cancel</button>
-                  <button type="button" class="btn btn-primary text-xs" disabled={busy} onclick={saveDay}>Save</button>
-                </div>
               </div>
-            {/if}
+            {/each}
           </div>
         {/each}
 
-        {#if hiddenCount > 0}
-          <button
-            type="button"
-            class="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm text-zinc-400 hover:bg-zinc-800/30 hover:text-zinc-200 transition-colors cursor-pointer"
-            onclick={() => (expanded = !expanded)}
-          >
-            <Icon name="chevronRight" cls="w-4 h-4 transition-transform {expanded ? 'rotate-90' : ''}" />
-            {expanded ? 'Hide earlier days' : `Show earlier days (${hiddenCount})`}
-          </button>
+        {#if editingDay && !dayGroups.some((g) => g.days.some((d) => d.day === editingDay))}
+          <div class="mt-2 rounded-lg bg-zinc-800/40 ring-1 ring-zinc-800">
+            <p class="px-3 pt-2.5 text-[13px] font-semibold text-zinc-100">{noon(editingDay).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            {@render editor()}
+          </div>
         {/if}
+
+        <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-zinc-800 px-3 pb-1 pt-3">
+          <span class="text-xs text-zinc-500">Forgot to log a day?</span>
+          <input type="date" class="input !w-auto !py-1 text-xs" min={oldestDay} max={data.today} bind:value={addDay} aria-label="Day to add time for" />
+          <button type="button" class="btn btn-ghost !py-1 text-xs" disabled={!addDay} onclick={startAddDay}><Icon name="plus" cls="w-3.5 h-3.5" /> Add time</button>
+        </div>
       </section>
+
+      <!-- Weeks -->
+      {#if weekly}
+        <section class="card p-2">
+          <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">Weeks</h2>
+          <ul>
+            {#each weekly.weeks as w (w.week)}
+              {@const logged = w.current ? thisWeekLoggedH : w.logged_hours}
+              {@const pct = Math.min(100, (logged / w.target_hours) * 100)}
+              <li class="rounded-lg px-3 py-2.5 {w.current ? 'bg-zinc-800/30' : ''}">
+                <div class="flex items-baseline gap-2">
+                  <span class="text-[13px] font-medium tabular-nums text-zinc-200">KW {Number(w.week.slice(6))}</span>
+                  <span class="text-xs text-zinc-500">{rangeLabel(w.monday, w.sunday)}</span>
+                  <span class="ml-auto text-[13px] font-medium tabular-nums {w.current ? 'text-zinc-400' : logged > 0 ? tone(w.overtime_hours) : 'text-zinc-600'}">
+                    {#if w.current}
+                      {logged >= w.target_hours ? fmtSigned(logged - w.target_hours) : `${fmtH(w.target_hours - logged)} to go`}
+                    {:else if logged > 0}
+                      {fmtSigned(w.overtime_hours)}
+                    {:else}
+                      not worked
+                    {/if}
+                  </span>
+                </div>
+                <div class="mt-1.5 flex items-center gap-3">
+                  <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                    <div class="h-full rounded-full {logged >= w.target_hours ? 'bg-emerald-400/80' : w.current ? 'bg-indigo-400' : 'bg-rose-400/70'}" style="width: {pct}%"></div>
+                  </div>
+                  <span class="w-28 shrink-0 text-right text-[11px] tabular-nums text-zinc-500">{fmtH(logged)} / {fmtH(w.target_hours)}</span>
+                </div>
+              </li>
+            {/each}
+          </ul>
+          <p class="px-3 pb-2 pt-1 text-[11px] leading-4 text-zinc-600">
+            Overtime per week = logged − target. Weeks without any work count as zero. A block counts for the day it started on.
+          </p>
+        </section>
+      {/if}
     </div>
   {/if}
 </div>
+
+{#snippet editor()}
+  <div class="space-y-2 px-3 pb-3 pt-1">
+    {#each draft as b, i (b.key)}
+      {@const m = draftMinutes(b)}
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="time" class="input !w-auto !py-1.5" bind:value={b.start} aria-label="Start" />
+        <span class="text-sm text-zinc-500">–</span>
+        {#if b.running}
+          <span class="rounded-md bg-emerald-500/15 px-2 py-1.5 text-xs text-emerald-300">running</span>
+          <button type="button" class="btn btn-ghost !py-1 text-xs" onclick={() => ((b.running = false), (b.stop = isoToTime(new Date().toISOString())))}>Set end</button>
+        {:else}
+          <input type="time" class="input !w-auto !py-1.5" bind:value={b.stop} aria-label="End" />
+        {/if}
+        {#if overnight(b)}<span class="text-[11px] text-amber-300">next day</span>{/if}
+        <span class="ml-auto text-xs tabular-nums text-zinc-500">{m ? fmtDuration(m * 60000) : ''}</span>
+        <button type="button" class="btn btn-ghost !p-1.5 hover:!text-rose-300" aria-label="Remove block {i + 1}" onclick={() => (draft = draft.filter((x) => x.key !== b.key))}>
+          <Icon name="trash" cls="w-3.5 h-3.5" />
+        </button>
+      </div>
+    {:else}
+      <p class="text-[13px] text-zinc-500">No time logged. Saving removes the day's entries.</p>
+    {/each}
+    {#if editError}<p class="text-xs text-rose-400">{editError}</p>{/if}
+    <div class="flex items-center gap-2 pt-1">
+      <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" onclick={addBlock}><Icon name="plus" cls="w-3.5 h-3.5" /> Add block</button>
+      <span class="ml-auto text-xs tabular-nums text-zinc-400">{draftTotal ? fmtDuration(draftTotal * 60000) : ''}</span>
+      <button type="button" class="btn btn-ghost !py-1 text-xs" onclick={closeEditor}>Cancel</button>
+      <button type="button" class="btn btn-primary !py-1 text-xs" disabled={busy} onclick={saveDay}>Save</button>
+    </div>
+  </div>
+{/snippet}
+
+{#if settingsOpen}
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Work settings"
+    tabindex="-1"
+    onclick={(e) => e.target === e.currentTarget && (settingsOpen = false)}
+    onkeydown={(e) => e.key === 'Escape' && (settingsOpen = false)}
+  >
+    <div class="max-h-[92vh] w-full space-y-5 overflow-y-auto rounded-t-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800 sm:max-w-md sm:rounded-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-[15px] font-semibold text-zinc-100">Work settings</h2>
+        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (settingsOpen = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
+      </div>
+
+      <section class="space-y-2">
+        <h3 class="text-[13px] font-semibold text-zinc-200">Weekly target</h3>
+        <div class="flex items-center gap-2">
+          <input type="number" class="input !w-28" min="0.5" max="80" step="0.01" bind:value={target} aria-label="Weekly target in hours" />
+          <span class="text-[13px] text-zinc-400">hours per week</span>
+          <span class="ml-auto text-xs tabular-nums text-zinc-500">{parseFloat(target) > 0 ? `= ${fmtH(parseFloat(target))}` : ''}</span>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-zinc-400">
+          <input type="checkbox" bind:checked={targetPast} class="accent-indigo-500" />
+          Also apply to past weeks (recalculates their overtime)
+        </label>
+        <button class="btn btn-primary !py-1.5 text-xs" onclick={saveTarget}>Save target</button>
+      </section>
+
+      <section class="space-y-2 border-t border-zinc-800 pt-4">
+        <h3 class="text-[13px] font-semibold text-zinc-200">Month adjustments</h3>
+        <p class="text-xs text-zinc-500">Hours worked but not logged (or logged by mistake). They count toward the overtime balance.</p>
+        {#each adjustments as a (a.month)}
+          <div class="flex items-center gap-2 text-[13px] tabular-nums {a.counted ? 'text-zinc-300' : 'text-zinc-600'}">
+            <span class="flex-1">{monthLabel(a.month)}</span>
+            <span class={a.counted ? tone(a.hours) : ''}>{fmtSigned(a.hours)}</span>
+            {#if !a.counted}<span class="text-[11px]">before October, not counted</span>{/if}
+            <button type="button" class="btn btn-ghost !p-1.5 hover:!text-rose-300" aria-label="Remove {monthLabel(a.month)}" onclick={() => saveAdjustment(a.month, 0)}>
+              <Icon name="trash" cls="w-3.5 h-3.5" />
+            </button>
+          </div>
+        {/each}
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="month" class="input !w-auto !py-1.5" min={ledgerMonth} bind:value={adjMonth} aria-label="Month" />
+          <input type="number" class="input !w-24 !py-1.5" step="0.25" placeholder="+2.5" bind:value={adjHours} aria-label="Hours" />
+          <span class="text-xs text-zinc-500">h</span>
+          <button class="btn btn-ghost !py-1.5 text-xs ring-1 ring-zinc-700" onclick={addAdjustment}>Add</button>
+        </div>
+      </section>
+
+      {#if settingsMsg}<p class="text-xs {settingsMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{settingsMsg.text}</p>{/if}
+
+      <section class="space-y-2 border-t border-zinc-800 pt-4">
+        <h3 class="text-[13px] font-semibold text-zinc-200">Reset</h3>
+        <p class="text-xs text-zinc-500">Deletes all logged times and the weekly overtime history. The target and month adjustments stay.</p>
+        <button class="btn btn-ghost !py-1.5 text-xs !text-rose-400 ring-1 ring-rose-500/30 hover:!text-rose-300" onclick={resetAll}>Delete all work logs</button>
+      </section>
+    </div>
+  </div>
+{/if}

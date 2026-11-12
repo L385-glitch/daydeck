@@ -5,7 +5,7 @@
   // Narrow tiles scroll sideways and start at today.
   import Icon from '../../components/Icon.svelte';
   import TimeGrid from '../cal/TimeGrid.svelte';
-  import { eventDays, layoutDay } from '../../lib/calLayout.js';
+  import { eventDays, fitRange } from '../../lib/calLayout.js';
   import { weekDays, isoWeek } from '../../lib/util.js';
   import { weatherFor } from '../../lib/weather.js';
 
@@ -20,28 +20,7 @@
   const MIN_COL = 104;
   const narrow = $derived(width > 0 && width < GUT + 7 * MIN_COL);
 
-  // Earliest start and latest end of the week's timed events (whole hours),
-  // at least 3 hours tall; 08–18 when the week has none.
-  const range = $derived.by(() => {
-    let lo = 24 * 60;
-    let hi = 0;
-    for (const iso of days) {
-      for (const it of layoutDay(events, iso)) {
-        // The morning part of an overnight event doesn't stretch the range.
-        if (it.top === 0 && new Date(it.ev.start) < new Date(`${iso}T00:00`)) continue;
-        lo = Math.min(lo, it.top);
-        hi = Math.max(hi, it.top + it.height);
-      }
-    }
-    if (hi <= lo) return [8, 18];
-    let s = Math.floor(lo / 60);
-    let e = Math.ceil(hi / 60);
-    while (e - s < 3) {
-      if (e < 24) e++;
-      else s--;
-    }
-    return [Math.max(0, s), Math.min(24, e)];
-  });
+  const range = $derived(fitRange(events, days));
 
   const openDay = (iso) => (window.location.hash = `#/calendar?date=${iso}&view=day`);
   const openEvent = (ev) => openDay(eventDays(ev).first);

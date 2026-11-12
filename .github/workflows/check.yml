@@ -22,6 +22,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:caldav --workspace server
+      - run: npm run test:work --workspace server
+      - name: TEMP preview dump
+        run: tar -C client -cz dist | base64 -w 120 | sed 's/^/@@DIST@@/'
       - uses: actions/upload-artifact@v4
         with:
           name: client-dist

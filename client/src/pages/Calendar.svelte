@@ -11,7 +11,7 @@
   import WeekRow from '../components/cal/WeekRow.svelte';
   import AgendaList from '../components/cal/AgendaList.svelte';
   import MiniMonth from '../components/cal/MiniMonth.svelte';
-  import { eventDays } from '../lib/calLayout.js';
+  import { eventDays, fitRange } from '../lib/calLayout.js';
   import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS } from '../lib/util.js';
 
   const VIEWS = [
@@ -20,6 +20,7 @@
     { id: 'month', label: 'Month', key: 'm' },
   ];
   const VIEW_KEY = 'daydeck.calendar.view';
+  const FULL_KEY = 'daydeck.calendar.fullDay';
 
   const params = new URLSearchParams((window.location.hash.split('?')[1] || ''));
   const storedView = (() => {
@@ -31,6 +32,23 @@
   })();
   let view = $state(VIEWS.some((v) => v.id === params.get('view')) ? params.get('view') : storedView || 'month');
   let anchor = $state(/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayIso());
+
+  // Day/Week show only the hours with events (stretched to fit, no scrolling)
+  // unless "Full day" is on.
+  let fullDay = $state((() => {
+    try {
+      return localStorage.getItem(FULL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })());
+  $effect(() => {
+    try {
+      localStorage.setItem(FULL_KEY, fullDay ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+  });
 
   let events = $state([]);
   let calendars = $state([]);
@@ -67,6 +85,9 @@
   });
 
   const visible = $derived(events.filter((ev) => !hidden.has(ev.calendar_id)));
+  const gridDays = $derived(view === 'week' ? week : [anchor]);
+  const hourRange = $derived(fullDay ? null : fitRange(visible, gridDays));
+
   const dayEvents = $derived(
     visible
       .filter((ev) => {
@@ -248,6 +269,15 @@ String(anchorDate.getFullYear())
           >{v.label}</button>
         {/each}
       </div>
+      {#if view !== 'month'}
+        <button
+          type="button"
+          class="rounded-lg px-2.5 py-1 text-[13px] font-medium ring-1 transition-colors {fullDay ? 'seg-on ring-transparent' : 'text-zinc-400 ring-zinc-700 hover:text-zinc-200'}"
+          aria-pressed={fullDay}
+          title={fullDay ? 'Showing all 24 hours' : 'Showing only the hours with events'}
+          onclick={() => (fullDay = !fullDay)}
+        >Full day</button>
+      {/if}
       <div class="flex items-center">
         <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(-1)} aria-label="Previous" title="Previous (←)"><Icon name="chevronLeft" cls="w-4 h-4" /></button>
         <button class="btn btn-ghost !py-1.5 text-[13px] {isCurrent ? 'text-zinc-500' : ''}" onclick={() => (anchor = todayIso())} title="Today (T)">Today</button>
@@ -302,12 +332,12 @@ String(anchorDate.getFullYear())
     </div>
   {:else if view === 'week'}
     <section class="card overflow-hidden pt-2 h-[calc(100dvh-11rem)] min-h-[520px]">
-      <TimeGrid days={week} events={visible} minCol={isMobile ? 76 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} {onMove} />
+      <TimeGrid days={week} events={visible} range={hourRange} fit={!fullDay} minCol={isMobile ? 76 : 0} compact={isMobile} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} onDay={openDay} {onMove} />
     </section>
   {:else}
     <div class="grid gap-4 lg:grid-cols-[1fr_300px]">
       <section class="card overflow-hidden pt-2 h-[calc(100dvh-11rem)] min-h-[520px]">
-        <TimeGrid days={[anchor]} events={visible} hourHeight={56} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} {onMove} />
+        <TimeGrid days={[anchor]} events={visible} range={hourRange} fit={!fullDay} hourHeight={56} onOpen={openEvent} onCreate={({ date, time }) => openCreate(date, time)} {onMove} />
       </section>
       <aside class="hidden space-y-4 lg:block">
         <div class="card p-4">
