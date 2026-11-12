@@ -150,7 +150,7 @@
   const timeRange = (ev) => `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
 </script>
 
-<div bind:this={scroller} bind:clientHeight={viewH} class="relative h-full min-h-0 overflow-auto overscroll-contain">
+<div bind:this={scroller} bind:clientHeight={viewH} class="relative isolate h-full min-h-0 overflow-auto overscroll-contain">
   <div class="min-w-fit">
     <!-- day headers + all-day bars stay put while the hours scroll -->
     <div class="sticky top-0 z-20" bind:clientHeight={headH} style="background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">
