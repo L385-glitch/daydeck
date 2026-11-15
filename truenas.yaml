@@ -1,7 +1,7 @@
 
 services:
   daydeck:
-    image: ghcr.io/l385-glitch/daydeck:04ea27299f65b641cb0f2c314367860825589118
+    image: ghcr.io/l385-glitch/daydeck:latest
     ports:
       - "3000:3000"
     environment:
