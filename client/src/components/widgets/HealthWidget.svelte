@@ -9,7 +9,7 @@
 <div>
   {#if data?.error}
     <div class="py-4 text-center">
-      <p class="text-sm text-zinc-400">{/PIN/.test(data.error) ? 'KalTrack login needed' : 'KalTrack offline'}</p>
+      <p class="text-sm text-zinc-400">{data.error.includes('PIN') ? 'KalTrack login needed' : 'KalTrack offline'}</p>
       <p class="mt-1 text-[11px] text-zinc-400">{data.error}</p>
     </div>
   {:else if data}
