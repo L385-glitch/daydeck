@@ -12,6 +12,7 @@ services:
       - KALTRACK_URL=http://100.99.134.99:8770
       - KALTRACK_USER=Luca
       - KALTRACK_TOKEN=
+      - KALTRACK_PIN=    # profile PIN, if the KalTrack profile has one (or set it in Settings → KalTrack)
       # Weather forecast location (Open-Meteo, no API key)
       - WEATHER_LAT=47.5167
       - WEATHER_LON=7.6500

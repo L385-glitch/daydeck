@@ -167,7 +167,10 @@ protein and calorie intake, live, from a separate
 URL in the app UI under **Settings → KalTrack** (includes a Test button), or
 via the `KALTRACK_URL` environment variable as a fallback (e.g.
 `http://100.99.134.99:8770`); `KALTRACK_USER` picks the profile to read
-(default `Luca`). Daydeck polls KalTrack at most once per minute and shows the
+(default `Luca`). Since KalTrack 2.8 the profile PIN is enforced, so if the
+profile has a PIN, enter it in **Settings → KalTrack** (or set `KALTRACK_PIN`);
+Daydeck logs in once, keeps the session, and logs in again by itself if
+KalTrack rejects it (e.g. after a PIN change). Daydeck polls KalTrack at most once per minute and shows the
 profile's protein/energy totals against its targets. If KalTrack is down, the
 widget just shows "KalTrack offline" — everything else in Daydeck keeps
 working.
@@ -245,6 +248,7 @@ for an hour. If the service is unreachable the icons simply don't show.
 | `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://100.99.134.99:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
 | `KALTRACK_USER` | `Luca` | KalTrack profile name the Health widget reads |
 | `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
+| `KALTRACK_PIN` | *(empty)* | PIN of the KalTrack profile (needed since KalTrack 2.8 if the profile has one). Fallback for the PIN set in Settings → KalTrack |
 | `WEATHER_LAT` | `47.5167` | Latitude for the daily weather forecast (Open-Meteo) |
 | `WEATHER_LON` | `7.6500` | Longitude for the daily weather forecast (Open-Meteo) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |

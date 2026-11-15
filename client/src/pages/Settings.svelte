@@ -7,6 +7,9 @@
   let ktSaving = $state(false);
   let ktTesting = $state(false);
   let ktMsg = $state('');
+  let ktPin = $state('');
+  let ktPinSet = $state(false);
+  let ktEnvPin = $state(false);
 
 
   let ntEnabled = $state(false);
@@ -27,6 +30,8 @@
     ktUrl = kt.url || '';
     ktEnvUrl = kt.env_url || '';
     ktUser = kt.user;
+    ktPinSet = !!kt.pin_set;
+    ktEnvPin = !!kt.env_pin;
     ntEnabled = nt.enabled;
     ntUrl = nt.url || nt.env_url || nt.default_url || '';
     ntTopic = nt.topic || '';
@@ -76,8 +81,12 @@
     ktSaving = true;
     ktMsg = '';
     try {
-      await api.patch('/api/health/config', { url: ktUrl.trim() });
-      ktMsg = ktUrl.trim() ? 'Saved — the Health widget now uses this URL.' : 'Cleared — falling back to the KALTRACK_URL environment variable.';
+      const body = { url: ktUrl.trim() };
+      if (ktPin.trim()) body.pin = ktPin.trim(); // empty field = keep the saved PIN
+      await api.patch('/api/health/config', body);
+      if (body.pin) ktPinSet = true;
+      ktPin = '';
+      ktMsg = ktUrl.trim() ? 'Saved — the Health widget now uses this URL.' : 'Saved — using the KALTRACK_URL environment variable for the URL.';
     } catch (e) {
       ktMsg = `Failed: ${e.message}`;
     } finally {
@@ -85,12 +94,26 @@
     }
   }
 
+  async function clearKtPin() {
+    ktMsg = '';
+    try {
+      await api.patch('/api/health/config', { pin: '' });
+      ktPinSet = false;
+      ktMsg = ktEnvPin ? 'PIN removed — falling back to the KALTRACK_PIN environment variable.' : 'PIN removed.';
+    } catch (e) {
+      ktMsg = `Failed: ${e.message}`;
+    }
+  }
+
   async function testKtUrl() {
     ktTesting = true;
     ktMsg = '';
     try {
-      // Test the URL as typed (falls back to the saved/env URL when the field is empty)
-      const r = await api.get(ktUrl.trim() ? `/api/health/summary?url=${encodeURIComponent(ktUrl.trim())}` : '/api/health/summary');
+      // Test the URL and PIN as typed (empty fields fall back to the saved/env values)
+      const q = new URLSearchParams();
+      if (ktUrl.trim()) q.set('url', ktUrl.trim());
+      if (ktPin.trim()) q.set('pin', ktPin.trim());
+      const r = await api.get(q.toString() ? `/api/health/summary?${q}` : '/api/health/summary');
       ktMsg = `Connected — ${r.user}: ${r.protein} g protein${r.proteinTarget ? ` / ${r.proteinTarget} g` : ''}, ${r.kcal} kcal today.`;
     } catch (e) {
       ktMsg = `Failed: ${e.message}`;
@@ -119,12 +142,21 @@
       <em>from the daydeck container</em>, e.g. your TrueNAS IP with the KalTrack port).
       Leave empty to use the <code class="text-zinc-400">KALTRACK_URL</code> environment variable
       {ktEnvUrl ? `(currently ${ktEnvUrl})` : '(not set)'}.
+      If the profile has a PIN in KalTrack, enter it below so daydeck can log in.
     </p>
     <div class="mt-3 flex flex-wrap gap-2">
       <input
         class="input flex-1 min-w-56 font-mono text-xs"
         placeholder="http://100.99.134.99:8770"
         bind:value={ktUrl}
+      />
+      <input
+        class="input w-36 font-mono text-xs"
+        type="password"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder={ktPinSet ? 'PIN saved' : ktEnvPin ? 'PIN from env' : 'Profile PIN'}
+        bind:value={ktPin}
       />
       <button class="btn btn-primary" onclick={saveKtUrl} disabled={ktSaving}>
         {ktSaving ? 'Saving…' : 'Save'}
@@ -133,6 +165,9 @@
         {ktTesting ? 'Testing…' : 'Test'}
       </button>
     </div>
+    {#if ktPinSet}
+      <button class="mt-2 text-[11px] text-zinc-500 hover:text-zinc-300 underline" onclick={clearKtPin}>Remove saved PIN</button>
+    {/if}
     {#if ktMsg}
       <p class="mt-2 text-xs {ktMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ktMsg}</p>
     {/if}
