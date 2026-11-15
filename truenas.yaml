@@ -8,7 +8,7 @@ services:
       - TZ=Europe/Vienna
       - CAL_SYNC_MINUTES=5
       # KalTrack bridge (Health widget) — can also be set in the app UI: Settings → KalTrack
-      - KALTRACK_URL=http://100.99.134.99:8770
+      - KALTRACK_URL=
       - KALTRACK_USER=
       - KALTRACK_TOKEN=
       - KALTRACK_PIN=    # profile PIN, if the KalTrack profile has one (or set it in Settings → KalTrack)
