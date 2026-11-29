@@ -115,4 +115,47 @@ await t('GET /api/study/program lists the templates', async () => {
   assert.equal(r.program.template, FHNW_TEMPLATE_ID);
   assert.ok(r.templates.some((x) => x.id === FHNW_TEMPLATE_ID && x.courses === fhnw.courses.length));
 });
+console.log('scheme (terms, grading, credits)');
+await t('existing program without scheme fields counts like FHNW', async () => {
+  const p = prog.getProgram();
+  const { terms, grading, creditUnit, defaultCredits, ...rest } = p;
+  prog.saveProgram(rest); // what PR-B installs have stored
+  const r = await call('GET', '/api/study/roadmap');
+  assert.equal(r.scheme.terms.id, 'hs-fs');
+  assert.equal(r.scheme.grading.id, 'ch');
+  assert.equal(r.scheme.creditUnit, 'ECTS');
+  assert.equal(r.scheme.defaultCredits, 3);
+  prog.saveProgram(p);
+});
+await t('grading scale decides the valid grade range', async () => {
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Scale test', 'calendar', 'active')").run().lastInsertRowid);
+  assert.equal((await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { grade: 85 } })).__code, 400);
+  await call('PATCH', '/api/study/program', { body: { grading: 'percent' } });
+  const ok = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { grade: 85 } });
+  assert.notEqual(ok.__code, 400);
+  assert.equal(db.prepare('SELECT grade FROM courses WHERE id = ?').get(id).grade, 85);
+  await call('PATCH', '/api/study/program', { body: { grading: 'ch' } });
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('default credits apply to new courses', async () => {
+  await call('PATCH', '/api/study/program', { body: { defaultCredits: 5 } });
+  const c = await call('POST', '/api/study/courses', { body: { name: 'Five credit course' } });
+  assert.equal(db.prepare('SELECT ects FROM courses WHERE id = ?').get(c.id ?? c.lastInsertRowid ?? db.prepare("SELECT id FROM courses WHERE name = 'Five credit course'").get().id).ects, 5);
+  await call('PATCH', '/api/study/program', { body: { defaultCredits: 3 } });
+});
+await t('term system decides the current term label', async () => {
+  await call('PATCH', '/api/study/program', { body: { terms: 'ws-ss' } });
+  assert.match((await call('GET', '/api/study/summary')).currentSemester, /^(WS \d\d\/\d\d|SS \d\d)$/);
+  await call('PATCH', '/api/study/program', { body: { terms: 'hs-fs' } });
+  assert.match((await call('GET', '/api/study/summary')).currentSemester, /^(HS|FS) \d\d$/);
+});
+await t('program edits are validated', async () => {
+  for (const body of [{ terms: 'quarters' }, { grading: 'abc' }, { creditUnit: ' ' }, { defaultCredits: 0 }, { ectsRequired: -1 }, { program: '' }]) {
+    assert.equal((await call('PATCH', '/api/study/program', { body })).__code, 400, JSON.stringify(body));
+  }
+  const r = await call('PATCH', '/api/study/program', { body: { creditUnit: 'CP', ectsRequired: 210 } });
+  assert.equal(r.scheme.creditUnit, 'CP');
+  assert.equal(r.program.ectsRequired, 210);
+  await call('PATCH', '/api/study/program', { body: { creditUnit: 'ECTS', ectsRequired: 180 } });
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
