@@ -83,6 +83,8 @@ async function startServer() {
     DATA_DIR,
     PUBLIC_DIR: path.join(bundle, 'client', 'dist'),
     LOG_LEVEL: process.env.LOG_LEVEL || 'warn',
+    DAYDECK_VERSION: app.getVersion(),
+    DAYDECK_CHANNEL: 'desktop',
   });
   // server/src/index.js awaits app.listen() at top level, so this resolves
   // once the server is accepting connections.

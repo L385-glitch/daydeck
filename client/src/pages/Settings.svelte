@@ -16,6 +16,10 @@
   let modSaving = $state('');
   let modMsg = $state('');
 
+  // Version of the backend this page talks to (Docker image, desktop app or dev).
+  let version = $state(null);
+  api.get('/api/version').then((v) => (version = v)).catch(() => {});
+
   async function toggleModule(m) {
     if (m.core || modSaving) return;
     const turnOn = !isEnabled(m.id);
@@ -340,4 +344,9 @@
   </div>
   {/if}
 </div>
+  {#if version}
+    <p class="mt-8 text-center text-[11px] text-zinc-600" title={version.commit ? `commit ${version.commit}` : ''}>
+      Daydeck {version.label}
+    </p>
+  {/if}
 </div>

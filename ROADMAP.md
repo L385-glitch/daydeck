@@ -189,7 +189,7 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
 Small, self-contained, and worth having before friends run their own installs: they need to tell
 which version they're on, and they own their data with no NAS backup behind it. Two PRs, version first.
 
-- [ ] **Release tag in Settings.** A small "Daydeck v1.3.0" line at the bottom of Settings showing the
+- [x] **Release tag in Settings.** A small "Daydeck v1.3.0" line at the bottom of Settings showing the
       version the *backend* runs (not the client bundle), from a new `GET /api/version`
       → `{ version, commit, channel }`.
   - Docker: the image doesn't know its version today. Pass `DAYDECK_VERSION` / `DAYDECK_COMMIT` as
