@@ -101,10 +101,12 @@ Managed by the TrueNAS UI — you get the native **log viewer**,
 
 1. Merge your changes into `main`. Every push to `main` builds an image tagged
    `main` and with the commit hash — handy for testing, but `latest` doesn't move.
-2. Release: bump `version` in `package.json`, then tag and push it, e.g.
-   `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions builds the image
-   (amd64 + arm64) and tags it `1.0.1`, `1.0` and `latest` (a few minutes —
-   watch it under the *Actions* tab of the repo).
+2. Release: on GitHub, **Actions → Release → Run workflow**, enter the new
+   version (e.g. `1.0.1`) and click **Run workflow**. It creates the `v1.0.1`
+   tag, builds the image (amd64 + arm64), tags it `1.0.1`, `1.0` and `latest`
+   and creates a GitHub Release (about 10–15 minutes). Pushing a tag from a
+   terminal (`git tag v1.0.1 && git push origin v1.0.1`) does the same.
+   Bump `version` in `package.json` along the way (only a warning if you don't).
 3. TrueNAS UI: **Apps → Installed → daydeck → ⋮ → Update** (pulls `latest`;
    pin `:1.0.1` in the YAML instead if you want to update only on purpose).
 
