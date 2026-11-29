@@ -136,7 +136,9 @@ Underneath:
 
 **Work** (`server/src/routes/work.js`): contract is hardcoded — `DEFAULT_HOURS_PER_DAY = 8.4`,
 `DEFAULT_DAYS_PER_WEEK = 2`, `LEDGER_START_WEEK = '2026-W40'`, `LEDGER_START_MONTH = '2026-10'`.
-- [ ] Make these settings (keep current values as Luca's migrated settings).
+- [x] Make these settings (keep current values as Luca's migrated settings). Ledger start is a
+      setting ("Counting starts" in Work settings; adjustments count from its month); new installs start
+      the week they're first started with an 8 h × 5 d default.
 
 **Other:** weather location as a Settings field (not only env vars); KalTrack/ntfy hidden unless
 configured; friendly first-launch screen ("Add your calendar", "Set your city for weather"), all optional.

@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "test:caldav": "DATA_DIR=$(mktemp -d) node test/caldav.test.mjs",
-    "test:work": "DATA_DIR=$(mktemp -d) node test/work.test.mjs",
+    "test:work": "DATA_DIR=$(mktemp -d) node test/work.test.mjs && DATA_DIR=$(mktemp -d) node test/work-setup.test.mjs",
     "test:study": "DATA_DIR=$(mktemp -d) node test/study.test.mjs",
     "test:modules": "DATA_DIR=$(mktemp -d) node test/modules.test.mjs"
   },
