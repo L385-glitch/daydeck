@@ -1,7 +1,7 @@
-import { db, getCalendar, studyCalendarId, setting, setSetting } from '../db.js';
-import { userDay } from './helpers.js';
-import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../studysync.js';
-import { ROADMAP } from '../data/roadmap.js';
+import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
+import { userDay } from '../../routes/helpers.js';
+import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
+import { ROADMAP } from '../../data/roadmap.js';
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
 // Credits of a course: a calendar course linked to a study-plan module has

@@ -6,14 +6,8 @@
   import { replayQueue, queueSize } from '../lib/offline.js';
   import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder } from '../lib/nav.js';
   import { todayIso } from '../lib/util.js';
+  import { enabledModules } from '../modules/index.js';
   import Today from '../pages/Today.svelte';
-  import Calendar from '../pages/Calendar.svelte';
-  import Tasks from '../pages/Tasks.svelte';
-  import Routines from '../pages/Routines.svelte';
-  import Work from '../pages/Work.svelte';
-  import Study from '../pages/Study.svelte';
-  import Health from '../pages/Health.svelte';
-  import Notes from '../pages/Notes.svelte';
   import Settings from '../pages/Settings.svelte';
 
   let { page } = $props();
@@ -116,6 +110,12 @@
 
   const Current = $derived(page === 'settings' ? { label: 'Settings' } : NAV.find((n) => n.id === page) || NAV[0]);
 
+  // Page component of the current route: Settings, a module's page, or Today
+  // (the shell's own page, also the fallback for unknown routes).
+  const PageComponent = $derived(
+    page === 'settings' ? Settings : enabledModules().find((m) => m.id === page)?.page || Today
+  );
+
   // ---------- connection status + offline write queue ----------
   let online = $state(navigator.onLine);
   let queued = $state(queueSize());
@@ -208,27 +208,7 @@
         : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'}"
     >
       {#key `${page}:${syncSeq}:${day}`}
-        {#if page === 'today'}
-          <Today />
-        {:else if page === 'calendar'}
-          <Calendar />
-        {:else if page === 'tasks'}
-          <Tasks />
-        {:else if page === 'routines'}
-          <Routines />
-        {:else if page === 'work'}
-          <Work />
-        {:else if page === 'study'}
-          <Study />
-        {:else if page === 'health'}
-          <Health />
-        {:else if page === 'notes'}
-          <Notes />
-        {:else if page === 'settings'}
-          <Settings />
-        {:else}
-          <Today />
-        {/if}
+        <PageComponent />
       {/key}
     </main>
 

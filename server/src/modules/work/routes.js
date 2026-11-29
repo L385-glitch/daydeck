@@ -1,4 +1,4 @@
-import { db, setting, setSetting } from '../db.js';
+import { db, setting, setSetting } from '../../db.js';
 
 // Work time logger: "Start work" / "Stop work" record work blocks (start ->
 // stop). Blocks are kept for ~5 weeks and can be edited per day or wiped.

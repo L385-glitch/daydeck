@@ -1,6 +1,6 @@
-import { db } from '../db.js';
-import { applyUpdate, nowIso } from './helpers.js';
-import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../studysync.js';
+import { db } from '../../db.js';
+import { applyUpdate, nowIso } from '../../routes/helpers.js';
+import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../../studysync.js';
 
 const castTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
 // Changes that the study entry's calendar event has to follow.

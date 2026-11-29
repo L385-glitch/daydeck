@@ -8,7 +8,7 @@
 // Settings (wins) or KALTRACK_PIN; the token is kept in the DB so a restart
 // doesn't open a new KalTrack session, and a rejected token triggers one
 // fresh login.
-import { setting, setSetting, delSetting } from '../db.js';
+import { setting, setSetting, delSetting } from '../../db.js';
 
 const ENV_URL = (process.env.KALTRACK_URL || '').trim().replace(/\/+$/, '');
 const KALTRACK_TOKEN = (process.env.KALTRACK_TOKEN || '').trim();

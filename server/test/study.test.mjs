@@ -15,7 +15,7 @@ db.prepare("INSERT INTO study_items (course_id, title, kind, due, done) VALUES (
 
 const routes = {};
 const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = fn) });
-await (await imp('routes/study.js')).default(app);
+await (await imp('modules/study/routes.js')).default(app);
 async function call(method, url, { body, params = {}, query = {} } = {}) {
   let code = 200;
   const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }) };
