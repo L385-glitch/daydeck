@@ -46,3 +46,23 @@ export function offerLabel(terms, offer) {
   if (offer === 'FS') return terms.spring;
   return offer || '';
 }
+
+/** A course's tags (answers cached by an older version only had the QSQ flag). */
+export function tagsOf(c) {
+  if (Array.isArray(c?.tags)) return c.tags;
+  return c?.qsq ? ['QSQ Digitalisierung'] : [];
+}
+
+/** Does the course carry the tag of a module group (its `tag`, else its name)? */
+export function hasGroupTag(c, g) {
+  const want = String(g.tag || g.name).toLowerCase();
+  return tagsOf(c).some((t) => t.toLowerCase() === want);
+}
+
+/**
+ * Does a course count toward a module group? Its own group, or a tag named
+ * like the group (e.g. QSQ Digitalisierung modules that also sit in another group).
+ */
+export function inGroup(c, g) {
+  return c.module_group === g.name || hasGroupTag(c, g);
+}

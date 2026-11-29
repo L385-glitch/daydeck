@@ -9,6 +9,7 @@
 import { db, setting, setSetting } from '../../db.js';
 import { getTemplate, FHNW_TEMPLATE_ID } from '../../data/templates/index.js';
 import { SCHEME_DEFAULTS, GRADING_SCALES } from './scheme.js';
+import { courseTags, tagColumns, parseTags, cleanTags } from './tags.js';
 
 const KEY = 'study_program';
 const SETUP_KEY = 'study_setup'; // 'track' | 'degree' | 'plan'; missing = Study asks on first open
@@ -83,28 +84,30 @@ export function applyTemplate(tpl) {
       db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
     );
     const ins = db.prepare(
-      "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq, ects) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?, ?)"
+      "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq, ects, tags) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?, ?, ?)"
     );
     for (const c of tpl.courses) {
       if (existing.has(c.name.toLowerCase())) continue;
-      ins.run(c.name, c.code || '', c.sem ? tpl.semesters?.[c.sem] || '' : '', groupColor[c.group] || '#64748b', c.group || '', c.sem ?? null, c.offer || '', c.qsq ? 1 : 0, c.ects ?? tpl.defaultCredits ?? 3);
+      const tc = tagColumns(courseTags(c));
+      ins.run(c.name, c.code || '', c.sem ? tpl.semesters?.[c.sem] || '' : '', groupColor[c.group] || '#64748b', c.group || '', c.sem ?? null, c.offer || '', tc.qsq, c.ects ?? tpl.defaultCredits ?? 3, tc.tags);
       existing.add(c.name.toLowerCase());
       added++;
     }
 
     const metaByName = Object.fromEntries(
-      tpl.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', qsq: c.qsq ? 1 : 0, ects: c.ects ?? tpl.defaultCredits ?? 3 }])
+      tpl.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', ...tagColumns(courseTags(c)), ects: c.ects ?? tpl.defaultCredits ?? 3 }])
     );
-    const upd = db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ?, ects = ? WHERE id = ?');
-    for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq, ects FROM courses WHERE source = 'roadmap'").all()) {
+    const upd = db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ?, ects = ?, tags = ? WHERE id = ?');
+    for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq, ects, tags FROM courses WHERE source = 'roadmap'").all()) {
       const wantColor = groupColor[r.module_group];
       const meta = metaByName[r.name.toLowerCase()];
       const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
       const newOffer = meta && r.offer !== meta.offer ? meta.offer : r.offer;
       const newQsq = meta ? ((r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq) : r.qsq;
       const newEcts = meta && r.ects !== meta.ects ? meta.ects : r.ects;
-      if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq || newEcts !== r.ects) {
-        upd.run(newColor, newOffer, newQsq, newEcts, r.id);
+      const newTags = meta ? meta.tags : r.tags;
+      if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq || newEcts !== r.ects || newTags !== r.tags) {
+        upd.run(newColor, newOffer, newQsq, newEcts, newTags, r.id);
         fixed++;
       }
     }
@@ -153,7 +156,7 @@ export function exportProgram() {
   const p = currentProgram();
   const { template, title, ...meta } = p;
   const courses = db
-    .prepare("SELECT name, code, module_group, roadmap_sem, offer, ects, qsq FROM courses WHERE source = 'roadmap' ORDER BY roadmap_sem IS NULL, roadmap_sem, name")
+    .prepare("SELECT name, code, module_group, roadmap_sem, offer, ects, tags FROM courses WHERE source = 'roadmap' ORDER BY roadmap_sem IS NULL, roadmap_sem, name")
     .all()
     .map((c) => ({
       name: c.name,
@@ -162,7 +165,7 @@ export function exportProgram() {
       sem: c.roadmap_sem ?? null,
       ...(c.offer ? { offer: c.offer } : {}),
       ects: c.ects,
-      ...(c.qsq ? { qsq: true } : {}),
+      ...(parseTags(c.tags).length ? { tags: parseTags(c.tags) } : {}),
     }));
   return { format: FILE_FORMAT, version: 1, title: title || p.program, ...meta, courses };
 }
@@ -214,7 +217,7 @@ export function programFromFile(file) {
       sem: Number.isInteger(Number(c.sem)) && Number(c.sem) > 0 ? Number(c.sem) : null,
       offer,
       ...(num(c.ects) ? { ects: num(c.ects) } : {}),
-      ...(c.qsq ? { qsq: true } : {}),
+      ...(courseTags(c).length ? { tags: courseTags(c) } : {}),
     });
   }
   const template = {

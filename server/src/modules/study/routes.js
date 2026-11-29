@@ -5,6 +5,7 @@ import {
   initStudyProgram, currentProgram, applyTemplate, saveProgram, getProgram, blankProgram,
   getSetup, setSetup, exportProgram, programFromFile, SETUP_LEVELS,
 } from './program.js';
+import { parseTags, cleanTags, tagColumns, union } from './tags.js';
 import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
 
@@ -12,6 +13,12 @@ import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
 initStudyProgram();
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
+/** A course row as the API returns it (tags parsed). */
+function courseRow(id) {
+  const r = db.prepare('SELECT * FROM courses WHERE id = ?').get(id);
+  if (r) r.tags = parseTags(r.tags);
+  return r;
+}
 // Credits of a course: a calendar course linked to a study-plan module has
 // that module's credits (e.g. 6 for the Projektarbeit), else its own, else the
 // program's default credits per course.
@@ -309,9 +316,11 @@ export default async function (app) {
     // happens on the first page load after a semester begins.
     activateCurrentSemester();
     const rows = db.prepare('SELECT * FROM courses ORDER BY id ASC').all();
+    for (const r of rows) r.tags = parseTags(r.tags);
     const byId = new Map(rows.map((r) => [r.id, r]));
-    // A calendar course inherits its module group + color + QSQ flag + offer
-    // from the linked plan course, unless set on it directly (manual wins).
+    // A calendar course inherits its module group + color + offer from the
+    // linked plan course unless set on it directly (manual wins), and gets the
+    // plan course's tags in addition to its own.
     for (const r of rows) {
       const linked = r.roadmap_course_id ? byId.get(r.roadmap_course_id) : null;
       if (linked) {
@@ -320,6 +329,7 @@ export default async function (app) {
           r.color = linked.color;
         }
         if (!r.qsq) r.qsq = linked.qsq;
+        r.tags = union(r.tags, linked.tags);
         if (!r.offer) r.offer = linked.offer;
       }
     }
@@ -553,7 +563,7 @@ export default async function (app) {
         Number.isInteger(req.body?.roadmap_sem) ? req.body.roadmap_sem : null,
         Number(req.body?.ects) > 0 ? Number(req.body.ects) : defaultCredits()
       );
-    return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
+    return courseRow(r.lastInsertRowid);
   });
 
   // Add a study-plan (catalog) course to the schedule for a semester. Creates a
@@ -569,23 +579,24 @@ export default async function (app) {
     const inSem = db
       .prepare("SELECT * FROM courses WHERE source = 'calendar' AND semester = ? AND (roadmap_course_id = ? OR name = ?)")
       .get(semester, courseId, plan.name);
-    if (inSem) return inSem;
+    if (inSem) return courseRow(inSem.id);
     const parked = db
       .prepare(
         "SELECT * FROM courses WHERE source = 'calendar' AND (semester IS NULL OR semester = '') AND (roadmap_course_id = ? OR name = ?)"
       )
       .get(courseId, plan.name);
     if (parked) {
-      db.prepare('UPDATE courses SET semester = ?, semester_manual = 1, qsq = ?, offer = ? WHERE id = ?')
-        .run(semester, parked.qsq ? 1 : (plan.qsq ? 1 : 0), parked.offer || plan.offer || '', parked.id);
-      return db.prepare('SELECT * FROM courses WHERE id = ?').get(parked.id);
+      const tc = tagColumns(union(parseTags(parked.tags), parseTags(plan.tags)));
+      db.prepare('UPDATE courses SET semester = ?, semester_manual = 1, qsq = ?, tags = ?, offer = ? WHERE id = ?')
+        .run(semester, tc.qsq, tc.tags, parked.offer || plan.offer || '', parked.id);
+      return courseRow(parked.id);
     }
     const r = db
       .prepare(
-        "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual, qsq, offer) VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 1, ?, ?)"
+        "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual, qsq, tags, offer) VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 1, ?, ?, ?)"
       )
-      .run(plan.name, plan.code || '', semester, plan.color || '#64748b', plan.module_group || '', courseId, plan.qsq ? 1 : 0, plan.offer || '');
-    return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
+      .run(plan.name, plan.code || '', semester, plan.color || '#64748b', plan.module_group || '', courseId, plan.qsq ? 1 : 0, plan.tags || '[]', plan.offer || '');
+    return courseRow(r.lastInsertRowid);
   });
 
   app.patch('/api/study/courses/:id', (req, reply) => {
@@ -611,6 +622,7 @@ export default async function (app) {
       // Clearing the group also unlinks the course so it stops inheriting one.
       if (!fields.module_group) fields.roadmap_course_id = null;
     }
+    if ('tags' in body) Object.assign(fields, tagColumns(body.tags));
     if ('roadmap_sem' in body) fields.roadmap_sem = Number.isInteger(body.roadmap_sem) ? body.roadmap_sem : null;
     if ('roadmap_course_id' in body)
       fields.roadmap_course_id = body.roadmap_course_id ? Number(body.roadmap_course_id) : null;
@@ -628,7 +640,7 @@ export default async function (app) {
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
-    return db.prepare('SELECT * FROM courses WHERE id = ?').get(id);
+    return courseRow(id);
   });
 
   app.delete('/api/study/courses/:id', (req, reply) => {

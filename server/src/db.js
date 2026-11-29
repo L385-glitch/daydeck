@@ -257,6 +257,12 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('ects')) db.exec('ALTER TABLE courses ADD COLUMN ects INTEGER NOT NULL DEFAULT 3');
   // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
   if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
+  // Tags (JSON array) replace the QSQ flag; the qsq column stays, kept in sync
+  // with the "QSQ Digitalisierung" tag (older images still read it).
+  if (!cols.has('tags')) {
+    db.exec("ALTER TABLE courses ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
+    db.prepare(`UPDATE courses SET tags = ? WHERE qsq = 1`).run(JSON.stringify(['QSQ Digitalisierung']));
+  }
 }
 
 // Migration: tasks — repeat frequency (daily/weekly/monthly); completing rolls the due date forward

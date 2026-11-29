@@ -11,7 +11,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Tasks** | Priority + due-date to-do list with one-tap completion |
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
-| **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, per-course grades (1–6) with running average, open-item summary |
+| **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
@@ -139,6 +139,21 @@ http://<truenas-tailscale-30-ip>:3000
 ```
 
 You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and access control).
+
+## Study setup
+
+The first time you open **Study** it asks how you want to use it:
+
+1. **Just track my courses** — add courses by hand or import them from a calendar; tasks, exams and grades work.
+2. **Set up my degree** — program name, total credits, semesters, term system (HS/FS, WS/SS, Fall/Spring) and
+   grading scale (Swiss 1–6, German 1–5, percent, GPA). Adds credit progress and a semester planner.
+3. **Import a program file** — a full study plan with module groups and requirements, from a built-in template
+   or a `.json` file. **Study settings → Export program file** writes one, so classmates can share a plan.
+   *Tip:* Claude can turn a study-plan PDF into this format (see the export of a template for the shape).
+
+Courses can carry **tags**; a course counts toward a module group whose name (or `tag`) matches one of its tags,
+which covers minors, language requirements or "≥ 5 courses tagged X" (a group with `"unit": "modules"`).
+Switching levels never deletes anything.
 
 ## Calendar setup (multiple calendars)
 
