@@ -1,0 +1,203 @@
+# Daydeck Roadmap
+
+Status: planning (as of 2026-11-29). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+
+**Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
+(Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
+production instance that runs on Luca's TrueNAS.
+
+**Order:** Phase 0 → 1 → 2 → 3. Modules come before packaging (otherwise friends get Luca's degree,
+work contract and every section switched on). Desktop comes before Quest (gets the app to friends
+sooner; Quest is the part most likely to grow).
+
+---
+
+## Ground rules (apply to every phase)
+
+The production instance runs on TrueNAS (`truenas.yaml`, data in `/mnt/pool1/Apps/daydeck/data`).
+Nothing in this roadmap may break it.
+
+- **Migrations are additive only.** Add tables/columns, never drop or rename destructively. All
+  migrations stay idempotent (the existing `db.js` pattern). This also keeps rollback possible: an
+  older image still runs on a newer DB.
+- **Small, deployable PRs.** Each PR either changes nothing visible or adds one clearly-scoped thing.
+- **Test against a copy of the real DB** before deploying: copy `app.db` from the NAS and run the new
+  build with `DATA_DIR` pointing at the copy.
+- **Back up `app.db` before each update.** Rollback = put the previous image tag back in `truenas.yaml`.
+- Existing installs must look identical after an update unless the PR's purpose is a visible change.
+
+---
+
+## Phase 0 — Cleanup (≈ 1 evening)
+
+Prepares the repo to go public and to be released properly.
+
+- [ ] Replace personal values with placeholders (they are visible in git history anyway, but should
+      not be the defaults):
+  - Tailscale IP `100.99.134.99` in `docker-compose.yml`, `truenas.yaml`, `README.md`,
+    `client/src/pages/Settings.svelte` (placeholder) → `<truenas-tailscale-ip>`
+  - Weather default `WEATHER_LAT=47.5167` / `WEATHER_LON=7.6500` (compose files, README,
+    fallback in `server/src/routes/weather.js`)
+  - `KALTRACK_USER=Luca` default, `ssh luca@…` in README
+- [ ] `HOST` default stays `0.0.0.0` for Docker; desktop builds will set `127.0.0.1` (the app has
+      no login since `auth.js` was removed).
+- [ ] Versioning: semver tags `v1.x.y`; images tagged with the version (and `latest`).
+- [ ] `release.yml`: on tag push, build the Docker image (desktop jobs are added in Phase 2).
+      `truenas.yaml` pins a version tag instead of a commit hash.
+- [ ] Repo can then be made public (audit done 2026-11-13: no secrets in any commit; only the
+      personal details above).
+
+---
+
+## Phase 1 — Modules (≈ 1 week of evenings) — the foundation
+
+### Decision: the "middle path"
+
+Considered: (a) only hiding tabs in the frontend — leaky, backend keeps polling/notifying for hidden
+sections; (b) truly separate backend packages per module — overkill for a single-user app, combinatorial
+builds/tests, and raises "what happens to the data" on removal.
+
+**Chosen:** the backend is *structured* as real modules, but **all modules are always installed and
+all their migrations always run**. "Enabled" only controls tab, Today widgets, API routes and
+background jobs/notifications. It never creates or deletes data. Disabling and re-enabling a module
+restores all its data.
+
+### Module sets
+
+| Module | Type | Default |
+|---|---|---|
+| Today | core (the shell) | always on |
+| Calendar | core | always on |
+| Tasks | core | always on |
+| Routines | core | always on |
+| Study | core | always on |
+| Work | optional | off for new installs |
+| Health (KalTrack) | optional | off for new installs |
+| Notes | optional | off for new installs |
+| Quests (Phase 3) | optional | off for new installs |
+
+### Structure
+
+```
+server/src/modules/<id>/index.js  → { id, core, routes, migrations, jobs, notifications }
+client/src/modules/<id>/index.js  → { nav tab, Today widgets, settings panel }
+```
+
+- Disabled module → no tab, no widgets, routes return 404, jobs and notifications off.
+- Cross-module links go through explicit hooks:
+  - Notifications (`server/src/notify.js`): each module *provides* its due items; disabled modules
+    provide nothing.
+  - Today widgets come from enabled modules (`client/src/lib/widgets.js` today is one hard-wired list).
+  - Study → CalDAV sync (`server/src/studysync.js`) depends on Calendar; both core, fine.
+- Known gotchas:
+  - `server/src/routes/index.js` registers everything in one list and its destructured variable
+    names don't match the imports (harmless now, confusing when splitting).
+  - `client/src/lib/nav.js` `loadNavOrder()` resets the saved tab order whenever the number of tabs
+    changes. With toggles it must tolerate missing/extra ids.
+  - Background pollers started in `server/src/index.js` (`startPoller`, `startNotifyPoller`) and
+    KalTrack polling must respect the enabled state.
+
+### Migration of existing installs
+
+On first start, if the `enabled_modules` setting is missing **and the DB already has data**, enable
+every module that exists → the NAS looks unchanged. Only fresh installs start with core only.
+
+### PR plan
+
+1. [ ] **PR 1 — pure refactor:** move code into module folders, everything still enabled, no visible
+       change. Deploy to NAS and verify it is identical.
+2. [ ] **PR 2 — toggles:** `enabled_modules` setting + migration rule above, toggles in Settings,
+       first-launch "pick what you want" screen.
+3. [ ] **PR 3 — defaults:** fresh installs default to core only.
+
+### Generalize personal assumptions inside modules
+
+**Study** (today driven by `server/src/data/roadmap.js`, re-applied on every start in `db.js`):
+three setup levels, chosen on first open, upgradable later without losing data:
+1. *Just track my courses* (default, zero setup): courses added by hand or imported from calendar;
+   tasks/exams/grades work; no planner, no requirements.
+2. *Set up my degree* (one short form, all defaulted): program name, total credits (180), semesters (6),
+   term system (HS/FS, Winter/Summer, Fall/Spring, …), grading scale (Swiss 1–6 best=6, German 1–5
+   best=1, percent, GPA). Enables credits progress, grade average, planner with free slots.
+3. *Import a program file*: full module groups + minimum credits as JSON. Luca's FHNW
+   Umwelttechnologie plan becomes the first template. Export/import so classmates share one file.
+   (Tip for README: Claude can turn a study-plan PDF into this JSON.)
+
+Underneath:
+- [ ] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
+      only on request (no more re-sync on every start).
+- [ ] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
+      language requirements, seminars).
+- [ ] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
+- [ ] Luca's existing data migrates automatically into the FHNW template — no visible change.
+
+**Work** (`server/src/routes/work.js`): contract is hardcoded — `DEFAULT_HOURS_PER_DAY = 8.4`,
+`DEFAULT_DAYS_PER_WEEK = 2`, `LEDGER_START_WEEK = '2026-W40'`, `LEDGER_START_MONTH = '2026-10'`.
+- [ ] Make these settings (keep current values as Luca's migrated settings).
+
+**Other:** weather location as a Settings field (not only env vars); KalTrack/ntfy hidden unless
+configured; friendly first-launch screen ("Add your calendar", "Set your city for weather"), all optional.
+
+---
+
+## Phase 2 — Desktop apps (≈ 2–3 days)
+
+macOS and Windows, **no Apple Developer account / no paid signing**.
+
+- [ ] **Electron shell** (`desktop/`): main process starts the existing Fastify server on
+      `127.0.0.1` with a random free port, opens a window on it. `DATA_DIR` = OS app-data folder
+      (`~/Library/Application Support/Daydeck`, `%APPDATA%\Daydeck`). Quitting stops the server.
+- [ ] `better-sqlite3` rebuilt for Electron (`electron-builder install-app-deps`).
+- [ ] **macOS:** arm64 build (all M1+ MacBooks; add Intel/universal only if needed). **Ad-hoc signed**
+      (`codesign -s -`) — Apple Silicon won't run fully unsigned arm64 code. `.dmg` with
+      drag-to-Applications window.
+- [ ] **Windows:** NSIS `.exe` installer, unsigned.
+- [ ] **Self-updater:** Electron's built-in updater needs a signed Mac app, so build a small custom one:
+      check GitHub Releases, download in the background, "Restart to update?". Files downloaded by the
+      app itself don't get the quarantine flag, so updates skip the Gatekeeper prompt.
+- [ ] Optional: native OS notifications instead of ntfy for desktop users.
+- [ ] Add mac + windows jobs to `release.yml`.
+
+**Friend install flow (document in README with screenshots / a short video):**
+- macOS: direct link `…/releases/latest/download/Daydeck.dmg` → drag to Applications → open → "Done"
+  on the warning → System Settings → Privacy & Security → **Open Anyway** → Open. Once only.
+  Fallback if "damaged": `xattr -dr com.apple.quarantine /Applications/Daydeck.app` (not for non-techy friends).
+- Windows: SmartScreen "Windows protected your PC" → **More info → Run anyway**. Once only.
+- Best for non-techy friends: do the first install with them in person.
+
+---
+
+## Phase 3 — Quest features (open-ended)
+
+The `L385-glitch/quest` repo is a pixel-perfect clone of web.quest.app (design tokens copied 1:1, UI
+strings extracted from their bundle). **Keep that repo private and do not ship its design or text in
+Daydeck.** Reimplement the *ideas* in Daydeck's own design (it's React vs. Svelte, so a rewrite anyway).
+
+Daydeck already overlaps: Tasks ↔ quest tasks, Work ↔ time entries + weekly target. So this is
+"extend Tasks/Work + add a Quests module", not a bolt-on:
+
+- [ ] Quests: goals that group tasks
+- [ ] Focus timer
+- [ ] Plan view + weekly review
+- [ ] Importer for Luca's existing `quest.db`
+
+---
+
+## Repo & release layout
+
+One repo, one version, one release — no separate repos or branches per platform.
+
+```
+daydeck/
+├── server/          shared backend
+├── client/          shared frontend
+├── desktop/         Electron shell + electron-builder config (Phase 2)
+├── Dockerfile
+└── .github/workflows/
+    ├── check.yml    tests on branches/PRs (exists)
+    ├── docker.yml   image on push to main (exists; replaced/complemented by release.yml)
+    └── release.yml  on tag vX.Y.Z → Docker (GHCR) + .dmg + .exe → one GitHub Release
+```
+
+Platform differences are config, not code: Docker = `0.0.0.0` + `/data`; desktop = `127.0.0.1` +
+app-data folder.
