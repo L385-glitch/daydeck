@@ -19,7 +19,10 @@
     onRemove,
     onGroup,
     onGrade,
+    onTags = null,
     onUnassignSemester = null,
+    // Grading scale of the study program (FHNW: 1–6, 6 best).
+    grading = { min: 1, max: 6, higherIsBetter: true },
   } = $props();
 
   const KINDS = [
@@ -76,16 +79,16 @@
         <input
           id="grade-{course.id}"
           type="number"
-          min="1"
-          max="6"
-          step="0.5"
+          min={grading.min}
+          max={grading.max}
+          step={grading.max > 10 ? 1 : 0.5}
           class="input !py-1 text-xs w-20"
           value={course.grade ?? ''}
           placeholder="–"
-          aria-label="Grade (1–6)"
+          aria-label="Grade ({grading.min}–{grading.max})"
           onchange={(e) => onGrade(e.target.value)}
         />
-        <span class="text-[11px] text-zinc-600">1–6 · 6 = best</span>
+        <span class="text-[11px] text-zinc-600">{grading.min}–{grading.max} · {grading.higherIsBetter ? grading.max : grading.min} = best</span>
       </div>
       {#if groups}
         <div class="flex items-center gap-2 px-4 pt-2.5">
@@ -103,6 +106,29 @@
               <option value={g.name}>{g.name}</option>
             {/each}
           </select>
+        </div>
+      {/if}
+      {#if onTags}
+        <div class="flex flex-wrap items-center gap-1.5 px-4 pt-2.5">
+          <span class="text-xs text-zinc-500 shrink-0 mr-1">Tags</span>
+          {#each course.tags || [] as tag (tag)}
+            <span class="chip ring-zinc-700 text-zinc-300 bg-zinc-800/60">
+              {tag}
+              <button type="button" class="text-zinc-500 hover:text-zinc-200" aria-label="Remove tag {tag}" onclick={() => onTags((course.tags || []).filter((t) => t !== tag))}>×</button>
+            </span>
+          {/each}
+          <input
+            class="input !py-0.5 !px-2 text-xs w-28"
+            placeholder="Add tag"
+            aria-label="Add a tag to {course.name}"
+            onkeydown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ',') return;
+              e.preventDefault();
+              const v = e.currentTarget.value.trim();
+              if (v) onTags([...(course.tags || []), v]);
+              e.currentTarget.value = '';
+            }}
+          />
         </div>
       {/if}
       <div class="divide-y divide-zinc-800/50">

@@ -18,7 +18,7 @@ const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase
 await (await imp('modules/study/routes.js')).default(app);
 async function call(method, url, { body, params = {}, query = {} } = {}) {
   let code = 200;
-  const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }) };
+  const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }), header: () => reply };
   return routes[`${method} ${url}`]({ body, params, query }, reply);
 }
 
@@ -66,5 +66,130 @@ await t('grade average is ECTS-weighted and counts a graded module once', async 
   const s = await call('GET', '/api/study/summary');
   assert.equal(s.gradedCount, 2);
   assert.equal(s.gradeAvg, Math.round(((5.5 * 6 + 4.0 * 3) / 9) * 100) / 100); // 5.0
+});
+console.log('program (in the DB, template applied once)');
+const prog = await imp('modules/study/program.js');
+const { getTemplate, FHNW_TEMPLATE_ID } = await imp('data/templates/index.js');
+const fhnw = getTemplate(FHNW_TEMPLATE_ID);
+const planCount = () => db.prepare("SELECT COUNT(*) n FROM courses WHERE source = 'roadmap'").get().n;
+await t('the FHNW template was applied: program stored, plan courses seeded', async () => {
+  const p = prog.getProgram();
+  assert.equal(p.template, FHNW_TEMPLATE_ID);
+  assert.equal(p.program, fhnw.program);
+  assert.equal(p.groups.length, fhnw.groups.length);
+  assert.ok(!('courses' in p), 'course list lives in the courses table, not in the setting');
+  assert.ok(planCount() >= fhnw.courses.length);
+  const r = await call('GET', '/api/study/roadmap');
+  assert.equal(r.program, fhnw.program);
+  assert.deepEqual(r.plannerSemesters, fhnw.plannerSemesters);
+});
+await t('later starts leave the DB alone (no more per-start resync)', async () => {
+  const first = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' ORDER BY id LIMIT 1").get().id;
+  db.prepare("UPDATE courses SET color = '#123456' WHERE id = ?").run(first);
+  const n = planCount();
+  prog.initStudyProgram(); // what a restart does
+  assert.equal(db.prepare('SELECT color FROM courses WHERE id = ?').get(first).color, '#123456');
+  assert.equal(planCount(), n);
+});
+await t('the stored program is what the routes use (editable in the DB)', async () => {
+  const p = prog.getProgram();
+  prog.saveProgram({ ...p, program: 'Renamed program' });
+  assert.equal((await call('GET', '/api/study/roadmap')).program, 'Renamed program');
+  prog.saveProgram(p);
+});
+await t('apply-template on request re-syncs and re-adds, keeping user data', async () => {
+  const first = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' ORDER BY id LIMIT 1").get().id;
+  const gone = { name: fhnw.courses.at(-1).name };
+  db.prepare("DELETE FROM courses WHERE source = 'roadmap' AND lower(name) = lower(?)").run(gone.name);
+  const r = await call('POST', '/api/study/program/apply-template', { body: { template: FHNW_TEMPLATE_ID } });
+  assert.equal(r.ok, true);
+  assert.equal(r.added, 1);
+  assert.ok(r.fixed >= 1);
+  assert.notEqual(db.prepare('SELECT color FROM courses WHERE id = ?').get(first).color, '#123456');
+  assert.ok(db.prepare("SELECT 1 FROM courses WHERE source = 'roadmap' AND name = ?").get(gone.name));
+  assert.ok(db.prepare("SELECT 1 FROM courses WHERE name = 'Analysis 2'").get(), 'own courses untouched');
+  assert.equal((await call('POST', '/api/study/program/apply-template', { body: { template: 'nope' } })).__code, 400);
+});
+await t('GET /api/study/program lists the templates', async () => {
+  const r = await call('GET', '/api/study/program');
+  assert.equal(r.program.template, FHNW_TEMPLATE_ID);
+  assert.ok(r.templates.some((x) => x.id === FHNW_TEMPLATE_ID && x.courses === fhnw.courses.length));
+});
+console.log('scheme (terms, grading, credits)');
+await t('existing program without scheme fields counts like FHNW', async () => {
+  const p = prog.getProgram();
+  const { terms, grading, creditUnit, defaultCredits, ...rest } = p;
+  prog.saveProgram(rest); // what PR-B installs have stored
+  const r = await call('GET', '/api/study/roadmap');
+  assert.equal(r.scheme.terms.id, 'hs-fs');
+  assert.equal(r.scheme.grading.id, 'ch');
+  assert.equal(r.scheme.creditUnit, 'ECTS');
+  assert.equal(r.scheme.defaultCredits, 3);
+  prog.saveProgram(p);
+});
+await t('grading scale decides the valid grade range', async () => {
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Scale test', 'calendar', 'active')").run().lastInsertRowid);
+  assert.equal((await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { grade: 85 } })).__code, 400);
+  await call('PATCH', '/api/study/program', { body: { grading: 'percent' } });
+  const ok = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { grade: 85 } });
+  assert.notEqual(ok.__code, 400);
+  assert.equal(db.prepare('SELECT grade FROM courses WHERE id = ?').get(id).grade, 85);
+  await call('PATCH', '/api/study/program', { body: { grading: 'ch' } });
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('default credits apply to new courses', async () => {
+  await call('PATCH', '/api/study/program', { body: { defaultCredits: 5 } });
+  const c = await call('POST', '/api/study/courses', { body: { name: 'Five credit course' } });
+  assert.equal(db.prepare('SELECT ects FROM courses WHERE id = ?').get(c.id ?? c.lastInsertRowid ?? db.prepare("SELECT id FROM courses WHERE name = 'Five credit course'").get().id).ects, 5);
+  await call('PATCH', '/api/study/program', { body: { defaultCredits: 3 } });
+});
+await t('term system decides the current term label', async () => {
+  await call('PATCH', '/api/study/program', { body: { terms: 'ws-ss' } });
+  assert.match((await call('GET', '/api/study/summary')).currentSemester, /^(WS \d\d\/\d\d|SS \d\d)$/);
+  await call('PATCH', '/api/study/program', { body: { terms: 'hs-fs' } });
+  assert.match((await call('GET', '/api/study/summary')).currentSemester, /^(HS|FS) \d\d$/);
+});
+await t('program edits are validated', async () => {
+  for (const body of [{ terms: 'quarters' }, { grading: 'abc' }, { creditUnit: ' ' }, { defaultCredits: 0 }, { ectsRequired: -1 }, { program: '' }]) {
+    assert.equal((await call('PATCH', '/api/study/program', { body })).__code, 400, JSON.stringify(body));
+  }
+  const r = await call('PATCH', '/api/study/program', { body: { creditUnit: 'CP', ectsRequired: 210 } });
+  assert.equal(r.scheme.creditUnit, 'CP');
+  assert.equal(r.program.ectsRequired, 210);
+  await call('PATCH', '/api/study/program', { body: { creditUnit: 'ECTS', ectsRequired: 180 } });
+});
+console.log('tags (replace the QSQ flag)');
+await t('QSQ plan modules carry the tag, the qsq column stays in sync', async () => {
+  const r = db.prepare("SELECT tags, qsq FROM courses WHERE source = 'roadmap' AND name = 'Artificial Intelligence'").get();
+  assert.deepEqual(JSON.parse(r.tags), ['QSQ Digitalisierung']);
+  assert.equal(r.qsq, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM courses WHERE source = 'roadmap' AND qsq = 1 AND tags NOT LIKE '%QSQ Digitalisierung%'").get().n, 0);
+});
+await t('tags can be edited; the legacy flag follows the QSQ tag', async () => {
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Tag test', 'calendar', 'active')").run().lastInsertRowid);
+  let r = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { tags: [' Minor ', 'minor', 'QSQ Digitalisierung', ''] } });
+  assert.deepEqual(r.tags, ['Minor', 'QSQ Digitalisierung']);
+  assert.equal(db.prepare('SELECT qsq FROM courses WHERE id = ?').get(id).qsq, 1);
+  r = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { tags: 'Seminar, Language' } });
+  assert.deepEqual(r.tags, ['Seminar', 'Language']);
+  assert.equal(db.prepare('SELECT qsq FROM courses WHERE id = ?').get(id).qsq, 0);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('a linked calendar course shows its plan course tags too', async () => {
+  const plan = db.prepare("SELECT id, name FROM courses WHERE source = 'roadmap' AND name = 'Artificial Intelligence'").get();
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status, roadmap_course_id, tags) VALUES (?, 'calendar', 'active', ?, '[\"Own\"]')").run(plan.name, plan.id).lastInsertRowid);
+  const rows = await call('GET', '/api/study/courses');
+  const mine = rows.find((c) => c.id === id);
+  assert.deepEqual(mine.tags, ['Own', 'QSQ Digitalisierung']);
+  assert.ok(rows.every((c) => Array.isArray(c.tags)), 'tags are arrays in the API');
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('program files carry tags (and old qsq flags become the tag)', async () => {
+  const { programFromFile, exportProgram } = await imp('modules/study/program.js');
+  const out = exportProgram();
+  assert.deepEqual(out.courses.find((c) => c.name === 'Artificial Intelligence').tags, ['QSQ Digitalisierung']);
+  const { template } = programFromFile({ program: 'P', courses: [{ name: 'A', tags: ['Minor X'] }, { name: 'B', qsq: true }] });
+  assert.deepEqual(template.courses[0].tags, ['Minor X']);
+  assert.deepEqual(template.courses[1].tags, ['QSQ Digitalisierung']);
 });
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

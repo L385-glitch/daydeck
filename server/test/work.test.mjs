@@ -139,4 +139,51 @@ await t('a running block is never pruned, even when old', async () => {
   assert.equal(db.prepare('SELECT COUNT(*) n FROM work_blocks').get().n, 1);
   clear();
 });
+console.log('ledger start (existing install)');
+await t('existing install keeps the old contract: 2026-W40 / 2026-10, 8.4 h × 2', async () => {
+  const st = await call('GET', '/api/work/settings');
+  assert.equal(st.ledger_start_week, '2026-W40');
+  assert.equal(st.ledger_start_monday, '2026-09-28');
+  assert.equal(st.ledger_start_month, '2026-10');
+  assert.equal(st.hours_per_day, 8.4);
+  assert.equal(st.days_per_week, 2);
+  assert.equal((await call('GET', '/api/work/adjustments')).ledger_start_month, '2026-10');
+});
+await t('moving the start later hides weeks; moving it back restores them', async () => {
+  clear();
+  const today = zurichDay(Date.now());
+  const sinceMon = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const lastMon = zurichDay(Date.parse(`${today}T12:00:00Z`) - (sinceMon + 7) * 864e5);
+  block(lastMon, Date.parse(`${lastMon}T07:00:00Z`), Date.parse(`${lastMon}T17:00:00Z`)); // 10 h
+  const before = (await call('GET', '/api/work')).weekly;
+  assert.ok(before.weeks.some((k) => !k.current && k.logged_hours === 10));
+  const balance = before.weeks_balance_hours;
+
+  const r = await call('PATCH', '/api/work/settings', { ledger_start: today });
+  assert.equal(r.__code, 200);
+  const later = (await call('GET', '/api/work')).weekly;
+  assert.equal(later.ledger_start_week, later.current_week);
+  assert.equal(later.weeks.length, 1, 'only the current week is listed');
+  assert.equal(later.weeks_balance_hours, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM work_week_nets').get().n, 1, 'snapshot kept while hidden');
+
+  await call('PATCH', '/api/work/settings', { ledger_start: '2026-W40' });
+  const back = (await call('GET', '/api/work')).weekly;
+  assert.equal(back.weeks_balance_hours, balance);
+  clear();
+});
+await t('ledger start: week keys and dates accepted, junk and future rejected', async () => {
+  assert.equal((await call('PATCH', '/api/work/settings', { ledger_start: '2026-10-01' })).ledger_start_week, '2026-W40');
+  assert.equal((await call('PATCH', '/api/work/settings', { ledger_start: 'soon' })).__code, 400);
+  assert.equal((await call('PATCH', '/api/work/settings', { ledger_start: '2099-01-01' })).__code, 400);
+  assert.equal((await call('GET', '/api/work/settings')).ledger_start_week, '2026-W40');
+});
+await t('adjustments follow the start month', async () => {
+  assert.equal((await call('PUT', '/api/work/adjustments', { month: '2026-09', hours: 2 })).__code, 400);
+  await call('PATCH', '/api/work/settings', { ledger_start: '2026-W36' }); // Thu 2026-09-03
+  assert.equal((await call('GET', '/api/work/adjustments')).ledger_start_month, '2026-09');
+  assert.equal((await call('PUT', '/api/work/adjustments', { month: '2026-09', hours: 2 })).__code, 200);
+  await call('PUT', '/api/work/adjustments', { month: '2026-09', hours: 0 });
+  await call('PATCH', '/api/work/settings', { ledger_start: '2026-W40' });
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

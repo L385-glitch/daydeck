@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: planning (as of 2026-11-29). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1 module PRs done (PR 1+2 shipped in v1.1.0, PR 3 in the next release; 2026-11-29). Next: generalize personal assumptions inside modules. Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
@@ -107,11 +107,11 @@ every module that exists → the NAS looks unchanged. Only fresh installs start 
 
 ### PR plan
 
-1. [ ] **PR 1 — pure refactor:** move code into module folders, everything still enabled, no visible
+1. [x] **PR 1 — pure refactor:** move code into module folders, everything still enabled, no visible
        change. Deploy to NAS and verify it is identical.
-2. [ ] **PR 2 — toggles:** `enabled_modules` setting + migration rule above, toggles in Settings,
+2. [x] **PR 2 — toggles:** `enabled_modules` setting + migration rule above, toggles in Settings,
        first-launch "pick what you want" screen.
-3. [ ] **PR 3 — defaults:** fresh installs default to core only.
+3. [x] **PR 3 — defaults:** fresh installs default to core only.
 
 ### Generalize personal assumptions inside modules
 
@@ -127,19 +127,29 @@ three setup levels, chosen on first open, upgradable later without losing data:
    (Tip for README: Claude can turn a study-plan PDF into this JSON.)
 
 Underneath:
-- [ ] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
-      only on request (no more re-sync on every start).
-- [ ] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
-      language requirements, seminars).
-- [ ] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
-- [ ] Luca's existing data migrates automatically into the FHNW template — no visible change.
+- [x] The three setup levels above: chooser on first open (new installs seed no plan), "Change setup"
+      and "Export program file" in Study settings, import via the chooser.
+- [x] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
+      only on request (no more re-sync on every start). (`study_program` setting + `data/templates/`,
+      `POST /api/study/program/apply-template`.)
+- [x] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
+      language requirements, seminars). (A course counts toward a group named like one of its tags;
+      `qsq` column kept in sync with the "QSQ Digitalisierung" tag for rollback.)
+- [x] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
+      (Study → ⚙: term system HS/FS · WS/SS · Fall/Spring, grading scale Swiss/German/percent/GPA,
+      credit unit, default credits, total credits.)
+- [x] Luca's existing data migrates automatically into the FHNW template — no visible change.
 
 **Work** (`server/src/routes/work.js`): contract is hardcoded — `DEFAULT_HOURS_PER_DAY = 8.4`,
 `DEFAULT_DAYS_PER_WEEK = 2`, `LEDGER_START_WEEK = '2026-W40'`, `LEDGER_START_MONTH = '2026-10'`.
-- [ ] Make these settings (keep current values as Luca's migrated settings).
+- [x] Make these settings (keep current values as Luca's migrated settings). Ledger start is a
+      setting ("Counting starts" in Work settings; adjustments count from its month); new installs start
+      the week they're first started with an 8 h × 5 d default.
 
-**Other:** weather location as a Settings field (not only env vars); KalTrack/ntfy hidden unless
-configured; friendly first-launch screen ("Add your calendar", "Set your city for weather"), all optional.
+**Other:**
+- [x] Weather location as a Settings field (city search; wins over the env vars).
+- [x] KalTrack/ntfy collapsed to a "Set up" row unless configured.
+- [x] Friendly first-launch screen: step 2 "Set your city for weather" + "Add your calendar", all optional.
 
 ---
 

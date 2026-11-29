@@ -1,6 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
+  import { DEFAULT_SCHEME, termType, offerLabel as offerName, inGroup as countsToward } from '../lib/terms.js';
 
   // Study planner: 8 semesters x 10 slots, Musterstudienplan style. Modules come
   // from the study-plan catalog (roadmap courses); the grid is stored server-side
@@ -10,10 +11,12 @@
     groups = [],
     semesters = {},
     ectsRequired = 180,
+    scheme = DEFAULT_SCHEME,
     onBack,
   } = $props();
 
-  const SEMS = 8;
+  // One row per planner semester of the program (8 for the FHNW plan).
+  const SEMS = $derived(Object.keys(semesters).length || 8);
   const SLOTS = 10;
 
   let placed = $state({}); // "sem:slot" -> course id
@@ -73,18 +76,20 @@
 
   const key = (sem, slot) => `${sem}:${slot}`;
   const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
-  // 6-ECTS modules occupy two adjacent planner slots (one wide tile).
-  const spanOf = (c) => (c && c.ects === 6 ? 2 : 1);
-  const ectsOf = (c) => c.ects || 3;
+  const unit = $derived(scheme.creditUnit);
+  // Modules worth twice the default credits (6 ECTS with 3-credit modules)
+  // occupy two adjacent planner slots (one wide tile).
+  const spanOf = (c) => (c && c.ects === 2 * scheme.defaultCredits ? 2 : 1);
+  const ectsOf = (c) => c.ects || scheme.defaultCredits;
   const groupColor = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
   const colorOf = (c) => groupColor[c.module_group] || c.color || '#6366f1';
 
-  // Semester type of a planner row (HS 25 -> 'HS', FS 26 -> 'FS').
-  const semType = (sem) => ((semesters[sem] || '').trim().startsWith('HS') ? 'HS' : 'FS');
+  // Semester type of a planner row (HS 25 / WS 25/26 / Fall 25 -> 'HS', FS 26 / SS 26 / Spring 26 -> 'FS').
+  const semType = (sem) => termType(semesters[sem]) || 'FS';
   // A module may only be planned in a semester type it is actually offered in
   // (offer: 'HS' | 'FS' | 'BEIDE'; '' = unknown, e.g. calendar courses).
   const offerOk = (c, sem) => !c.offer || c.offer === 'BEIDE' || c.offer === semType(sem);
-  const offerLabel = (c) => (c.offer === 'BEIDE' ? 'HS·FS' : c.offer);
+  const offerLabel = (c) => offerName(scheme.terms, c.offer);
 
   let hint = $state('');
   let hintTimer = null;
@@ -210,7 +215,7 @@
     if (payload.from != null && fromKeys[0] === key(sem, slot)) return; // dropped back in place
     if (rejectOffer(cid, sem)) return;
     if (slot + span - 1 > SLOTS) {
-      showHint(`"${c.name}" is 6 ECTS and needs 2 slots — doesn't fit starting at slot ${slot}.`);
+      showHint(`"${c.name}" is ${c.ects} ${unit} and needs 2 slots — doesn't fit starting at slot ${slot}.`);
       return;
     }
     const targetKeys = Array.from({ length: span }, (_, i) => key(sem, slot + i));
@@ -283,11 +288,11 @@
 
   // Module-group fulfilment from the planner grid: 3 CP per module (same rule as
   // the rest of the study section); `unit: 'modules'` groups count modules.
-  // QSQ Digitalisierung has dual membership: modules flagged `qsq` count toward
-  // it in addition to their primary module group.
+  // Dual membership via tags: a module tagged like a group (e.g. QSQ
+  // Digitalisierung) counts toward it in addition to its primary module group.
   const groupStats = $derived.by(() => {
     const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
-    const inGroup = (c, g) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
+    const inGroup = (c, g) => countsToward(c, g);
     return groups.map((g) => {
       const members = placedCourses.filter((c) => inGroup(c, g));
       const n = members.length;
@@ -308,7 +313,7 @@
   </button>
   <h2 class="text-sm font-semibold text-zinc-200">Study-Planer</h2>
   <span class="text-[11px] text-zinc-500">
-    {placedIds.size} modules · {totalCp}/{ectsRequired} ECTS planned
+    {placedIds.size} modules · {totalCp}/{ectsRequired} {unit} planned
   </span>
   {#if saving}
     <span class="text-[11px] text-zinc-600">Saving…</span>
@@ -367,8 +372,8 @@
         onclick={() => tapPool(c)}
       >
         {c.name}
-        {#if c.ects === 6}
-          <span class="ml-1 text-[9px] font-semibold opacity-60">6 ECTS · 2 Slots</span>
+        {#if spanOf(c) === 2}
+          <span class="ml-1 text-[9px] font-semibold opacity-60">{c.ects} {unit} · 2 Slots</span>
         {/if}
         {#if c.offer}
           <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
@@ -394,7 +399,7 @@
     <div class="{activeCourse && !offerOk(activeCourse, sem) && 'opacity-40'}">
     <div class="flex items-center gap-2 mt-3 first:mt-0 mb-1.5 min-w-fit">
       <span class="text-xs font-semibold text-zinc-300">{sem}. Sem · {semesters[sem] || ''}</span>
-      <span class="text-[11px] text-zinc-600">{n}/10 · {semEcts(sem)} ECTS</span>
+      <span class="text-[11px] text-zinc-600">{n}/10 · {semEcts(sem)} {unit}</span>
     </div>
     <div class="grid gap-1.5 mb-1 min-w-fit" style="grid-template-columns: repeat({SLOTS}, minmax(92px, 1fr))">
       {#each Array(SLOTS) as _, sl (sl)}
@@ -410,7 +415,7 @@
             style="background: {colorOf(c)}; -webkit-touch-callout: none; grid-column: span {spanOf(c)}"
             data-slot-key={k}
             draggable="true"
-            title={c.name + (c.ects === 6 ? ' (6 ECTS, 2 slots)' : '')}
+            title={c.name + (spanOf(c) === 2 ? ` (${c.ects} ${unit}, 2 slots)` : '')}
             ondragstart={(e) => {
               e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }));
               dragCourseId = cid;
@@ -473,7 +478,7 @@
 <div class="card p-5 mt-5">
   <div class="flex items-baseline gap-2">
     <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
-    <span class="text-[11px] text-zinc-500">planned CP per group · {metCount}/{groupStats.length} fulfilled</span>
+    <span class="text-[11px] text-zinc-500">planned {unit} per group · {metCount}/{groupStats.length} fulfilled</span>
   </div>
   <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
     {#each groupStats as g (g.name)}
@@ -484,7 +489,7 @@
           <div
             class="h-full rounded-full"
             style="width: {Math.min(1, g.cp / g.req) * 100}%; background: {g.color}"
-            title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : 'CP'} required"
+            title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : unit} required"
           ></div>
         </div>
         <span class="text-[11px] tabular-nums shrink-0 w-10 text-right {g.met ? 'text-emerald-300' : 'text-zinc-400'}">

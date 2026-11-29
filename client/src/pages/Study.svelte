@@ -3,6 +3,9 @@
   import CourseCard from '../components/CourseCard.svelte';
   import StudyPlanner from '../components/StudyPlanner.svelte';
   import { api } from '../lib/api.js';
+  import { DEFAULT_SCHEME, termKey, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
+  import StudySettings from '../components/StudySettings.svelte';
+  import StudySetup from '../components/StudySetup.svelte';
   import { todayIso } from '../lib/util.js';
 
   const today = todayIso();
@@ -10,6 +13,16 @@
   let courses = $state([]);
   let items = $state([]);
   let roadmap = $state(null);
+  let settingsOpen = $state(false);
+  let changingSetup = $state(false);
+  // Setup level: 'track' | 'degree' | 'plan', null = not set up yet (chooser).
+  const level = $derived(!roadmap || roadmap.level === undefined ? 'plan' : roadmap.level); // undefined = answer cached by an older version
+  // How the program counts (terms, grading scale, credit unit, default credits).
+  const scheme = $derived(roadmap?.scheme || DEFAULT_SCHEME);
+  const unit = $derived(scheme.creditUnit);
+  const dc = $derived(scheme.defaultCredits);
+  const scale = $derived(scheme.grading);
+  const validGrade = (g) => !Number.isNaN(g) && g >= scale.min && g <= scale.max;
   let loading = $state(true);
   let syncing = $state(false);
   let syncInfo = $state(null);
@@ -108,6 +121,9 @@
     { id: 'planner', label: 'Planner' },
   ];
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
+  // Study-plan parts (All Courses, module groups) only show with a plan.
+  const showPlan = $derived(level !== 'track' && ((roadmap?.groups || []).length > 0 || roadmapCourses.length > 0));
+  const visibleTabs = $derived(TABS.filter((t) => t.id !== 'planner' || level !== 'track'));
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
 
@@ -130,14 +146,14 @@
     }
     return (roadmap?.groups || [])
       .map((g) => {
-        // QSQ Digitalisierung has dual membership: qsq-flagged modules count toward
-        // it in addition to their primary group.
-        const inGroup = (c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
+        // Dual membership via tags: a module tagged like a group (e.g. QSQ
+        // Digitalisierung) counts toward it in addition to its primary group.
+        const inGroup = (c) => countsToward(c, g);
         const plan = roadmapCourses.filter(inGroup);
         const planPassedList = plan.filter(
           (c) =>
             c.status === 'passed' ||
-            (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || (!!c.qsq && g.name === 'QSQ Digitalisierung')) && lc.status === 'passed')
+            (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || hasGroupTag(c, g)) && lc.status === 'passed')
         );
         // Calendar courses assigned to this group that are not folded into a linked
         // plan course of the same group (manual assignment or unlinked) count on
@@ -149,7 +165,7 @@
         const total = plan.length + own.length;
         // Credits count each module's real ECTS (e.g. 6 for the Projektarbeit);
         // groups measured in modules count modules.
-        const credits = (c) => (g.unit === 'modules' ? 1 : (c.ects ?? 3));
+        const credits = (c) => (g.unit === 'modules' ? 1 : (c.ects ?? dc));
         const passedCp = [...planPassedList, ...ownPassedList].reduce((sum, c) => sum + credits(c), 0);
         const req = g.required || [...plan, ...own].reduce((sum, c) => sum + credits(c), 0);
         return { ...g, total, req, passedCp };
@@ -159,13 +175,7 @@
 
   // Chronological sort key: FS yy (Feb–Jul) comes before HS yy (Aug–Jan), so
   // FS 26 < HS 26 < FS 27 < HS 27 < …
-  function semesterKey(semester) {
-    const s = String(semester || '').trim();
-    const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
-    if (!m) return s ? 99998 : 99999;
-    const year = +m[2] < 100 ? 2000 + Number(m[2]) : Number(m[2]);
-    return m[1].toUpperCase() === 'HS' ? year * 2 + 1 : year * 2;
-  }
+  const semesterKey = termKey;
 
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
   const bySemThenName = (a, b) => (a.roadmap_sem ?? 99) - (b.roadmap_sem ?? 99) || byName(a, b);
@@ -191,8 +201,8 @@
     }
     return [...map.values()].map((g) => {
       const passed = g.list.filter((c) => c.status === 'passed' && c.grade != null);
-      const w = passed.reduce((a, c) => a + (c.ects ?? 3), 0);
-      return { ...g, avg: w ? passed.reduce((a, c) => a + Number(c.grade) * (c.ects ?? 3), 0) / w : null };
+      const w = passed.reduce((a, c) => a + (c.ects ?? dc), 0);
+      return { ...g, avg: w ? passed.reduce((a, c) => a + Number(c.grade) * (c.ects ?? dc), 0) / w : null };
     });
   });
   // "My Courses": calendar courses grouped by semester, most recent first
@@ -217,7 +227,7 @@
     const out = [];
     for (const g of roadmap?.groups || []) {
       const list = myCourses
-        .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+        .filter((c) => countsToward(c, g))
         .sort(byName);
       if (list.length) out.push({ name: g.name, color: g.color, list });
     }
@@ -242,7 +252,7 @@
       .map((g) => ({
         ...g,
         list: roadmapCourses
-          .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+          .filter((c) => countsToward(c, g))
           .sort(bySemThenName),
       }))
       .filter((g) => g.list.length > 0)
@@ -300,24 +310,29 @@
     load();
   }
 
+  async function setCourseTags(c, tags) {
+    await api.patch(`/api/study/courses/${c.id}`, { tags });
+    load();
+  }
+
   async function setCourseGrade(c, value) {
     const grade = value === '' ? null : Number(value);
-    if (grade !== null && (Number.isNaN(grade) || grade < 1 || grade > 6)) return;
+    if (grade !== null && !validGrade(grade)) return;
     await api.patch(`/api/study/courses/${c.id}`, { grade });
     load();
   }
 
   // Grades tab: save the grade typed into a row. A grade on an active course
-  // also settles it (4 or better passes on the FHNW scale).
+  // also settles it (passed or failed by the program's grading scale).
   async function gradeFromList(c, input) {
     const raw = input.value.trim().replace(',', '.');
     const grade = raw === '' ? null : Number(raw);
-    if (grade !== null && (Number.isNaN(grade) || grade < 1 || grade > 6)) {
+    if (grade !== null && !validGrade(grade)) {
       input.value = c.grade ?? '';
       return;
     }
     const patch = { grade };
-    if (grade !== null && c.status === 'active') patch.status = grade >= 4 ? 'passed' : 'failed';
+    if (grade !== null && c.status === 'active') patch.status = passes(scale, grade) ? 'passed' : 'failed';
     await api.patch(`/api/study/courses/${c.id}`, patch);
     load();
   }
@@ -366,6 +381,8 @@
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
       onGrade: (v) => setCourseGrade(c, v),
+      onTags: (tags) => setCourseTags(c, tags),
+      grading: scale,
     };
   }
 </script>
@@ -374,7 +391,7 @@
   <header class="mb-5 flex flex-wrap items-center gap-3">
     <h1 class="mr-auto text-xl font-semibold text-zinc-100">Study</h1>
     <div class="order-last flex w-full rounded-lg bg-zinc-800/70 p-0.5 sm:order-none sm:w-auto" role="tablist" aria-label="Study view">
-      {#each TABS as t (t.id)}
+      {#each visibleTabs as t (t.id)}
         <button
           type="button"
           role="tab"
@@ -384,6 +401,9 @@
         >{t.label}</button>
       {/each}
     </div>
+    <button class="btn btn-ghost !p-1.5" onclick={() => (settingsOpen = true)} title="Study settings" aria-label="Study settings">
+      <Icon name="gear" cls="w-4 h-4" />
+    </button>
     <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title="Import new courses from your university calendar" aria-label="Sync courses">
       <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /><span class="hidden sm:inline">{syncing ? 'Syncing…' : 'Sync courses'}</span>
     </button>
@@ -391,12 +411,22 @@
 
   {#if loading}
     <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
-  {:else if view === 'planner'}
+  {:else if !level || changingSetup}
+    <StudySetup
+      current={level}
+      onDone={() => {
+        changingSetup = false;
+        load();
+      }}
+      onCancel={level ? () => (changingSetup = false) : null}
+    />
+  {:else if view === 'planner' && level !== 'track'}
     <StudyPlanner
-      courses={roadmapCourses}
+      courses={level === 'degree' && !roadmapCourses.length ? myCourses : roadmapCourses}
       groups={roadmap?.groups || []}
       semesters={roadmap?.plannerSemesters || {}}
       ectsRequired={roadmap?.ectsRequired ?? 180}
+      {scheme}
       onBack={() => (view = 'overview')}
     />
   {:else if view === 'grades'}
@@ -413,7 +443,7 @@
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13.5px] text-zinc-200">{c.name}</span>
                 <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : 'text-zinc-500'}">
-                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : 'Active'} · {c.ects ?? 3} ECTS
+                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : 'Active'} · {c.ects ?? dc} {unit}
                 </span>
               </span>
             </button>
@@ -425,7 +455,7 @@
               class="input !w-[4.25rem] shrink-0 !px-2 !py-1 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? '!text-rose-300' : ''}"
               value={c.grade ?? ''}
               placeholder="–"
-              aria-label="Grade for {c.name} (1–6)"
+              aria-label="Grade for {c.name} ({scale.min}–{scale.max})"
               onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               onchange={(e) => gradeFromList(c, e.currentTarget)}
             />
@@ -436,7 +466,7 @@
       {/each}
     </section>
     {#if gradeRows.length}
-      <p class="mt-3 px-1 text-xs text-zinc-500">FHNW scale, 6 = best, 4 to pass. Entering a grade on an active course marks it passed or failed. Failed courses don't count toward the average.</p>
+      <p class="mt-3 px-1 text-xs text-zinc-500">{scale.min}–{scale.max} scale, {scale.higherIsBetter ? scale.max : scale.min} = best, {scale.pass} to pass. Entering a grade on an active course marks it passed or failed. Failed courses don't count toward the average.</p>
     {/if}
   {:else if view === 'courses'}
       <section class="card mb-6 p-5">
@@ -453,7 +483,7 @@
             <div>
               <div class="mb-1 flex items-baseline justify-between text-xs">
                 <span class="font-medium text-zinc-300">{s.semester || 'No semester'}</span>
-                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} ECTS</span></span>
+                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} {unit}</span></span>
               </div>
               <div class="flex h-2 overflow-hidden rounded-full bg-zinc-800">
                 {#each STATUS_META as m (m.v)}
@@ -574,6 +604,7 @@
       {/if}
     </section>
 
+    {#if showPlan}
     <!-- All Courses (study plan) — collapsed by default, click the header to expand -->
     <section>
       <div class="flex flex-wrap items-center gap-3 mb-3">
@@ -647,24 +678,30 @@
         {/if}
       {/if}
     </section>
+    {/if}
   {:else}
     <!-- Overview -->
-    {@const ectsReq = roadmap?.ectsRequired ?? 180}
+    {@const ectsReq = roadmap?.ectsRequired || null}
     {@const ects = summary?.ects ?? 0}
     <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <div class="card min-w-0 p-4 sm:p-5">
         <p class="truncate text-[13px] text-zinc-400">Credits</p>
-        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg"> / {ectsReq}<span class="hidden sm:inline"> ECTS</span></span></p>
+        {#if ectsReq}
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg"> / {ectsReq}<span class="hidden sm:inline">{' '}{unit}</span></span></p>
         <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label="Credits toward the degree">
           <div class="h-full rounded-full bg-sky-400" style="width: {Math.min(100, (ects / ectsReq) * 100)}%"></div>
         </div>
-        <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} ECTS to go</p>
+        <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} {unit} to go</p>
+        {:else}
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg">{' '}{unit}</span></p>
+        <p class="mt-3 text-xs text-zinc-500">from passed courses</p>
+        {/if}
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
         <p class="truncate text-[13px] text-zinc-400">Grade average</p>
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}</p>
         <p class="mt-3 text-xs text-zinc-500">
-          {summary?.gradedCount ? `${summary.gradedCount} passed course${summary.gradedCount === 1 ? '' : 's'}, weighted by ECTS` : 'Enter grades on your passed courses'}
+          {summary?.gradedCount ? `${summary.gradedCount} passed course${summary.gradedCount === 1 ? '' : 's'}, weighted by ${unit}` : 'Enter grades on your passed courses'}
         </p>
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
@@ -734,6 +771,7 @@
       </section>
     </div>
 
+    {#if showPlan}
     <section class="card mt-4 p-5">
       <div class="flex items-baseline gap-2">
         <h2 class="text-[13px] font-semibold text-zinc-200">Module groups</h2>
@@ -745,7 +783,7 @@
           <div class="flex items-center gap-3">
             <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {g.color}"></span>
             <span class="min-w-0 flex-1 truncate text-[13px] text-zinc-300" title={g.name}>{g.name}</span>
-            <div class="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : 'ECTS'}">
+            <div class="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : unit}">
               <div class="h-full rounded-full" style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"></div>
             </div>
             <span class="w-14 shrink-0 text-right text-xs tabular-nums {done ? 'text-emerald-300' : 'text-zinc-400'}">{g.passedCp}/{g.req}</span>
@@ -755,6 +793,17 @@
         {/each}
       </div>
     </section>
+    {/if}
 
   {/if}
 </div>
+
+<StudySettings
+  bind:open={settingsOpen}
+  onsaved={load}
+  {level}
+  onChangeSetup={() => {
+    settingsOpen = false;
+    changingSetup = true;
+  }}
+/>

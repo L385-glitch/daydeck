@@ -4,6 +4,7 @@ import StudyWidget from '../../components/widgets/StudyWidget.svelte';
 export default {
   id: 'study',
   core: true,
+  description: 'Courses, exams, grades and your study plan.',
   nav: { label: 'Study', icon: 'study' },
   page: Study,
   widgets: {

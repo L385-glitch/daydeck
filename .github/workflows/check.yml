@@ -24,8 +24,38 @@ jobs:
       - run: npm run test:caldav --workspace server
       - run: npm run test:work --workspace server
       - run: npm run test:study --workspace server
+      - run: npm run test:modules --workspace server
       - uses: actions/upload-artifact@v4
         with:
           name: client-dist
           path: client/dist
           retention-days: 3
+
+  # The release builds amd64 + arm64 images; make sure both still build
+  # (and the server starts) before anything is merged. Nothing is pushed.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build amd64 + arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64,linux/arm64
+      - name: Build amd64 for a smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: daydeck:check
+      - name: Smoke test (server starts, serves API + client)
+        run: |
+          docker run -d --name dd -p 3000:3000 daydeck:check
+          for i in $(seq 1 30); do curl -fsS localhost:3000/api/ping && break; sleep 1; done
+          curl -fsS localhost:3000/api/modules
+          curl -fsS localhost:3000/ | grep -q '<div id="app"'
+          docker logs dd
+

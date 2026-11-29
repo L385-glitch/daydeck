@@ -5,6 +5,7 @@ import NoteChecklistWidget from '../../components/widgets/NoteChecklistWidget.sv
 export default {
   id: 'notes',
   core: false,
+  description: 'Notes with checklists, pinnable to the Today page.',
   nav: { label: 'Notes', icon: 'notes' },
   page: Notes,
   widgets: {

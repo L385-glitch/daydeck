@@ -59,7 +59,8 @@
   let dialogEvent = $state(null);
   let dialogDate = $state(null);
   let dialogTime = $state(null);
-  let davOpen = $state(false);
+  // #/calendar?accounts=1 opens the account dialog (first-launch "Add your calendar").
+  let davOpen = $state(params.get('accounts') === '1');
 
   const mobileQuery = window.matchMedia('(max-width: 767px)');
   let isMobile = $state(mobileQuery.matches);

@@ -16,15 +16,24 @@ import { db, setting, setSetting } from '../../db.js';
 // change is explicitly applied to past weeks too. Single weeks can still be
 // overridden (work_week_targets).
 //
-// The ledger starts at 2026-W40 (Mon 2026-09-28, the week containing
-// 2026-10-01): September was only partially logged, so its weeks don't count.
-// Month adjustments count from 2026-10 onward.
+// The ledger starts at a configurable week (setting `work_ledger_start`,
+// "YYYY-Www"): earlier weeks are not listed and don't count toward the
+// balance. Month adjustments count from the month of that week's Thursday on
+// (ISO weeks belong to the month their Thursday is in). Existing installs keep
+// 2026-W40 → 2026-10 (the original hardcoded start); new installs start the
+// week Daydeck was first started. Weeks before the start keep their snapshots,
+// so moving the start back and forth never loses history.
 const RETENTION_WEEKS = 5; // current week + 4 previous, Monday-aligned
 const WEEK_LIST_SIZE = 8; // weeks shown in the weekly overtime list
-const DEFAULT_HOURS_PER_DAY = 8.4;
-const DEFAULT_DAYS_PER_WEEK = 2;
-const LEDGER_START_WEEK = '2026-W40';
-const LEDGER_START_MONTH = '2026-10';
+// Fallback contract for new installs (40 h/week). Existing installs had 8.4 × 2
+// as the built-in default; the migration below stores that explicitly for them.
+const DEFAULT_HOURS_PER_DAY = 8;
+const DEFAULT_DAYS_PER_WEEK = 5;
+const LEGACY_HOURS_PER_DAY = 8.4;
+const LEGACY_DAYS_PER_WEEK = 2;
+const LEGACY_LEDGER_START = '2026-W40';
+const LEDGER_KEY = 'work_ledger_start';
+const WEEK_RE = /^\d{4}-W\d{2}$/;
 const MAX_BLOCK_HOURS = 24;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
@@ -65,6 +74,14 @@ function weekMonday(day) {
 
 const weekSunday = (mondayIso) => addDays(mondayIso, 6);
 
+/** Monday ("YYYY-MM-DD") of an ISO week key ("YYYY-Www"). */
+function mondayOfWeek(key) {
+  const [y, w] = key.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const week1Monday = addDays(jan4.toISOString().slice(0, 10), -((jan4.getUTCDay() + 6) % 7));
+  return addDays(week1Monday, (w - 1) * 7);
+}
+
 /** ISO calendar week key ("YYYY-Www"); sorts chronologically as text. */
 function weekKey(day) {
   const [y, m, d] = weekMonday(day).split('-').map(Number);
@@ -94,6 +111,26 @@ function openBlock() {
 function weekLogged(mondayIso) {
   const rows = db.prepare('SELECT start, stop FROM work_blocks WHERE day >= ? AND day <= ?').all(mondayIso, weekSunday(mondayIso));
   return rows.reduce((sum, b) => (b.stop ? sum + (new Date(b.stop) - new Date(b.start)) : sum), 0) / 3600000;
+}
+
+// ---- ledger start ------------------------------------------------------------------
+
+function ledgerStartWeek() {
+  const v = setting(LEDGER_KEY);
+  return v && WEEK_RE.test(v) ? v : LEGACY_LEDGER_START;
+}
+
+/** Month ("YYYY-MM") of the start week's Thursday: adjustments count from here. */
+function ledgerStartMonth() {
+  return addDays(mondayOfWeek(ledgerStartWeek()), 3).slice(0, 7);
+}
+
+/** Has this install used Work before (blocks, history, settings)? */
+function hasWorkData() {
+  for (const t of ['work_blocks', 'work_week_nets', 'work_adjustments', 'work_week_targets', 'work_target_history']) {
+    if (db.prepare(`SELECT 1 AS x FROM ${t} LIMIT 1`).get()) return true;
+  }
+  return !!db.prepare("SELECT 1 AS x FROM settings WHERE key LIKE 'work\\_%' ESCAPE '\\' LIMIT 1").get();
 }
 
 // ---- targets ---------------------------------------------------------------------
@@ -126,11 +163,22 @@ function weeklyTarget(week) {
 // ---- migrations ----------------------------------------------------------------------
 
 (function migrate() {
+  // Contract settings (once): existing installs keep the values that used to be
+  // hardcoded; new installs start counting this week with the 40 h default.
+  if (setting(LEDGER_KEY) === null) {
+    if (hasWorkData()) {
+      if (setting('work_hours_per_day') === null) setSetting('work_hours_per_day', String(LEGACY_HOURS_PER_DAY));
+      if (setting('work_days_per_week') === null) setSetting('work_days_per_week', String(LEGACY_DAYS_PER_WEEK));
+      setSetting(LEDGER_KEY, LEGACY_LEDGER_START);
+    } else {
+      setSetting(LEDGER_KEY, weekKey(dayOf()));
+    }
+  }
   const cols = new Set(db.prepare('PRAGMA table_info(work_week_nets)').all().map((c) => c.name));
   const tx = db.transaction(() => {
     if (db.prepare('SELECT COUNT(*) AS n FROM work_target_history').get().n === 0) {
       // Before the history existed one target applied to everything.
-      db.prepare('INSERT INTO work_target_history (from_week, hours) VALUES (?, ?)').run(LEDGER_START_WEEK, legacyDefault());
+      db.prepare('INSERT INTO work_target_history (from_week, hours) VALUES (?, ?)').run(ledgerStartWeek(), legacyDefault());
     }
     if (!cols.has('logged')) db.exec('ALTER TABLE work_week_nets ADD COLUMN logged REAL');
     if (!cols.has('target')) db.exec('ALTER TABLE work_week_nets ADD COLUMN target REAL');
@@ -168,9 +216,10 @@ function snapshotAndPrune(now) {
       const key = weekKey(mondayIso);
       if (key >= currentWeek) continue; // the current week stays live
       const logged = weekLogged(mondayIso);
-      // Before the ledger start, or a week without any work (holiday, sick):
-      // no overtime and no debt.
-      if (key < LEDGER_START_WEEK || logged <= 0) {
+      // A week without any work (holiday, sick): no overtime and no debt.
+      // (Weeks before the ledger start are still snapshotted, just not counted,
+      // so moving the start earlier brings them back.)
+      if (logged <= 0) {
         drop.run(key);
         continue;
       }
@@ -184,7 +233,7 @@ function snapshotAndPrune(now) {
 }
 
 function adjustmentTotal() {
-  return db.prepare('SELECT COALESCE(SUM(hours), 0) AS total FROM work_adjustments WHERE month >= ?').get(LEDGER_START_MONTH).total;
+  return db.prepare('SELECT COALESCE(SUM(hours), 0) AS total FROM work_adjustments WHERE month >= ?').get(ledgerStartMonth()).total;
 }
 
 /**
@@ -198,12 +247,13 @@ function weeklySummary(now) {
   const currentWeek = weekKey(today);
   const snaps = db.prepare('SELECT week, net, logged, target FROM work_week_nets ORDER BY week DESC').all();
   const snapByWeek = new Map(snaps.map((s) => [s.week, s]));
+  const startWeek = ledgerStartWeek();
 
   const weeks = [];
   let monday = weekMonday(today);
   for (let i = 0; i < WEEK_LIST_SIZE; i++) {
     const key = weekKey(monday);
-    if (key < LEDGER_START_WEEK) break;
+    if (key < startWeek) break;
     let target = weeklyTarget(key);
     let logged;
     let overtime;
@@ -233,14 +283,15 @@ function weeklySummary(now) {
     monday = addDays(monday, -7);
   }
 
-  const weeksBalance = snaps.reduce((s, r) => (r.week < currentWeek && r.week >= LEDGER_START_WEEK ? s + r.net : s), 0);
+  const weeksBalance = snaps.reduce((s, r) => (r.week < currentWeek && r.week >= startWeek ? s + r.net : s), 0);
   const adjustments = adjustmentTotal();
   return {
     current_week: currentWeek,
     weeks_balance_hours: r2(weeksBalance),
     adjustments_hours: r2(adjustments),
     overtime_total_hours: r2(weeksBalance + adjustments),
-    ledger_start_week: LEDGER_START_WEEK,
+    ledger_start_week: startWeek,
+    ledger_start_month: ledgerStartMonth(),
     weeks,
   };
 }
@@ -339,6 +390,9 @@ export default async function (app) {
     hours_per_day: hoursPerDay(),
     days_per_week: daysPerWeek(),
     weekly_target: weeklyTarget(weekKey(dayOf())),
+    ledger_start_week: ledgerStartWeek(),
+    ledger_start_monday: mondayOfWeek(ledgerStartWeek()),
+    ledger_start_month: ledgerStartMonth(),
   }));
 
   app.patch('/api/work/settings', (req, reply) => {
@@ -355,6 +409,16 @@ export default async function (app) {
       if (!Number.isFinite(v) || v <= 0 || v > 7) return reply.code(400).send({ error: 'days_per_week must be a number between 0 and 7' });
       setSetting('work_days_per_week', String(v));
       out.days_per_week = v;
+    }
+    // ledger_start: a day ("YYYY-MM-DD", its week is used) or a week key.
+    if (body.ledger_start !== undefined) {
+      const raw = String(body.ledger_start).trim();
+      const week = WEEK_RE.test(raw) ? raw : DAY_RE.test(raw) ? weekKey(raw) : null;
+      if (!week) return reply.code(400).send({ error: 'ledger_start must be a date (YYYY-MM-DD) or a week (YYYY-Www)' });
+      if (week > weekKey(dayOf())) return reply.code(400).send({ error: 'The start cannot be in a future week' });
+      setSetting(LEDGER_KEY, week);
+      out.ledger_start_week = week;
+      out.ledger_start_month = ledgerStartMonth();
     }
     return { ok: true, ...out };
   });
@@ -375,7 +439,7 @@ export default async function (app) {
     const tx = db.transaction(() => {
       if (req.body?.apply_to_past) {
         db.prepare('DELETE FROM work_target_history').run();
-        db.prepare('INSERT INTO work_target_history (from_week, hours) VALUES (?, ?)').run(LEDGER_START_WEEK, v);
+        db.prepare('INSERT INTO work_target_history (from_week, hours) VALUES (?, ?)').run(ledgerStartWeek() < current ? ledgerStartWeek() : current, v);
         for (const s of db.prepare('SELECT week, logged FROM work_week_nets').all()) {
           if (db.prepare('SELECT 1 FROM work_week_targets WHERE week = ?').get(s.week)) continue; // explicit override wins
           db.prepare('UPDATE work_week_nets SET target = ?, net = ? WHERE week = ?').run(v, r2(s.logged - v), s.week);
@@ -405,11 +469,11 @@ export default async function (app) {
 
   // Manual hour adjustments per month (e.g. overtime that wasn't logged).
   app.get('/api/work/adjustments', () => ({
-    ledger_start_month: LEDGER_START_MONTH,
+    ledger_start_month: ledgerStartMonth(),
     adjustments: db
       .prepare('SELECT month, hours FROM work_adjustments ORDER BY month DESC')
       .all()
-      .map((a) => ({ ...a, counted: a.month >= LEDGER_START_MONTH })),
+      .map((a) => ({ ...a, counted: a.month >= ledgerStartMonth() })),
   }));
 
   // { month, hours } — upsert; hours 0 (or null) removes the adjustment.
@@ -417,7 +481,7 @@ export default async function (app) {
     const month = String(req.body?.month ?? '');
     if (!/^\d{4}-\d{2}$/.test(month)) return reply.code(400).send({ error: 'month must be YYYY-MM' });
     const hours = req.body?.hours === null || req.body?.hours === undefined ? 0 : parseFloat(req.body.hours);
-    if (hours !== 0 && month < LEDGER_START_MONTH) return reply.code(400).send({ error: `Adjustments count from ${LEDGER_START_MONTH} on` });
+    if (hours !== 0 && month < ledgerStartMonth()) return reply.code(400).send({ error: `Adjustments count from ${ledgerStartMonth()} on` });
     if (!Number.isFinite(hours) || Math.abs(hours) > 200) return reply.code(400).send({ error: 'hours must be a number between -200 and 200' });
     if (hours === 0) db.prepare('DELETE FROM work_adjustments WHERE month = ?').run(month);
     else db.prepare('INSERT INTO work_adjustments (month, hours) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET hours = excluded.hours').run(month, hours);
