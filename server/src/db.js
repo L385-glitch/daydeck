@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyPendingImport } from './backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.DATA_DIR
@@ -9,6 +10,10 @@ export const DATA_DIR = process.env.DATA_DIR
   : path.join(__dirname, '..', 'data');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// An imported backup (Settings → Data → Import) is swapped in here, before the
+// DB is opened; migrations below then bring an older backup up to date.
+applyPendingImport(DATA_DIR);
 
 export const db = new Database(path.join(DATA_DIR, 'app.db'));
 db.pragma('journal_mode = WAL');

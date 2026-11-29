@@ -106,3 +106,13 @@ export async function replayQueue() {
 export function queueSize() {
   return loadQueue().length;
 }
+
+/** Forget cached answers and queued writes (e.g. after a backup was restored: they belong to the old data). */
+export function clearOfflineData() {
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(QUEUE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
