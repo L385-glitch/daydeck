@@ -1,11 +1,13 @@
 <script>
   // Study setup chooser: shown the first time Study is opened on a new
   // install, and from Study settings → "Change setup". Three levels; moving
-  // between them never deletes anything.
+  // between them never deletes anything. Also a step of the first-launch
+  // screen (pages/Welcome.svelte), with "Skip for now" as the cancel button.
   import Icon from './Icon.svelte';
+  import ProgramFileGuide from './ProgramFileGuide.svelte';
   import { api } from '../lib/api.js';
 
-  let { current = null, onDone = () => {}, onCancel = null } = $props();
+  let { current = null, onDone = () => {}, onCancel = null, cancelLabel = 'Cancel', submitLabel = null, wide = false } = $props();
 
   let choice = $state(current === 'degree' || current === 'plan' ? current : 'track');
   let options = $state(null); // GET /api/study/program
@@ -22,7 +24,7 @@
     terms: 'hs-fs',
     grading: 'ch',
   });
-  let source = $state('template'); // 'template' | 'file'
+  let source = $state('file'); // 'file' | 'template' (the built-in templates fit few people)
   let templateId = $state('');
   let file = $state(null);
   let fileName = $state('');
@@ -86,7 +88,7 @@
   ];
 </script>
 
-<section class="card mx-auto max-w-2xl p-5">
+<section class="card p-5 {wide ? '' : 'mx-auto max-w-2xl'}">
   <h2 class="text-[15px] font-semibold text-zinc-100">{current ? 'Change how Study is set up' : 'How do you want to use Study?'}</h2>
   <p class="mt-1 text-xs text-zinc-500">You can change this later in Study settings; switching never deletes courses, grades or plans.</p>
 
@@ -149,8 +151,8 @@
   {:else if choice === 'plan'}
     <div class="mt-4 space-y-3">
       <div class="flex gap-4 text-sm text-zinc-300">
-        <label class="flex items-center gap-2"><input type="radio" class="accent-indigo-500" bind:group={source} value="template" /> Built-in template</label>
         <label class="flex items-center gap-2"><input type="radio" class="accent-indigo-500" bind:group={source} value="file" /> Program file (.json)</label>
+        <label class="flex items-center gap-2"><input type="radio" class="accent-indigo-500" bind:group={source} value="template" /> Built-in template</label>
       </div>
       {#if source === 'template'}
         <select class="input w-full" bind:value={templateId} aria-label="Template">
@@ -159,10 +161,7 @@
       {:else}
         <input type="file" accept=".json,application/json" class="block w-full text-xs text-zinc-400 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-3 file:py-1.5 file:text-zinc-200" onchange={pickFile} />
         {#if fileName}<p class="text-xs text-zinc-500">{fileName}: {file?.program || file?.title || 'unnamed'} · {file?.courses?.length ?? 0} courses</p>{/if}
-        <p class="text-[11px] leading-4 text-zinc-500">
-          Get one from a classmate (Study settings → Export program file). Tip: Claude can turn a study-plan PDF
-          into this file format.
-        </p>
+        <ProgramFileGuide open={!fileName} />
       {/if}
       {#if current === 'plan'}
         <p class="text-[11px] text-zinc-500">Courses of your current plan that aren't in the new one stay where they are.</p>
@@ -172,10 +171,10 @@
 
   {#if error}<p class="mt-3 text-xs text-rose-400">{error}</p>{/if}
   <div class="mt-5 flex items-center justify-end gap-2">
-    {#if onCancel}<button type="button" class="btn btn-ghost text-xs" onclick={onCancel} disabled={saving}>Cancel</button>{/if}
+    {#if onCancel}<button type="button" class="btn btn-ghost text-xs" onclick={onCancel} disabled={saving}>{cancelLabel}</button>{/if}
     <button type="button" class="btn btn-primary" onclick={save} disabled={saving || !options}>
       <Icon name="check" cls="w-4 h-4" />
-      {saving ? 'Saving…' : current ? 'Apply' : 'Start'}
+      {saving ? 'Saving…' : submitLabel || (current ? 'Apply' : 'Start')}
     </button>
   </div>
 </section>

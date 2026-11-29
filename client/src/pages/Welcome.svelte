@@ -1,17 +1,52 @@
 <script>
   // First-launch screen, shown once on new installs only (existing installs
-  // are marked as set up by the server):
-  //   1. pick the optional sections (saved right away),
-  //   2. optional extras: city for the weather, add a calendar.
+  // are marked as set up by the server). Steps:
+  //   intro     how Daydeck works (short animated slides)
+  //   mode      desktop app only: Standalone or Server display
+  //   sections  pick the optional sections (saved right away)
+  //   study     how Study is set up, incl. the program-file guide (skippable:
+  //             the chooser still appears the first time Study is opened)
+  //   extras    city for the weather, add a calendar
   import Icon from '../components/Icon.svelte';
   import WeatherLocation from '../components/WeatherLocation.svelte';
+  import HowItWorks from '../components/HowItWorks.svelte';
+  import ModePicker from '../components/ModePicker.svelte';
+  import StudySetup from '../components/StudySetup.svelte';
   import { CORE_MODULES, OPTIONAL_MODULES } from '../modules/index.js';
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
+  import { desktop } from '../lib/desktop.js';
+  import { isServerDisplay } from '../lib/desktopState.svelte.js';
+  import { api } from '../lib/api.js';
 
   let picked = $state(new Set(OPTIONAL_MODULES.filter((m) => isEnabled(m.id)).map((m) => m.id)));
   let saving = $state(false);
   let error = $state('');
-  let step = $state(1);
+
+  // Study already set up (e.g. a restored backup)? Then its step is skipped.
+  let studyLevel = $state(undefined); // undefined = not known yet
+  api
+    .get('/api/study/program')
+    .then((p) => (studyLevel = p.level ?? null))
+    .catch(() => (studyLevel = null));
+
+  const STEPS = $derived(
+    [
+      { id: 'intro', label: 'How it works' },
+      desktop && !isServerDisplay() ? { id: 'mode', label: 'Mode' } : null,
+      { id: 'sections', label: 'Sections' },
+      isEnabled('study') && !studyLevel ? { id: 'study', label: 'Study' } : null,
+      { id: 'extras', label: 'Extras' },
+    ].filter(Boolean)
+  );
+  let stepId = $state('intro');
+  const stepIndex = $derived(Math.max(0, STEPS.findIndex((s) => s.id === stepId)));
+
+  function go(delta) {
+    error = '';
+    const next = STEPS[stepIndex + delta];
+    if (next) stepId = next.id;
+    window.scrollTo({ top: 0 });
+  }
 
   function toggle(id) {
     const next = new Set(picked);
@@ -22,12 +57,12 @@
 
   const chosenIds = () => [...CORE_MODULES.map((m) => m.id), ...picked];
 
-  async function next() {
+  async function saveSections() {
     saving = true;
     error = '';
     try {
       await saveModules(chosenIds());
-      step = 2;
+      go(1);
     } catch (e) {
       error = `Couldn't save: ${e.message}`;
     } finally {
@@ -50,88 +85,138 @@
   }
 </script>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-10" style="padding-top: max(2.5rem, env(safe-area-inset-top, 0px))">
-  <div class="w-full max-w-xl">
+<div class="min-h-screen flex items-start justify-center px-4 py-10 sm:items-center" style="padding-top: max(2.5rem, env(safe-area-inset-top, 0px))">
+  <div class="w-full {stepId === 'study' ? 'max-w-2xl' : 'max-w-xl'}">
     <div class="flex items-center gap-3">
       <img src="/logo.svg" alt="" class="w-10 h-10" />
       <h1 class="text-2xl font-semibold text-zinc-100">Welcome to Daydeck</h1>
     </div>
-    {#if step === 1}
-    <p class="mt-3 text-sm text-zinc-400 leading-6">
-      Pick the sections you want. You can change this any time in Settings, and switching a section off never
-      deletes anything.
-    </p>
 
-    <div class="card mt-6 p-4">
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Always included</h2>
-      <div class="mt-2 flex flex-wrap gap-2">
-        {#each CORE_MODULES as m (m.id)}
-          <span class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 ring-1 ring-zinc-800">
-            <Icon name={m.nav.icon} cls="w-4 h-4 text-indigo-400" />
-            {m.nav.label}
+    <!-- progress -->
+    <ol class="mt-5 flex items-center gap-1.5 text-[11px]" aria-label="Setup steps">
+      {#each STEPS as s, i (s.id)}
+        <li class="flex items-center gap-1.5 {i <= stepIndex ? 'text-zinc-300' : 'text-zinc-600'}" aria-current={i === stepIndex ? 'step' : undefined}>
+          <span class="grid h-4 w-4 place-items-center rounded-full text-[9px] font-semibold {i < stepIndex ? 'bg-emerald-500/20 text-emerald-300' : i === stepIndex ? 'bg-indigo-500 text-white' : 'bg-zinc-800 text-zinc-500'}">
+            {#if i < stepIndex}<Icon name="check" cls="w-2.5 h-2.5" />{:else}{i + 1}{/if}
           </span>
-        {/each}
-      </div>
+          <span class="hidden sm:inline">{s.label}</span>
+        </li>
+        {#if i < STEPS.length - 1}<li class="h-px w-3 bg-zinc-800 sm:w-5" aria-hidden="true"></li>{/if}
+      {/each}
+    </ol>
 
-      <h2 class="mt-5 text-xs font-semibold uppercase tracking-wide text-zinc-500">Optional</h2>
-      <div class="mt-2 grid gap-2">
-        {#each OPTIONAL_MODULES as m (m.id)}
-          {@const on = picked.has(m.id)}
-          <button
-            type="button"
-            class="flex items-start gap-3 rounded-lg px-3 py-3 text-left ring-1 transition-colors cursor-pointer {on
-              ? 'bg-indigo-500/10 ring-indigo-500/40'
-              : 'ring-zinc-800 hover:ring-zinc-700'}"
-            aria-pressed={on}
-            onclick={() => toggle(m.id)}
-          >
-            <Icon name={m.nav.icon} cls="mt-0.5 w-5 h-5 shrink-0 {on ? 'text-indigo-400' : 'text-zinc-500'}" />
-            <span class="flex-1">
-              <span class="block text-sm text-zinc-200">{m.nav.label}</span>
-              <span class="block text-xs text-zinc-500">{m.description}</span>
+    {#if stepId === 'intro'}
+      <div class="card mt-5 p-4 sm:p-5">
+        <HowItWorks onDone={() => go(1)} doneLabel="Set it up" />
+      </div>
+      <div class="mt-3 text-right">
+        <button type="button" class="text-xs text-zinc-500 hover:text-zinc-300" onclick={() => go(1)}>Skip intro →</button>
+      </div>
+    {:else if stepId === 'mode'}
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        How should this app run? Pick Standalone if Daydeck lives only on this computer. If you already run a Daydeck
+        server (e.g. with Docker on a NAS), Server display shows its data here — you can switch any time in Settings.
+      </p>
+      <div class="card mt-5 p-4"><ModePicker /></div>
+      <div class="mt-6 flex items-center justify-between">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+        <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>Continue standalone</button>
+      </div>
+    {:else if stepId === 'sections'}
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        Pick the sections you want. You can change this any time in Settings, and switching a section off never
+        deletes anything.
+      </p>
+
+      <div class="card mt-5 p-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Always included</h2>
+        <div class="mt-2 flex flex-wrap gap-2">
+          {#each CORE_MODULES as m (m.id)}
+            <span class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 ring-1 ring-zinc-800" title={m.description}>
+              <Icon name={m.nav.icon} cls="w-4 h-4 text-indigo-400" />
+              {m.nav.label}
             </span>
-            <Icon name={on ? 'check' : 'plus'} cls="mt-0.5 w-5 h-5 shrink-0 {on ? 'text-emerald-400' : 'text-zinc-500'}" />
-          </button>
-        {/each}
-      </div>
-    </div>
+          {/each}
+        </div>
 
-    <div class="mt-6 flex justify-end">
-      <button type="button" class="btn btn-primary px-5" onclick={next} disabled={saving}>
-        {saving ? 'Saving…' : 'Continue'}
-      </button>
-    </div>
+        <h2 class="mt-5 text-xs font-semibold uppercase tracking-wide text-zinc-500">Optional</h2>
+        <div class="mt-2 grid gap-2">
+          {#each OPTIONAL_MODULES as m (m.id)}
+            {@const on = picked.has(m.id)}
+            <button
+              type="button"
+              class="flex items-start gap-3 rounded-lg px-3 py-3 text-left ring-1 transition-colors cursor-pointer {on
+                ? 'bg-indigo-500/10 ring-indigo-500/40'
+                : 'ring-zinc-800 hover:ring-zinc-700'}"
+              aria-pressed={on}
+              onclick={() => toggle(m.id)}
+            >
+              <Icon name={m.nav.icon} cls="mt-0.5 w-5 h-5 shrink-0 {on ? 'text-indigo-400' : 'text-zinc-500'}" />
+              <span class="flex-1">
+                <span class="block text-sm text-zinc-200">{m.nav.label}</span>
+                <span class="block text-xs text-zinc-500">{m.description}</span>
+              </span>
+              <Icon name={on ? 'check' : 'plus'} cls="mt-0.5 w-5 h-5 shrink-0 {on ? 'text-emerald-400' : 'text-zinc-500'}" />
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center justify-between">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>
+        <button type="button" class="btn btn-primary px-5" onclick={saveSections} disabled={saving}>
+          {saving ? 'Saving…' : 'Continue'}
+        </button>
+      </div>
+    {:else if stepId === 'study'}
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        Study keeps your courses, exams and grades. Pick how much it should know about your degree — the more it knows,
+        the more it can do (credits progress, requirement checks, a semester planner). Not a student? Skip this.
+      </p>
+      <p class="mt-2 text-xs text-zinc-500 leading-5">
+        Have your degree's study plan as a PDF? Pick <span class="text-zinc-300">Import a program file</span> — it explains how to
+        turn the PDF into a program file with an AI chat, with a prompt you can copy.
+      </p>
+      <div class="mt-5">
+        <StudySetup wide submitLabel="Save and continue" cancelLabel="Skip for now" onDone={() => go(1)} onCancel={() => go(1)} />
+      </div>
+      <div class="mt-4">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+      </div>
     {:else}
-    <p class="mt-3 text-sm text-zinc-400 leading-6">
-      Two optional extras — both can be done later in Settings and on the Calendar page.
-    </p>
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        Two optional extras — both can be done later in Settings and on the Calendar page.
+      </p>
 
-    <div class="card mt-6 p-4">
-      <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-        <Icon name="sun" cls="w-4 h-4 text-amber-400" /> Set your city for the weather
-      </h2>
-      <p class="mt-1 text-xs text-zinc-500">A daily forecast on the Today page and in the calendar.</p>
-      <div class="mt-3"><WeatherLocation /></div>
-    </div>
-
-    <div class="card mt-4 p-4 flex items-center justify-between gap-3">
-      <div>
+      <div class="card mt-5 p-4">
         <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-          <Icon name="calendar" cls="w-4 h-4 text-indigo-400" /> Add your calendar
+          <Icon name="sun" cls="w-4 h-4 text-amber-400" /> Set your city for the weather
         </h2>
-        <p class="mt-1 text-xs text-zinc-500">Subscribe to calendar feeds (e.g. Google, iCloud) or connect a CalDAV account.</p>
+        <p class="mt-1 text-xs text-zinc-500">A daily forecast on the Today page and in the calendar.</p>
+        <div class="mt-3"><WeatherLocation /></div>
       </div>
-      <button type="button" class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => finish('#/calendar?accounts=1')} disabled={saving}>
-        Add calendar
-      </button>
-    </div>
 
-    <div class="mt-6 flex items-center justify-between">
-      <button type="button" class="btn btn-ghost text-xs" onclick={() => (step = 1)} disabled={saving}>← Back</button>
-      <button type="button" class="btn btn-primary px-5" onclick={() => finish()} disabled={saving}>
-        {saving ? 'Saving…' : 'Get started'}
-      </button>
-    </div>
+      <div class="card mt-4 p-4 flex items-center justify-between gap-3">
+        <div>
+          <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+            <Icon name="calendar" cls="w-4 h-4 text-indigo-400" /> Add your calendar
+          </h2>
+          <p class="mt-1 text-xs text-zinc-500">
+            Subscribe to calendar feeds (e.g. Google, iCloud, your university timetable) or connect a CalDAV account.
+            Mark your university calendar for course import (the book icon) and Study picks up your courses.
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => finish('#/calendar?accounts=1')} disabled={saving}>
+          Add calendar
+        </button>
+      </div>
+
+      <div class="mt-6 flex items-center justify-between">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>
+        <button type="button" class="btn btn-primary px-5" onclick={() => finish()} disabled={saving}>
+          {saving ? 'Saving…' : 'Get started'}
+        </button>
+      </div>
     {/if}
 
     {#if error}
