@@ -3,7 +3,7 @@
   import CourseCard from '../components/CourseCard.svelte';
   import StudyPlanner from '../components/StudyPlanner.svelte';
   import { api } from '../lib/api.js';
-  import { DEFAULT_SCHEME, termKey, passes } from '../lib/terms.js';
+  import { DEFAULT_SCHEME, termKey, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
   import StudySettings from '../components/StudySettings.svelte';
   import StudySetup from '../components/StudySetup.svelte';
   import { todayIso } from '../lib/util.js';
@@ -146,14 +146,14 @@
     }
     return (roadmap?.groups || [])
       .map((g) => {
-        // QSQ Digitalisierung has dual membership: qsq-flagged modules count toward
-        // it in addition to their primary group.
-        const inGroup = (c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
+        // Dual membership via tags: a module tagged like a group (e.g. QSQ
+        // Digitalisierung) counts toward it in addition to its primary group.
+        const inGroup = (c) => countsToward(c, g);
         const plan = roadmapCourses.filter(inGroup);
         const planPassedList = plan.filter(
           (c) =>
             c.status === 'passed' ||
-            (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || (!!c.qsq && g.name === 'QSQ Digitalisierung')) && lc.status === 'passed')
+            (calByPlan.get(c.id) || []).some((lc) => (inGroup(lc) || hasGroupTag(c, g)) && lc.status === 'passed')
         );
         // Calendar courses assigned to this group that are not folded into a linked
         // plan course of the same group (manual assignment or unlinked) count on
@@ -227,7 +227,7 @@
     const out = [];
     for (const g of roadmap?.groups || []) {
       const list = myCourses
-        .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+        .filter((c) => countsToward(c, g))
         .sort(byName);
       if (list.length) out.push({ name: g.name, color: g.color, list });
     }
@@ -252,7 +252,7 @@
       .map((g) => ({
         ...g,
         list: roadmapCourses
-          .filter((c) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung'))
+          .filter((c) => countsToward(c, g))
           .sort(bySemThenName),
       }))
       .filter((g) => g.list.length > 0)
@@ -307,6 +307,11 @@
     // Setting a group directly overrides any inherited one; the server unlinks
     // the course when the group is cleared so it stops inheriting one.
     await api.patch(`/api/study/courses/${c.id}`, { module_group: group });
+    load();
+  }
+
+  async function setCourseTags(c, tags) {
+    await api.patch(`/api/study/courses/${c.id}`, { tags });
     load();
   }
 
@@ -376,6 +381,7 @@
       onRemove: () => removeCourse(c),
       onGroup: (g) => setCourseGroup(c, g),
       onGrade: (v) => setCourseGrade(c, v),
+      onTags: (tags) => setCourseTags(c, tags),
       grading: scale,
     };
   }

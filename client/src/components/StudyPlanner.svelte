@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
-  import { DEFAULT_SCHEME, termType, offerLabel as offerName } from '../lib/terms.js';
+  import { DEFAULT_SCHEME, termType, offerLabel as offerName, inGroup as countsToward } from '../lib/terms.js';
 
   // Study planner: 8 semesters x 10 slots, Musterstudienplan style. Modules come
   // from the study-plan catalog (roadmap courses); the grid is stored server-side
@@ -288,11 +288,11 @@
 
   // Module-group fulfilment from the planner grid: 3 CP per module (same rule as
   // the rest of the study section); `unit: 'modules'` groups count modules.
-  // QSQ Digitalisierung has dual membership: modules flagged `qsq` count toward
-  // it in addition to their primary module group.
+  // Dual membership via tags: a module tagged like a group (e.g. QSQ
+  // Digitalisierung) counts toward it in addition to its primary module group.
   const groupStats = $derived.by(() => {
     const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
-    const inGroup = (c, g) => c.module_group === g.name || (!!c.qsq && g.name === 'QSQ Digitalisierung');
+    const inGroup = (c, g) => countsToward(c, g);
     return groups.map((g) => {
       const members = placedCourses.filter((c) => inGroup(c, g));
       const n = members.length;

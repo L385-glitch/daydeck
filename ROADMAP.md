@@ -132,8 +132,9 @@ Underneath:
 - [x] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
       only on request (no more re-sync on every start). (`study_program` setting + `data/templates/`,
       `POST /api/study/program/apply-template`.)
-- [ ] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
-      language requirements, seminars).
+- [x] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
+      language requirements, seminars). (A course counts toward a group named like one of its tags;
+      `qsq` column kept in sync with the "QSQ Digitalisierung" tag for rollback.)
 - [x] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
       (Study → ⚙: term system HS/FS · WS/SS · Fall/Spring, grading scale Swiss/German/percent/GPA,
       credit unit, default credits, total credits.)

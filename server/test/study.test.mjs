@@ -158,4 +158,38 @@ await t('program edits are validated', async () => {
   assert.equal(r.program.ectsRequired, 210);
   await call('PATCH', '/api/study/program', { body: { creditUnit: 'ECTS', ectsRequired: 180 } });
 });
+console.log('tags (replace the QSQ flag)');
+await t('QSQ plan modules carry the tag, the qsq column stays in sync', async () => {
+  const r = db.prepare("SELECT tags, qsq FROM courses WHERE source = 'roadmap' AND name = 'Artificial Intelligence'").get();
+  assert.deepEqual(JSON.parse(r.tags), ['QSQ Digitalisierung']);
+  assert.equal(r.qsq, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM courses WHERE source = 'roadmap' AND qsq = 1 AND tags NOT LIKE '%QSQ Digitalisierung%'").get().n, 0);
+});
+await t('tags can be edited; the legacy flag follows the QSQ tag', async () => {
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Tag test', 'calendar', 'active')").run().lastInsertRowid);
+  let r = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { tags: [' Minor ', 'minor', 'QSQ Digitalisierung', ''] } });
+  assert.deepEqual(r.tags, ['Minor', 'QSQ Digitalisierung']);
+  assert.equal(db.prepare('SELECT qsq FROM courses WHERE id = ?').get(id).qsq, 1);
+  r = await call('PATCH', '/api/study/courses/:id', { params: { id }, body: { tags: 'Seminar, Language' } });
+  assert.deepEqual(r.tags, ['Seminar', 'Language']);
+  assert.equal(db.prepare('SELECT qsq FROM courses WHERE id = ?').get(id).qsq, 0);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('a linked calendar course shows its plan course tags too', async () => {
+  const plan = db.prepare("SELECT id, name FROM courses WHERE source = 'roadmap' AND name = 'Artificial Intelligence'").get();
+  const id = Number(db.prepare("INSERT INTO courses (name, source, status, roadmap_course_id, tags) VALUES (?, 'calendar', 'active', ?, '[\"Own\"]')").run(plan.name, plan.id).lastInsertRowid);
+  const rows = await call('GET', '/api/study/courses');
+  const mine = rows.find((c) => c.id === id);
+  assert.deepEqual(mine.tags, ['Own', 'QSQ Digitalisierung']);
+  assert.ok(rows.every((c) => Array.isArray(c.tags)), 'tags are arrays in the API');
+  db.prepare('DELETE FROM courses WHERE id = ?').run(id);
+});
+await t('program files carry tags (and old qsq flags become the tag)', async () => {
+  const { programFromFile, exportProgram } = await imp('modules/study/program.js');
+  const out = exportProgram();
+  assert.deepEqual(out.courses.find((c) => c.name === 'Artificial Intelligence').tags, ['QSQ Digitalisierung']);
+  const { template } = programFromFile({ program: 'P', courses: [{ name: 'A', tags: ['Minor X'] }, { name: 'B', qsq: true }] });
+  assert.deepEqual(template.courses[0].tags, ['Minor X']);
+  assert.deepEqual(template.courses[1].tags, ['QSQ Digitalisierung']);
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
