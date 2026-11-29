@@ -79,8 +79,11 @@ await t('changing the target keeps finished weeks; "apply to past" recomputes th
   clear();
   db.exec('DELETE FROM work_target_history');
   db.prepare("INSERT INTO work_target_history (from_week, hours) VALUES ('2026-W40', 16.81)").run();
-  // Last week: 18 h logged.
-  const lastMon = Date.now() - 7 * 864e5;
+  // Last week (Monday + Tuesday): 18 h logged. Anchored on last week's real
+  // Monday, so it also works on Sundays (today − 7 days + 1 would be this week).
+  const today = zurichDay(Date.now());
+  const sinceMon = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const lastMon = Date.parse(`${today}T12:00:00Z`) - (sinceMon + 7) * 864e5;
   const d = zurichDay(lastMon);
   block(d, Date.parse(`${d}T07:00:00Z`), Date.parse(`${d}T16:00:00Z`));
   block(d, Date.parse(`${d}T17:00:00Z`), Date.parse(`${d}T19:00:00Z`)); // 9 + 2 = 11 h
@@ -89,7 +92,7 @@ await t('changing the target keeps finished weeks; "apply to past" recomputes th
   let w = (await call('GET', '/api/work')).weekly;
   const wkOf = (x) => x.weeks.find((k) => !k.current && k.logged_hours > 0);
   let last = wkOf(w);
-  // Both days may fall into last week or straddle into two; sum what's there.
+  // Sum all finished weeks (both days are in last week).
   const loggedLast = w.weeks.filter((k) => !k.current).reduce((s, k) => s + k.logged_hours, 0);
   assert.equal(loggedLast, 18);
   assert.equal(last.target_hours, 16.81);

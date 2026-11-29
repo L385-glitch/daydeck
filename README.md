@@ -86,7 +86,7 @@ Managed by the TrueNAS UI — you get the native **log viewer**,
    sudo docker stop daydeck && sudo docker rm daydeck
    ```
 
-   Keep the `data/` folder of your old clone (e.g. `/mnt/pool1/Apps/daydeck/data`)
+   Keep the `data/` folder of your old clone (e.g. `/mnt/<pool>/Apps/daydeck/data`)
    — the app mounts it, so nothing is lost. Everything else in the old clone
    can be deleted.
 
@@ -94,22 +94,27 @@ Managed by the TrueNAS UI — you get the native **log viewer**,
 
 3. Set **App name** to `daydeck`.
 
-4. Paste the content of [`truenas.yaml`](truenas.yaml) into the YAML editor
-   and click **Deploy**.
+4. Paste the content of [`truenas.yaml`](truenas.yaml) into the YAML editor,
+   fill in the `<...>` values and the weather location, and click **Deploy**.
+   Keep your filled-in copy outside the repo (e.g. `truenas.local.yaml`, which git ignores).
 
 **Updating**
 
-1. Push your code changes to GitHub (`git push`).
-2. GitHub Actions builds and pushes the new image (a few minutes —
+1. Merge your changes into `main`. Every push to `main` builds an image tagged
+   `main` and with the commit hash — handy for testing, but `latest` doesn't move.
+2. Release: bump `version` in `package.json`, then tag and push it, e.g.
+   `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions builds the image
+   (amd64 + arm64) and tags it `1.0.1`, `1.0` and `latest` (a few minutes —
    watch it under the *Actions* tab of the repo).
-3. TrueNAS UI: **Apps → Installed → daydeck → ⋮ → Update**.
+3. TrueNAS UI: **Apps → Installed → daydeck → ⋮ → Update** (pulls `latest`;
+   pin `:1.0.1` in the YAML instead if you want to update only on purpose).
 
 ### Option B: Docker CLI (alternative)
 
 If you prefer managing the container from a shell:
 
 ```bash
-ssh luca@<truenas-tailscale-ip>
+ssh <user>@<truenas-tailscale-ip>
 sudo mkdir -p /var/docker/daydeck && sudo chown $USER /var/docker/daydeck
 git clone https://github.com/L385-glitch/daydeck.git /var/docker/daydeck
 cd /var/docker/daydeck
@@ -166,8 +171,8 @@ protein and calorie intake, live, from a separate
 [KalTrack](https://github.com/L385-glitch/kaltrack) instance. Set the KalTrack
 URL in the app UI under **Settings → KalTrack** (includes a Test button), or
 via the `KALTRACK_URL` environment variable as a fallback (e.g.
-`http://100.99.134.99:8770`); `KALTRACK_USER` picks the profile to read
-(default `Luca`). Since KalTrack 2.8 the profile PIN is enforced, so if the
+`http://<nas-ip>:8770`). The profile to read is set there too (or via
+`KALTRACK_USER`); if none is set and KalTrack has only one profile, that one is used. Since KalTrack 2.8 the profile PIN is enforced, so if the
 profile has a PIN, enter it in **Settings → KalTrack** (or set `KALTRACK_PIN`);
 Daydeck logs in once, keeps the session, and logs in again by itself if
 KalTrack rejects it (e.g. after a PIN change). Daydeck polls KalTrack at most once per minute and shows the
@@ -228,7 +233,7 @@ The **Cookbook** tab is a personal meal planner:
 The **Schedule** widget on the Today page shows a small
 weather icon for each day (hover for label + temperature range). Forecasts come
 from [Open-Meteo](https://open-meteo.com) (free, no API key) for the location
-set via `WEATHER_LAT` / `WEATHER_LON` (defaults to Muttenz, CH) and are cached
+set via `WEATHER_LAT` / `WEATHER_LON` (no location set = no weather shown) and are cached
 for an hour. If the service is unreachable the icons simply don't show.
 
 ## Configuration (environment variables)
@@ -245,12 +250,12 @@ for an hour. If the service is unreachable the icons simply don't show.
 | `NTFY_URL` | `http://ntfy:2020` | ntfy server base URL (fallback for Settings → Notifications) |
 | `NTFY_TOPIC` | *(empty)* | ntfy topic (fallback for Settings → Notifications) |
 | `NOTIFY_CHECK_MINUTES` | `15` | How often due/overdue tasks are checked for a push reminder |
-| `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://100.99.134.99:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
-| `KALTRACK_USER` | `Luca` | KalTrack profile name the Health widget reads |
+| `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://<nas-ip>:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
+| `KALTRACK_USER` | *(empty)* | KalTrack profile name the Health widget reads (fallback for Settings → KalTrack). Empty = the only profile, if there is just one |
 | `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
 | `KALTRACK_PIN` | *(empty)* | PIN of the KalTrack profile (needed since KalTrack 2.8 if the profile has one). Fallback for the PIN set in Settings → KalTrack |
-| `WEATHER_LAT` | `47.5167` | Latitude for the daily weather forecast (Open-Meteo) |
-| `WEATHER_LON` | `7.6500` | Longitude for the daily weather forecast (Open-Meteo) |
+| `WEATHER_LAT` | *(empty)* | Latitude for the daily weather forecast (Open-Meteo). Empty = no weather shown |
+| `WEATHER_LON` | *(empty)* | Longitude for the daily weather forecast (Open-Meteo) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
 | `PUBLIC_DIR` | `client/dist` | Path to the built frontend (auto-detected) |
 

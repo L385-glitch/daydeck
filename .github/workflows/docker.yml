@@ -1,4 +1,7 @@
-name: Docker image
+name: Docker image (main)
+
+# Every push to main builds an image tagged `main` and with the commit hash,
+# for testing. Releases (`latest` and version tags) come from release.yml.
 
 on:
   push:
@@ -30,5 +33,5 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/l385-glitch/daydeck:latest
+            ghcr.io/l385-glitch/daydeck:main
             ghcr.io/l385-glitch/daydeck:${{ github.sha }}

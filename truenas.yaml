@@ -1,4 +1,8 @@
 
+# Daydeck for TrueNAS Scale: Apps -> Discover -> Install via YAML, paste this file.
+# Fill in the <...> values and the weather location first. Keep your filled-in copy
+# outside the repo (e.g. truenas.local.yaml, which git ignores).
+# Image: :latest is the newest release (a vX.Y.Z tag); pin e.g. :1.0.0 to stay on one version.
 services:
   daydeck:
     image: ghcr.io/l385-glitch/daydeck:latest
@@ -13,20 +17,21 @@ services:
       - KALTRACK_TOKEN=
       - KALTRACK_PIN=    # profile PIN, if the KalTrack profile has one (or set it in Settings → KalTrack)
       # Weather forecast location (Open-Meteo, no API key)
-      - WEATHER_LAT=47.5167
-      - WEATHER_LON=7.6500
+      # e.g. Zurich: 47.3769 / 8.5417. Empty = no weather shown
+      - WEATHER_LAT=
+      - WEATHER_LON=
       # ntfy (iPhone notifications) - the ntfy service below; can also be set in the app UI
       - NTFY_URL=http://ntfy:2020
     volumes:
       # Existing data from the old deployment - do not delete this folder
-      - /mnt/pool1/Apps/daydeck/data:/data
+      - /mnt/<pool>/Apps/daydeck/data:/data
     restart: unless-stopped
   ntfy:
     image: binwiederhier/ntfy:v2.28.0
     command: ["serve", "--listen-http", ":2020"]
     environment:
       # Canonical URL of this server (iPhone must use the same one) - needed for iOS push
-      - NTFY_BASE_URL=http://100.99.134.99:2020
+      - NTFY_BASE_URL=http://<truenas-tailscale-ip>:2020
       # iOS instant push: forwards a "new message" ping (no content!) to ntfy.sh,
       # which wakes the phone via APNs; the phone then fetches the message from here
       - NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
