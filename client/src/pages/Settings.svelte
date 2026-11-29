@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.js';
+  import { clearOfflineData } from '../lib/offline.js';
   import Icon from '../components/Icon.svelte';
   import { MODULES } from '../modules/index.js';
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
@@ -15,6 +16,46 @@
   // ---------- sections (modules) ----------
   let modSaving = $state('');
   let modMsg = $state('');
+
+  // ---------- data: backup export / import ----------
+  let importing = $state(false);
+  let dataMsg = $state(null); // { text, error }
+
+  async function importBackup(e) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    if (!confirm(`Replace ALL Daydeck data with "${file.name}"?\n\nYour current data is kept on the server as an undo copy (app.db.before-import-…). Daydeck restarts afterwards.`)) return;
+    importing = true;
+    dataMsg = { text: 'Uploading…' };
+    try {
+      const res = await fetch('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      dataMsg = { text: 'Imported — restarting Daydeck…' };
+      await waitForRestart();
+      clearOfflineData(); // cached answers and queued writes belong to the old data
+      window.location.reload();
+    } catch (err) {
+      dataMsg = { text: `Import failed: ${err.message}`, error: true };
+      importing = false;
+    }
+  }
+
+  // The server goes down and comes back (Docker restart policy / desktop relaunch).
+  async function waitForRestart() {
+    await new Promise((r) => setTimeout(r, 1500));
+    for (let i = 0; i < 60; i++) {
+      try {
+        const res = await fetch('/api/ping', { cache: 'no-store' });
+        if (res.ok) return;
+      } catch {
+        /* still restarting */
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error('Daydeck did not come back after the restart — check that its container restarts automatically.');
+  }
 
   // Version of the backend this page talks to (Docker image, desktop app or dev).
   let version = $state(null);
@@ -344,6 +385,23 @@
   </div>
   {/if}
 </div>
+  <div class="card p-5 mt-6">
+    <h2 class="text-sm font-semibold text-zinc-200">Data</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      Download a backup of everything (tasks, calendars, study, notes, settings) as one file, or restore one —
+      e.g. to move from this computer to your server. Restoring replaces all current data; the current data is kept
+      as an undo copy next to the database.
+    </p>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <a class="btn btn-primary text-xs" href="/api/backup" download>Download backup</a>
+      <label class="btn btn-ghost text-xs ring-1 ring-zinc-700 {importing ? 'opacity-40 pointer-events-none' : ''}">
+        Restore from file…
+        <input type="file" accept=".db,application/vnd.sqlite3,application/octet-stream" class="hidden" onchange={importBackup} disabled={importing} />
+      </label>
+    </div>
+    {#if dataMsg}<p class="mt-2 text-xs {dataMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{dataMsg.text}</p>{/if}
+  </div>
+
   {#if version}
     <p class="mt-8 text-center text-[11px] text-zinc-600" title={version.commit ? `commit ${version.commit}` : ''}>
       Daydeck {version.label}

@@ -21,7 +21,8 @@ Nothing in this roadmap may break it.
   migrations stay idempotent (the existing `db.js` pattern). This also keeps rollback possible: an
   older image still runs on a newer DB.
 - **Small, deployable PRs.** Each PR either changes nothing visible or adds one clearly-scoped thing.
-- **Test against a copy of the real DB** before deploying: copy `app.db` from the NAS and run the new
+- **Test against a copy of the real DB** before deploying: Settings → Data → *Download backup* on the NAS
+  (or copy `app.db`) and run the new
   build with `DATA_DIR` pointing at the copy.
 - **Back up `app.db` before each update.** Rollback = put the previous image tag back in `truenas.yaml`.
 - Existing installs must look identical after an update unless the PR's purpose is a visible change.
@@ -199,7 +200,9 @@ which version they're on, and they own their data with no NAS backup behind it. 
   - Bump the root/server `package.json` version on release (`server/package.json` still says 1.0.0)
     so the fallback is sane.
   - Optional: in Docker, a "newer release available" hint (desktop already has the updater).
-- [ ] **Export / import `app.db` in Settings** ("Data" card).
+- [x] **Export / import `app.db` in Settings** ("Data" card). (Snapshot via `VACUUM INTO` — consistent
+      under WAL like `db.backup()`, synchronous and compact; import staged as `app.db.pending`, swapped
+      at the next start, restart via `server/src/host.js`.)
   - **Export:** `GET /api/backup` streams a consistent snapshot as `daydeck-YYYY-MM-DD.db`. Use
     better-sqlite3's `db.backup()` into a temp file, *not* a raw file copy: the DB runs in WAL mode,
     so copying `app.db` alone can miss recent writes.

@@ -89,6 +89,14 @@ async function startServer() {
   // server/src/index.js awaits app.listen() at top level, so this resolves
   // once the server is accepting connections.
   await import(pathToFileURL(path.join(bundle, 'server', 'src', 'index.js')).href);
+  // Hooks the server calls (server/src/host.js): restart after a backup import.
+  const { setHost } = await import(pathToFileURL(path.join(bundle, 'server', 'src', 'host.js')).href);
+  setHost({
+    restart: () => {
+      app.relaunch();
+      app.exit(0);
+    },
+  });
   origin = `http://${HOST}:${port}`;
   return origin;
 }

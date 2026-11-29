@@ -17,4 +17,4 @@ A production instance runs on Luca's TrueNAS (`truenas.yaml`, image pinned to a 
 
 ## Tests
 
-`npm run test:caldav|test:work|test:study|test:modules --workspace server` (each uses a temp `DATA_DIR`).
+`npm run test:caldav|test:work|test:study|test:modules|test:backup --workspace server` (each uses a temp `DATA_DIR`).
