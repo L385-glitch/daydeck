@@ -1,7 +1,11 @@
 import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
 import { userDay } from '../../routes/helpers.js';
 import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
-import { ROADMAP } from '../../data/roadmap.js';
+import { initStudyProgram, currentProgram, applyTemplate } from './program.js';
+import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
+
+// Store the program (from the FHNW template) once, before anything reads it.
+initStudyProgram();
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
 // Credits of a course: a calendar course linked to a study-plan module has
@@ -324,13 +328,31 @@ export default async function (app) {
   });
 
   // Module groups + semester labels of the study plan (for the "All Courses" view)
-  app.get('/api/study/roadmap', () => ({
-    program: ROADMAP.program,
-    ectsRequired: ROADMAP.ectsRequired,
-    semesters: ROADMAP.semesters,
-    plannerSemesters: ROADMAP.plannerSemesters,
-    groups: ROADMAP.groups,
+  app.get('/api/study/roadmap', () => {
+    const p = currentProgram();
+    return {
+      program: p.program,
+      ectsRequired: p.ectsRequired,
+      semesters: p.semesters,
+      plannerSemesters: p.plannerSemesters,
+      groups: p.groups,
+    };
+  });
+
+  // The stored program + the templates it can be (re)built from.
+  app.get('/api/study/program', () => ({
+    program: currentProgram(),
+    templates: Object.values(TEMPLATES).map((t) => ({ id: t.id, title: t.title, program: t.program, courses: t.courses.length })),
   }));
+
+  // { template } — re-apply a template: adds its missing courses, syncs colors,
+  // offers and credits of the plan courses, replaces the program info. Courses,
+  // grades and planner placements the user has are kept.
+  app.post('/api/study/program/apply-template', (req, reply) => {
+    const tpl = getTemplate(String(req.body?.template || currentProgram().template || ''));
+    if (!tpl) return reply.code(400).send({ error: 'Unknown template' });
+    return { ok: true, ...applyTemplate(tpl), program: currentProgram() };
+  });
 
   // ---- Study planner: 8 semesters x 10 slots, independent of the schedule ----
   const PLAN_SEMS = 8;
@@ -343,7 +365,7 @@ export default async function (app) {
     // planner stay in the pool. Idempotent: placements are persisted, so later
     // manual moves survive.
     const labelToSem = Object.fromEntries(
-      Object.entries(ROADMAP.plannerSemesters).map(([n, l]) => [l, Number(n)])
+      Object.entries(currentProgram().plannerSemesters).map(([n, l]) => [l, Number(n)])
     );
     const placedIds = new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
     const occupied = new Set(

@@ -1,7 +1,12 @@
-// Study plan roadmap: BSc Umwelttechnologie, Spezialisierung Umweltingenieurwesen
-// (Musterstudienplan, Studienstart HS 2025). Seeded into the courses table with
-// source='roadmap' so the Study section can show "All Courses" next to the
-// calendar-imported "My Courses".
+// Study program template: FHNW BSc Umwelttechnologie, Spezialisierung
+// Umweltingenieurwesen (Musterstudienplan, Studienstart HS 2025).
+//
+// A template is applied once (modules/study/program.js): its courses are
+// seeded into the courses table with source='roadmap' (the "All Courses" view,
+// next to the calendar-imported "My Courses") and the rest (program name,
+// credits, semesters, groups) is stored in the DB as the `study_program`
+// setting. After that the DB is the source of truth; the template is only
+// re-applied on request (POST /api/study/program/apply-template).
 //
 // Module-group membership and the group colors are taken from the
 // Musterstudienplan legend (each group has a distinct tile color), not from
@@ -21,7 +26,9 @@
 // Modules absent from the HS timetable and placed in an even (FS) semester of
 // the Musterstudienplan are 'FS'.
 
-export const ROADMAP = {
+export const TEMPLATE = {
+  id: 'fhnw-uiw-hs25',
+  title: 'FHNW · BSc Umwelttechnologie, Umweltingenieurwesen (Start HS 2025)',
   program: 'Umweltingenieurwesen (HS 2025)',
   // Minimum ECTS required to finish the degree (the ECTS card's target).
   ectsRequired: 180,
