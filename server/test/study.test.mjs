@@ -67,4 +67,52 @@ await t('grade average is ECTS-weighted and counts a graded module once', async 
   assert.equal(s.gradedCount, 2);
   assert.equal(s.gradeAvg, Math.round(((5.5 * 6 + 4.0 * 3) / 9) * 100) / 100); // 5.0
 });
+console.log('program (in the DB, template applied once)');
+const prog = await imp('modules/study/program.js');
+const { getTemplate, FHNW_TEMPLATE_ID } = await imp('data/templates/index.js');
+const fhnw = getTemplate(FHNW_TEMPLATE_ID);
+const planCount = () => db.prepare("SELECT COUNT(*) n FROM courses WHERE source = 'roadmap'").get().n;
+await t('the FHNW template was applied: program stored, plan courses seeded', async () => {
+  const p = prog.getProgram();
+  assert.equal(p.template, FHNW_TEMPLATE_ID);
+  assert.equal(p.program, fhnw.program);
+  assert.equal(p.groups.length, fhnw.groups.length);
+  assert.ok(!('courses' in p), 'course list lives in the courses table, not in the setting');
+  assert.ok(planCount() >= fhnw.courses.length);
+  const r = await call('GET', '/api/study/roadmap');
+  assert.equal(r.program, fhnw.program);
+  assert.deepEqual(r.plannerSemesters, fhnw.plannerSemesters);
+});
+await t('later starts leave the DB alone (no more per-start resync)', async () => {
+  const first = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' ORDER BY id LIMIT 1").get().id;
+  db.prepare("UPDATE courses SET color = '#123456' WHERE id = ?").run(first);
+  const n = planCount();
+  prog.initStudyProgram(); // what a restart does
+  assert.equal(db.prepare('SELECT color FROM courses WHERE id = ?').get(first).color, '#123456');
+  assert.equal(planCount(), n);
+});
+await t('the stored program is what the routes use (editable in the DB)', async () => {
+  const p = prog.getProgram();
+  prog.saveProgram({ ...p, program: 'Renamed program' });
+  assert.equal((await call('GET', '/api/study/roadmap')).program, 'Renamed program');
+  prog.saveProgram(p);
+});
+await t('apply-template on request re-syncs and re-adds, keeping user data', async () => {
+  const first = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' ORDER BY id LIMIT 1").get().id;
+  const gone = { name: fhnw.courses.at(-1).name };
+  db.prepare("DELETE FROM courses WHERE source = 'roadmap' AND lower(name) = lower(?)").run(gone.name);
+  const r = await call('POST', '/api/study/program/apply-template', { body: { template: FHNW_TEMPLATE_ID } });
+  assert.equal(r.ok, true);
+  assert.equal(r.added, 1);
+  assert.ok(r.fixed >= 1);
+  assert.notEqual(db.prepare('SELECT color FROM courses WHERE id = ?').get(first).color, '#123456');
+  assert.ok(db.prepare("SELECT 1 FROM courses WHERE source = 'roadmap' AND name = ?").get(gone.name));
+  assert.ok(db.prepare("SELECT 1 FROM courses WHERE name = 'Analysis 2'").get(), 'own courses untouched');
+  assert.equal((await call('POST', '/api/study/program/apply-template', { body: { template: 'nope' } })).__code, 400);
+});
+await t('GET /api/study/program lists the templates', async () => {
+  const r = await call('GET', '/api/study/program');
+  assert.equal(r.program.template, FHNW_TEMPLATE_ID);
+  assert.ok(r.templates.some((x) => x.id === FHNW_TEMPLATE_ID && x.courses === fhnw.courses.length));
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

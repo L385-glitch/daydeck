@@ -127,12 +127,13 @@ three setup levels, chosen on first open, upgradable later without losing data:
    (Tip for README: Claude can turn a study-plan PDF into this JSON.)
 
 Underneath:
-- [ ] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
-      only on request (no more re-sync on every start).
+- [x] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
+      only on request (no more re-sync on every start). (`study_program` setting + `data/templates/`,
+      `POST /api/study/program/apply-template`.)
 - [ ] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
       language requirements, seminars).
 - [ ] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
-- [ ] Luca's existing data migrates automatically into the FHNW template — no visible change.
+- [x] Luca's existing data migrates automatically into the FHNW template — no visible change.
 
 **Work** (`server/src/routes/work.js`): contract is hardcoded — `DEFAULT_HOURS_PER_DAY = 8.4`,
 `DEFAULT_DAYS_PER_WEEK = 2`, `LEDGER_START_WEEK = '2026-W40'`, `LEDGER_START_MONTH = '2026-10'`.

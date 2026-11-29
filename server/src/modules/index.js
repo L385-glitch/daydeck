@@ -31,6 +31,8 @@ const CORE_IDS = MODULES.filter((m) => m.core).map((m) => m.id);
 const ENABLED_KEY = 'enabled_modules'; // JSON array of module ids
 const SETUP_KEY = 'setup_done'; // '1' once the first-launch screen was completed (or skipped)
 
+const AUTO_SETTINGS = ['study_program', 'work_ledger_start', 'calendar_version'];
+
 /**
  * True when the DB already holds the user's own data or configuration, i.e.
  * this is an existing install being updated rather than a brand-new one.
@@ -42,7 +44,9 @@ export function hasExistingData() {
     if (db.prepare(`SELECT 1 AS x FROM ${t} LIMIT 1`).get()) return true;
   }
   if (db.prepare("SELECT 1 AS x FROM courses WHERE source != 'roadmap' LIMIT 1").get()) return true;
-  if (db.prepare('SELECT 1 AS x FROM settings LIMIT 1').get()) return true;
+  // Settings Daydeck writes by itself on first start don't count as user data.
+  const own = AUTO_SETTINGS.map(() => '?').join(', ');
+  if (db.prepare(`SELECT 1 AS x FROM settings WHERE key NOT IN (${own}) LIMIT 1`).get(...AUTO_SETTINGS)) return true;
   return false;
 }
 

@@ -2,7 +2,6 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROADMAP } from './data/roadmap.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.DATA_DIR
@@ -323,57 +322,18 @@ db.prepare("UPDATE courses SET semester = REPLACE(semester, 'SoSe', 'FS') WHERE 
 // Migration: drop the "planned" status — every not-yet-completed course is "active"
 db.prepare("UPDATE courses SET status = 'active' WHERE status = 'planned'").run();
 
-// Seed the study plan roadmap (idempotent: keyed on name within source='roadmap')
-{
-  const existing = new Set(
-    db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
-  );
-  const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
-  // Migration: fix group-name typo introduced in the roadmap seed.
-  db.prepare("UPDATE courses SET module_group = 'Betriebswirtschaft, Methodik, Soft Skills' WHERE module_group = 'Betriebwirtschaft, Methodik, Soft Skills'").run();
+// Migration: fix group-name typo introduced in the roadmap seed.
+db.prepare("UPDATE courses SET module_group = 'Betriebswirtschaft, Methodik, Soft Skills' WHERE module_group = 'Betriebwirtschaft, Methodik, Soft Skills'").run();
 
-  // Migration: study_plan_slots.span (6-ECTS modules occupy two adjacent slots).
+// Migration: study_plan_slots.span (6-ECTS modules occupy two adjacent slots).
 {
   const slotCols = db.prepare('PRAGMA table_info(study_plan_slots)').all().map((r) => r.name);
   if (!slotCols.includes('span')) db.exec('ALTER TABLE study_plan_slots ADD COLUMN span INTEGER NOT NULL DEFAULT 1');
 }
 
-  const ins = db.prepare(
-    "INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, offer, qsq, ects) VALUES (?, ?, ?, ?, 'active', 'roadmap', ?, ?, ?, ?, ?)"
-  );
-  let added = 0;
-  for (const c of ROADMAP.courses) {
-    if (existing.has(c.name.toLowerCase())) continue;
-    ins.run(c.name, c.code || '', c.sem ? ROADMAP.semesters[c.sem] : '', groupColor[c.group] || '#64748b', c.group, c.sem ?? null, c.offer || '', c.qsq ? 1 : 0, c.ects ?? 3);
-    existing.add(c.name.toLowerCase());
-    added++;
-  }
-  if (added) console.log(`[db] seeded ${added} roadmap courses (${ROADMAP.program})`);
-}
-
-// Keep roadmap course colors and offers in sync with the data file (single
-// source of truth: ROADMAP). Runs on every start, so palette/offer corrections
-// propagate to already-seeded rows.
-{
-  const groupColor = Object.fromEntries(ROADMAP.groups.map((g) => [g.name, g.color]));
-  const metaByName = Object.fromEntries(
-    ROADMAP.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', qsq: c.qsq ? 1 : 0, ects: c.ects ?? 3 }])
-  );
-  let fixed = 0;
-  for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq, ects FROM courses WHERE source = 'roadmap'").all()) {
-    const wantColor = groupColor[r.module_group];
-    const meta = metaByName[r.name.toLowerCase()];
-    const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
-    const newOffer = meta && r.offer !== meta.offer ? meta.offer : r.offer;
-    const newQsq = meta ? ((r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq) : r.qsq;
-    const newEcts = meta && r.ects !== meta.ects ? meta.ects : r.ects;
-    if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq || newEcts !== r.ects) {
-      db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ?, ects = ? WHERE id = ?').run(newColor, newOffer, newQsq, newEcts, r.id);
-      fixed++;
-    }
-  }
-  if (fixed) console.log(`[db] resynced ${fixed} roadmap course(s) to the plan palette/offers`);
-}
+// The study plan (program + its courses) is applied by the Study module
+// (modules/study/program.js), once, instead of being re-synced here on every
+// start.
 
 export const CALENDAR_COLORS = [
   '#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7',
