@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: Phase 1 done (v1.3.0, 2026-11-29); Phase 2 (desktop apps) in review (#8). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1 done (v1.3.0, 2026-11-29); Phase 2 (desktop apps) in review (#8). Next small step: Phase 2b (version + backup in Settings). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
@@ -181,6 +181,39 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
   Fallback if "damaged": `xattr -dr com.apple.quarantine /Applications/Daydeck.app` (not for non-techy friends).
 - Windows: SmartScreen "Windows protected your PC" → **More info → Run anyway**. Once only.
 - Best for non-techy friends: do the first install with them in person.
+
+---
+
+## Phase 2b — Settings: version & backup (≈ 1–2 evenings)
+
+Small, self-contained, and worth having before friends run their own installs: they need to tell
+which version they're on, and they own their data with no NAS backup behind it. Two PRs, version first.
+
+- [ ] **Release tag in Settings.** A small "Daydeck v1.3.0" line at the bottom of Settings showing the
+      version the *backend* runs (not the client bundle), from a new `GET /api/version`
+      → `{ version, commit, channel }`.
+  - Docker: the image doesn't know its version today. Pass `DAYDECK_VERSION` / `DAYDECK_COMMIT` as
+    build args in `release.yml` and `docker.yml` → `ENV` in the `Dockerfile`. Main builds show
+    `main · <short sha>`, releases show `v1.3.0`, local dev falls back to `package.json` + "dev".
+  - Desktop: the Electron main process passes `app.getVersion()` to the server via the same env var.
+  - Bump the root/server `package.json` version on release (`server/package.json` still says 1.0.0)
+    so the fallback is sane.
+  - Optional: in Docker, a "newer release available" hint (desktop already has the updater).
+- [ ] **Export / import `app.db` in Settings** ("Data" card).
+  - **Export:** `GET /api/backup` streams a consistent snapshot as `daydeck-YYYY-MM-DD.db`. Use
+    better-sqlite3's `db.backup()` into a temp file, *not* a raw file copy: the DB runs in WAL mode,
+    so copying `app.db` alone can miss recent writes.
+  - **Import:** upload a `.db`, then validate before touching anything (SQLite header,
+    `PRAGMA integrity_check`, has Daydeck tables). Confirm dialog ("replaces all your data").
+    Before swapping, the current DB is saved as `app.db.before-import-<timestamp>` in `DATA_DIR`
+    (undo path). Swap = close the connection, replace the file, delete stale `-wal`/`-shm`,
+    reopen and run migrations (an older backup gets upgraded; additive migrations make this safe).
+    Simplest robust version: write the file as `app.db.pending` and swap on the next start,
+    then restart the process (Docker restart policy / Electron relaunch).
+  - Pollers, CalDAV sync and notifications must not write during the swap.
+  - Tests: export → import round trip, rejecting a non-SQLite file and a foreign SQLite DB,
+    importing an older-schema backup.
+  - Note: this replaces "copy `app.db` from the NAS" in the ground rules for testing too.
 
 ---
 
