@@ -45,8 +45,10 @@ iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
 │   └── routes/  # tasks, routines, notes, study, health, weather, settings, notifications
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
+├── desktop/         Electron shell + electron-builder config (macOS .dmg, Windows .exe)
 ├── .github/workflows/docker.yml  CI: image tagged `main` + commit hash on every push to main
-├── .github/workflows/release.yml release: `vX.Y.Z` tag → image `X.Y.Z` + `latest` + GitHub Release
+├── .github/workflows/desktop.yml CI: build + smoke-test the desktop apps on branches / PRs
+├── .github/workflows/release.yml release: `vX.Y.Z` tag → image `X.Y.Z` + `latest` + desktop apps + GitHub Release
 ├── truenas.yaml                  Compose YAML for TrueNAS "Apps → Install via YAML"
 ├── Dockerfile       multi-stage: build frontend, run in node:22-alpine
 ├── docker-compose.yml            for the plain Docker-CLI deployment
@@ -64,6 +66,14 @@ npm run dev:client   # Vite dev server on http://localhost:5173 (proxies /api)
 ```
 
 Open http://localhost:5173.
+
+## Desktop app (macOS / Windows)
+
+Daydeck also runs as a desktop app — same server and UI in one window, data in the OS app-data folder,
+updates itself. Downloads: **[Daydeck.dmg](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg)**
+(Apple Silicon) · **[Daydeck-Setup.exe](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**
+(Windows). The apps aren't signed with a paid certificate, so the first launch needs one extra click —
+see **[desktop/INSTALL.md](desktop/INSTALL.md)** for the steps and for building it yourself.
 
 ## Deployment on TrueNAS Scale
 
