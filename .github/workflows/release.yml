@@ -1,9 +1,18 @@
 name: Release
 
-# Push a tag like v1.0.0 to release. Builds the Docker image for amd64 + arm64
-# and tags it 1.0.0, 1.0 and latest. Desktop builds (.dmg / .exe) join here in
-# Phase 2 of ROADMAP.md, attached to the same GitHub Release.
+# Two ways to release (both build the Docker image for amd64 + arm64, tag it
+# X.Y.Z, X.Y and latest, and create a GitHub Release):
+#   1. Actions tab → "Release" → Run workflow → enter a version like 1.0.1.
+#      The workflow creates the vX.Y.Z tag itself.
+#   2. Push a tag from a terminal: git tag v1.0.1 && git push origin v1.0.1
+# Desktop builds (.dmg / .exe) join here in Phase 2 of ROADMAP.md.
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 1.0.1'
+        required: true
+        type: string
   push:
     tags: ['v*.*.*']
 
@@ -11,24 +20,65 @@ permissions:
   contents: write
   packages: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  check-version:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tag matches package.json version
+        with:
+          fetch-depth: 0
+
+      - name: Work out the version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          want="v$(node -p "require('./package.json').version")"
-          if [ "$want" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ($want)"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            raw="$INPUT_VERSION"
+          else
+            raw="$GITHUB_REF_NAME"
+          fi
+          version="${raw#v}"
+          version="$(echo "$version" | tr -d '[:space:]')"
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'$raw' is not a version like 1.0.1"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$pkg" != "$version" ]; then
+            echo "::warning::package.json says $pkg, releasing $version"
+          fi
+
+      - name: Create the tag (Run workflow button only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists — pick a higher version"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
 
   docker:
-    needs: check-version
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -46,8 +96,8 @@ jobs:
         with:
           images: ghcr.io/l385-glitch/daydeck
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ needs.prepare.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.prepare.outputs.tag }}
             type=raw,value=latest
 
       - name: Build and push
@@ -60,10 +110,11 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   github-release:
-    needs: docker
+    needs: [prepare, docker]
     runs-on: ubuntu-latest
     steps:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --title "$GITHUB_REF_NAME"
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes --title "$TAG"
