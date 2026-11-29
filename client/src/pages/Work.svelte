@@ -267,7 +267,7 @@
     }
   }
   // "October" in the current year, "October 2025" otherwise.
-  const sinceLabel = (m) =>
+  const ledgerMonthLabel = (m) =>
     m
       ? new Date(`${m}-15T12:00:00`).toLocaleDateString('en', m.slice(0, 4) === String(new Date().getFullYear()) ? { month: 'long' } : { month: 'long', year: 'numeric' })
       : 'the start';
@@ -353,7 +353,7 @@
           <p class="text-[13px] text-zinc-400"><span class="md:hidden">Balance</span><span class="hidden md:inline">Overtime balance</span></p>
           <div>
             <p class="text-2xl font-semibold tabular-nums tracking-tight md:text-4xl {tone(weekly.overtime_total_hours)}">{fmtSigned(weekly.overtime_total_hours)}</p>
-            <p class="mt-1 text-[13px] text-zinc-500">finished weeks<span class="hidden md:inline"> since {sinceLabel(weekly.ledger_start_month)}</span></p>
+            <p class="mt-1 text-[13px] text-zinc-500">finished weeks<span class="hidden md:inline"> since {ledgerMonthLabel(weekly.ledger_start_month)}</span></p>
           </div>
           {#if weekly.adjustments_hours}
             <p class="mt-auto text-xs tabular-nums text-zinc-500">
