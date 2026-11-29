@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   getState: () => ipcRenderer.invoke('desktop:get-state'),
   setNotifications: (on) => ipcRenderer.invoke('desktop:set-notifications', !!on),
   testNotification: () => ipcRenderer.invoke('desktop:test-notification'),
+  testServer: (url) => ipcRenderer.invoke('desktop:test-server', String(url || '')),
+  useServer: (url) => ipcRenderer.invoke('desktop:use-server', url ? String(url) : null),
 });

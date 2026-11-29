@@ -42,6 +42,22 @@ the background and asks **"Restart to update?"**. Choose *Later* and it updates 
 
 On macOS this only works when Daydeck runs from the Applications folder (not from the disk image).
 
+## Use your Daydeck server (e.g. the NAS)
+
+By default the app keeps its own data on this computer. To see **the same data as in the browser and on
+your phone, live**, connect it to a Daydeck server — e.g. the Docker install on your NAS — in
+**Settings → This computer → Data**: enter the server's address (e.g. `http://<nas-tailscale-ip>:3000`),
+**Test**, **Connect**. Daydeck restarts and shows the server. Reminders still appear as notifications on
+this computer.
+
+- If the server can't be reached when Daydeck starts, it asks: *Try again*, *Use this computer's data*
+  (for this time) or *Quit*.
+- Switch back via **Settings → This computer** or the menu (**Help → Use This Computer's Data** on macOS,
+  **File** on Windows). Nothing is copied or deleted either way.
+- To move this computer's data to the server: **Settings → Data → Download backup** in the app (before
+  connecting), then **Restore** it in the server's Settings. Restoring replaces the server's data.
+- Desktop reminders need the server on Daydeck 1.5 or newer.
+
 ## Reminders
 
 Daydeck shows tasks and deadlines that are due today, within the hour or overdue as **notifications of

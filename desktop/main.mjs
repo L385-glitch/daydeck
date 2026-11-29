@@ -36,6 +36,9 @@ const CONFIG_PATH = path.join(DATA_DIR, 'desktop.json');
 
 let mainWindow = null;
 let origin = null;
+// Backend: the built-in server (local) or a Daydeck server this app is connected to.
+let remote = false;
+let fallbackFrom = null; // server URL that couldn't be reached at launch (using local data instead)
 
 // ── desktop.json (port, window bounds) ───────────────────────────────────────
 function readConfig() {
@@ -101,6 +104,62 @@ async function startServer() {
   });
   origin = `http://${HOST}:${port}`;
   return origin;
+}
+
+// ── Remote backend (a Daydeck server, e.g. the Docker install on a NAS) ──────
+/** Check that `url` is a reachable Daydeck server. → { ok, origin, version } | { ok: false, error } */
+async function probeServer(url) {
+  let o;
+  try {
+    const u = new URL(String(url || '').trim());
+    if (!['http:', 'https:'].includes(u.protocol)) return { ok: false, error: 'The address must start with http:// or https://' };
+    o = u.origin;
+  } catch {
+    return { ok: false, error: 'That is not a valid address (e.g. http://192.168.1.10:3000)' };
+  }
+  try {
+    const res = await fetch(`${o}/api/health`, { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return { ok: false, error: `${o} answered HTTP ${res.status}` };
+    const body = await res.json().catch(() => null);
+    if (body?.name !== 'daydeck') return { ok: false, error: `${o} doesn't look like a Daydeck server` };
+    return { ok: true, origin: o, version: body.version || null };
+  } catch (e) {
+    return { ok: false, error: `Can't reach ${o} (${e?.cause?.code || e?.name || e?.message || 'no answer'})` };
+  }
+}
+
+/** At launch, with a server configured: connect, or ask what to do. Returns true if connected. */
+async function connectConfiguredServer(server) {
+  for (;;) {
+    const p = await probeServer(server);
+    if (p.ok) {
+      origin = p.origin;
+      remote = true;
+      return true;
+    }
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message: "Can't reach your Daydeck server",
+      detail: `${p.error}\n\nCheck that the server is running and that this computer can reach it (e.g. Tailscale is connected).`,
+      buttons: ['Try again', "Use this computer's data", 'Quit'],
+      defaultId: 0,
+      cancelId: 2,
+    });
+    if (response === 0) continue;
+    if (response === 2) {
+      app.exit(0);
+      return null;
+    }
+    fallbackFrom = server;
+    return false;
+  }
+}
+
+function relaunchSoon() {
+  setTimeout(() => {
+    app.relaunch();
+    app.exit(0);
+  }, 300);
 }
 
 // ── Window ───────────────────────────────────────────────────────────────────
@@ -200,6 +259,12 @@ function desktopState() {
     platform: process.platform,
     version: app.getVersion(),
     notifications: { supported: notificationsSupported(), enabled: notificationsOn() },
+    backend: {
+      mode: remote ? 'server' : 'local',
+      server: readConfig().server || null,
+      origin,
+      fallbackFrom, // configured server that was unreachable at launch
+    },
   };
 }
 
@@ -215,6 +280,19 @@ function registerIpc() {
     if (on) checkNotifications().catch(() => {});
     return desktopState();
   });
+  handle('desktop:test-server', (url) => probeServer(url));
+  // url → connect to that server; null → use this computer's data. Restarts the app.
+  handle('desktop:use-server', async (url) => {
+    if (url) {
+      const p = await probeServer(url);
+      if (!p.ok) return p;
+      writeConfig({ server: p.origin });
+    } else {
+      writeConfig({ server: null });
+    }
+    relaunchSoon();
+    return { ok: true, restarting: true };
+  });
   handle('desktop:test-notification', () => ({
     ok: showNotification('Daydeck', 'Notifications from Daydeck work on this computer.'),
   }));
@@ -229,6 +307,26 @@ function openFromNotification(hash) {
 function buildMenu() {
   const updates = { label: 'Check for Updates…', click: () => checkForUpdates({ manual: true }) };
   const dataFolder = { label: 'Open Data Folder', click: () => shell.openPath(DATA_DIR) };
+  // Works even if the connected server runs an older Daydeck without the
+  // "This computer" card in Settings.
+  const disconnect = {
+    label: "Use This Computer's Data",
+    visible: remote,
+    click: async () => {
+      const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'question',
+        message: "Use this computer's data instead of the server?",
+        detail: `Daydeck restarts and shows the data stored on this computer. Nothing is copied or deleted; reconnect any time in Settings → This computer.\n\nServer: ${origin}`,
+        buttons: ['Switch', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) {
+        writeConfig({ server: null });
+        relaunchSoon();
+      }
+    },
+  };
   const template = [
     ...(isMac
       ? [
@@ -248,7 +346,7 @@ function buildMenu() {
             ],
           },
         ]
-      : [{ label: 'File', submenu: [dataFolder, { type: 'separator' }, { role: 'quit' }] }]),
+      : [{ label: 'File', submenu: [dataFolder, disconnect, { type: 'separator' }, { role: 'quit' }] }]),
     { role: 'editMenu' },
     {
       label: 'View',
@@ -268,7 +366,7 @@ function buildMenu() {
     {
       role: 'help',
       submenu: [
-        ...(isMac ? [dataFolder] : [updates]),
+        ...(isMac ? [dataFolder, disconnect] : [updates]),
         { label: 'Daydeck on GitHub', click: () => shell.openExternal('https://github.com/L385-glitch/daydeck') },
       ],
     },
@@ -349,6 +447,12 @@ async function smokeTest() {
     if (!bridge.includes('getState')) throw new Error('desktop bridge (preload) missing');
     const state = await win.webContents.executeJavaScript('window.daydeckDesktop.getState()');
     if (typeof state?.notifications?.enabled !== 'boolean') throw new Error('desktop bridge state broken');
+    if (state?.backend?.mode !== 'local') throw new Error('backend should be local');
+    // The built-in server is a valid "Daydeck server" for the connect check.
+    const probe = await win.webContents.executeJavaScript(`window.daydeckDesktop.testServer(${JSON.stringify(origin)})`);
+    if (!probe?.ok) throw new Error(`testServer(own origin) failed: ${probe?.error}`);
+    const bad = await win.webContents.executeJavaScript(`window.daydeckDesktop.testServer('ftp://nope')`);
+    if (bad?.ok) throw new Error('testServer accepted ftp://');
   });
   await check('data dir', async () => {
     if (!fs.existsSync(path.join(DATA_DIR, 'app.db'))) throw new Error('app.db not created in DATA_DIR');
@@ -377,7 +481,12 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     try {
-      await startServer();
+      // A configured Daydeck server is the backend; else (or if unreachable and
+      // the user chose so) the built-in server with this computer's data.
+      const server = SMOKE ? null : readConfig().server;
+      const connected = server ? await connectConfiguredServer(server) : false;
+      if (connected === null) return; // quit from the dialog
+      if (!connected) await startServer();
     } catch (e) {
       console.error('[desktop] server failed to start', e);
       if (SMOKE) {

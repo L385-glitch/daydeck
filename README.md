@@ -79,6 +79,8 @@ updates itself. Downloads: **[Daydeck.dmg](https://github.com/L385-glitch/daydec
 (Apple Silicon) · **[Daydeck-Setup.exe](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**
 (Windows). The apps aren't signed with a paid certificate, so the first launch needs one extra click —
 see **[desktop/INSTALL.md](desktop/INSTALL.md)** for the steps and for building it yourself.
+The app can also **connect to this Docker install** as its backend (Settings → This computer): same data
+everywhere, live, with reminders as native notifications on the computer.
 
 ## Deployment on TrueNAS Scale
 

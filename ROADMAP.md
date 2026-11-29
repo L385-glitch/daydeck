@@ -175,6 +175,10 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
 - [x] Optional: native OS notifications instead of ntfy for desktop users. (The app polls its backend's
       `GET /api/notifications/due` and shows new items natively, deduped per computer in `notified.json`;
       Settings → This computer. Same mechanism works with a remote backend.)
+- [x] **Desktop app ↔ Daydeck server:** the app can use a Docker install (e.g. the NAS) as its backend
+      instead of its own data — live sync with browser and phone, native reminders kept (they poll the
+      backend). Settings → This computer → Data; unreachable server at launch → Try again / use this
+      computer's data / Quit; menu fallback for older servers.
 - [x] Add mac + windows jobs to `release.yml` (via the reusable `desktop.yml`, which also builds
       and smoke-tests every branch/PR).
 
