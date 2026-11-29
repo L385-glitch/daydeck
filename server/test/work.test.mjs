@@ -13,7 +13,7 @@ setSetting('work_weekly_target', '16.81');
 // Minimal stand-in for the Fastify app: collect handlers, call them.
 const routes = {};
 const app = new Proxy({}, { get: (_, method) => (url, fn) => (routes[`${method.toUpperCase()} ${url}`] = fn) });
-await (await imp('routes/work.js')).default(app);
+await (await imp('modules/work/routes.js')).default(app);
 async function call(method, url, body) {
   let code = 200;
   const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }) };

@@ -1,69 +1,28 @@
-import ScheduleWidget from '../components/widgets/ScheduleWidget.svelte';
-import RoutinesWidget from '../components/widgets/RoutinesWidget.svelte';
-import TasksWidget from '../components/widgets/TasksWidget.svelte';
-import StudyWidget from '../components/widgets/StudyWidget.svelte';
-import NotesWidget from '../components/widgets/NotesWidget.svelte';
-import NoteChecklistWidget from '../components/widgets/NoteChecklistWidget.svelte';
-import HealthWidget from '../components/widgets/HealthWidget.svelte';
+import { enabledModules } from '../modules/index.js';
 
-/**
- * All widgets available on the Today page.
- * `default` is the size used when a widget is (re)added: w = grid columns (of 12), h = grid rows.
- */
-export const WIDGETS = {
-  schedule: {
-    title: 'Schedule',
-    icon: 'calendar',
-    component: ScheduleWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/calendar', label: 'View month →' },
-  },
-  routines: {
-    title: 'Routines',
-    icon: 'routines',
-    component: RoutinesWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/routines', label: 'Manage →' },
-  },
-  tasks: {
-    title: 'Tasks',
-    icon: 'tasks',
-    component: TasksWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/tasks', label: 'All tasks →' },
-  },
-  study: {
-    title: 'Study',
-    icon: 'study',
-    component: StudyWidget,
-    default: { w: 4, h: 4 },
-    action: { href: '#/study', label: 'Study →' },
-  },
-  notes: {
-    title: 'Notes',
-    icon: 'notes',
-    component: NotesWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/notes', label: 'Notes →' },
-  },
-  notewidget: {
-    title: 'Note checklist',
-    icon: 'checklist',
-    component: NoteChecklistWidget,
-    default: { w: 4, h: 5 },
-    action: { href: '#/notes', label: 'Notes →' },
-  },
-  health: {
-    title: 'Health',
-    icon: 'heart',
-    component: HealthWidget,
-    default: { w: 4, h: 4 },
-  },
+// Order of the Today widgets (picker list + default layout). Kept explicit so
+// it doesn't depend on the tab order; ids from modules not listed here go last.
+const WIDGET_ORDER = ['schedule', 'routines', 'tasks', 'study', 'notes', 'notewidget', 'health'];
+
+const rank = (id) => {
+  const i = WIDGET_ORDER.indexOf(id);
+  return i < 0 ? WIDGET_ORDER.length : i;
 };
 
-// `notewidget` is added to the layout automatically when a note is flagged, not by default.
+/**
+ * All widgets available on the Today page, collected from the enabled modules
+ * (modules/<id>/index.js `widgets`).
+ * `default` is the size used when a widget is (re)added: w = grid columns (of 12), h = grid rows.
+ * `autoOnly` widgets are added automatically (e.g. when a note is flagged), not by default.
+ */
+export const WIDGETS = Object.fromEntries(
+  enabledModules()
+    .flatMap((m) => Object.entries(m.widgets || {}))
+    .sort(([a], [b]) => rank(a) - rank(b))
+);
+
 export const DEFAULT_LAYOUT = Object.keys(WIDGETS)
-  .filter((id) => id !== 'notewidget')
+  .filter((id) => !WIDGETS[id].autoOnly)
   .map((id) => ({ id, ...WIDGETS[id].default }));
 
 export const MIN_W = 3;

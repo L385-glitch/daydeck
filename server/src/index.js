@@ -3,9 +3,9 @@ import fastifyStatic from '@fastify/static';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startPoller } from './ics.js';
 import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
+import { startModuleJobs } from './modules/index.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -53,7 +53,7 @@ if (hasClient) {
   console.log('[server] client build not found — serve it via Vite dev (npm run dev:client)');
 }
 
-startPoller();
+startModuleJobs(); // e.g. calendar polling
 startNotifyPoller();
 
 try {

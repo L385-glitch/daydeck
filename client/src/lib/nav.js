@@ -1,13 +1,7 @@
-export const NAV = [
-  { id: 'today', label: 'Today', icon: 'today' },
-  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
-  { id: 'tasks', label: 'Tasks', icon: 'tasks' },
-  { id: 'routines', label: 'Routines', icon: 'routines' },
-  { id: 'work', label: 'Work', icon: 'work' },
-  { id: 'study', label: 'Study', icon: 'study' },
-  { id: 'health', label: 'Health', icon: 'heart' },
-  { id: 'notes', label: 'Notes', icon: 'notes' },
-];
+import { enabledModules } from '../modules/index.js';
+
+/** One tab per enabled module, in the default order. */
+export const NAV = enabledModules().map((m) => ({ id: m.id, ...m.nav }));
 
 const ORDER_KEY = 'daydeck-nav-order';
 

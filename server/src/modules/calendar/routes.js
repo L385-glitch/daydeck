@@ -1,6 +1,6 @@
 // CalDAV account settings + event CRUD (writes go to the CalDAV server,
 // the NAS-side calendar stays the single source of truth).
-import { db, setting, setSetting, calendarVersion } from '../db.js';
+import { db, setting, setSetting, calendarVersion } from '../../db.js';
 import {
   caldavAccount,
   saveCaldavAccount,
@@ -10,7 +10,7 @@ import {
   updateEvent,
   deleteEvent,
   ensureCaldavFresh,
-} from '../caldav.js';
+} from '../../caldav.js';
 
 // Wrap CalDAV calls so failures become clean 4xx/5xx JSON errors.
 async function call(reply, fn) {
@@ -58,7 +58,7 @@ export default async function (app) {
       const ids = found.map((c) => c.id);
       if (ids.length) {
         // Sync right away so events appear immediately.
-        const { syncCaldavCalendar } = await import('../caldav.js');
+        const { syncCaldavCalendar } = await import('../../caldav.js');
         const rows = db.prepare(`SELECT * FROM calendars WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
         await Promise.allSettled(rows.map((r) => syncCaldavCalendar(r)));
       }

@@ -6,6 +6,7 @@
 // Config: Settings -> Notifications (stored in the DB, wins) or the
 // NTFY_URL / NTFY_TOPIC environment variables (fallback).
 import { db, setting, setSetting, delSetting } from './db.js';
+import { collectModuleNotifications } from './modules/index.js';
 
 const ENV_URL = (process.env.NTFY_URL || '').trim().replace(/\/+$/, '');
 const ENV_TOPIC = (process.env.NTFY_TOPIC || '').trim();
@@ -70,30 +71,15 @@ function dueStatus(due, today, now) {
 }
 
 /**
- * All open tasks + study items that need a reminder. Each item is reminded
- * at most once per due value (dedupe key in the `notifications` table), so a
- * recurring task that rolls its due date forward gets one fresh reminder.
+ * Everything that needs a reminder right now. Each enabled module provides
+ * its own due items (modules/<id>/index.js `notifications`); disabled modules
+ * provide nothing. Each item is reminded at most once per due value (dedupe
+ * key in the `notifications` table), so a recurring task that rolls its due
+ * date forward gets one fresh reminder.
  */
 export function collectDue(now = Date.now()) {
   const today = localToday();
-  const out = [];
-
-  const tasks = db
-    .prepare('SELECT id, title, due FROM tasks WHERE done = 0 AND due IS NOT NULL')
-    .all();
-  for (const t of tasks) {
-    const status = dueStatus(t.due, today, now);
-    if (!status) continue;
-    const verb = status === 'overdue' ? 'Was due' : 'Due';
-    out.push({
-      key: `task:${t.id}:${t.due}`,
-      title: `${status === 'overdue' ? 'Overdue' : status === 'soon' ? 'Due soon' : 'Due today'}: ${t.title}`,
-      message: `${verb} ${dueLabel(t.due)}`,
-      tag: status === 'overdue' ? 'rotating_light' : status === 'soon' ? 'hourglass' : 'alarm_clock',
-    });
-  }
-
-  return out;
+  return collectModuleNotifications({ today, now, dueStatus, dueLabel });
 }
 
 /** POST one message to the configured ntfy topic. */
