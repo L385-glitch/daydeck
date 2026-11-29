@@ -17,15 +17,23 @@ function programOf(tpl) {
   return { template: id, title, ...meta };
 }
 
+// Parsed program, reused while the stored text is unchanged (the routes read
+// it per calendar event when detecting semesters).
+let cached = { raw: undefined, value: null };
+
 /** The stored program, or null if none is set up. */
 export function getProgram() {
+  const raw = setting(KEY);
+  if (raw === cached.raw) return cached.value;
+  let value = null;
   try {
-    const p = JSON.parse(setting(KEY) || 'null');
-    if (p && typeof p === 'object' && Array.isArray(p.groups)) return p;
+    const p = JSON.parse(raw || 'null');
+    if (p && typeof p === 'object' && Array.isArray(p.groups)) value = p;
   } catch {
     /* malformed → treated as missing */
   }
-  return null;
+  cached = { raw, value };
+  return value;
 }
 
 export function saveProgram(p) {

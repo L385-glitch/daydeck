@@ -32,6 +32,11 @@ export const TEMPLATE = {
   program: 'Umweltingenieurwesen (HS 2025)',
   // Minimum ECTS required to finish the degree (the ECTS card's target).
   ectsRequired: 180,
+  // How it counts (see modules/study/scheme.js).
+  terms: 'hs-fs',
+  grading: 'ch',
+  creditUnit: 'ECTS',
+  defaultCredits: 3,
   semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
   // Luca's part-time plan: 8 semesters (the Musterstudienplan pattern extended).
   plannerSemesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28', 7: 'HS 28', 8: 'FS 29' },

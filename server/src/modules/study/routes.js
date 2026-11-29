@@ -1,7 +1,8 @@
 import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
 import { userDay } from '../../routes/helpers.js';
 import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
-import { initStudyProgram, currentProgram, applyTemplate } from './program.js';
+import { initStudyProgram, currentProgram, applyTemplate, saveProgram } from './program.js';
+import { schemeOf, termKey, termForDate, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
 
 // Store the program (from the FHNW template) once, before anything reads it.
@@ -9,8 +10,14 @@ initStudyProgram();
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
 // Credits of a course: a calendar course linked to a study-plan module has
-// that module's credits (e.g. 6 for the Projektarbeit), else its own.
-const EFFECTIVE_ECTS = `COALESCE((SELECT p.ects FROM courses p WHERE p.id = c.roadmap_course_id), c.ects, 3)`;
+// that module's credits (e.g. 6 for the Projektarbeit), else its own, else the
+// program's default credits per course.
+const effectiveEcts = () =>
+  `COALESCE((SELECT p.ects FROM courses p WHERE p.id = c.roadmap_course_id), c.ects, ${Number(defaultCredits())})`;
+const defaultCredits = () => schemeOf(currentProgram()).defaultCredits;
+// A module worth twice the default credits (e.g. 6 for 3-credit modules)
+// takes two planner slots.
+const spanOf = (ects) => (ects === 2 * defaultCredits() ? 2 : 1);
 const ITEM_KINDS = new Set(['task', 'deadline', 'exam']);
 const COURSE_COLORS = [
   '#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444',
@@ -118,13 +125,9 @@ export function linkUnlinkedCourses() {
   return linked;
 }
 
-/** FHNW semester label for a date: Aug–Dec -> "HS yy", Jan -> "HS yy-1", Feb–Jul -> "FS yy". */
+/** Term label of a date in the program's term system (FHNW: Aug–Jan "HS yy", Feb–Jul "FS yy"). */
 function semesterForDate(iso) {
-  const m = +String(iso).slice(5, 7);
-  const y = +String(iso).slice(0, 4);
-  if (m >= 8) return `HS ${String(y).slice(-2)}`;
-  if (m === 1) return `HS ${String(y - 1).slice(-2)}`;
-  return `FS ${String(y).slice(-2)}`;
+  return termForDate(currentProgram(), iso);
 }
 
 /** Majority vote over a course's event dates; ties go to the earliest semester. */
@@ -141,17 +144,10 @@ function inferSemester(starts) {
   return best ? best[0] : first || '';
 }
 
-/** Chronological sort key: FS yy (Feb–Jul) comes before HS yy (Aug–Jan), so
- *  FS 26 < HS 26 < FS 27 < HS 27 < … */
-function semesterKey(semester) {
-  const s = String(semester || '').trim();
-  const m = s.match(/^(HS|SoSe|FS|SS)\s*(\d{2,4})$/i);
-  if (!m) return s ? 99998 : 99999;
-  const year = +m[2] < 100 ? 2000 + Number(m[2]) : Number(m[2]);
-  return m[1].toUpperCase() === 'HS' ? year * 2 + 1 : year * 2;
-}
+/** Chronological sort key of a term label (see scheme.js termKey). */
+const semesterKey = termKey;
 
-/** FHNW semester label for today, e.g. "HS 26" (Aug–Dec) or "FS 27" (Jan–Jul). */
+/** Term label for today in the program's term system, e.g. "HS 26" or "FS 27". */
 export function currentSemesterLabel() {
   return semesterForDate(userDay());
 }
@@ -216,7 +212,7 @@ export default async function (app) {
     const semMap = new Map();
     for (const r of db
       .prepare(
-        `SELECT status, semester, COUNT(*) AS n, SUM(CASE WHEN status = 'passed' THEN ${EFFECTIVE_ECTS} ELSE 0 END) AS ects
+        `SELECT status, semester, COUNT(*) AS n, SUM(CASE WHEN status = 'passed' THEN ${effectiveEcts()} ELSE 0 END) AS ects
          FROM courses c WHERE source = 'calendar' GROUP BY status, semester`
       )
       .all()) {
@@ -249,7 +245,7 @@ export default async function (app) {
     // graded both on the study plan and on its linked calendar course counts once.
     const graded = db
       .prepare(
-        `SELECT c.grade AS grade, ${EFFECTIVE_ECTS} AS ects FROM courses c
+        `SELECT c.grade AS grade, ${effectiveEcts()} AS ects FROM courses c
          WHERE c.grade IS NOT NULL AND c.status = 'passed'
            AND NOT (c.source = 'roadmap' AND EXISTS (
              SELECT 1 FROM courses l WHERE l.roadmap_course_id = c.id AND l.grade IS NOT NULL AND l.status = 'passed'))`
@@ -285,7 +281,7 @@ export default async function (app) {
       db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
     );
     const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
-    const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source) VALUES (?, ?, ?, ?, 'calendar')");
+    const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source, ects) VALUES (?, ?, ?, ?, 'calendar', ?)");
     let added = 0;
     for (const raw of titles) {
       const name = cleanCourseTitle(raw);
@@ -295,7 +291,7 @@ export default async function (app) {
         .all(calId, raw)
         .map((r) => r.start);
       const color = COURSE_COLORS.find((c) => !usedColors.has(c)) || COURSE_COLORS[added % COURSE_COLORS.length];
-      ins.run(name, inferSemester(starts), color, 'active');
+      ins.run(name, inferSemester(starts), color, 'active', defaultCredits());
       usedColors.add(color);
       existing.add(name.toLowerCase());
       added++;
@@ -336,14 +332,38 @@ export default async function (app) {
       semesters: p.semesters,
       plannerSemesters: p.plannerSemesters,
       groups: p.groups,
+      scheme: schemeOf(p),
     };
   });
 
-  // The stored program + the templates it can be (re)built from.
+  // The stored program + the templates it can be (re)built from + the term
+  // systems and grading scales to choose from.
   app.get('/api/study/program', () => ({
     program: currentProgram(),
+    scheme: schemeOf(currentProgram()),
+    termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name })),
+    gradingScales: Object.values(GRADING_SCALES),
     templates: Object.values(TEMPLATES).map((t) => ({ id: t.id, title: t.title, program: t.program, courses: t.courses.length })),
   }));
+
+  // Edit the program: { program, ectsRequired, terms, grading, creditUnit, defaultCredits }.
+  app.patch('/api/study/program', (req, reply) => {
+    const body = req.body || {};
+    const { fields, error } = cleanScheme(body);
+    if (error) return reply.code(400).send({ error });
+    if (body.program !== undefined) {
+      const name = String(body.program).trim().slice(0, 120);
+      if (!name) return reply.code(400).send({ error: 'The program name cannot be empty' });
+      fields.program = name;
+    }
+    if (body.ectsRequired !== undefined) {
+      const n = Number(body.ectsRequired);
+      if (!Number.isFinite(n) || n <= 0 || n > 1000) return reply.code(400).send({ error: 'Total credits must be between 0 and 1000' });
+      fields.ectsRequired = n;
+    }
+    saveProgram({ ...currentProgram(), ...fields });
+    return { program: currentProgram(), scheme: schemeOf(currentProgram()) };
+  });
 
   // { template } — re-apply a template: adds its missing courses, syncs colors,
   // offers and credits of the plan courses, replaces the program info. Courses,
@@ -397,7 +417,7 @@ export default async function (app) {
       const sem = labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null;
       if (!sem || sem < 1 || sem > PLAN_SEMS) continue;
       // 6-ECTS modules occupy two adjacent slots; find the first free pair.
-      const span = c.ects === 6 ? 2 : 1;
+      const span = spanOf(c.ects);
       let placedAt = null;
       for (let slot = 1; slot + span - 1 <= PLAN_SLOTS; slot++) {
         const free = Array.from({ length: span }, (_, i) => !occupied.has(`${sem}:${slot + i}`)).every(Boolean);
@@ -437,7 +457,7 @@ export default async function (app) {
       const course = courseById.get(cid);
       if (!course || seen.has(cid)) continue;
       // span is derived from the course (6 ECTS -> 2 slots), not trusted from the client
-      const span = course.ects === 6 ? 2 : 1;
+      const span = spanOf(course.ects);
       if (slot + span - 1 > PLAN_SLOTS) continue;
       const keys = Array.from({ length: span }, (_, i) => `${sem}:${slot + i}`);
       if (keys.some((k) => occupied.has(k))) continue;
@@ -459,7 +479,7 @@ export default async function (app) {
     if (!name) return reply.code(400).send({ error: 'name is required' });
     const r = db
       .prepare(
-        'INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, ects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         name,
@@ -469,7 +489,8 @@ export default async function (app) {
         COURSE_STATUSES.has(req.body?.status) ? req.body.status : 'active',
         req.body?.source === 'roadmap' ? 'roadmap' : 'calendar',
         String(req.body?.module_group ?? '').trim(),
-        Number.isInteger(req.body?.roadmap_sem) ? req.body.roadmap_sem : null
+        Number.isInteger(req.body?.roadmap_sem) ? req.body.roadmap_sem : null,
+        Number(req.body?.ects) > 0 ? Number(req.body.ects) : defaultCredits()
       );
     return db.prepare('SELECT * FROM courses WHERE id = ?').get(r.lastInsertRowid);
   });
@@ -537,8 +558,9 @@ export default async function (app) {
         fields.grade = null; // clear the grade
       } else {
         const g = Number(body.grade);
-        if (Number.isNaN(g) || g < 1 || g > 6)
-          return reply.code(400).send({ error: 'grade must be a number between 1 and 6' });
+        const scale = schemeOf(currentProgram()).grading;
+        if (Number.isNaN(g) || g < scale.min || g > scale.max)
+          return reply.code(400).send({ error: `grade must be a number between ${scale.min} and ${scale.max}` });
         fields.grade = Math.round(g * 100) / 100;
       }
     }

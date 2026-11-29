@@ -132,7 +132,9 @@ Underneath:
       `POST /api/study/program/apply-template`.)
 - [ ] QSQ flag → generic **tags** + requirements like "≥ 5 courses tagged X" (covers minors,
       language requirements, seminars).
-- [ ] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
+- [x] Settings for term labels, credit unit name (CP / ECTS / credits), default credits per course.
+      (Study → ⚙: term system HS/FS · WS/SS · Fall/Spring, grading scale Swiss/German/percent/GPA,
+      credit unit, default credits, total credits.)
 - [x] Luca's existing data migrates automatically into the FHNW template — no visible change.
 
 **Work** (`server/src/routes/work.js`): contract is hardcoded — `DEFAULT_HOURS_PER_DAY = 8.4`,
