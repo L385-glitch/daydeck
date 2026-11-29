@@ -5,6 +5,7 @@ import HealthWidget from '../../components/widgets/HealthWidget.svelte';
 export default {
   id: 'health',
   core: false,
+  description: 'Protein and energy from your KalTrack instance.',
   nav: { label: 'Health', icon: 'heart' },
   page: Health,
   widgets: {
