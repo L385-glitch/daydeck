@@ -1,16 +1,33 @@
-// Daily weather forecast for the location configured via WEATHER_LAT/WEATHER_LON.
-// Served by Open-Meteo (no API key needed). Without a location there is no
-// forecast (empty `days`), so no weather is shown in the calendar views.
-// The forecast is cached for an hour so widget loads don't hammer the API.
-const LAT = (process.env.WEATHER_LAT || '').trim();
-const LON = (process.env.WEATHER_LON || '').trim();
+// Daily weather forecast from Open-Meteo (no API key needed).
+//
+// Location: Settings → Weather (stored in the DB: weather_lat / weather_lon /
+// weather_place, wins) or the WEATHER_LAT / WEATHER_LON environment variables
+// (fallback). Without a location there is no forecast (empty `days`), so no
+// weather is shown in the calendar views. The forecast is cached for an hour
+// per location so widget loads don't hammer the API.
+import { setting, setSetting, delSetting } from '../../db.js';
+
+const ENV_LAT = (process.env.WEATHER_LAT || '').trim();
+const ENV_LON = (process.env.WEATHER_LON || '').trim();
 const CACHE_MS = 3_600_000;
 
-let cache = { at: 0, data: null };
+let cache = { at: 0, key: '', data: null };
 
-async function fetchForecast() {
+const validLat = (v) => Number.isFinite(v) && v >= -90 && v <= 90;
+const validLon = (v) => Number.isFinite(v) && v >= -180 && v <= 180;
+
+/** { lat, lon, place, source: 'settings' | 'env' } or null. */
+export function weatherLocation() {
+  const lat = parseFloat(setting('weather_lat'));
+  const lon = parseFloat(setting('weather_lon'));
+  if (validLat(lat) && validLon(lon)) return { lat, lon, place: setting('weather_place') || '', source: 'settings' };
+  if (ENV_LAT && ENV_LON) return { lat: ENV_LAT, lon: ENV_LON, place: '', source: 'env' };
+  return null;
+}
+
+async function fetchForecast({ lat, lon }) {
   const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
     `&timezone=auto&forecast_days=8`;
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
@@ -29,17 +46,72 @@ async function fetchForecast() {
   return days;
 }
 
+/** Place search for the Settings / first-launch city field (Open-Meteo geocoding). */
+async function searchPlaces(q) {
+  const url = `https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Open-Meteo answered ${res.status}`);
+  const j = await res.json();
+  return (j.results || []).map((r) => ({
+    name: r.name,
+    region: r.admin1 || '',
+    country: r.country || '',
+    lat: r.latitude,
+    lon: r.longitude,
+    label: [r.name, r.admin1 && r.admin1 !== r.name ? r.admin1 : '', r.country].filter(Boolean).join(', '),
+  }));
+}
+
 export default async function (app) {
   app.get('/api/weather', async (req, reply) => {
-    if (!LAT || !LON) return { days: {}, configured: false };
+    const loc = weatherLocation();
+    if (!loc) return { days: {}, configured: false };
     const now = Date.now();
-    if (cache.data && now - cache.at < CACHE_MS) return cache.data;
+    const key = `${loc.lat},${loc.lon}`;
+    if (cache.data && cache.key === key && now - cache.at < CACHE_MS) return cache.data;
     try {
-      const days = await fetchForecast();
-      cache = { at: now, data: { days, updated_at: new Date(now).toISOString() } };
+      const days = await fetchForecast(loc);
+      cache = { at: now, key, data: { days, updated_at: new Date(now).toISOString() } };
       return cache.data;
     } catch (e) {
       return reply.code(502).send({ error: `Weather service unreachable: ${e.message}` });
     }
+  });
+
+  app.get('/api/weather/location', () => {
+    const loc = weatherLocation();
+    return {
+      location: loc,
+      env: ENV_LAT && ENV_LON ? { lat: ENV_LAT, lon: ENV_LON } : null,
+    };
+  });
+
+  app.get('/api/weather/search', async (req, reply) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) return { results: [] };
+    try {
+      return { results: await searchPlaces(q.slice(0, 100)) };
+    } catch (e) {
+      return reply.code(502).send({ error: `Place search unavailable: ${e.message}` });
+    }
+  });
+
+  // { lat, lon, place } saves a location; { clear: true } removes it (env fallback again).
+  app.put('/api/weather/location', (req, reply) => {
+    const body = req.body || {};
+    if (body.clear) {
+      delSetting('weather_lat');
+      delSetting('weather_lon');
+      delSetting('weather_place');
+    } else {
+      const lat = parseFloat(body.lat);
+      const lon = parseFloat(body.lon);
+      if (!validLat(lat) || !validLon(lon)) return reply.code(400).send({ error: 'lat must be -90…90 and lon -180…180' });
+      setSetting('weather_lat', String(lat));
+      setSetting('weather_lon', String(lon));
+      setSetting('weather_place', String(body.place || '').trim().slice(0, 120));
+    }
+    cache = { at: 0, key: '', data: null };
+    return { location: weatherLocation() };
   });
 }

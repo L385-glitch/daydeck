@@ -21,12 +21,13 @@ function makeScope(hooks) {
   return scope;
 }
 async function call(method, url, body) {
-  const route = routes[`${method} ${url}`];
+  const route = routes[`${method} ${url.split('?')[0]}`];
   assert.ok(route, `route ${method} ${url} exists`);
   let code = 200;
   let sent;
   const reply = { code: (c) => ((code = c), reply), send: (x) => ((sent = x), reply) };
-  const req = { body, query: {}, params: {} };
+  const [p, qs] = url.split('?');
+  const req = { body, query: Object.fromEntries(new URLSearchParams(qs || '')), params: {} };
   for (const h of route.hooks) {
     await h(req, reply);
     if (sent !== undefined) return { code, body: sent };
@@ -140,6 +141,21 @@ await t('PUT /api/modules saves, marks setup done, rejects bad bodies', async ()
   assert.equal(r.body.modules.find((m) => m.id === 'health').enabled, true);
   assert.equal(r.body.modules.find((m) => m.id === 'notes').enabled, false);
   assert.equal((await call('PUT', '/api/modules', { enabled: 'work' })).code, 400);
+});
+
+console.log('weather location (Today module)');
+await t('a city saved in Settings is used; clear falls back to nothing', async () => {
+  assert.equal((await call('GET', '/api/weather/location')).body.location, null);
+  assert.deepEqual((await call('GET', '/api/weather')).body, { days: {}, configured: false });
+  const r = await call('PUT', '/api/weather/location', { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland' });
+  assert.deepEqual(r.body.location, { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland', source: 'settings' });
+  assert.equal(setting('weather_place'), 'Basel, Switzerland');
+  assert.equal((await call('PUT', '/api/weather/location', { lat: 200, lon: 7 })).code, 400);
+  assert.equal((await call('PUT', '/api/weather/location', { clear: true })).body.location, null);
+  assert.equal(setting('weather_lat'), null);
+});
+await t('place search needs at least 2 characters', async () => {
+  assert.deepEqual((await call('GET', '/api/weather/search')).body, { results: [] });
 });
 
 console.log('notifications');

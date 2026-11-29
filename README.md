@@ -202,7 +202,7 @@ second container in the compose files.
    (port 2020 on your TrueNAS).
 2. On your iPhone: install the free **ntfy** app (App Store) → *add server*
    → `http://<your-TrueNAS-Tailscale-IP>:2020` → subscribe to the topic.
-3. In daydeck: **Settings → Notifications (iPhone)** → the topic is
+3. In daydeck: **Settings → Notifications (phone)** (click *Set up* the first time) → the topic is
    pre-filled (copy it into the ntfy app), tick *Enabled*, **Save**, then
    **Send test**. A notification on your phone = it works.
 
@@ -215,9 +215,11 @@ in the Settings card and retries on the next tick — nothing else is affected.
 
 The **Schedule** widget on the Today page shows a small
 weather icon for each day (hover for label + temperature range). Forecasts come
-from [Open-Meteo](https://open-meteo.com) (free, no API key) for the location
-set via `WEATHER_LAT` / `WEATHER_LON` (no location set = no weather shown) and are cached
-for an hour. If the service is unreachable the icons simply don't show.
+from [Open-Meteo](https://open-meteo.com) (free, no API key) for the city picked in
+**Settings → Weather** (or on the first-launch screen). Without a city the
+`WEATHER_LAT` / `WEATHER_LON` environment variables are used; no location at all =
+no weather shown. Forecasts are cached for an hour. If the service is unreachable
+the icons simply don't show.
 
 ## Configuration (environment variables)
 
@@ -237,7 +239,7 @@ for an hour. If the service is unreachable the icons simply don't show.
 | `KALTRACK_USER` | *(empty)* | KalTrack profile name the Health widget reads (fallback for Settings → KalTrack). Empty = the only profile, if there is just one |
 | `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
 | `KALTRACK_PIN` | *(empty)* | PIN of the KalTrack profile (needed since KalTrack 2.8 if the profile has one). Fallback for the PIN set in Settings → KalTrack |
-| `WEATHER_LAT` | *(empty)* | Latitude for the daily weather forecast (Open-Meteo). Empty = no weather shown |
+| `WEATHER_LAT` | *(empty)* | Latitude for the daily weather forecast (Open-Meteo), used when no city is set in Settings. Empty = no weather shown |
 | `WEATHER_LON` | *(empty)* | Longitude for the daily weather forecast (Open-Meteo) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
 | `PUBLIC_DIR` | `client/dist` | Path to the built frontend (auto-detected) |

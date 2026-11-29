@@ -140,8 +140,10 @@ Underneath:
       setting ("Counting starts" in Work settings; adjustments count from its month); new installs start
       the week they're first started with an 8 h × 5 d default.
 
-**Other:** weather location as a Settings field (not only env vars); KalTrack/ntfy hidden unless
-configured; friendly first-launch screen ("Add your calendar", "Set your city for weather"), all optional.
+**Other:**
+- [x] Weather location as a Settings field (city search; wins over the env vars).
+- [x] KalTrack/ntfy collapsed to a "Set up" row unless configured.
+- [x] Friendly first-launch screen: step 2 "Set your city for weather" + "Add your calendar", all optional.
 
 ---
 
