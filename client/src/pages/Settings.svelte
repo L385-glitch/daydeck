@@ -6,6 +6,13 @@
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import DesktopCard from '../components/DesktopCard.svelte';
+  import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
+
+  // Desktop app in "Server display" mode: the settings that belong to the
+  // server (ntfy, KalTrack, backup/restore) are hidden here — they are managed
+  // in the server's web page. Sections and weather stay: they change what this
+  // window shows (and are shared with the server's other devices).
+  const serverDisplay = $derived(isServerDisplay());
 
   // Integrations that aren't set up show as a compact "Set up" row until opened.
   let ktLoaded = $state(false);
@@ -269,7 +276,16 @@
     <div class="mt-3"><WeatherLocation /></div>
   </div>
 
-  {#if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
+  {#if serverDisplay}
+  <div class="card p-5">
+    <h2 class="text-sm font-semibold text-zinc-200">Server settings</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      This window shows your Daydeck server <span class="text-zinc-300">{desktopInfo.state?.backend?.origin}</span>.
+      Phone notifications, KalTrack and backups belong to the server: open that address in your browser to change them.
+      Reminders on this computer are under This computer.
+    </p>
+  </div>
+  {:else if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
   <div class="card p-5 flex items-center justify-between gap-3">
     <div>
       <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
@@ -325,7 +341,9 @@
   </div>
   {/if}
 
-  {#if ntLoaded && !ntConfigured && !ntOpen}
+  {#if serverDisplay}
+    <!-- managed on the server -->
+  {:else if ntLoaded && !ntConfigured && !ntOpen}
   <div class="card p-5 flex items-center justify-between gap-3">
     <div>
       <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
@@ -388,6 +406,7 @@
   </div>
   {/if}
 </div>
+  {#if !serverDisplay}
   <div class="card p-5 mt-6">
     <h2 class="text-sm font-semibold text-zinc-200">Data</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
@@ -404,6 +423,7 @@
     </div>
     {#if dataMsg}<p class="mt-2 text-xs {dataMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{dataMsg.text}</p>{/if}
   </div>
+  {/if}
 
   {#if version}
     <p class="mt-8 text-center text-[11px] text-zinc-600" title={version.commit ? `commit ${version.commit}` : ''}>
