@@ -5,6 +5,7 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import WeatherLocation from '../components/WeatherLocation.svelte';
+  import DesktopCard from '../components/DesktopCard.svelte';
 
   // Integrations that aren't set up show as a compact "Set up" row until opened.
   let ktLoaded = $state(false);
@@ -255,6 +256,8 @@
       <p class="mt-2 text-xs text-rose-400">{modMsg}</p>
     {/if}
   </div>
+
+  <DesktopCard />
 
   <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">Weather</h2>

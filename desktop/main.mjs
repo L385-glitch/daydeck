@@ -15,17 +15,19 @@
 //
 // DAYDECK_SMOKE_TEST=1 starts the server on a throwaway data folder, loads the
 // UI in a hidden window, checks a few requests and exits 0/1 (used in CI).
-import { app, BrowserWindow, Menu, dialog, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } from 'electron';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initUpdater, checkForUpdates } from './updater.mjs';
+import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
 
 const HOST = '127.0.0.1';
 const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // Fixed folder name regardless of how Electron derives the app name.
 app.setPath('userData', path.join(app.getPath('appData'), 'Daydeck'));
@@ -144,6 +146,7 @@ function createWindow({ show = true } = {}) {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
+      preload: path.join(HERE, 'preload.cjs'),
     },
   });
   if (saved.maximized) win.maximize();
@@ -179,6 +182,47 @@ function showWindow() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+// ── Bridge to the page (preload.cjs → window.daydeckDesktop) ─────────────────
+// Only the page Daydeck itself loaded may call these.
+function fromOurPage(event) {
+  try {
+    return !!origin && new URL(event.senderFrame?.url || '').origin === origin;
+  } catch {
+    return false;
+  }
+}
+const notificationsOn = () => readConfig().notifications !== false; // on by default
+
+function desktopState() {
+  return {
+    platform: process.platform,
+    version: app.getVersion(),
+    notifications: { supported: notificationsSupported(), enabled: notificationsOn() },
+  };
+}
+
+function registerIpc() {
+  const handle = (channel, fn) =>
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!fromOurPage(event)) throw new Error('not allowed');
+      return fn(...args);
+    });
+  handle('desktop:get-state', () => desktopState());
+  handle('desktop:set-notifications', (on) => {
+    writeConfig({ notifications: !!on });
+    if (on) checkNotifications().catch(() => {});
+    return desktopState();
+  });
+  handle('desktop:test-notification', () => ({
+    ok: showNotification('Daydeck', 'Notifications from Daydeck work on this computer.'),
+  }));
+}
+
+function openFromNotification(hash) {
+  showWindow();
+  if (hash && mainWindow) mainWindow.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`).catch(() => {});
 }
 
 // ── Menu ─────────────────────────────────────────────────────────────────────
@@ -275,6 +319,10 @@ async function smokeTest() {
     const w = await (await get('/api/weather')).json();
     if (w.configured !== false) throw new Error('weather should be unconfigured');
   });
+  await check('due reminders endpoint (native notifications)', async () => {
+    const d = await (await get('/api/notifications/due')).json();
+    if (!Array.isArray(d.items)) throw new Error('items missing');
+  });
   await check('switched-off module answers 404', async () => {
     const res = await fetch(origin + '/api/work');
     if (res.status !== 404) throw new Error(`/api/work → HTTP ${res.status}, expected 404`);
@@ -297,6 +345,10 @@ async function smokeTest() {
     });
     const title = await win.webContents.executeJavaScript('document.title');
     if (!title) throw new Error('empty document title');
+    const bridge = await win.webContents.executeJavaScript('window.daydeckDesktop ? Object.keys(window.daydeckDesktop).join(",") : ""');
+    if (!bridge.includes('getState')) throw new Error('desktop bridge (preload) missing');
+    const state = await win.webContents.executeJavaScript('window.daydeckDesktop.getState()');
+    if (typeof state?.notifications?.enabled !== 'boolean') throw new Error('desktop bridge state broken');
   });
   await check('data dir', async () => {
     if (!fs.existsSync(path.join(DATA_DIR, 'app.db'))) throw new Error('app.db not created in DATA_DIR');
@@ -339,9 +391,16 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
+    registerIpc();
     if (SMOKE) return smokeTest();
     buildMenu();
     showWindow();
     initUpdater({ getWindow: () => mainWindow });
+    startNotifier({
+      dataDir: DATA_DIR,
+      getBackend: () => origin,
+      isEnabled: notificationsOn,
+      onClick: openFromNotification,
+    });
   });
 }

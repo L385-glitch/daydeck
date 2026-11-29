@@ -1,5 +1,5 @@
 import { setting, setSetting, delSetting } from '../db.js';
-import { ntfyUrl, ntfyTopic, isEnabled, DEFAULT_URL, runCheck, sendTest } from '../notify.js';
+import { ntfyUrl, ntfyTopic, isEnabled, DEFAULT_URL, runCheck, sendTest, collectDue } from '../notify.js';
 
 export default async function (app) {
   app.get('/api/notifications', () => ({
@@ -43,6 +43,12 @@ export default async function (app) {
       return reply.code(502).send({ error: `Test notification failed: ${e.message}` });
     }
   });
+
+  // Everything that needs a reminder right now, from the enabled modules
+  // ({ key, title, message, tag }). Read-only: nothing is marked as sent —
+  // the desktop app polls this and remembers per computer what it has shown
+  // (independent of the ntfy channel and its dedupe table).
+  app.get('/api/notifications/due', () => ({ items: collectDue(), now: new Date().toISOString() }));
 
   // Run the due/overdue check immediately (Settings → Check now)
   app.post('/api/notifications/check', async (req, reply) => {

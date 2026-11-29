@@ -1,0 +1,11 @@
+// Bridge between the Daydeck page and the desktop app (sandboxed preload).
+// The page sees window.daydeckDesktop only inside the desktop app; it's how
+// Settings shows the "This computer" card. The main process only answers
+// requests from the page it loaded (see ipc handlers in main.mjs).
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('daydeckDesktop', {
+  getState: () => ipcRenderer.invoke('desktop:get-state'),
+  setNotifications: (on) => ipcRenderer.invoke('desktop:set-notifications', !!on),
+  testNotification: () => ipcRenderer.invoke('desktop:test-notification'),
+});
