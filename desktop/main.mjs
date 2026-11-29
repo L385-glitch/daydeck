@@ -1,0 +1,337 @@
+// Daydeck desktop shell (ROADMAP.md, Phase 2).
+//
+// The main process runs the normal Daydeck server (Fastify + SQLite) in-process
+// on 127.0.0.1 and opens a window on it. Nothing in server/ or client/ knows it
+// is running in Electron: platform differences are just env vars
+// (HOST, PORT, DATA_DIR, PUBLIC_DIR). Quitting the app stops the server.
+//
+//   Data:  macOS   ~/Library/Application Support/Daydeck/app.db
+//          Windows %APPDATA%\Daydeck\app.db
+//
+// The port is random on first launch and then kept (desktop.json) so the page
+// origin stays the same — tab order, Today layout and the offline queue live in
+// localStorage, which is per origin. A new port is only picked if the old one
+// is taken.
+//
+// DAYDECK_SMOKE_TEST=1 starts the server on a throwaway data folder, loads the
+// UI in a hidden window, checks a few requests and exits 0/1 (used in CI).
+import { app, BrowserWindow, Menu, dialog, screen, shell } from 'electron';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { initUpdater, checkForUpdates } from './updater.mjs';
+
+const HOST = '127.0.0.1';
+const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
+const isMac = process.platform === 'darwin';
+
+// Fixed folder name regardless of how Electron derives the app name.
+app.setPath('userData', path.join(app.getPath('appData'), 'Daydeck'));
+const DATA_DIR = SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'daydeck-smoke-')) : app.getPath('userData');
+const CONFIG_PATH = path.join(DATA_DIR, 'desktop.json');
+
+let mainWindow = null;
+let origin = null;
+
+// ── desktop.json (port, window bounds) ───────────────────────────────────────
+function readConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function writeConfig(patch) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify({ ...readConfig(), ...patch }, null, 2));
+  } catch (e) {
+    console.error('[desktop] could not save desktop.json', e);
+  }
+}
+
+// ── Port ─────────────────────────────────────────────────────────────────────
+function listenOnce(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(null));
+    srv.listen(port, HOST, () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+async function choosePort() {
+  const saved = Number(readConfig().port);
+  if (Number.isInteger(saved) && saved > 1024 && saved < 65536 && (await listenOnce(saved))) return saved;
+  const port = await listenOnce(0);
+  if (!port) throw new Error('No free local port found');
+  if (!SMOKE) writeConfig({ port });
+  return port;
+}
+
+// ── Server ───────────────────────────────────────────────────────────────────
+async function startServer() {
+  const port = await choosePort();
+  const bundle = path.join(app.getAppPath(), 'bundle');
+  Object.assign(process.env, {
+    NODE_ENV: 'production',
+    HOST,
+    PORT: String(port),
+    DATA_DIR,
+    PUBLIC_DIR: path.join(bundle, 'client', 'dist'),
+    LOG_LEVEL: process.env.LOG_LEVEL || 'warn',
+  });
+  // server/src/index.js awaits app.listen() at top level, so this resolves
+  // once the server is accepting connections.
+  await import(pathToFileURL(path.join(bundle, 'server', 'src', 'index.js')).href);
+  origin = `http://${HOST}:${port}`;
+  return origin;
+}
+
+// ── Window ───────────────────────────────────────────────────────────────────
+function isInternal(url) {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+function openExternal(url) {
+  try {
+    const { protocol } = new URL(url);
+    if (['http:', 'https:', 'mailto:'].includes(protocol)) shell.openExternal(url);
+  } catch {
+    /* ignore malformed links */
+  }
+}
+
+/** Saved x/y only if that spot is still on a connected display. */
+function onScreen(b) {
+  if (!Number.isInteger(b.x) || !Number.isInteger(b.y)) return false;
+  return screen.getAllDisplays().some(({ workArea: a }) =>
+    b.x >= a.x - 50 && b.y >= a.y - 50 && b.x < a.x + a.width - 100 && b.y < a.y + a.height - 100
+  );
+}
+
+function createWindow({ show = true } = {}) {
+  const saved = readConfig().bounds || {};
+  const pos = onScreen(saved) ? { x: saved.x, y: saved.y } : {};
+  const win = new BrowserWindow({
+    width: saved.width || 1280,
+    height: saved.height || 860,
+    ...pos,
+    minWidth: 380,
+    minHeight: 500,
+    title: 'Daydeck',
+    backgroundColor: '#09090b',
+    autoHideMenuBar: !isMac,
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+  if (saved.maximized) win.maximize();
+
+  // Links to other sites (ntfy.sh, event URLs, note links) open in the browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!isInternal(url)) openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isInternal(url)) {
+      event.preventDefault();
+      openExternal(url);
+    }
+  });
+
+  if (show) win.once('ready-to-show', () => win.show());
+  win.on('close', () => {
+    if (SMOKE) return;
+    const maximized = win.isMaximized();
+    writeConfig({ bounds: { ...(maximized ? saved : win.getBounds()), maximized } });
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  win.loadURL(origin);
+  return win;
+}
+
+function showWindow() {
+  if (!origin) return;
+  if (!mainWindow) mainWindow = createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+// ── Menu ─────────────────────────────────────────────────────────────────────
+function buildMenu() {
+  const updates = { label: 'Check for Updates…', click: () => checkForUpdates({ manual: true }) };
+  const dataFolder = { label: 'Open Data Folder', click: () => shell.openPath(DATA_DIR) };
+  const template = [
+    ...(isMac
+      ? [
+          {
+            role: 'appMenu',
+            submenu: [
+              { role: 'about' },
+              updates,
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : [{ label: 'File', submenu: [dataFolder, { type: 'separator' }, { role: 'quit' }] }]),
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        { type: 'separator' },
+        { role: 'toggleDevTools' },
+      ],
+    },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        ...(isMac ? [dataFolder] : [updates]),
+        { label: 'Daydeck on GitHub', click: () => shell.openExternal('https://github.com/L385-glitch/daydeck') },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// ── Smoke test (CI) ──────────────────────────────────────────────────────────
+async function smokeTest() {
+  const checks = [];
+  const check = async (name, fn) => {
+    try {
+      await fn();
+      checks.push({ name, ok: true });
+    } catch (e) {
+      checks.push({ name, ok: false, error: String(e?.message || e) });
+    }
+  };
+  const get = async (p) => {
+    const res = await fetch(origin + p);
+    if (!res.ok) throw new Error(`${p} → HTTP ${res.status}`);
+    return res;
+  };
+
+  await check('api ping', async () => {
+    const body = await (await get('/api/ping')).json();
+    if (!body.ok) throw new Error('ping not ok');
+  });
+  await check('sqlite (tasks)', async () => {
+    await (await get('/api/tasks')).json();
+  });
+  // A fresh desktop install starts like a fresh Docker one: core sections
+  // only, first-launch screen pending, Study asks for a setup level, no
+  // weather until a city is set (ROADMAP Phase 1).
+  await check('new install: core modules, welcome screen pending', async () => {
+    const m = await (await get('/api/modules')).json();
+    if (m.setup_done) throw new Error('setup_done should be false on a new install');
+    const on = Object.fromEntries(m.modules.map((x) => [x.id, x.enabled]));
+    for (const id of ['today', 'calendar', 'tasks', 'routines', 'study']) if (!on[id]) throw new Error(`${id} should be on`);
+    for (const id of ['work', 'health', 'notes']) if (on[id]) throw new Error(`${id} should be off`);
+  });
+  await check('new install: Study asks for a setup level, no plan seeded', async () => {
+    const r = await (await get('/api/study/roadmap')).json();
+    if (r.level !== null) throw new Error(`level should be null, got ${r.level}`);
+    if ((r.groups || []).length) throw new Error('no study plan should be seeded');
+  });
+  await check('new install: no weather until a city is set', async () => {
+    const w = await (await get('/api/weather')).json();
+    if (w.configured !== false) throw new Error('weather should be unconfigured');
+  });
+  await check('switched-off module answers 404', async () => {
+    const res = await fetch(origin + '/api/work');
+    if (res.status !== 404) throw new Error(`/api/work → HTTP ${res.status}, expected 404`);
+  });
+  let html = '';
+  await check('index.html', async () => {
+    html = await (await get('/')).text();
+    if (!html.includes('<div') && !html.includes('<script')) throw new Error('not the client');
+  });
+  await check('client asset', async () => {
+    const asset = html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1];
+    if (!asset) throw new Error('no /assets/*.js in index.html');
+    await get(asset);
+  });
+  await check('window renders', async () => {
+    const win = createWindow({ show: false });
+    await new Promise((resolve, reject) => {
+      win.webContents.once('did-finish-load', resolve);
+      win.webContents.once('did-fail-load', (_e, code, desc) => reject(new Error(`${code} ${desc}`)));
+    });
+    const title = await win.webContents.executeJavaScript('document.title');
+    if (!title) throw new Error('empty document title');
+  });
+  await check('data dir', async () => {
+    if (!fs.existsSync(path.join(DATA_DIR, 'app.db'))) throw new Error('app.db not created in DATA_DIR');
+  });
+
+  const ok = checks.every((c) => c.ok);
+  const report = JSON.stringify({ ok, version: app.getVersion(), electron: process.versions.electron, checks }, null, 2);
+  console.log(report);
+  if (process.env.DAYDECK_SMOKE_OUT) fs.writeFileSync(process.env.DAYDECK_SMOKE_OUT, report);
+  app.exit(ok ? 0 : 1);
+}
+
+// ── Lifecycle ────────────────────────────────────────────────────────────────
+if (!SMOKE && !app.requestSingleInstanceLock()) {
+  // Another Daydeck is running (it will focus its window). Two servers on one
+  // SQLite file is never what you want.
+  app.exit(0);
+} else {
+  app.on('second-instance', showWindow);
+  app.on('activate', showWindow); // macOS: dock icon clicked
+  app.on('window-all-closed', () => {
+    // macOS convention: the app (and its server, so ntfy reminders keep
+    // coming) stays running until Cmd+Q. Elsewhere closing the window quits.
+    if (!isMac && !SMOKE) app.quit();
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      await startServer();
+    } catch (e) {
+      console.error('[desktop] server failed to start', e);
+      if (SMOKE) {
+        if (process.env.DAYDECK_SMOKE_OUT) {
+          fs.writeFileSync(process.env.DAYDECK_SMOKE_OUT, JSON.stringify({ ok: false, error: String(e?.stack || e) }));
+        }
+        app.exit(1);
+        return;
+      }
+      dialog.showErrorBox('Daydeck could not start', `${e?.message || e}\n\nData folder: ${DATA_DIR}`);
+      app.exit(1);
+      return;
+    }
+    if (SMOKE) return smokeTest();
+    buildMenu();
+    showWindow();
+    initUpdater({ getWindow: () => mainWindow });
+  });
+}

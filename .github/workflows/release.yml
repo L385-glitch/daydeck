@@ -1,11 +1,13 @@
 name: Release
 
 # Two ways to release (both build the Docker image for amd64 + arm64, tag it
-# X.Y.Z, X.Y and latest, and create a GitHub Release):
+# X.Y.Z, X.Y and latest, build the desktop apps, and create a GitHub Release
+# with Daydeck.dmg, Daydeck-mac-arm64.zip and Daydeck-Setup.exe attached):
 #   1. Actions tab → "Release" → Run workflow → enter a version like 1.0.1.
 #      The workflow creates the vX.Y.Z tag itself.
 #   2. Push a tag from a terminal: git tag v1.0.1 && git push origin v1.0.1
-# Desktop builds (.dmg / .exe) join here in Phase 2 of ROADMAP.md.
+# The desktop apps' self-updater looks for exactly those file names on the
+# latest release, and the README links to releases/latest/download/Daydeck.dmg.
 on:
   workflow_dispatch:
     inputs:
@@ -109,12 +111,40 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
+  desktop:
+    needs: prepare
+    uses: ./.github/workflows/desktop.yml
+    with:
+      ref: ${{ needs.prepare.outputs.tag }}
+      version: ${{ needs.prepare.outputs.version }}
+
+  # Runs once the Docker image is out, even if a desktop build failed (the
+  # NAS update must not wait on the Mac/Windows builds). Missing desktop files
+  # are reported as a warning; re-run the failed jobs to attach them later.
   github-release:
-    needs: [prepare, docker]
+    needs: [prepare, docker, desktop]
+    if: ${{ !cancelled() && needs.docker.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Download desktop builds
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: desktop-*
+          path: assets
+          merge-multiple: true
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes --title "$TAG"
+        run: |
+          files=()
+          for f in Daydeck.dmg Daydeck-mac-arm64.zip Daydeck-Setup.exe; do
+            if [ -f "assets/$f" ]; then files+=("assets/$f"); else echo "::warning::$f missing — desktop build failed?"; fi
+          done
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            [ ${#files[@]} -gt 0 ] && gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --generate-notes --title "$TAG"
+          fi

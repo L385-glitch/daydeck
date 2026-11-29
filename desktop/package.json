@@ -1,0 +1,80 @@
+{
+  "name": "daydeck-desktop",
+  "productName": "Daydeck",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Daydeck desktop app (macOS / Windows): the Daydeck server and UI in one window",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "postinstall": "electron-builder install-app-deps",
+    "prepare-bundle": "node scripts/prepare.mjs",
+    "start": "node scripts/prepare.mjs && electron .",
+    "dist:mac": "node scripts/prepare.mjs && electron-builder --mac --arm64 --publish never",
+    "dist:win": "node scripts/prepare.mjs && electron-builder --win --x64 --publish never",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@fastify/static": "^8.0.4",
+    "better-sqlite3": "^12.2.0",
+    "fastify": "^5.3.2"
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "io.github.l385-glitch.daydeck",
+    "productName": "Daydeck",
+    "copyright": "Daydeck",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build-resources"
+    },
+    "files": [
+      "package.json",
+      "main.mjs",
+      "updater.mjs",
+      "bundle/**/*"
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "npmRebuild": true,
+    "afterPack": "scripts/after-pack.cjs",
+    "publish": null,
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] },
+        { "target": "zip", "arch": ["arm64"] }
+      ],
+      "artifactName": "Daydeck-mac-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "icon": "build-resources/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "artifactName": "Daydeck.dmg",
+      "title": "Daydeck",
+      "contents": [
+        { "x": 130, "y": 220 },
+        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+      ]
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
+      "icon": "build-resources/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Daydeck-Setup.exe",
+      "shortcutName": "Daydeck",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

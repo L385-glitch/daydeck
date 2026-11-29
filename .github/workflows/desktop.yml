@@ -1,0 +1,112 @@
+name: Desktop build
+
+# Builds the macOS (.dmg/.zip, arm64, ad-hoc signed) and Windows (.exe) apps
+# and smoke-tests the packaged app, on branches and PRs that touch the desktop
+# shell, the server or the client. Nothing is published: the files are kept as
+# workflow artifacts for 7 days so you can try a build before releasing.
+# Releases build the same way from release.yml (reusable: workflow_call).
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'desktop/**'
+      - 'server/**'
+      - 'client/**'
+      - 'package-lock.json'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'server/**'
+      - 'client/**'
+      - 'package-lock.json'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build
+        type: string
+        required: true
+      version:
+        description: Version to stamp into the app, e.g. 1.0.1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: mac
+            files: |
+              desktop/dist/Daydeck.dmg
+              desktop/dist/Daydeck-mac-arm64.zip
+          - os: windows-latest
+            target: win
+            files: |
+              desktop/dist/Daydeck-Setup.exe
+    runs-on: ${{ matrix.os }}
+    env:
+      DAYDECK_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package.json
+
+      - name: Build the client
+        run: |
+          npm ci
+          npm run build
+
+      # npm ci once desktop/package-lock.json is committed (exact, tested
+      # versions); until then npm install, and the resolved lock file is kept
+      # as the lockfile-desktop artifact so it can be committed.
+      - name: Install desktop dependencies (rebuilds better-sqlite3 for Electron)
+        working-directory: desktop
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+
+      - name: Package
+        working-directory: desktop
+        run: npm run dist:${{ matrix.target }}
+
+      - name: Smoke test the packaged app
+        working-directory: desktop
+        run: npm run smoke
+
+      - name: Verify ad-hoc signature
+        if: matrix.target == 'mac'
+        run: |
+          codesign --verify --deep --strict --verbose=2 desktop/dist/mac-arm64/Daydeck.app
+          codesign -dv desktop/dist/mac-arm64/Daydeck.app 2>&1 | grep -E 'Signature=adhoc|flags='
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+
+      # Keep the resolved lock file so it can be committed (only needed while
+      # desktop/package-lock.json isn't in the repo yet).
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'mac' && hashFiles('desktop/package-lock.json') != ''
+        with:
+          name: lockfile-desktop
+          path: desktop/package-lock.json
+          retention-days: 7
