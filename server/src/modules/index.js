@@ -46,9 +46,12 @@ export function hasExistingData() {
   return false;
 }
 
-/** Modules a brand-new install starts with (PR 3 of Phase 1 narrows this to core). */
+/**
+ * Modules a brand-new install starts with: core only. Optional modules (Work,
+ * Health, Notes, …) are picked on the first-launch screen or in Settings.
+ */
 export function defaultModulesForNewInstall() {
-  return MODULES.map((m) => m.id);
+  return CORE_IDS;
 }
 
 /**
