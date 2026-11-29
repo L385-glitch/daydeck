@@ -10,8 +10,6 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Calendar** | Month view fed by **multiple ICS calendar feeds** (Google & friends, no OAuth), per-calendar colors + filters |
 | **Tasks** | Priority + due-date to-do list with one-tap completion |
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
-| **Shopping** | Simple list with bulk "clear bought"; cookbook recipes add their ingredients automatically |
-| **Cookbook** | Personal recipe library + daily meal suggestions tuned to your diet, allergies and taste; one-tap shopping lists and a fullscreen cooking mode |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Bachelor-study tracker: courses, sheets/deadlines/exams per course, per-course grades (1–6) with running average, open-item summary |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
@@ -43,11 +41,12 @@ iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
 │   ├── db.js    # schema + helpers
 │   ├── ics.js   # ICS parser, recurrence, Google feed polling
 │   ├── notify.js# ntfy push reminders (due/overdue checks + poller)
-│   ├── data/    # curated seed recipes (cookbook)
-│   └── routes/  # tasks, routines, shopping, cookbook, notes, study, health, weather, settings, notifications
+│   ├── data/    # study roadmap seed
+│   └── routes/  # tasks, routines, notes, study, health, weather, settings, notifications
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
-├── .github/workflows/docker.yml  CI: builds & pushes the image to GHCR on every push to main
+├── .github/workflows/docker.yml  CI: image tagged `main` + commit hash on every push to main
+├── .github/workflows/release.yml release: `vX.Y.Z` tag → image `X.Y.Z` + `latest` + GitHub Release
 ├── truenas.yaml                  Compose YAML for TrueNAS "Apps → Install via YAML"
 ├── Dockerfile       multi-stage: build frontend, run in node:22-alpine
 ├── docker-compose.yml            for the plain Docker-CLI deployment
@@ -205,29 +204,6 @@ change it in Settings if you run ntfy elsewhere. Checks run every 15
 minutes (`NOTIFY_CHECK_MINUTES`). If ntfy is unreachable, the error shows up
 in the Settings card and retries on the next tick — nothing else is affected.
 
-## Cookbook
-
-The **Cookbook** tab is a personal meal planner:
-
-- **Onboarding** (first visit, editable later under *Preferences*): health goal +
-  body metrics (drives calorie/protein targets via Mifflin-St Jeor — or your
-  KalTrack targets when configured), meals you eat, snacks, diet, allergies,
-  max cook time, favorite cuisines, a "never cook" list, pantry staples and a
-  seasonal preference.
-- **Daily suggestions**: 2 ideas per meal slot (plus snacks), deterministic per
-  day, scored by likes, favorite cuisines, seasonality and "don't repeat what I
-  cooked recently". Hard filters (diet, derived allergens, never-list, max
-  time) are always applied. *Shuffle* draws a fresh batch.
-- **Recipe library**: ~60 curated seed recipes plus your own (add/edit/delete
-  via the form — seed recipes can be liked and cooked but not modified).
-- **Shopping integration**: "+ List" on any recipe aggregates its ingredients
-  (scaled to servings, pantry staples excluded, optional items skipped) into
-  the Shopping list; items are tagged with a `recipe` chip and their source
-  recipe in the note.
-- **Cooking mode**: fullscreen view with an ingredient checklist and step-by-
-  step guide; *Done* logs the meal in the cook log (which feeds the
-  no-repeat scoring).
-
 ## Weather
 
 The **Schedule** widget on the Today page shows a small
@@ -288,7 +264,6 @@ du -sh data/                       # check DB size
 - OAuth-based Google Calendar (replace ICS polling)
 - Recurring tasks + subtasks
 - Study: exam countdowns on the Today page, per-semester filter views
-- Cookbook: weekly meal plan, meal-prep batch lists, one-tap "log to KalTrack"
 - Export/backup endpoint (download `app.db` from the app)
 
 ## Notes
