@@ -62,6 +62,8 @@ await t('a fresh DB (only seeded roadmap courses) counts as a new install', () =
 await t('new install: new-install defaults, setup screen pending', () => {
   mods.initModules();
   assert.deepEqual(enabledIds(), mods.defaultModulesForNewInstall());
+  assert.deepEqual(enabledIds(), CORE, 'new installs start with core only');
+  assert.ok(!enabledIds().includes('work') && !enabledIds().includes('health') && !enabledIds().includes('notes'));
   assert.equal(mods.setupDone(), false);
 });
 await t('initModules is idempotent (keeps the stored choice)', () => {
