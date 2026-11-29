@@ -57,7 +57,9 @@ const reset = () => {
 
 console.log('install detection');
 await t('a fresh DB (only the seeded study plan) counts as a new install', async () => {
-  (await imp('modules/study/program.js')).initStudyProgram();
+  const { applyTemplate } = await imp('modules/study/program.js');
+  const { getTemplate, FHNW_TEMPLATE_ID } = await imp('data/templates/index.js');
+  applyTemplate(getTemplate(FHNW_TEMPLATE_ID)); // a seeded plan alone is not user data
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'roadmap'").get().n > 0, 'roadmap seeded');
   assert.equal(mods.hasExistingData(), false);
 });

@@ -18,7 +18,7 @@ const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase
 await (await imp('modules/study/routes.js')).default(app);
 async function call(method, url, { body, params = {}, query = {} } = {}) {
   let code = 200;
-  const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }) };
+  const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }), header: () => reply };
   return routes[`${method} ${url}`]({ body, params, query }, reply);
 }
 

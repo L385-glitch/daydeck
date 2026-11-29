@@ -15,7 +15,8 @@
     onBack,
   } = $props();
 
-  const SEMS = 8;
+  // One row per planner semester of the program (8 for the FHNW plan).
+  const SEMS = $derived(Object.keys(semesters).length || 8);
   const SLOTS = 10;
 
   let placed = $state({}); // "sem:slot" -> course id

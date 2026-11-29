@@ -86,6 +86,14 @@ export function schemeOf(program) {
   };
 }
 
+/** Label of the term with sort key `key` (2Y = spring/summer, 2Y+1 = autumn/winter). */
+export function termLabelForKey(termsId, key) {
+  const sys = TERM_SYSTEMS[termsId] || TERM_SYSTEMS[SCHEME_DEFAULTS.terms];
+  const y = Math.floor(key / 2);
+  if (key % 2) return sys.id === 'ws-ss' ? `WS ${yy(y)}/${yy(y + 1)}` : `${sys.autumn} ${yy(y)}`;
+  return `${sys.spring} ${yy(y)}`;
+}
+
 /** Term label of a calendar day ("YYYY-MM-DD") in the program's term system. */
 export function termForDate(program, iso) {
   const sys = TERM_SYSTEMS[program?.terms] || TERM_SYSTEMS[SCHEME_DEFAULTS.terms];

@@ -127,6 +127,8 @@ three setup levels, chosen on first open, upgradable later without losing data:
    (Tip for README: Claude can turn a study-plan PDF into this JSON.)
 
 Underneath:
+- [x] The three setup levels above: chooser on first open (new installs seed no plan), "Change setup"
+      and "Export program file" in Study settings, import via the chooser.
 - [x] Roadmap moves from `roadmap.js` into the DB: imported once, editable, updated from a template
       only on request (no more re-sync on every start). (`study_program` setting + `data/templates/`,
       `POST /api/study/program/apply-template`.)
