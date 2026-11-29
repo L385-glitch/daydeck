@@ -4,5 +4,6 @@
 export default {
   id: 'today',
   core: true,
+  description: 'Your day at a glance: schedule, tasks, routines and more as widgets.',
   nav: { label: 'Today', icon: 'today' },
 };

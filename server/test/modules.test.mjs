@@ -1,0 +1,150 @@
+// Module registry: existing-vs-new install rule, toggles, 404 gate, notifications.
+// Run from server/: npm run test:modules  (uses a throwaway DATA_DIR)
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const src = process.argv[2] || new URL('../src', import.meta.url).pathname;
+const imp = (f) => import(pathToFileURL(path.join(src, f)).href);
+const { db, setting, delSetting } = await imp('db.js');
+const mods = await imp('modules/index.js');
+
+// Minimal stand-in for Fastify with encapsulated scopes: hooks added in a
+// scope apply to the routes registered in it (and in its children).
+const routes = {};
+function makeScope(hooks) {
+  const scope = { hooks: [...hooks] };
+  for (const m of ['get', 'post', 'put', 'patch', 'delete'])
+    scope[m] = (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = { fn, hooks: scope.hooks });
+  scope.addHook = (name, fn) => name === 'onRequest' && scope.hooks.push(fn);
+  scope.register = async (plugin) => plugin(makeScope(scope.hooks));
+  return scope;
+}
+async function call(method, url, body) {
+  const route = routes[`${method} ${url}`];
+  assert.ok(route, `route ${method} ${url} exists`);
+  let code = 200;
+  let sent;
+  const reply = { code: (c) => ((code = c), reply), send: (x) => ((sent = x), reply) };
+  const req = { body, query: {}, params: {} };
+  for (const h of route.hooks) {
+    await h(req, reply);
+    if (sent !== undefined) return { code, body: sent };
+  }
+  const out = await route.fn(req, reply);
+  return { code, body: sent !== undefined ? sent : out };
+}
+
+let passed = 0;
+async function t(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    console.log(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 3).join('\n    ')}`);
+    process.exitCode = 1;
+  }
+}
+const enabledIds = () => mods.enabledModules().map((m) => m.id);
+const ALL = mods.MODULES.map((m) => m.id);
+const CORE = mods.MODULES.filter((m) => m.core).map((m) => m.id);
+const reset = () => {
+  delSetting('enabled_modules');
+  delSetting('setup_done');
+};
+
+console.log('install detection');
+await t('a fresh DB (only seeded roadmap courses) counts as a new install', () => {
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'roadmap'").get().n > 0, 'roadmap seeded');
+  assert.equal(mods.hasExistingData(), false);
+});
+await t('new install: new-install defaults, setup screen pending', () => {
+  mods.initModules();
+  assert.deepEqual(enabledIds(), mods.defaultModulesForNewInstall());
+  assert.equal(mods.setupDone(), false);
+});
+await t('initModules is idempotent (keeps the stored choice)', () => {
+  mods.setEnabledModules(['work']);
+  mods.initModules();
+  assert.ok(enabledIds().includes('work') && !enabledIds().includes('notes'));
+});
+await t('existing install (has data, no setting): everything on, no setup screen', () => {
+  reset();
+  db.prepare("INSERT INTO tasks (title) VALUES ('existing')").run();
+  assert.equal(mods.hasExistingData(), true);
+  mods.initModules();
+  assert.deepEqual(enabledIds(), ALL);
+  assert.equal(mods.setupDone(), true);
+});
+await t('a missing or malformed setting means everything on (old behaviour)', () => {
+  reset();
+  assert.deepEqual(enabledIds(), ALL);
+  db.prepare("INSERT INTO settings (key, value) VALUES ('enabled_modules', 'not json')").run();
+  assert.deepEqual(enabledIds(), ALL);
+});
+
+console.log('toggles');
+await t('core modules stay on, unknown ids are ignored', () => {
+  const s = mods.setEnabledModules(['notes', 'nope']);
+  assert.deepEqual(enabledIds().sort(), [...CORE, 'notes'].sort());
+  assert.equal(s.modules.find((m) => m.id === 'work').enabled, false);
+  assert.equal(s.modules.find((m) => m.id === 'calendar').enabled, true);
+  assert.deepEqual(JSON.parse(setting('enabled_modules')).sort(), [...CORE, 'notes'].sort());
+});
+await t('markSetupDone sets the flag', () => {
+  reset();
+  mods.setEnabledModules(ALL, { markSetupDone: true });
+  assert.equal(mods.setupDone(), true);
+});
+
+console.log('routes');
+const app = makeScope([]);
+await (await imp('routes/modules.js')).default(app);
+await mods.registerModuleRoutes(app);
+await t('disabled module routes answer 404, enabled ones run', async () => {
+  mods.setEnabledModules(CORE);
+  const off = await call('GET', '/api/work');
+  assert.equal(off.code, 404);
+  assert.deepEqual(off.body, { error: 'not found' });
+  assert.equal((await call('GET', '/api/notes')).code, 404);
+  assert.equal((await call('GET', '/api/health/config')).code, 404);
+  assert.equal((await call('GET', '/api/tasks')).code, 200);
+  mods.setEnabledModules([...CORE, 'work']);
+  const on = await call('GET', '/api/work');
+  assert.equal(on.code, 200);
+  assert.ok(on.body && typeof on.body === 'object');
+});
+await t('switching a module off and on keeps its data', async () => {
+  mods.setEnabledModules([...CORE, 'notes']);
+  db.prepare("INSERT INTO notes (title, body) VALUES ('keep me', '')").run();
+  mods.setEnabledModules(CORE);
+  assert.equal((await call('GET', '/api/notes')).code, 404);
+  mods.setEnabledModules([...CORE, 'notes']);
+  const r = await call('GET', '/api/notes');
+  assert.equal(r.code, 200);
+  assert.ok(r.body.some((n) => n.title === 'keep me'));
+});
+await t('GET /api/modules lists every module with its state', async () => {
+  const r = await call('GET', '/api/modules');
+  assert.equal(r.body.modules.length, ALL.length);
+  assert.equal(r.body.modules.find((m) => m.id === 'notes').enabled, true);
+  assert.equal(r.body.modules.find((m) => m.id === 'work').enabled, false);
+});
+await t('PUT /api/modules saves, marks setup done, rejects bad bodies', async () => {
+  reset();
+  const r = await call('PUT', '/api/modules', { enabled: ['health'], setup_done: true });
+  assert.equal(r.body.setup_done, true);
+  assert.equal(r.body.modules.find((m) => m.id === 'health').enabled, true);
+  assert.equal(r.body.modules.find((m) => m.id === 'notes').enabled, false);
+  assert.equal((await call('PUT', '/api/modules', { enabled: 'work' })).code, 400);
+});
+
+console.log('notifications');
+await t('due reminders come from enabled modules only', () => {
+  const ctx = { today: '2026-01-01', now: Date.now(), dueStatus: () => 'overdue', dueLabel: (d) => d };
+  db.prepare("INSERT INTO tasks (title, due) VALUES ('due one', '2025-12-31')").run();
+  assert.ok(mods.collectModuleNotifications(ctx).some((n) => n.title.endsWith('due one')));
+});
+
+console.log(`\n${passed} passed`);

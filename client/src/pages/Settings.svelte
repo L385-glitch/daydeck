@@ -1,5 +1,28 @@
 <script>
   import { api } from '../lib/api.js';
+  import Icon from '../components/Icon.svelte';
+  import { MODULES } from '../modules/index.js';
+  import { isEnabled, saveModules } from '../modules/state.svelte.js';
+
+  // ---------- sections (modules) ----------
+  let modSaving = $state('');
+  let modMsg = $state('');
+
+  async function toggleModule(m) {
+    if (m.core || modSaving) return;
+    const turnOn = !isEnabled(m.id);
+    const ids = MODULES.filter((x) => (x.id === m.id ? turnOn : isEnabled(x.id))).map((x) => x.id);
+    modSaving = m.id;
+    modMsg = '';
+    try {
+      await saveModules(ids);
+      if (turnOn && m.id === 'health') loadKt();
+    } catch (e) {
+      modMsg = `Failed: ${e.message}`;
+    } finally {
+      modSaving = '';
+    }
+  }
 
   let ktUrl = $state('');
   let ktEnvUrl = $state('');
@@ -23,17 +46,19 @@
   let ntLastSent = $state(null);
   let ntLastError = $state(null);
 
-  async function load() {
-    const [kt, nt] = await Promise.all([
-      api.get('/api/health/config'),
-      api.get('/api/notifications'),
-    ]);
+  // KalTrack settings belong to the Health module: only loaded while it's on.
+  async function loadKt() {
+    const kt = await api.get('/api/health/config');
     ktUrl = kt.url || '';
     ktEnvUrl = kt.env_url || '';
     ktUser = kt.user || '';
     ktEnvUser = kt.env_user || '';
     ktPinSet = !!kt.pin_set;
     ktEnvPin = !!kt.env_pin;
+  }
+
+  async function loadNt() {
+    const nt = await api.get('/api/notifications');
     ntEnabled = nt.enabled;
     ntUrl = nt.url || nt.env_url || nt.default_url || '';
     ntTopic = nt.topic || '';
@@ -42,7 +67,8 @@
     ntLastError = nt.last_error;
     if (!ntTopic) ntTopic = suggestTopic();
   }
-  load();
+  if (isEnabled('health')) loadKt().catch(() => {});
+  loadNt().catch(() => {});
 
   function suggestTopic() {
     const bytes = new Uint8Array(6);
@@ -137,6 +163,43 @@
   <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
 
   <div class="mt-6 grid items-start gap-6 xl:grid-cols-2">
+  <div class="card p-5 xl:col-span-2">
+    <h2 class="text-sm font-semibold text-zinc-200">Sections</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      Choose which parts of Daydeck you use. A switched-off section disappears from the tabs and the Today page,
+      but nothing is deleted: switch it back on and everything is still there.
+    </p>
+    <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {#each MODULES as m (m.id)}
+        {@const on = isEnabled(m.id)}
+        <button
+          type="button"
+          class="flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm ring-1 transition-colors {m.core
+            ? 'cursor-default text-zinc-300 ring-zinc-800'
+            : on
+              ? 'cursor-pointer bg-indigo-500/10 text-zinc-200 ring-indigo-500/40'
+              : 'cursor-pointer text-zinc-400 ring-zinc-800 hover:text-zinc-200 hover:ring-zinc-700'}"
+          aria-pressed={on}
+          disabled={m.core || modSaving === m.id}
+          onclick={() => toggleModule(m)}
+        >
+          <Icon name={m.nav.icon} cls="mt-0.5 w-4 h-4 shrink-0 {on ? 'text-indigo-400' : 'text-zinc-500'}" />
+          <span class="flex-1 min-w-0">
+            <span class="block">{m.nav.label}</span>
+            <span class="block text-[11px] leading-4 text-zinc-500">{m.core ? 'Always on' : m.description}</span>
+          </span>
+          {#if !m.core}
+            <Icon name={on ? 'check' : 'plus'} cls="mt-0.5 w-4 h-4 shrink-0 {on ? 'text-emerald-400' : ''}" />
+          {/if}
+        </button>
+      {/each}
+    </div>
+    {#if modMsg}
+      <p class="mt-2 text-xs text-rose-400">{modMsg}</p>
+    {/if}
+  </div>
+
+  {#if isEnabled('health')}
   <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
@@ -182,6 +245,7 @@
       <p class="mt-2 text-xs {ktMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ktMsg}</p>
     {/if}
   </div>
+  {/if}
 
   <div class="card p-5">
     <div class="flex items-center justify-between">

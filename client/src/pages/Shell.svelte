@@ -4,9 +4,10 @@
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
   import { replayQueue, queueSize } from '../lib/offline.js';
-  import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder } from '../lib/nav.js';
+  import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder, applyVisibleOrder } from '../lib/nav.js';
   import { todayIso } from '../lib/util.js';
-  import { enabledModules } from '../modules/index.js';
+  import { MODULES } from '../modules/index.js';
+  import { isEnabled } from '../modules/state.svelte.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
@@ -17,11 +18,13 @@
   let sidebarMin = $state(localStorage.getItem('daydeck-sidebar-min') === '1');
   let drawerOpen = $state(false);
   let navOrder = $state(loadNavOrder());
-  const navItems = $derived(navItemsForOrder(navOrder));
+  // Tabs of switched-off modules are hidden but keep their place in navOrder.
+  const navItems = $derived(navItemsForOrder(navOrder).filter((n) => isEnabled(n.id)));
 
+  /** ids = new order of the visible tabs. */
   function reorderNav(ids) {
-    navOrder = ids;
-    saveNavOrder(ids);
+    navOrder = applyVisibleOrder(navOrder, ids);
+    saveNavOrder(navOrder);
   }
 
   // Phone tab bar (iOS style): the first TAB_COUNT pages of the user's order
@@ -60,7 +63,7 @@
   });
 
   function moveNav(id, delta) {
-    const ids = [...navOrder];
+    const ids = navItems.map((n) => n.id);
     const i = ids.indexOf(id);
     const j = i + delta;
     if (i < 0 || j < 0 || j >= ids.length) return;
@@ -108,12 +111,13 @@
     loadCounts();
   });
 
-  const Current = $derived(page === 'settings' ? { label: 'Settings' } : NAV.find((n) => n.id === page) || NAV[0]);
+  const Current = $derived(page === 'settings' ? { label: 'Settings' } : navItems.find((n) => n.id === page) || NAV[0]);
 
-  // Page component of the current route: Settings, a module's page, or Today
-  // (the shell's own page, also the fallback for unknown routes).
+  // Page component of the current route: Settings, an enabled module's page,
+  // or Today (the shell's own page, also the fallback for unknown routes and
+  // switched-off modules).
   const PageComponent = $derived(
-    page === 'settings' ? Settings : enabledModules().find((m) => m.id === page)?.page || Today
+    page === 'settings' ? Settings : (isEnabled(page) && MODULES.find((m) => m.id === page)?.page) || Today
   );
 
   // ---------- connection status + offline write queue ----------

@@ -1,7 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import Dashboard from '../components/Dashboard.svelte';
-  import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
+  import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
@@ -53,8 +53,10 @@
 
   const visibleIds = $derived(new Set(layout.map((l) => l.id)));
 
+  // Widgets of switched-off modules stay in the saved layout (so they come
+  // back in place when the module is switched on again) but aren't shown.
   const items = $derived(
-    layout.map((l) => {
+    layout.filter((l) => widgetEnabled(l.id)).map((l) => {
       const meta = WIDGETS[l.id];
       const action = meta.action ? { ...meta.action } : null;
       return { ...l, title: meta.title, icon: meta.icon, action };
@@ -67,7 +69,8 @@
 
   function reorder(ids) {
     const byId = new Map(layout.map((l) => [l.id, l]));
-    layout = ids.map((id) => byId.get(id)).filter(Boolean);
+    const hidden = layout.filter((l) => !widgetEnabled(l.id));
+    layout = [...ids.map((id) => byId.get(id)).filter(Boolean), ...hidden];
   }
 
   function resize(id, patch) {
@@ -121,7 +124,7 @@
   async function load() {
     if (!loaded) loading = true;
     try {
-      const has = (id) => layout.some((l) => l.id === id);
+      const has = (id) => widgetEnabled(id) && layout.some((l) => l.id === id);
       const jobs = [];
       if (has('schedule')) jobs.push(loadSchedule());
       if (has('schedule')) {
@@ -146,7 +149,7 @@
   // calendar tiles in place, within a few seconds.
   $effect(() =>
     onCalendarChange(() => {
-      if (layout.some((l) => l.id === 'schedule')) loadSchedule().catch(() => {});
+      if (widgetEnabled('schedule') && layout.some((l) => l.id === 'schedule')) loadSchedule().catch(() => {});
     })
   );
 
@@ -229,7 +232,7 @@
         remove it.
       </p>
       <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {#each Object.keys(WIDGETS) as id (id)}
+        {#each Object.keys(WIDGETS).filter(widgetEnabled) as id (id)}
           {@const on = visibleIds.has(id)}
           <button
             type="button"

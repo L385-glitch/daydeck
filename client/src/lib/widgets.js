@@ -1,4 +1,5 @@
-import { enabledModules } from '../modules/index.js';
+import { MODULES } from '../modules/index.js';
+import { isEnabled } from '../modules/state.svelte.js';
 
 // Order of the Today widgets (picker list + default layout). Kept explicit so
 // it doesn't depend on the tab order; ids from modules not listed here go last.
@@ -10,16 +11,22 @@ const rank = (id) => {
 };
 
 /**
- * All widgets available on the Today page, collected from the enabled modules
- * (modules/<id>/index.js `widgets`).
+ * All Today widgets, collected from every module (modules/<id>/index.js
+ * `widgets`); `module` is the owning module's id. Widgets of disabled modules
+ * stay in the saved layout but aren't shown (see widgetEnabled).
  * `default` is the size used when a widget is (re)added: w = grid columns (of 12), h = grid rows.
  * `autoOnly` widgets are added automatically (e.g. when a note is flagged), not by default.
  */
 export const WIDGETS = Object.fromEntries(
-  enabledModules()
-    .flatMap((m) => Object.entries(m.widgets || {}))
+  MODULES.flatMap((m) => Object.entries(m.widgets || {}).map(([id, def]) => [id, { ...def, module: m.id }]))
     .sort(([a], [b]) => rank(a) - rank(b))
 );
+
+/** Is the widget's module switched on? (reactive inside $derived/markup) */
+export function widgetEnabled(id) {
+  const w = WIDGETS[id];
+  return !!w && isEnabled(w.module);
+}
 
 export const DEFAULT_LAYOUT = Object.keys(WIDGETS)
   .filter((id) => !WIDGETS[id].autoOnly)

@@ -1,6 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import Shell from './pages/Shell.svelte';
+  import Welcome from './pages/Welcome.svelte';
+  import { moduleState, loadModules } from './modules/state.svelte.js';
 
   // "#/calendar?date=2026-11-16&view=day" → "calendar"
   const readHash = () => (window.location.hash || '#/today').replace(/^#\//, '').split(/[/?]/)[0] || 'today';
@@ -11,6 +13,17 @@
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   });
+
+  // Which sections are on. With a cached answer the app renders right away;
+  // on the very first visit it waits for the (fast, local) server reply.
+  loadModules();
+  const ready = $derived(moduleState.loaded || moduleState.list !== null);
 </script>
 
-<Shell page={page} />
+{#if ready}
+  {#if moduleState.setupDone}
+    <Shell page={page} />
+  {:else}
+    <Welcome />
+  {/if}
+{/if}
