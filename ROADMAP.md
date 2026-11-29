@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: Phase 1 module PRs done (PR 1+2 shipped in v1.1.0, PR 3 in the next release; 2026-11-29). Next: generalize personal assumptions inside modules. Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1 done (v1.3.0, 2026-11-29); Phase 2 (desktop apps) in review (#8). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the

@@ -72,9 +72,14 @@ jobs:
           npm ci
           npm run build
 
+      # npm ci once desktop/package-lock.json is committed (exact, tested
+      # versions); until then npm install, and the resolved lock file is kept
+      # as the lockfile-desktop artifact so it can be committed.
       - name: Install desktop dependencies (rebuilds better-sqlite3 for Electron)
         working-directory: desktop
-        run: npm install --no-audit --no-fund
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
       - name: Package
         working-directory: desktop
@@ -97,8 +102,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # No lock file for desktop/ yet (it was set up without registry access).
-      # Keep the resolved one so it can be committed.
+      # Keep the resolved lock file so it can be committed (only needed while
+      # desktop/package-lock.json isn't in the repo yet).
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'mac' && hashFiles('desktop/package-lock.json') != ''
         with:

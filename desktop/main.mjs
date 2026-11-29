@@ -246,6 +246,29 @@ async function smokeTest() {
   await check('sqlite (tasks)', async () => {
     await (await get('/api/tasks')).json();
   });
+  // A fresh desktop install starts like a fresh Docker one: core sections
+  // only, first-launch screen pending, Study asks for a setup level, no
+  // weather until a city is set (ROADMAP Phase 1).
+  await check('new install: core modules, welcome screen pending', async () => {
+    const m = await (await get('/api/modules')).json();
+    if (m.setup_done) throw new Error('setup_done should be false on a new install');
+    const on = Object.fromEntries(m.modules.map((x) => [x.id, x.enabled]));
+    for (const id of ['today', 'calendar', 'tasks', 'routines', 'study']) if (!on[id]) throw new Error(`${id} should be on`);
+    for (const id of ['work', 'health', 'notes']) if (on[id]) throw new Error(`${id} should be off`);
+  });
+  await check('new install: Study asks for a setup level, no plan seeded', async () => {
+    const r = await (await get('/api/study/roadmap')).json();
+    if (r.level !== null) throw new Error(`level should be null, got ${r.level}`);
+    if ((r.groups || []).length) throw new Error('no study plan should be seeded');
+  });
+  await check('new install: no weather until a city is set', async () => {
+    const w = await (await get('/api/weather')).json();
+    if (w.configured !== false) throw new Error('weather should be unconfigured');
+  });
+  await check('switched-off module answers 404', async () => {
+    const res = await fetch(origin + '/api/work');
+    if (res.status !== 404) throw new Error(`/api/work → HTTP ${res.status}, expected 404`);
+  });
   let html = '';
   await check('index.html', async () => {
     html = await (await get('/')).text();
