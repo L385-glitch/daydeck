@@ -5,6 +5,7 @@
   import { api } from '../lib/api.js';
   import { DEFAULT_SCHEME, termKey, passes } from '../lib/terms.js';
   import StudySettings from '../components/StudySettings.svelte';
+  import StudySetup from '../components/StudySetup.svelte';
   import { todayIso } from '../lib/util.js';
 
   const today = todayIso();
@@ -13,6 +14,9 @@
   let items = $state([]);
   let roadmap = $state(null);
   let settingsOpen = $state(false);
+  let changingSetup = $state(false);
+  // Setup level: 'track' | 'degree' | 'plan', null = not set up yet (chooser).
+  const level = $derived(!roadmap || roadmap.level === undefined ? 'plan' : roadmap.level); // undefined = answer cached by an older version
   // How the program counts (terms, grading scale, credit unit, default credits).
   const scheme = $derived(roadmap?.scheme || DEFAULT_SCHEME);
   const unit = $derived(scheme.creditUnit);
@@ -117,6 +121,9 @@
     { id: 'planner', label: 'Planner' },
   ];
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
+  // Study-plan parts (All Courses, module groups) only show with a plan.
+  const showPlan = $derived(level !== 'track' && ((roadmap?.groups || []).length > 0 || roadmapCourses.length > 0));
+  const visibleTabs = $derived(TABS.filter((t) => t.id !== 'planner' || level !== 'track'));
   const groupColors = $derived(Object.fromEntries((roadmap?.groups || []).map((g) => [g.name, g.color])));
   const cardColor = (c) => (c.module_group && groupColors[c.module_group] ? groupColors[c.module_group] : c.color);
 
@@ -378,7 +385,7 @@
   <header class="mb-5 flex flex-wrap items-center gap-3">
     <h1 class="mr-auto text-xl font-semibold text-zinc-100">Study</h1>
     <div class="order-last flex w-full rounded-lg bg-zinc-800/70 p-0.5 sm:order-none sm:w-auto" role="tablist" aria-label="Study view">
-      {#each TABS as t (t.id)}
+      {#each visibleTabs as t (t.id)}
         <button
           type="button"
           role="tab"
@@ -398,9 +405,18 @@
 
   {#if loading}
     <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
-  {:else if view === 'planner'}
+  {:else if !level || changingSetup}
+    <StudySetup
+      current={level}
+      onDone={() => {
+        changingSetup = false;
+        load();
+      }}
+      onCancel={level ? () => (changingSetup = false) : null}
+    />
+  {:else if view === 'planner' && level !== 'track'}
     <StudyPlanner
-      courses={roadmapCourses}
+      courses={level === 'degree' && !roadmapCourses.length ? myCourses : roadmapCourses}
       groups={roadmap?.groups || []}
       semesters={roadmap?.plannerSemesters || {}}
       ectsRequired={roadmap?.ectsRequired ?? 180}
@@ -582,6 +598,7 @@
       {/if}
     </section>
 
+    {#if showPlan}
     <!-- All Courses (study plan) — collapsed by default, click the header to expand -->
     <section>
       <div class="flex flex-wrap items-center gap-3 mb-3">
@@ -655,18 +672,24 @@
         {/if}
       {/if}
     </section>
+    {/if}
   {:else}
     <!-- Overview -->
-    {@const ectsReq = roadmap?.ectsRequired ?? 180}
+    {@const ectsReq = roadmap?.ectsRequired || null}
     {@const ects = summary?.ects ?? 0}
     <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <div class="card min-w-0 p-4 sm:p-5">
         <p class="truncate text-[13px] text-zinc-400">Credits</p>
+        {#if ectsReq}
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg"> / {ectsReq}<span class="hidden sm:inline">{' '}{unit}</span></span></p>
         <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label="Credits toward the degree">
           <div class="h-full rounded-full bg-sky-400" style="width: {Math.min(100, (ects / ectsReq) * 100)}%"></div>
         </div>
         <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} {unit} to go</p>
+        {:else}
+        <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg">{' '}{unit}</span></p>
+        <p class="mt-3 text-xs text-zinc-500">from passed courses</p>
+        {/if}
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
         <p class="truncate text-[13px] text-zinc-400">Grade average</p>
@@ -742,6 +765,7 @@
       </section>
     </div>
 
+    {#if showPlan}
     <section class="card mt-4 p-5">
       <div class="flex items-baseline gap-2">
         <h2 class="text-[13px] font-semibold text-zinc-200">Module groups</h2>
@@ -763,8 +787,17 @@
         {/each}
       </div>
     </section>
+    {/if}
 
   {/if}
 </div>
 
-<StudySettings bind:open={settingsOpen} onsaved={load} />
+<StudySettings
+  bind:open={settingsOpen}
+  onsaved={load}
+  {level}
+  onChangeSetup={() => {
+    settingsOpen = false;
+    changingSetup = true;
+  }}
+/>

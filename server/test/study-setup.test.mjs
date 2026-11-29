@@ -1,0 +1,119 @@
+// Study on a brand-new install: setup levels, program files.
+// Run from server/: npm run test:study  (uses a throwaway DATA_DIR)
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const src = process.argv[2] || new URL('../src', import.meta.url).pathname;
+const imp = (f) => import(pathToFileURL(path.join(src, f)).href);
+const { db, setting } = await imp('db.js');
+
+const routes = {};
+const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = fn) });
+await (await imp('modules/study/routes.js')).default(app);
+async function call(method, url, { body, params = {}, query = {} } = {}) {
+  let code = 200;
+  const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }), header: () => reply };
+  const out = await routes[`${method} ${url}`]({ body, params, query }, reply);
+  return out && out.__code ? out : { __code: 200, ...out };
+}
+const planCount = () => db.prepare("SELECT COUNT(*) n FROM courses WHERE source = 'roadmap'").get().n;
+
+let passed = 0;
+async function t(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    console.log(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 3).join('\n    ')}`);
+    process.exitCode = 1;
+  }
+}
+
+console.log('study setup (new install)');
+await t('a new install seeds no plan and asks for a setup level', async () => {
+  assert.equal(planCount(), 0);
+  assert.equal(setting('study_program'), null);
+  const r = await call('GET', '/api/study/roadmap');
+  assert.equal(r.level, null);
+  assert.deepEqual(r.groups, []);
+  assert.equal(r.scheme.grading.id, 'ch');
+});
+await t('level "track": no plan, own courses with default credits', async () => {
+  const r = await call('POST', '/api/study/setup', { body: { level: 'track', grading: 'de', defaultCredits: 5 } });
+  assert.equal(r.level, 'track');
+  assert.equal(r.scheme.grading.id, 'de');
+  assert.equal(planCount(), 0);
+  await call('POST', '/api/study/courses', { body: { name: 'Mathe 1' } });
+  assert.equal(db.prepare("SELECT ects FROM courses WHERE name = 'Mathe 1'").get().ects, 5);
+  assert.equal((await call('GET', '/api/study/roadmap')).level, 'track');
+});
+await t('level "degree": program info, generated semester labels, keeps own courses', async () => {
+  const r = await call('POST', '/api/study/setup', {
+    body: { level: 'degree', program: 'BSc Informatik', ectsRequired: 180, semesters: 6, startYear: 2025, startTerm: 'autumn', terms: 'ws-ss' },
+  });
+  assert.equal(r.__code, 200);
+  assert.equal(r.program.program, 'BSc Informatik');
+  assert.deepEqual(r.program.plannerSemesters, { 1: 'WS 25/26', 2: 'SS 26', 3: 'WS 26/27', 4: 'SS 27', 5: 'WS 27/28', 6: 'SS 28' });
+  assert.equal(r.scheme.grading.id, 'de', 'scheme chosen before is kept');
+  assert.ok(db.prepare("SELECT 1 FROM courses WHERE name = 'Mathe 1'").get());
+  const hs = await call('POST', '/api/study/setup', { body: { level: 'degree', program: 'X', ectsRequired: 180, semesters: 2, startYear: 2026, startTerm: 'spring', terms: 'hs-fs' } });
+  assert.deepEqual(hs.program.plannerSemesters, { 1: 'FS 26', 2: 'HS 26' });
+  assert.equal((await call('POST', '/api/study/setup', { body: { level: 'degree', program: '', ectsRequired: 180, semesters: 6, startYear: 2025 } })).__code, 400);
+});
+await t('level "plan" from the FHNW template seeds the plan', async () => {
+  const r = await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-uiw-hs25' } });
+  assert.equal(r.level, 'plan');
+  assert.ok(planCount() > 50);
+  assert.equal(r.program.template, 'fhnw-uiw-hs25');
+});
+await t('export → import round trip (into the same install: nothing duplicated)', async () => {
+  const file = await call('GET', '/api/study/program/export');
+  assert.equal(file.format, 'daydeck-study-program');
+  assert.equal(file.courses.length, planCount());
+  assert.ok(file.groups.length > 0);
+  const n = planCount();
+  const r = await call('POST', '/api/study/setup', { body: { level: 'plan', file } });
+  assert.equal(r.__code, 200);
+  assert.equal(planCount(), n);
+  assert.equal(r.program.program, file.program);
+});
+await t('importing a classmate file adds its courses and groups', async () => {
+  const file = {
+    format: 'daydeck-study-program',
+    program: 'BSc Test',
+    ectsRequired: 120,
+    terms: 'fall-spring',
+    grading: 'gpa',
+    creditUnit: 'credits',
+    defaultCredits: 4,
+    semesters: { 1: 'Fall 25', 2: 'Spring 26' },
+    groups: [{ name: 'Core', required: 8 }],
+    courses: [{ name: 'Intro A', group: 'Core', sem: 1, offer: 'autumn' }, { name: 'Intro B', group: 'Electives', ects: 8 }, { name: '' }],
+  };
+  const r = await call('POST', '/api/study/setup', { body: { level: 'plan', file } });
+  assert.equal(r.__code, 200);
+  assert.equal(r.program.program, 'BSc Test');
+  assert.equal(r.scheme.grading.id, 'gpa');
+  assert.ok(r.program.groups.some((g) => g.name === 'Electives'), 'unknown group gets created');
+  const a = db.prepare("SELECT * FROM courses WHERE source = 'roadmap' AND name = 'Intro A'").get();
+  assert.equal(a.ects, 4);
+  assert.equal(a.offer, 'HS');
+  assert.equal(a.semester, 'Fall 25');
+  assert.equal(db.prepare("SELECT ects FROM courses WHERE source = 'roadmap' AND name = 'Intro B'").get().ects, 8);
+});
+await t('bad files are rejected', async () => {
+  for (const file of [null, { format: 'other', program: 'x' }, { courses: [] }]) {
+    assert.equal((await call('POST', '/api/study/setup', { body: { level: 'plan', file } })).__code, 400, JSON.stringify(file));
+  }
+  assert.equal((await call('POST', '/api/study/setup', { body: { level: 'nope' } })).__code, 400);
+});
+await t('going back to "track" deletes nothing', async () => {
+  const n = planCount();
+  await call('POST', '/api/study/setup', { body: { level: 'track' } });
+  assert.equal(planCount(), n);
+  assert.equal((await call('GET', '/api/study/roadmap')).level, 'track');
+});
+
+console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

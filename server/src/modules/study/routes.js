@@ -1,11 +1,14 @@
 import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
 import { userDay } from '../../routes/helpers.js';
 import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
-import { initStudyProgram, currentProgram, applyTemplate, saveProgram } from './program.js';
-import { schemeOf, termKey, termForDate, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
+import {
+  initStudyProgram, currentProgram, applyTemplate, saveProgram, getProgram, blankProgram,
+  getSetup, setSetup, exportProgram, programFromFile, SETUP_LEVELS,
+} from './program.js';
+import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
 
-// Store the program (from the FHNW template) once, before anything reads it.
+// Settle the program / setup level once, before anything reads it.
 initStudyProgram();
 
 const COURSE_STATUSES = new Set(['active', 'passed', 'failed']);
@@ -333,7 +336,63 @@ export default async function (app) {
       plannerSemesters: p.plannerSemesters,
       groups: p.groups,
       scheme: schemeOf(p),
+      level: getSetup(), // null = not set up yet (Study shows the setup chooser)
     };
+  });
+
+  // ---- setup levels ----------------------------------------------------------------
+  // { level: 'track' }                      just track courses (no plan, no planner)
+  // { level: 'degree', program, ectsRequired, semesters, startYear, startTerm }
+  //                                          program info + planner with free slots
+  // { level: 'plan', template } | { level: 'plan', file }
+  //                                          a full plan from a template or a program file
+  // Plus optional scheme fields (terms, grading, creditUnit, defaultCredits).
+  // Switching levels never deletes anything: plan courses, grades and planner
+  // placements stay in the DB (a lower level just doesn't show them).
+  app.post('/api/study/setup', (req, reply) => {
+    const body = req.body || {};
+    const level = String(body.level || '');
+    if (!SETUP_LEVELS.includes(level)) return reply.code(400).send({ error: 'level must be track, degree or plan' });
+    const { fields, error } = cleanScheme(body);
+    if (error) return reply.code(400).send({ error });
+    if (level === 'track') {
+      saveProgram({ ...(getProgram() || blankProgram()), ...fields });
+    } else if (level === 'degree') {
+      const name = String(body.program || '').trim().slice(0, 120);
+      if (!name) return reply.code(400).send({ error: 'Enter the name of your program' });
+      const total = Number(body.ectsRequired);
+      if (!Number.isFinite(total) || total <= 0 || total > 1000) return reply.code(400).send({ error: 'Total credits must be between 0 and 1000' });
+      const count = Number(body.semesters);
+      if (!Number.isInteger(count) || count < 1 || count > 20) return reply.code(400).send({ error: 'Semesters must be between 1 and 20' });
+      const year = Number(body.startYear);
+      if (!Number.isInteger(year) || year < 1990 || year > 2100) return reply.code(400).send({ error: 'Enter the year you started' });
+      const base = { ...(getProgram() || blankProgram()), ...fields };
+      const first = year * 2 + (body.startTerm === 'spring' ? 0 : 1);
+      const labels = Object.fromEntries(Array.from({ length: count }, (_, i) => [i + 1, termLabelForKey(base.terms, first + i)]));
+      saveProgram({ ...base, program: name, ectsRequired: total, semesters: labels, plannerSemesters: labels });
+    } else {
+      let tpl = null;
+      if (body.file) {
+        const r = programFromFile(body.file);
+        if (r.error) return reply.code(400).send({ error: r.error });
+        tpl = r.template;
+      } else {
+        tpl = getTemplate(String(body.template || ''));
+        if (!tpl) return reply.code(400).send({ error: 'Pick a template or a program file' });
+      }
+      applyTemplate(tpl);
+      if (Object.keys(fields).length) saveProgram({ ...currentProgram(), ...fields });
+    }
+    setSetup(level);
+    return { ok: true, level, program: currentProgram(), scheme: schemeOf(currentProgram()) };
+  });
+
+  // The current program + its plan courses as a JSON file to share.
+  app.get('/api/study/program/export', (req, reply) => {
+    const file = exportProgram();
+    const slug = (file.program || 'study-program').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'study-program';
+    reply.header('Content-Disposition', `attachment; filename="${slug}.daydeck.json"`);
+    return file;
   });
 
   // The stored program + the templates it can be (re)built from + the term
@@ -344,6 +403,7 @@ export default async function (app) {
     termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name })),
     gradingScales: Object.values(GRADING_SCALES),
     templates: Object.values(TEMPLATES).map((t) => ({ id: t.id, title: t.title, program: t.program, courses: t.courses.length })),
+    level: getSetup(),
   }));
 
   // Edit the program: { program, ectsRequired, terms, grading, creditUnit, defaultCredits }.
@@ -375,7 +435,8 @@ export default async function (app) {
   });
 
   // ---- Study planner: 8 semesters x 10 slots, independent of the schedule ----
-  const PLAN_SEMS = 8;
+  // Planner rows: the program's planner semesters (at least 8, as before).
+  const planSems = () => Math.max(8, Object.keys(currentProgram().plannerSemesters || {}).length);
   const PLAN_SLOTS = 10;
 
   app.get('/api/study/plan', () => {
@@ -415,7 +476,7 @@ export default async function (app) {
     for (const c of passed) {
       if (placedIds.has(c.id)) continue;
       const sem = labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null;
-      if (!sem || sem < 1 || sem > PLAN_SEMS) continue;
+      if (!sem || sem < 1 || sem > planSems()) continue;
       // 6-ECTS modules occupy two adjacent slots; find the first free pair.
       const span = spanOf(c.ects);
       let placedAt = null;
@@ -452,7 +513,7 @@ export default async function (app) {
       const sem = Number(s?.semester);
       const slot = Number(s?.slot);
       const cid = Number(s?.course_id);
-      if (!Number.isInteger(sem) || sem < 1 || sem > PLAN_SEMS) continue;
+      if (!Number.isInteger(sem) || sem < 1 || sem > planSems()) continue;
       if (!Number.isInteger(slot) || slot < 1 || slot > PLAN_SLOTS) continue;
       const course = courseById.get(cid);
       if (!course || seen.has(cid)) continue;

@@ -5,7 +5,25 @@
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
 
-  let { open = $bindable(false), onsaved = () => {} } = $props();
+  let { open = $bindable(false), onsaved = () => {}, level = null, onChangeSetup = () => {} } = $props();
+
+  const LEVEL_NAMES = { track: 'Just tracking courses', degree: 'Degree set up', plan: 'Study plan imported' };
+
+  // Download the program (+ its plan courses) as a JSON file to share.
+  async function exportFile() {
+    msg = null;
+    try {
+      const res = await fetch('/api/study/program/export');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'study-program.daydeck.json';
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      msg = { text: `Export failed: ${e.message}`, error: true };
+    }
+  }
 
   let data = $state(null); // GET /api/study/program
   let form = $state({ program: '', ectsRequired: 180, terms: 'hs-fs', grading: 'ch', creditUnit: 'ECTS', defaultCredits: 3 });
@@ -130,6 +148,15 @@
           </p>
           <button class="btn btn-primary !py-1.5 text-xs" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </form>
+
+        <section class="space-y-2 border-t border-zinc-800 pt-4">
+          <h3 class="text-[13px] font-semibold text-zinc-200">Setup</h3>
+          <p class="text-xs text-zinc-500">{LEVEL_NAMES[level] || 'Not set up'}. Changing it never deletes courses, grades or plans.</p>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-ghost !py-1.5 text-xs ring-1 ring-zinc-700" onclick={onChangeSetup}>Change setup</button>
+            <button class="btn btn-ghost !py-1.5 text-xs ring-1 ring-zinc-700" onclick={exportFile}>Export program file</button>
+          </div>
+        </section>
 
         {#if template}
           <section class="space-y-2 border-t border-zinc-800 pt-4">
