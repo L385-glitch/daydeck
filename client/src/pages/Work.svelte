@@ -182,17 +182,27 @@
   let adjustments = $state([]);
   let adjMonth = $state('');
   let adjHours = $state('');
-  let ledgerMonth = $state('2026-10');
+  let ledgerMonth = $state('');
+  let ledgerWeek = $state('');
+  let ledgerMonday = $state('');
+  let ledgerDate = $state(''); // date input; its week becomes the start
   let settingsMsg = $state(null); // { text, error }
 
   async function openSettings() {
     settingsOpen = true;
     settingsMsg = null;
-    const [wt, adj] = await Promise.all([api.get('/api/work/weekly-targets'), api.get('/api/work/adjustments')]);
+    const [wt, adj, st] = await Promise.all([
+      api.get('/api/work/weekly-targets'),
+      api.get('/api/work/adjustments'),
+      api.get('/api/work/settings'),
+    ]);
     target = String(wt.default);
     targetPast = false;
     adjustments = adj.adjustments;
     ledgerMonth = adj.ledger_start_month;
+    ledgerWeek = st.ledger_start_week;
+    ledgerMonday = st.ledger_start_monday;
+    ledgerDate = st.ledger_start_monday;
     const d = new Date();
     adjMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   }
@@ -209,6 +219,25 @@
       say(e.message, true);
     }
   }
+
+  async function saveLedgerStart() {
+    if (!ledgerDate) return say('Pick the day counting should start.', true);
+    try {
+      const r = await api.patch('/api/work/settings', { ledger_start: ledgerDate });
+      if (r?.queued) return say('Saved offline — applied when the connection is back.');
+      const st = await api.get('/api/work/settings');
+      ledgerWeek = st.ledger_start_week;
+      ledgerMonday = st.ledger_start_monday;
+      ledgerDate = st.ledger_start_monday;
+      ledgerMonth = st.ledger_start_month;
+      adjustments = (await api.get('/api/work/adjustments')).adjustments;
+      say(`Counting from the week of ${startLabel(ledgerMonday)}`);
+      await load();
+    } catch (e) {
+      say(e.message, true);
+    }
+  }
+  const startLabel = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
   async function saveAdjustment(month, hours) {
     try {
@@ -237,6 +266,11 @@
       say(e.message, true);
     }
   }
+  // "October" in the current year, "October 2025" otherwise.
+  const ledgerMonthLabel = (m) =>
+    m
+      ? new Date(`${m}-15T12:00:00`).toLocaleDateString('en', m.slice(0, 4) === String(new Date().getFullYear()) ? { month: 'long' } : { month: 'long', year: 'numeric' })
+      : 'the start';
   const monthLabel = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 </script>
 
@@ -319,7 +353,7 @@
           <p class="text-[13px] text-zinc-400"><span class="md:hidden">Balance</span><span class="hidden md:inline">Overtime balance</span></p>
           <div>
             <p class="text-2xl font-semibold tabular-nums tracking-tight md:text-4xl {tone(weekly.overtime_total_hours)}">{fmtSigned(weekly.overtime_total_hours)}</p>
-            <p class="mt-1 text-[13px] text-zinc-500">finished weeks<span class="hidden md:inline"> since October</span></p>
+            <p class="mt-1 text-[13px] text-zinc-500">finished weeks<span class="hidden md:inline"> since {ledgerMonthLabel(weekly.ledger_start_month)}</span></p>
           </div>
           {#if weekly.adjustments_hours}
             <p class="mt-auto text-xs tabular-nums text-zinc-500">
@@ -483,13 +517,25 @@
       </section>
 
       <section class="space-y-2 border-t border-zinc-800 pt-4">
+        <h3 class="text-[13px] font-semibold text-zinc-200">Counting starts</h3>
+        <p class="text-xs text-zinc-500">
+          Weeks before this one aren't listed and don't count toward the overtime balance (nothing is deleted — move
+          it back and they count again). Currently the week of {startLabel(ledgerMonday)} ({ledgerWeek}).
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="date" class="input !w-auto !py-1.5" bind:value={ledgerDate} aria-label="Counting starts in the week of" />
+          <button class="btn btn-ghost !py-1.5 text-xs ring-1 ring-zinc-700" onclick={saveLedgerStart}>Save start</button>
+        </div>
+      </section>
+
+      <section class="space-y-2 border-t border-zinc-800 pt-4">
         <h3 class="text-[13px] font-semibold text-zinc-200">Month adjustments</h3>
         <p class="text-xs text-zinc-500">Hours worked but not logged (or logged by mistake). They count toward the overtime balance.</p>
         {#each adjustments as a (a.month)}
           <div class="flex items-center gap-2 text-[13px] tabular-nums {a.counted ? 'text-zinc-300' : 'text-zinc-600'}">
             <span class="flex-1">{monthLabel(a.month)}</span>
             <span class={a.counted ? tone(a.hours) : ''}>{fmtSigned(a.hours)}</span>
-            {#if !a.counted}<span class="text-[11px]">before October, not counted</span>{/if}
+            {#if !a.counted}<span class="text-[11px]">before {ledgerMonth ? monthLabel(ledgerMonth) : 'the start'}, not counted</span>{/if}
             <button type="button" class="btn btn-ghost !p-1.5 hover:!text-rose-300" aria-label="Remove {monthLabel(a.month)}" onclick={() => saveAdjustment(a.month, 0)}>
               <Icon name="trash" cls="w-3.5 h-3.5" />
             </button>
