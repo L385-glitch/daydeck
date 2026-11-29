@@ -147,19 +147,23 @@ configured; friendly first-launch screen ("Add your calendar", "Set your city fo
 
 macOS and Windows, **no Apple Developer account / no paid signing**.
 
-- [ ] **Electron shell** (`desktop/`): main process starts the existing Fastify server on
+- [x] **Electron shell** (`desktop/`): main process starts the existing Fastify server on
       `127.0.0.1` with a random free port, opens a window on it. `DATA_DIR` = OS app-data folder
       (`~/Library/Application Support/Daydeck`, `%APPDATA%\Daydeck`). Quitting stops the server.
-- [ ] `better-sqlite3` rebuilt for Electron (`electron-builder install-app-deps`).
-- [ ] **macOS:** arm64 build (all M1+ MacBooks; add Intel/universal only if needed). **Ad-hoc signed**
+      Decision: the port is random on *first* launch, then kept in `desktop.json` — localStorage
+      (tab order, Today layout, offline queue) is per origin and would reset with a new port.
+- [x] `better-sqlite3` rebuilt for Electron (`electron-builder install-app-deps`).
+- [x] **macOS:** arm64 build (all M1+ MacBooks; add Intel/universal only if needed). **Ad-hoc signed**
       (`codesign -s -`) — Apple Silicon won't run fully unsigned arm64 code. `.dmg` with
       drag-to-Applications window.
-- [ ] **Windows:** NSIS `.exe` installer, unsigned.
-- [ ] **Self-updater:** Electron's built-in updater needs a signed Mac app, so build a small custom one:
+- [x] **Windows:** NSIS `.exe` installer, unsigned.
+- [x] **Self-updater:** Electron's built-in updater needs a signed Mac app, so build a small custom one:
       check GitHub Releases, download in the background, "Restart to update?". Files downloaded by the
       app itself don't get the quarantine flag, so updates skip the Gatekeeper prompt.
+      (`desktop/updater.mjs`. Only testable end-to-end once the repo is public and two releases exist.)
 - [ ] Optional: native OS notifications instead of ntfy for desktop users.
-- [ ] Add mac + windows jobs to `release.yml`.
+- [x] Add mac + windows jobs to `release.yml` (via the reusable `desktop.yml`, which also builds
+      and smoke-tests every branch/PR).
 
 **Friend install flow (document in README with screenshots / a short video):**
 - macOS: direct link `…/releases/latest/download/Daydeck.dmg` → drag to Applications → open → "Done"
