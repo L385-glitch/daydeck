@@ -231,13 +231,13 @@
       ledgerDate = st.ledger_start_monday;
       ledgerMonth = st.ledger_start_month;
       adjustments = (await api.get('/api/work/adjustments')).adjustments;
-      say(`Counting from the week of ${dayLabel(ledgerMonday)}`);
+      say(`Counting from the week of ${startLabel(ledgerMonday)}`);
       await load();
     } catch (e) {
       say(e.message, true);
     }
   }
-  const dayLabel = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  const startLabel = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
   async function saveAdjustment(month, hours) {
     try {
@@ -520,7 +520,7 @@
         <h3 class="text-[13px] font-semibold text-zinc-200">Counting starts</h3>
         <p class="text-xs text-zinc-500">
           Weeks before this one aren't listed and don't count toward the overtime balance (nothing is deleted — move
-          it back and they count again). Currently the week of {dayLabel(ledgerMonday)} ({ledgerWeek}).
+          it back and they count again). Currently the week of {startLabel(ledgerMonday)} ({ledgerWeek}).
         </p>
         <div class="flex flex-wrap items-center gap-2">
           <input type="date" class="input !w-auto !py-1.5" bind:value={ledgerDate} aria-label="Counting starts in the week of" />
