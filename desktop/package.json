@@ -35,6 +35,8 @@
       "package.json",
       "main.mjs",
       "updater.mjs",
+      "notifier.mjs",
+      "preload.cjs",
       "bundle/**/*"
     ],
     "asarUnpack": [

@@ -42,6 +42,13 @@ the background and asks **"Restart to update?"**. Choose *Later* and it updates 
 
 On macOS this only works when Daydeck runs from the Applications folder (not from the disk image).
 
+## Reminders
+
+Daydeck shows tasks and deadlines that are due today, within the hour or overdue as **notifications of
+your computer** (once each, while Daydeck runs). Switch them off or send a test in
+**Settings → This computer**. macOS asks once whether Daydeck may send notifications — allow it (or later
+in System Settings → Notifications → Daydeck). Phone reminders via ntfy are separate and optional.
+
 ## Where is my data?
 
 | | Folder |
@@ -50,7 +57,7 @@ On macOS this only works when Daydeck runs from the Applications folder (not fro
 | Windows | `%APPDATA%\Daydeck\` |
 
 Everything is in `app.db` in that folder (open it via **Open Data Folder** in the menu). To back up,
-quit Daydeck and copy `app.db`. Uninstalling or updating the app never deletes this folder.
+use **Settings → Data → Download backup** (or quit Daydeck and copy `app.db`). Uninstalling or updating the app never deletes this folder.
 
 On macOS, closing the window keeps Daydeck running in the Dock (so reminders keep coming);
 quit with **⌘Q**. On Windows, closing the window quits.

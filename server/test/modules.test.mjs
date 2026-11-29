@@ -107,6 +107,7 @@ await t('markSetupDone sets the flag', () => {
 console.log('routes');
 const app = makeScope([]);
 await (await imp('routes/modules.js')).default(app);
+await (await imp('routes/notifications.js')).default(app);
 await mods.registerModuleRoutes(app);
 await t('disabled module routes answer 404, enabled ones run', async () => {
   mods.setEnabledModules(CORE);
@@ -180,6 +181,13 @@ await t('GET /api/version: package version in dev, env when built', async () => 
 });
 
 console.log('notifications');
+await t('GET /api/notifications/due lists due items and marks nothing as sent', async () => {
+  db.prepare("INSERT INTO tasks (title, due) VALUES ('overdue for desktop', '2020-01-01')").run();
+  const before = db.prepare('SELECT COUNT(*) n FROM notifications').get().n;
+  const r = await call('GET', '/api/notifications/due');
+  assert.ok(r.body.items.some((i) => i.title === 'Overdue: overdue for desktop' && i.key.startsWith('task:')));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM notifications').get().n, before);
+});
 await t('due reminders come from enabled modules only', () => {
   const ctx = { today: '2026-01-01', now: Date.now(), dueStatus: () => 'overdue', dueLabel: (d) => d };
   db.prepare("INSERT INTO tasks (title, due) VALUES ('due one', '2025-12-31')").run();

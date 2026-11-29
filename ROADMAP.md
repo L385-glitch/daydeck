@@ -172,7 +172,9 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
       check GitHub Releases, download in the background, "Restart to update?". Files downloaded by the
       app itself don't get the quarantine flag, so updates skip the Gatekeeper prompt.
       (`desktop/updater.mjs`. Only testable end-to-end once the repo is public and two releases exist.)
-- [ ] Optional: native OS notifications instead of ntfy for desktop users.
+- [x] Optional: native OS notifications instead of ntfy for desktop users. (The app polls its backend's
+      `GET /api/notifications/due` and shows new items natively, deduped per computer in `notified.json`;
+      Settings → This computer. Same mechanism works with a remote backend.)
 - [x] Add mac + windows jobs to `release.yml` (via the reusable `desktop.yml`, which also builds
       and smoke-tests every branch/PR).
 
