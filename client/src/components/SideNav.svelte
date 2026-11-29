@@ -3,6 +3,10 @@
   import Icon from './Icon.svelte';
   import { attachDragReorder } from '../lib/dnd.js';
 
+  // rail     = desktop hover sidebar: a strip of icons that the shell widens
+  //            on hover. Icons keep their place and labels fade in, so
+  //            nothing jumps while it opens.
+  // expanded = (rail only) the shell has it open right now.
   let {
     page,
     counts,
@@ -11,9 +15,15 @@
     onNavigate = null,
     order = [],
     onReorder = null,
-    min = false,
-    onMinToggle = null,
+    rail = false,
+    expanded = true,
   } = $props();
+
+  const showLabels = $derived(!rail || expanded);
+  // In rail mode icons sit at a fixed x (centered in the 4rem strip); labels
+  // are always rendered and only fade, so the row never re-flows.
+  const itemPad = $derived(rail ? 'px-[15px]' : 'px-3');
+  const labelCls = $derived(`transition-opacity duration-150 ${showLabels ? 'opacity-100' : 'opacity-0'}`);
 
   let navEl;
   onMount(() => {
@@ -28,12 +38,12 @@
 
 <a
   href="#/today"
-  class="flex items-center gap-2.5 px-2 mb-8 {min ? 'justify-center' : ''}"
+  class="flex items-center gap-2.5 mb-8 {rail ? 'px-[6px]' : 'px-2'}"
   title="Daydeck"
   onclick={onNavigate}
 >
   <div class="w-9 h-9 rounded-xl bg-indigo-500/20 ring-1 ring-indigo-500/40 grid place-items-center text-indigo-400 font-bold shrink-0">D</div>
-  {#if !min}<span class="font-semibold text-zinc-100 tracking-tight">Daydeck</span>{/if}
+  <span class="font-semibold text-zinc-100 tracking-tight {labelCls}">Daydeck</span>
 </a>
 
 <nav bind:this={navEl} class="flex flex-col gap-0.5 flex-1">
@@ -42,17 +52,20 @@
       data-id={item.id}
       href="#/{item.id}"
       draggable="false"
-      title={item.label}
-      class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors {min ? 'justify-center' : ''} {page === item.id
+      title={showLabels ? undefined : item.label}
+      class="relative flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm transition-colors {page === item.id
         ? 'bg-zinc-800/70 text-zinc-100'
         : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
       onclick={onNavigate}
     >
       <Icon name={item.icon} cls="w-[18px] h-[18px] shrink-0" />
-      {#if !min}
-        <span class="flex-1">{item.label}</span>
-        {#if counts[item.id] > 0}
+      <span class="flex-1 {labelCls}">{item.label}</span>
+      {#if counts[item.id] > 0}
+        {#if showLabels}
           <span class="text-[11px] rounded-full bg-zinc-800 px-1.5 py-0.5 text-zinc-400">{counts[item.id]}</span>
+        {:else}
+          <!-- collapsed rail: a dot on the icon instead of the number -->
+          <span class="absolute left-[30px] top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-400"></span>
         {/if}
       {/if}
     </a>
@@ -60,35 +73,26 @@
 </nav>
 
 <div class="flex flex-col gap-0.5 border-t border-zinc-800/60 pt-3 mt-3">
-  {#if onMinToggle}
-    <button
-      type="button"
-      onclick={onMinToggle}
-      title={min ? 'Expand sidebar' : 'Minimize sidebar'}
-      class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 {min ? 'justify-center' : ''}"
-    >
-      <Icon name={min ? 'chevronRight' : 'chevronLeft'} cls="w-[18px] h-[18px] shrink-0" />
-      {#if !min}<span class="flex-1 text-left">Minimize</span>{/if}
-    </button>
-  {/if}
   {#if navMode}
     <button
       type="button"
       onclick={onNavModeToggle}
       title={navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}
-      class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 {min ? 'justify-center' : ''}"
+      class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
     >
       <Icon name={navMode === 'sidebar' ? 'panelBottom' : 'panelLeft'} cls="w-[18px] h-[18px] shrink-0" />
-      {#if !min}{navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}{/if}
+      <span class={labelCls}>{navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}</span>
     </button>
   {/if}
   <a
     href="#/settings"
-    title="Settings"
-    class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 {min ? 'justify-center' : ''}"
+    title={showLabels ? undefined : 'Settings'}
+    class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm transition-colors {page === 'settings'
+      ? 'bg-zinc-800/70 text-zinc-100'
+      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
     onclick={onNavigate}
   >
     <Icon name="gear" cls="w-[18px] h-[18px] shrink-0" />
-    {#if !min}Settings{/if}
+    <span class={labelCls}>Settings</span>
   </a>
 </div>
