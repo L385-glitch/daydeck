@@ -15,6 +15,11 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
+**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Health** and **Notes** are
+optional: a new install asks on first launch which ones you want, and you can switch them any time in
+**Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
+stays in the database and is back when you switch it on again. Existing installs keep every section on.
+
 ## Architecture
 
 - **One container, one Node.js process** — no database server, no queue, nothing to babysit.
