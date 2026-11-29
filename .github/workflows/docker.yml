@@ -35,3 +35,6 @@ jobs:
           tags: |
             ghcr.io/l385-glitch/daydeck:main
             ghcr.io/l385-glitch/daydeck:${{ github.sha }}
+          build-args: |
+            DAYDECK_COMMIT=${{ github.sha }}
+            DAYDECK_CHANNEL=main

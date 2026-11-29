@@ -1,7 +1,14 @@
 import { setting } from '../db.js';
+import { versionInfo, versionLabel } from '../version.js';
 
 export default async function (app) {
-  app.get('/api/health', () => ({ ok: true, name: 'daydeck', version: '1.0.0' }));
+  app.get('/api/health', () => ({ ok: true, name: 'daydeck', version: versionInfo().version }));
+
+  // The version this backend runs: { version, commit, channel, label }.
+  app.get('/api/version', () => {
+    const v = versionInfo();
+    return { ...v, label: versionLabel(v) };
+  });
 
   app.get('/api/settings', () => ({
     calendar_synced_at: setting('calendar_synced_at') || null,

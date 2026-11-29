@@ -56,6 +56,7 @@ jobs:
           docker run -d --name dd -p 3000:3000 daydeck:check
           for i in $(seq 1 30); do curl -fsS localhost:3000/api/ping && break; sleep 1; done
           curl -fsS localhost:3000/api/modules
+          curl -fsS localhost:3000/api/version | grep -q '"channel":"dev"'
           curl -fsS localhost:3000/ | grep -q '<div id="app"'
           docker logs dd
 

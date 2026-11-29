@@ -110,6 +110,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            DAYDECK_VERSION=${{ needs.prepare.outputs.version }}
+            DAYDECK_COMMIT=${{ github.sha }}
+            DAYDECK_CHANNEL=release
 
   desktop:
     needs: prepare

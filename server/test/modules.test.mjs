@@ -161,6 +161,24 @@ await t('place search needs at least 2 characters', async () => {
   assert.deepEqual((await call('GET', '/api/weather/search')).body, { results: [] });
 });
 
+console.log('version');
+await t('GET /api/version: package version in dev, env when built', async () => {
+  const { versionInfo, versionLabel } = await imp('version.js');
+  const pkg = JSON.parse((await import('node:fs')).readFileSync(path.join(src, '..', 'package.json'), 'utf8'));
+  const dev = versionInfo();
+  assert.equal(dev.version, pkg.version);
+  assert.equal(dev.channel, 'dev');
+  process.env.DAYDECK_VERSION = 'v2.0.1';
+  process.env.DAYDECK_COMMIT = '3ae5223abcdef';
+  assert.deepEqual(versionInfo(), { version: '2.0.1', commit: '3ae5223abcdef', channel: 'release' });
+  assert.equal(versionLabel(), 'v2.0.1');
+  process.env.DAYDECK_CHANNEL = 'main';
+  assert.equal(versionLabel(), 'main · 3ae5223');
+  process.env.DAYDECK_CHANNEL = 'desktop';
+  assert.equal(versionLabel(), 'v2.0.1 (desktop)');
+  delete process.env.DAYDECK_VERSION; delete process.env.DAYDECK_COMMIT; delete process.env.DAYDECK_CHANNEL;
+});
+
 console.log('notifications');
 await t('due reminders come from enabled modules only', () => {
   const ctx = { today: '2026-01-01', now: Date.now(), dueStatus: () => 'overdue', dueLabel: (d) => d };
