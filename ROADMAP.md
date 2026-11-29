@@ -32,18 +32,21 @@ Nothing in this roadmap may break it.
 
 Prepares the repo to go public and to be released properly.
 
-- [ ] Replace personal values with placeholders (they are visible in git history anyway, but should
+- [x] Replace personal values with placeholders (they are visible in git history anyway, but should
       not be the defaults):
   - Tailscale IP `100.99.134.99` in `docker-compose.yml`, `truenas.yaml`, `README.md`,
     `client/src/pages/Settings.svelte` (placeholder) → `<truenas-tailscale-ip>`
   - Weather default `WEATHER_LAT=47.5167` / `WEATHER_LON=7.6500` (compose files, README,
     fallback in `server/src/routes/weather.js`)
   - `KALTRACK_USER=Luca` default, `ssh luca@…` in README
-- [ ] `HOST` default stays `0.0.0.0` for Docker; desktop builds will set `127.0.0.1` (the app has
+- [x] `HOST` default stays `0.0.0.0` for Docker; desktop builds will set `127.0.0.1` (the app has
       no login since `auth.js` was removed).
-- [ ] Versioning: semver tags `v1.x.y`; images tagged with the version (and `latest`).
-- [ ] `release.yml`: on tag push, build the Docker image (desktop jobs are added in Phase 2).
-      `truenas.yaml` pins a version tag instead of a commit hash.
+- [x] Versioning: semver tags `v1.x.y`; images tagged with the version (and `latest`).
+- [x] `release.yml`: on tag push, build the Docker image (desktop jobs are added in Phase 2).
+      Decision: `latest` = newest release (main builds are tagged `main` + commit hash);
+      `truenas.yaml` uses `:latest`, pin `:X.Y.Z` to update only on purpose.
+- [x] KalTrack profile is a Settings field (was hardcoded default `Luca`; installs that relied
+      on it keep `Luca` via a one-time migration). Weather without a location = no weather.
 - [ ] Repo can then be made public (audit done 2026-11-13: no secrets in any commit; only the
       personal details above).
 

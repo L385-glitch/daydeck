@@ -1,8 +1,9 @@
-// Daily weather forecast for the location configured via WEATHER_LAT/WEATHER_LON
-// (defaults to Muttenz, CH). Served by Open-Meteo (no API key needed).
+// Daily weather forecast for the location configured via WEATHER_LAT/WEATHER_LON.
+// Served by Open-Meteo (no API key needed). Without a location there is no
+// forecast (empty `days`), so no weather is shown in the calendar views.
 // The forecast is cached for an hour so widget loads don't hammer the API.
-const LAT = process.env.WEATHER_LAT || '47.5167';
-const LON = process.env.WEATHER_LON || '7.6500';
+const LAT = (process.env.WEATHER_LAT || '').trim();
+const LON = (process.env.WEATHER_LON || '').trim();
 const CACHE_MS = 3_600_000;
 
 let cache = { at: 0, data: null };
@@ -30,6 +31,7 @@ async function fetchForecast() {
 
 export default async function (app) {
   app.get('/api/weather', async (req, reply) => {
+    if (!LAT || !LON) return { days: {}, configured: false };
     const now = Date.now();
     if (cache.data && now - cache.at < CACHE_MS) return cache.data;
     try {

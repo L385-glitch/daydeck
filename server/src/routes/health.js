@@ -12,11 +12,25 @@ import { setting, setSetting, delSetting } from '../db.js';
 
 const ENV_URL = (process.env.KALTRACK_URL || '').trim().replace(/\/+$/, '');
 const KALTRACK_TOKEN = (process.env.KALTRACK_TOKEN || '').trim();
-const KALTRACK_USER = (process.env.KALTRACK_USER || 'Luca').trim();
+const ENV_USER = (process.env.KALTRACK_USER || '').trim();
 const ENV_PIN = (process.env.KALTRACK_PIN || '').trim();
 const CACHE_MS = 60_000;
 
 let cache = { at: 0, data: null };
+
+// Before v1.0 the profile defaulted to "Luca" when KALTRACK_USER was unset.
+// Installs that relied on that default (KalTrack configured, no profile set
+// anywhere) keep it as a saved setting, so updating changes nothing for them.
+// Runs once: afterwards the setting exists (an empty value means "not set").
+const LEGACY_DEFAULT_USER = 'Luca';
+if (setting('kaltrack_user') === null && !ENV_USER && ((setting('kaltrack_url') || '').trim() || ENV_URL)) {
+  setSetting('kaltrack_user', LEGACY_DEFAULT_USER);
+}
+
+/** Profile name: Settings (wins), then KALTRACK_USER; '' = not set. */
+function configuredUser() {
+  return (setting('kaltrack_user') || '').trim() || ENV_USER;
+}
 
 function configuredUrl() {
   const fromSettings = (setting('kaltrack_url') || '').trim();
@@ -107,13 +121,21 @@ function localToday() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export async function fetchSummary(baseUrl, pin) {
-  const persist = !baseUrl && pin === undefined;
+export async function fetchSummary(baseUrl, pin, userName) {
+  const persist = !baseUrl && pin === undefined && userName === undefined;
   baseUrl = baseUrl || configuredUrl();
   if (pin === undefined) pin = configuredPin();
+  if (userName === undefined) userName = configuredUser();
   const users = await kaltrack('/api/users', {}, baseUrl);
-  const user = users.find((u) => String(u.name || '').trim().toLowerCase() === KALTRACK_USER.toLowerCase());
-  if (!user) throw new Error(`profile "${KALTRACK_USER}" not found in KalTrack`);
+  let user;
+  if (userName) {
+    user = users.find((u) => String(u.name || '').trim().toLowerCase() === userName.toLowerCase());
+    if (!user) throw new Error(`profile "${userName}" not found in KalTrack`);
+  } else if (users.length === 1) {
+    user = users[0]; // no profile chosen and only one exists: use it
+  } else {
+    throw new Error('KalTrack has several profiles — enter the profile name in Settings → KalTrack');
+  }
 
   const state = await userGet('/api/bootstrap', baseUrl, user.id, pin, persist);
   const today = localToday();
@@ -140,12 +162,13 @@ export default async function (app) {
   app.get('/api/health/config', () => ({
     url: setting('kaltrack_url') || null,
     env_url: ENV_URL || null,
-    user: KALTRACK_USER,
+    user: (setting('kaltrack_user') || '').trim() || null,
+    env_user: ENV_USER || null,
     pin_set: !!setting('kaltrack_pin'), // the PIN itself is never sent back
     env_pin: !!ENV_PIN,
   }));
 
-  // body: { url?, pin? } — a field that is left out stays as it is; '' clears it
+  // body: { url?, pin?, user? } — a field that is left out stays as it is; '' clears it
   app.patch('/api/health/config', (req, reply) => {
     const b = req.body || {};
     if ('url' in b) {
@@ -162,21 +185,26 @@ export default async function (app) {
       if (pin) setSetting('kaltrack_pin', pin);
       else delSetting('kaltrack_pin');
     }
-    delSetting('kaltrack_session'); // URL or PIN changed — log in again
+    if ('user' in b) {
+      // Stored as '' rather than deleted, so the legacy default above never comes back.
+      setSetting('kaltrack_user', String(b.user ?? '').trim());
+    }
+    delSetting('kaltrack_session'); // URL, PIN or profile changed — log in again
     cache = { at: 0, data: null }; // drop any cached summary
     return { ok: true };
   });
 
   app.get('/api/health/summary', async (req, reply) => {
-    // ?url=…&pin=… tests a candidate URL/PIN without saving it (Settings → Test).
-    // An empty pin falls back to the saved one.
+    // ?url=…&pin=…&user=… tests candidate values without saving them (Settings → Test).
+    // An empty field falls back to the saved one.
     const testUrl = String(req.query.url || '').trim().replace(/\/+$/, '');
     const testPin = String(req.query.pin || '').trim();
-    if (testUrl || testPin) {
+    const testUser = String(req.query.user || '').trim();
+    if (testUrl || testPin || testUser) {
       const url = testUrl || configuredUrl();
       if (!/^https?:\/\//.test(url)) return reply.code(400).send({ error: 'URL must start with http:// or https://' });
       try {
-        return await fetchSummary(url, testPin || configuredPin());
+        return await fetchSummary(url, testPin || configuredPin(), testUser || configuredUser());
       } catch (e) {
         return reply.code(502).send({ error: `KalTrack unreachable: ${e.message}` });
       }

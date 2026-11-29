@@ -4,6 +4,7 @@
   let ktUrl = $state('');
   let ktEnvUrl = $state('');
   let ktUser = $state('');
+  let ktEnvUser = $state('');
   let ktSaving = $state(false);
   let ktTesting = $state(false);
   let ktMsg = $state('');
@@ -29,7 +30,8 @@
     ]);
     ktUrl = kt.url || '';
     ktEnvUrl = kt.env_url || '';
-    ktUser = kt.user;
+    ktUser = kt.user || '';
+    ktEnvUser = kt.env_user || '';
     ktPinSet = !!kt.pin_set;
     ktEnvPin = !!kt.env_pin;
     ntEnabled = nt.enabled;
@@ -81,7 +83,7 @@
     ktSaving = true;
     ktMsg = '';
     try {
-      const body = { url: ktUrl.trim() };
+      const body = { url: ktUrl.trim(), user: ktUser.trim() };
       if (ktPin.trim()) body.pin = ktPin.trim(); // empty field = keep the saved PIN
       await api.patch('/api/health/config', body);
       if (body.pin) ktPinSet = true;
@@ -113,6 +115,7 @@
       const q = new URLSearchParams();
       if (ktUrl.trim()) q.set('url', ktUrl.trim());
       if (ktPin.trim()) q.set('pin', ktPin.trim());
+      if (ktUser.trim()) q.set('user', ktUser.trim());
       const r = await api.get(q.toString() ? `/api/health/summary?${q}` : '/api/health/summary');
       ktMsg = `Connected — ${r.user}: ${r.protein} g protein${r.proteinTarget ? ` / ${r.proteinTarget} g` : ''}, ${r.kcal} kcal today.`;
     } catch (e) {
@@ -137,9 +140,10 @@
   <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
-      The Health widget on the Today page reads today's protein and energy for profile
-      <span class="text-zinc-300">{ktUser}</span> from your KalTrack instance. Enter its URL (as reachable
-      <em>from the daydeck container</em>, e.g. your TrueNAS IP with the KalTrack port).
+      The Health widget on the Today page reads today's protein and energy for a profile
+      of your KalTrack instance. Enter its URL (as reachable
+      <em>from the daydeck container</em>, e.g. your NAS IP with the KalTrack port) and the profile name
+      (leave empty to use {ktEnvUser ? `KALTRACK_USER (currently ${ktEnvUser})` : 'the only profile, if there is just one'}).
       Leave empty to use the <code class="text-zinc-400">KALTRACK_URL</code> environment variable
       {ktEnvUrl ? `(currently ${ktEnvUrl})` : '(not set)'}.
       If the profile has a PIN in KalTrack, enter it below so daydeck can log in.
@@ -147,8 +151,14 @@
     <div class="mt-3 flex flex-wrap gap-2">
       <input
         class="input flex-1 min-w-56 font-mono text-xs"
-        placeholder="http://100.99.134.99:8770"
+        placeholder="http://<nas-ip>:8770"
         bind:value={ktUrl}
+      />
+      <input
+        class="input w-36 text-xs"
+        autocomplete="off"
+        placeholder={ktEnvUser || 'Profile'}
+        bind:value={ktUser}
       />
       <input
         class="input w-36 font-mono text-xs"
