@@ -4,7 +4,7 @@ Personal daily dashboard: Fastify + better-sqlite3 backend (`server/`), Svelte 5
 frontend (`client/`), single SQLite file in `DATA_DIR`. One Node process serves API + built client.
 
 **Read `ROADMAP.md` before planning or starting feature work.** It holds the agreed plan
-(Phase 0 cleanup → 1 modules → 2 desktop apps → 3 Quest features) and the decisions behind it.
+(Phase 0 cleanup → 1 modules → 2 desktop apps → 3 UX polish → 4 Quest features) and the decisions behind it.
 Tick its checkboxes when a step is done.
 
 ## Production safety (non-negotiable)
