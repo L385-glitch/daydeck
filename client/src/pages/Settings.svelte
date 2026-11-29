@@ -3,6 +3,14 @@
   import Icon from '../components/Icon.svelte';
   import { MODULES } from '../modules/index.js';
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
+  import WeatherLocation from '../components/WeatherLocation.svelte';
+
+  // Integrations that aren't set up show as a compact "Set up" row until opened.
+  let ktLoaded = $state(false);
+  let ktOpen = $state(false);
+  let ntLoaded = $state(false);
+  let ntConfigured = $state(false);
+  let ntOpen = $state(false);
 
   // ---------- sections (modules) ----------
   let modSaving = $state('');
@@ -34,6 +42,7 @@
   let ktPin = $state('');
   let ktPinSet = $state(false);
   let ktEnvPin = $state(false);
+  const ktConfigured = $derived(!!(ktUrl.trim() || ktEnvUrl));
 
 
   let ntEnabled = $state(false);
@@ -55,6 +64,7 @@
     ktEnvUser = kt.env_user || '';
     ktPinSet = !!kt.pin_set;
     ktEnvPin = !!kt.env_pin;
+    ktLoaded = true;
   }
 
   async function loadNt() {
@@ -65,6 +75,8 @@
     ntDefaultUrl = nt.default_url;
     ntLastSent = nt.last_sent;
     ntLastError = nt.last_error;
+    ntConfigured = !!(nt.enabled || nt.topic || nt.env_topic);
+    ntLoaded = true;
     if (!ntTopic) ntTopic = suggestTopic();
   }
   if (isEnabled('health')) loadKt().catch(() => {});
@@ -199,7 +211,25 @@
     {/if}
   </div>
 
-  {#if isEnabled('health')}
+  <div class="card p-5">
+    <h2 class="text-sm font-semibold text-zinc-200">Weather</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      The Today schedule and the calendar show a daily forecast for this place (from
+      <a href="https://open-meteo.com" target="_blank" rel="noopener" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">Open-Meteo</a>,
+      no account needed).
+    </p>
+    <div class="mt-3"><WeatherLocation /></div>
+  </div>
+
+  {#if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
+  <div class="card p-5 flex items-center justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
+      <p class="mt-1 text-xs text-zinc-500">Not set up. Connect a KalTrack instance to see protein and energy on the Today page.</p>
+    </div>
+    <button class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => (ktOpen = true)}>Set up</button>
+  </div>
+  {:else if isEnabled('health')}
   <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
@@ -247,9 +277,18 @@
   </div>
   {/if}
 
+  {#if ntLoaded && !ntConfigured && !ntOpen}
+  <div class="card p-5 flex items-center justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
+      <p class="mt-1 text-xs text-zinc-500">Not set up. Get a push notification when tasks and deadlines are due (via ntfy).</p>
+    </div>
+    <button class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => (ntOpen = true)}>Set up</button>
+  </div>
+  {:else}
   <div class="card p-5">
     <div class="flex items-center justify-between">
-      <h2 class="text-sm font-semibold text-zinc-200">Notifications (iPhone)</h2>
+      <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
       <label class="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
         <input type="checkbox" class="accent-indigo-500" bind:checked={ntEnabled} />
         Enabled
@@ -263,8 +302,8 @@
       a small server that runs next to Daydeck.
     </p>
     <p class="mt-2 text-xs text-zinc-500 leading-5">
-      On your iPhone: install the free <span class="text-zinc-300">ntfy</span> app (App Store) →
-      <em>add server</em> with <code class="text-zinc-400">http://&lt;your-TrueNAS-Tailscale-IP&gt;:2020</code> →
+      On your phone: install the free <span class="text-zinc-300">ntfy</span> app (App Store / Google Play) →
+      <em>add server</em> with <code class="text-zinc-400">http://&lt;your-server-address&gt;:2020</code> →
       subscribe to the topic below.
     </p>
     <div class="mt-3 flex flex-wrap gap-2">
@@ -299,5 +338,6 @@
       </div>
     </div>
   </div>
+  {/if}
 </div>
 </div>

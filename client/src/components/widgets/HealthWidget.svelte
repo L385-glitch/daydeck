@@ -7,7 +7,12 @@
 </script>
 
 <div>
-  {#if data?.error}
+  {#if data?.error?.includes('not configured')}
+    <div class="py-4 text-center">
+      <p class="text-sm text-zinc-400">KalTrack isn't set up yet</p>
+      <a href="#/settings" class="mt-1 inline-block text-[11px] text-indigo-300 hover:text-indigo-200">Set it up in Settings →</a>
+    </div>
+  {:else if data?.error}
     <div class="py-4 text-center">
       <p class="text-sm text-zinc-400">{data.error.includes('PIN') ? 'KalTrack login needed' : 'KalTrack offline'}</p>
       <p class="mt-1 text-[11px] text-zinc-400">{data.error}</p>
