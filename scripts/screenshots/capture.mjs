@@ -86,7 +86,9 @@ async function api(method, p, body) {
 
 // ---- demo data (all invented) ---------------------------------------------------------
 const { EXAMPLE_PROGRAM } = await import(path.join(ROOT, 'client/src/lib/programFile.js'));
-await api('PUT', '/api/modules', { enabled: ['today', 'calendar', 'tasks', 'routines', 'study', 'work', 'notes'], setup_done: true });
+// --devices: every page at phone/tablet sizes (layout check, not for the README).
+const DEVICES_MODE = process.argv.includes('--devices');
+await api('PUT', '/api/modules', { enabled: ['today', 'calendar', 'tasks', 'routines', 'study', 'work', 'notes', ...(DEVICES_MODE ? ['quests'] : [])], setup_done: true });
 await api('POST', '/api/calendars', { name: 'University', url: 'http://127.0.0.1:4050/uni.ics', color: '#6366f1' });
 await api('POST', '/api/calendars', { name: 'Personal', url: 'http://127.0.0.1:4050/personal.ics', color: '#10b981' });
 await api('PUT', '/api/weather/location', { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland' }).catch(() => {});
@@ -123,6 +125,76 @@ for (const [off, a, b] of [[-7, 8, 17], [-6, 9, 13], [-5, 8, 12]]) {
 
 // ---- capture ------------------------------------------------------------------------
 const browser = await chromium.launch();
+
+if (DEVICES_MODE) {
+  // A quest with tasks and a little time, so the Quests tabs aren't empty.
+  const q = await api('POST', '/api/quests', { title: 'Bachelor thesis', color: '#a855f7', weekly_hours: 8 });
+  const tasks = await api('GET', '/api/tasks');
+  for (const t of tasks.slice(0, 3)) await api('PATCH', `/api/tasks/${t.id}`, { quest_id: q.id });
+  const at = (d, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).toISOString();
+  await api('POST', '/api/quests/entries', { title: 'Literature review', quest_id: q.id, started_at: at(monday, 9), ended_at: at(monday, 11) }).catch((e) => console.warn(e.message));
+
+  const DEVICES = [
+    { id: 'iphone-se', width: 375, height: 667, touch: true },
+    { id: 'iphone-15', width: 393, height: 852, touch: true },
+    { id: 'ipad-mini-portrait', width: 744, height: 1133, touch: true },
+    { id: 'ipad-portrait', width: 820, height: 1180, touch: true },
+    { id: 'ipad-landscape', width: 1180, height: 820, touch: true },
+    { id: 'laptop', width: 1280, height: 800, touch: false },
+  ];
+  const PAGES = ['today', 'calendar?view=day', 'calendar?view=week', 'calendar?view=month', 'tasks', 'routines', 'study', 'work', 'notes',
+    'quests/home', 'quests/plan', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/review', 'settings'];
+  const report = [];
+  for (const dev of DEVICES) {
+    const ctx = await browser.newContext({
+      viewport: { width: dev.width, height: dev.height }, deviceScaleFactor: 1, isMobile: dev.touch, hasTouch: dev.touch,
+      colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce',
+    });
+    const page = await ctx.newPage();
+    for (const hash of PAGES) {
+      await page.goto(`${demo}/#/${hash}`, { waitUntil: 'networkidle' });
+      await sleep(1200);
+      // Anything wider than the screen (the page scrolls sideways) or cut off.
+      const wide = await page.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        const out = [];
+        for (const el of document.querySelectorAll('body *')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || r.right <= vw + 1) continue;
+          // only report the outermost offender, and skip things inside a sideways scroller
+          let p = el.parentElement, inner = false;
+          while (p && p !== document.body) {
+            const cs = getComputedStyle(p);
+            if (/(auto|scroll|hidden)/.test(cs.overflowX) || p.getBoundingClientRect().right > vw + 1) { inner = true; break; }
+            p = p.parentElement;
+          }
+          if (!inner) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 4).join('.')} right=${Math.round(r.right)}`);
+        }
+        return { scrollWidth: document.documentElement.scrollWidth, vw, out: out.slice(0, 6) };
+      });
+      const tiny = await page.evaluate(() => {
+        // Tap targets under 32px on touch screens (buttons/links that are visible).
+        let n = 0; const ex = [];
+        for (const el of document.querySelectorAll('button, a[href], select, input[type=checkbox]')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
+          if (r.width < 32 || r.height < 32) { n++; if (ex.length < 4) ex.push(`${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        }
+        return { n, ex };
+      });
+      const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
+      await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
+      console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
+    }
+    await ctx.close();
+  }
+  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  await browser.close();
+  for (const p of procs) p.kill();
+  feed.close();
+  process.exit(0);
+}
 async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce' });
   const page = await ctx.newPage();
