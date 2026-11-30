@@ -31,3 +31,15 @@ jobs:
           name: responsive
           path: responsive/
           retention-days: 14
+      - name: Report as annotations
+        if: always()
+        run: |
+          node -e '
+            const r = require("./responsive/report.json");
+            const devs = [...new Set(r.map((x) => x.device))];
+            for (const d of devs) {
+              const lines = r.filter((x) => x.device === d).map((x) =>
+                `${x.page}: ${x.overflow ? `OVERFLOW ${x.scrollWidth}>${x.vw} [${x.out.join(" | ")}]` : "ok"}` +
+                (x.smallTargets ? ` · small targets ${x.smallTargets.n} [${x.smallTargets.ex.join(" | ")}]` : ""));
+              console.log(`::notice title=${d}::${lines.join("%0A")}`);
+            }'
