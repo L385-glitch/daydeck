@@ -223,6 +223,7 @@ if (DEVICES_MODE) {
   // Settings → Quick tour on an iPhone with animations on, in Chromium and
   // (when installed) WebKit — the engine of Safari on iOS.
   const engines = [['chromium', browser]];
+  const tourLines = []; // one annotation: a step shows at most 10
   try {
     engines.push(['webkit', await webkit.launch()]);
   } catch (e) {
@@ -266,11 +267,12 @@ if (DEVICES_MODE) {
         })));
       }
       await page.screenshot({ path: path.join(OUT, `tour-${name}-${motion}.png`) });
-      console.log(`::notice title=tour ${name} iphone-15 motion=${motion}::${lines.join('%0A')}${errors.length ? `%0Aerrors: ${errors.slice(0, 4).join(' | ')}` : ''}`);
+      tourLines.push(`[${name} motion=${motion}]`, ...lines, ...(errors.length ? [`errors: ${errors.slice(0, 4).join(' | ')}`] : []));
       await ctx.close();
     }
     if (b !== browser) await b.close();
   }
+  console.log(`::notice title=tour iphone-15 engines::${tourLines.join('%0A')}`);
   await browser.close();
   for (const p of procs) p.kill();
   feed.close();
