@@ -4,8 +4,11 @@
   //   1. Sections   — the app is made of sections; optional ones switch on/off.
   //   2. Today      — every section feeds the Today page.
   //   3. Connected  — calendar → study → tasks → reminders; one place for data.
+  //   4. Quests     — the optional goals section; "Quests in detail" opens its
+  //                   own slides (QuestsIntro).
   // Animations are CSS/SMIL only and stop with "reduce motion".
   import Icon from './Icon.svelte';
+  import QuestsIntro from './QuestsIntro.svelte';
   import { MODULES } from '../modules/index.js';
 
   let { onDone = null, doneLabel = 'Continue' } = $props();
@@ -16,7 +19,7 @@
   const SLIDES = [
     {
       title: 'Daydeck is made of sections',
-      text: 'Calendar, Tasks, Routines and Study are always there. Work, Health and Notes are optional: switch them on when you need them. Switching one off only hides it — nothing is deleted.',
+      text: 'Calendar, Tasks, Routines and Study are always there. Work, Notes and Quests are optional: switch them on when you need them. Switching one off only hides it — nothing is deleted.',
     },
     {
       title: 'Everything lands on Today',
@@ -26,10 +29,15 @@
       title: 'The sections work together',
       text: 'Courses come from your university calendar, exams and deadlines become tasks, and anything due reaches you as a reminder. All data lives in one place — your server or this computer — so browser, phone and desktop show the same.',
     },
+    {
+      title: 'Optional: Quests for your bigger goals',
+      text: 'Quests group your tasks under goals like a thesis or getting fit. Plan the next 7 days, time what you work on (stopwatch or Pomodoro), see every block in a time log, and review the week on Sunday. Its own tour explains the six tabs.',
+    },
   ];
+  let detail = $state(false); // showing the Quests slides instead
 
   // Slide 2: the sections around Today (viewBox 320 × 200).
-  const HUB = { calendar: [52, 42], tasks: [160, 22], routines: [268, 42], study: [36, 128], work: [108, 182], health: [212, 182], notes: [284, 128] };
+  const HUB = { calendar: [52, 42], tasks: [160, 22], routines: [268, 42], study: [36, 128], work: [108, 182], quests: [212, 182], notes: [284, 128] };
   const hubNodes = MODULES.filter((m) => HUB[m.id]).map((m, i) => ({ ...m, x: HUB[m.id][0], y: HUB[m.id][1], i }));
   const CX = 160;
   const CY = 104;
@@ -47,7 +55,13 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+{#if detail}
+  <button type="button" class="mb-3 inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200" onclick={() => (detail = false)}>
+    <Icon name="chevronLeft" cls="w-3.5 h-3.5" /> How Daydeck works
+  </button>
+  <QuestsIntro {onDone} {doneLabel} />
+{:else}
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="hiw select-none outline-none" class:still={reduceMotion} tabindex="0" role="group" aria-roledescription="slides" aria-label="How Daydeck works" onkeydown={onKey}>
   <div class="relative aspect-[16/10] overflow-hidden rounded-xl bg-zinc-950/70 ring-1 ring-zinc-800">
     {#key slide}
@@ -121,7 +135,7 @@
             {/each}
           </div>
         </div>
-      {:else}
+      {:else if slide === 2}
         <div class="absolute inset-0 flex flex-col justify-center gap-[9%] px-[5%] fade-in">
           <!-- calendar → study → tasks → reminder -->
           <div class="flex items-center justify-between">
@@ -155,6 +169,29 @@
             </div>
           </div>
         </div>
+      {:else}
+        <!-- Quests: a goal card filling up, a running timer, the week's blocks -->
+        <div class="absolute inset-0 flex items-center justify-center gap-[4%] px-[5%] fade-in">
+          <div class="q-card relative w-[38%] overflow-hidden rounded-xl bg-zinc-900 p-2.5 ring-1 ring-zinc-700 pop">
+            <span class="absolute inset-y-0 left-0 w-1 bg-indigo-500"></span>
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-100"><span class="text-xs">🎓</span> Thesis</div>
+            <div class="mt-2 text-[8.5px] text-zinc-500">This week · 6.5 h / 10 h</div>
+            <div class="mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="q-fill h-full rounded-full bg-indigo-500"></div></div>
+            <div class="mt-2 flex items-center gap-1.5 rounded-md bg-zinc-800/70 px-1.5 py-1 text-[9px] text-zinc-300">
+              <span class="q-pulse h-1.5 w-1.5 rounded-full bg-indigo-400"></span> Write methods
+              <span class="ml-auto font-mono tabular-nums text-zinc-100">0:42</span>
+            </div>
+          </div>
+          <div class="grid w-[44%] grid-cols-5 gap-px overflow-hidden rounded-lg bg-zinc-800/60 ring-1 ring-zinc-800" style="height: 62%">
+            {#each [0, 1, 2, 3, 4] as d (d)}
+              <div class="relative bg-zinc-950/80">
+                {#each [[12, 20, '#6366f1'], [46, 16, '#10b981'], [70, 14, '#6366f1']].filter((_, k) => (d + k) % 2 === 0 || k === 0) as [top, h, c], k (k)}
+                  <div class="q-block absolute inset-x-0.5 rounded-sm" style="top: {top + d * 3}%; height: {h}%; background: {c}66; animation-delay: {400 + (d * 3 + k) * 140}ms"></div>
+                {/each}
+              </div>
+            {/each}
+          </div>
+        </div>
       {/if}
     {/key}
   </div>
@@ -162,6 +199,11 @@
   <div class="mt-4 min-h-[6.5rem]">
     <h3 class="text-[15px] font-semibold text-zinc-100">{SLIDES[slide].title}</h3>
     <p class="mt-1 text-sm leading-6 text-zinc-400">{SLIDES[slide].text}</p>
+    {#if slide === SLIDES.length - 1}
+      <button type="button" class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-300 hover:text-indigo-200" onclick={() => (detail = true)}>
+        <Icon name="quests" cls="w-3.5 h-3.5" /> Quests in detail →
+      </button>
+    {/if}
   </div>
 
   <div class="mt-3 flex items-center gap-3">
@@ -186,6 +228,7 @@
     {/if}
   </div>
 </div>
+{/if}
 
 <style>
   .fade-in {
@@ -315,6 +358,32 @@
     16% { transform: rotate(-3deg); }
   }
 
+  /* Slide 4: Quests */
+  .q-card {
+    outline: 0 solid rgb(99 102 241 / 0.35);
+    animation: pop 0.45s ease-out both, glow 2.4s ease-out 1.6s infinite;
+  }
+  .q-fill {
+    width: 0;
+    animation: q-fill 1.2s cubic-bezier(0.3, 0.7, 0.3, 1) 0.5s both;
+  }
+  @keyframes q-fill {
+    to { width: 65%; }
+  }
+  .q-pulse {
+    animation: q-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes q-pulse {
+    50% { opacity: 0.3; }
+  }
+  .q-block {
+    transform-origin: top;
+    animation: q-block 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+  }
+  @keyframes q-block {
+    from { opacity: 0; transform: scaleY(0.2); }
+  }
+
   /* Reduce motion: show the end state, no loops. */
   .still :global(*) {
     animation: none !important;
@@ -322,9 +391,15 @@
   .still .work-tab {
     opacity: 1;
   }
+  .still .q-fill {
+    width: 65%;
+  }
   @media (prefers-reduced-motion: reduce) {
     .hiw :global(*) {
       animation: none !important;
+    }
+    .hiw .q-fill {
+      width: 65%;
     }
   }
 </style>

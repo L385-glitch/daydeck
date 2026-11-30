@@ -46,7 +46,7 @@
   <span class="font-semibold text-zinc-100 tracking-tight {labelCls}">Daydeck</span>
 </a>
 
-<nav bind:this={navEl} class="flex flex-col gap-0.5 flex-1">
+<nav bind:this={navEl} class="flex flex-col gap-0.5 flex-1" data-tour="nav">
   {#each order as item (item.id)}
     <a
       data-id={item.id}

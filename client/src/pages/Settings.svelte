@@ -7,24 +7,26 @@
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import DesktopCard from '../components/DesktopCard.svelte';
+  import SettingsSection from '../components/SettingsSection.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import Modal from '../components/Modal.svelte';
   import { runShortcut } from '../lib/shortcuts.js';
+  import { startTour } from '../lib/tour.svelte.js';
   import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
 
   // Desktop app in "Server display" mode: the settings that belong to the
-  // server (ntfy, KalTrack, backup/restore) are hidden here — they are managed
+  // server (ntfy, backup/restore) are hidden here — they are managed
   // in the server's web page. Sections and weather stay: they change what this
   // window shows (and are shared with the server's other devices).
   const serverDisplay = $derived(isServerDisplay());
   let introOpen = $state(false);
 
-  // Integrations that aren't set up show as a compact "Set up" row until opened.
-  let ktLoaded = $state(false);
-  let ktOpen = $state(false);
   let ntLoaded = $state(false);
   let ntConfigured = $state(false);
-  let ntOpen = $state(false);
+
+  // One-line status of each collapsed card.
+  let weatherPlace = $state('');
+  api.get('/api/weather/location').then((r) => (weatherPlace = r?.location?.place || '')).catch(() => {});
 
   // ---------- sections (modules) ----------
   let modSaving = $state('');
@@ -82,26 +84,12 @@
     modMsg = '';
     try {
       await saveModules(ids);
-      if (turnOn && m.id === 'health') loadKt();
     } catch (e) {
       modMsg = `Failed: ${e.message}`;
     } finally {
       modSaving = '';
     }
   }
-
-  let ktUrl = $state('');
-  let ktEnvUrl = $state('');
-  let ktUser = $state('');
-  let ktEnvUser = $state('');
-  let ktSaving = $state(false);
-  let ktTesting = $state(false);
-  let ktMsg = $state('');
-  let ktPin = $state('');
-  let ktPinSet = $state(false);
-  let ktEnvPin = $state(false);
-  const ktConfigured = $derived(!!(ktUrl.trim() || ktEnvUrl));
-
 
   let ntEnabled = $state(false);
   let ntUrl = $state('');
@@ -112,18 +100,6 @@
   let ntMsg = $state('');
   let ntLastSent = $state(null);
   let ntLastError = $state(null);
-
-  // KalTrack settings belong to the Health module: only loaded while it's on.
-  async function loadKt() {
-    const kt = await api.get('/api/health/config');
-    ktUrl = kt.url || '';
-    ktEnvUrl = kt.env_url || '';
-    ktUser = kt.user || '';
-    ktEnvUser = kt.env_user || '';
-    ktPinSet = !!kt.pin_set;
-    ktEnvPin = !!kt.env_pin;
-    ktLoaded = true;
-  }
 
   async function loadNt() {
     const nt = await api.get('/api/notifications');
@@ -137,7 +113,6 @@
     ntLoaded = true;
     if (!ntTopic) ntTopic = suggestTopic();
   }
-  if (isEnabled('health')) loadKt().catch(() => {});
   loadNt().catch(() => {});
 
   function suggestTopic() {
@@ -175,52 +150,6 @@
     }
   }
 
-  async function saveKtUrl() {
-    ktSaving = true;
-    ktMsg = '';
-    try {
-      const body = { url: ktUrl.trim(), user: ktUser.trim() };
-      if (ktPin.trim()) body.pin = ktPin.trim(); // empty field = keep the saved PIN
-      await api.patch('/api/health/config', body);
-      if (body.pin) ktPinSet = true;
-      ktPin = '';
-      ktMsg = ktUrl.trim() ? 'Saved — the Health widget now uses this URL.' : 'Saved — using the KALTRACK_URL environment variable for the URL.';
-    } catch (e) {
-      ktMsg = `Failed: ${e.message}`;
-    } finally {
-      ktSaving = false;
-    }
-  }
-
-  async function clearKtPin() {
-    ktMsg = '';
-    try {
-      await api.patch('/api/health/config', { pin: '' });
-      ktPinSet = false;
-      ktMsg = ktEnvPin ? 'PIN removed — falling back to the KALTRACK_PIN environment variable.' : 'PIN removed.';
-    } catch (e) {
-      ktMsg = `Failed: ${e.message}`;
-    }
-  }
-
-  async function testKtUrl() {
-    ktTesting = true;
-    ktMsg = '';
-    try {
-      // Test the URL and PIN as typed (empty fields fall back to the saved/env values)
-      const q = new URLSearchParams();
-      if (ktUrl.trim()) q.set('url', ktUrl.trim());
-      if (ktPin.trim()) q.set('pin', ktPin.trim());
-      if (ktUser.trim()) q.set('user', ktUser.trim());
-      const r = await api.get(q.toString() ? `/api/health/summary?${q}` : '/api/health/summary');
-      ktMsg = `Connected — ${r.user}: ${r.protein} g protein${r.proteinTarget ? ` / ${r.proteinTarget} g` : ''}, ${r.kcal} kcal today.`;
-    } catch (e) {
-      ktMsg = `Failed: ${e.message}`;
-    } finally {
-      ktTesting = false;
-    }
-  }
-
   function fmtWhen(iso) {
     if (!iso) return '—';
     const d = new Date(iso);
@@ -241,6 +170,16 @@
       <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => (introOpen = true)}>
         <Icon name="sparkles" cls="w-4 h-4 text-indigo-400" /> How Daydeck works
       </button>
+      <button
+        type="button"
+        class="btn btn-ghost text-xs ring-1 ring-zinc-700"
+        onclick={() => {
+          window.location.hash = '#/today';
+          startTour();
+        }}
+      >
+        <Icon name="target" cls="w-4 h-4 text-indigo-400" /> Quick tour
+      </button>
     </div>
   </div>
 
@@ -248,8 +187,8 @@
     <HowItWorks onDone={() => (introOpen = false)} doneLabel="Done" />
   </Modal>
 
-  <div class="mt-6 grid items-start gap-6 xl:grid-cols-2">
-  <div class="card p-5 xl:col-span-2">
+  <div class="mt-6">
+  <div class="card p-5">
     <h2 class="text-sm font-semibold text-zinc-200">Sections</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
       Choose which parts of Daydeck you use. A switched-off section disappears from the tabs and the Today page,
@@ -285,97 +224,38 @@
     {/if}
   </div>
 
+  </div>
+
+  <!-- Everything else: collapsed until opened (Settings stays short). -->
+  <div class="mt-6 flex flex-col gap-3">
   <DesktopCard />
 
-  <div class="card p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">Weather</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
+  <SettingsSection id="weather" title="Weather" icon="cloudSun" summary={weatherPlace ? `Forecast for ${weatherPlace}` : 'No place set — no forecast on Today and in the calendar'}>
+    <p class="text-xs text-zinc-500 leading-5">
       The Today schedule and the calendar show a daily forecast for this place (from
       <a href="https://open-meteo.com" target="_blank" rel="noopener" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">Open-Meteo</a>,
       no account needed).
     </p>
     <div class="mt-3"><WeatherLocation /></div>
-  </div>
+  </SettingsSection>
 
   {#if serverDisplay}
-  <div class="card p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">Server settings</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
+  <SettingsSection id="server" title="Server settings" icon="server" summary="Notifications and backups are set on the server">
+    <p class="text-xs text-zinc-500 leading-5">
       This window shows your Daydeck server <span class="text-zinc-300">{desktopInfo.state?.backend?.origin}</span>.
-      Phone notifications, KalTrack and backups belong to the server: open that address in your browser to change them.
+      Phone notifications and backups belong to the server: open that address in your browser to change them.
       Reminders on this computer are under This computer.
     </p>
-  </div>
-  {:else if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
-  <div class="card p-5 flex items-center justify-between gap-3">
-    <div>
-      <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
-      <p class="mt-1 text-xs text-zinc-500">Not set up. Connect a KalTrack instance to see protein and energy on the Today page.</p>
-    </div>
-    <button class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => (ktOpen = true)}>Set up</button>
-  </div>
-  {:else if isEnabled('health')}
-  <div class="card p-5">
-    <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
-      The Health widget on the Today page reads today's protein and energy for a profile
-      of your KalTrack instance. Enter its URL (as reachable
-      <em>from the daydeck container</em>, e.g. your NAS IP with the KalTrack port) and the profile name
-      (leave empty to use {ktEnvUser ? `KALTRACK_USER (currently ${ktEnvUser})` : 'the only profile, if there is just one'}).
-      Leave empty to use the <code class="text-zinc-400">KALTRACK_URL</code> environment variable
-      {ktEnvUrl ? `(currently ${ktEnvUrl})` : '(not set)'}.
-      If the profile has a PIN in KalTrack, enter it below so daydeck can log in.
-    </p>
-    <div class="mt-3 flex flex-wrap gap-2">
-      <input
-        class="input flex-1 min-w-56 font-mono text-xs"
-        placeholder="http://<nas-ip>:8770"
-        bind:value={ktUrl}
-      />
-      <input
-        class="input w-36 text-xs"
-        autocomplete="off"
-        placeholder={ktEnvUser || 'Profile'}
-        bind:value={ktUser}
-      />
-      <input
-        class="input w-36 font-mono text-xs"
-        type="password"
-        inputmode="numeric"
-        autocomplete="off"
-        placeholder={ktPinSet ? 'PIN saved' : ktEnvPin ? 'PIN from env' : 'Profile PIN'}
-        bind:value={ktPin}
-      />
-      <button class="btn btn-primary" onclick={saveKtUrl} disabled={ktSaving}>
-        {ktSaving ? 'Saving…' : 'Save'}
-      </button>
-      <button class="btn btn-ghost" onclick={testKtUrl} disabled={ktTesting}>
-        {ktTesting ? 'Testing…' : 'Test'}
-      </button>
-    </div>
-    {#if ktPinSet}
-      <button class="mt-2 text-[11px] text-zinc-500 hover:text-zinc-300 underline" onclick={clearKtPin}>Remove saved PIN</button>
-    {/if}
-    {#if ktMsg}
-      <p class="mt-2 text-xs {ktMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ktMsg}</p>
-    {/if}
-  </div>
-  {/if}
-
-  {#if serverDisplay}
-    <!-- managed on the server -->
-  {:else if ntLoaded && !ntConfigured && !ntOpen}
-  <div class="card p-5 flex items-center justify-between gap-3">
-    <div>
-      <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
-      <p class="mt-1 text-xs text-zinc-500">Not set up. Get a push notification when tasks and deadlines are due (via ntfy).</p>
-    </div>
-    <button class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => (ntOpen = true)}>Set up</button>
-  </div>
+  </SettingsSection>
   {:else}
-  <div class="card p-5">
+  <SettingsSection
+    id="notifications"
+    title="Notifications (phone)"
+    icon="bell"
+    summary={!ntLoaded ? '' : ntConfigured ? (ntEnabled ? `On · topic ${ntTopic}` : 'Set up, switched off') : 'Not set up — push reminders via ntfy'}
+  >
     <div class="flex items-center justify-between">
-      <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
+      <p class="text-[13px] text-zinc-300">Send reminders to your phone</p>
       <label class="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
         <input type="checkbox" class="accent-indigo-500" bind:checked={ntEnabled} />
         Enabled
@@ -394,22 +274,10 @@
       subscribe to the topic below.
     </p>
     <div class="mt-3 flex flex-wrap gap-2">
-      <input
-        class="input flex-1 min-w-44 font-mono text-xs"
-        placeholder={ntDefaultUrl}
-        bind:value={ntUrl}
-      />
-      <input
-        class="input w-44 font-mono text-xs"
-        placeholder="topic"
-        bind:value={ntTopic}
-      />
-      <button class="btn btn-primary" onclick={saveNt} disabled={ntSaving}>
-        {ntSaving ? 'Saving…' : 'Save'}
-      </button>
-      <button class="btn btn-ghost" onclick={testNt} disabled={ntTesting}>
-        {ntTesting ? 'Sending…' : 'Send test'}
-      </button>
+      <input class="input flex-1 min-w-44 font-mono text-xs" placeholder={ntDefaultUrl} bind:value={ntUrl} aria-label="ntfy server" />
+      <input class="input w-44 font-mono text-xs" placeholder="topic" bind:value={ntTopic} aria-label="ntfy topic" />
+      <button class="btn btn-primary" onclick={saveNt} disabled={ntSaving}>{ntSaving ? 'Saving…' : 'Save'}</button>
+      <button class="btn btn-ghost" onclick={testNt} disabled={ntTesting}>{ntTesting ? 'Sending…' : 'Send test'}</button>
     </div>
     {#if ntMsg}
       <p class="mt-2 text-xs {ntMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ntMsg}</p>
@@ -424,14 +292,11 @@
         <div class="mt-1 text-rose-300 break-all">{ntLastError || '—'}</div>
       </div>
     </div>
-  </div>
-  {/if}
-</div>
-  {#if !serverDisplay}
-  <div class="card p-5 mt-6">
-    <h2 class="text-sm font-semibold text-zinc-200">Data</h2>
-    <p class="mt-1 text-xs text-zinc-500 leading-5">
-      Download a backup of everything (tasks, calendars, study, notes, settings) as one file, or restore one —
+  </SettingsSection>
+
+  <SettingsSection id="data" title="Data" icon="archive" summary="Download a backup, or restore one">
+    <p class="text-xs text-zinc-500 leading-5">
+      Download a backup of everything (tasks, calendars, study, notes, quests, settings) as one file, or restore one —
       e.g. to move from this computer to your server. Restoring replaces all current data; the current data is kept
       as an undo copy next to the database.
     </p>
@@ -443,8 +308,9 @@
       </label>
     </div>
     {#if dataMsg}<p class="mt-2 text-xs {dataMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{dataMsg.text}</p>{/if}
-  </div>
+  </SettingsSection>
   {/if}
+  </div>
 
   {#if version}
     <p class="mt-8 text-center text-[11px] text-zinc-600" title={version.commit ? `commit ${version.commit}` : ''}>

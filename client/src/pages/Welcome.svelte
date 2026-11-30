@@ -6,12 +6,18 @@
   //   sections  pick the optional sections (saved right away)
   //   study     how Study is set up, incl. the program-file guide (skippable:
   //             the chooser still appears the first time Study is opened)
+  //   quests    only if Quests was picked: how it works (animated slides) and
+  //             an optional first quest
   //   extras    city for the weather, add a calendar
+  // Afterwards a short tour (Tour.svelte) shows how to arrange Today and the sidebar.
   import Icon from '../components/Icon.svelte';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import ModePicker from '../components/ModePicker.svelte';
   import StudySetup from '../components/StudySetup.svelte';
+  import QuestsIntro from '../components/QuestsIntro.svelte';
+  import { QUEST_COLORS } from '../lib/quests.svelte.js';
+  import { queueTour } from '../lib/tour.svelte.js';
   import { CORE_MODULES, OPTIONAL_MODULES } from '../modules/index.js';
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import { desktop } from '../lib/desktop.js';
@@ -35,6 +41,7 @@
       desktop && !isServerDisplay() ? { id: 'mode', label: 'Mode' } : null,
       { id: 'sections', label: 'Sections' },
       isEnabled('study') && !studyLevel ? { id: 'study', label: 'Study' } : null,
+      isEnabled('quests') ? { id: 'quests', label: 'Quests' } : null,
       { id: 'extras', label: 'Extras' },
     ].filter(Boolean)
   );
@@ -70,10 +77,35 @@
     }
   }
 
+  // Optional first quest (Quests step).
+  let firstQuest = $state({ title: '', icon: '', weekly_hours: '' });
+  let questMade = $state('');
+  async function createFirstQuest(e) {
+    e.preventDefault();
+    if (!firstQuest.title.trim()) return;
+    saving = true;
+    error = '';
+    try {
+      const q = await api.post('/api/quests', {
+        title: firstQuest.title.trim(),
+        icon: firstQuest.icon,
+        color: QUEST_COLORS[0],
+        weekly_hours: firstQuest.weekly_hours === '' ? null : Number(firstQuest.weekly_hours),
+      });
+      questMade = q.title;
+      firstQuest = { title: '', icon: '', weekly_hours: '' };
+    } catch (err) {
+      error = `Couldn't create the quest: ${err.message}`;
+    } finally {
+      saving = false;
+    }
+  }
+
   // Marks setup as done; the app (Shell) takes over. `hash` = where to land.
   async function finish(hash = '#/today') {
     saving = true;
     error = '';
+    queueTour(); // the short "arrange Today and the sidebar" tour comes next
     try {
       if (window.location.hash !== hash) history.replaceState(null, '', hash);
       await saveModules(chosenIds(), { setupDone: true });
@@ -86,7 +118,7 @@
 </script>
 
 <div class="min-h-screen flex items-start justify-center px-4 py-10 sm:items-center" style="padding-top: max(2.5rem, env(safe-area-inset-top, 0px))">
-  <div class="w-full {stepId === 'study' ? 'max-w-2xl' : 'max-w-xl'}">
+  <div class="w-full {stepId === 'study' || stepId === 'quests' ? 'max-w-2xl' : 'max-w-xl'}">
     <div class="flex items-center gap-3">
       <img src="/logo.svg" alt="" class="w-10 h-10" />
       <h1 class="text-2xl font-semibold text-zinc-100">Welcome to Daydeck</h1>
@@ -182,6 +214,33 @@
       </div>
       <div class="mt-4">
         <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+      </div>
+    {:else if stepId === 'quests'}
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        You picked Quests. Here's how its six tabs fit together — it takes a minute.
+      </p>
+      <div class="card mt-5 p-4 sm:p-5">
+        <QuestsIntro onDone={() => go(1)} doneLabel="Continue" />
+      </div>
+
+      <form class="card mt-4 p-4" onsubmit={createFirstQuest}>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+          <Icon name="quests" cls="w-4 h-4 text-indigo-400" /> Start your first quest <span class="font-normal text-zinc-500">(optional)</span>
+        </h2>
+        {#if questMade}
+          <p class="mt-2 flex items-center gap-1.5 text-xs text-emerald-300"><Icon name="check" cls="w-3.5 h-3.5" /> “{questMade}” is ready. Add another, or continue.</p>
+        {/if}
+        <div class="mt-3 flex flex-wrap gap-2">
+          <input class="input w-14 text-center" maxlength="4" placeholder="🎯" bind:value={firstQuest.icon} aria-label="Icon (an emoji)" />
+          <input class="input min-w-40 flex-1" placeholder="e.g. Finish my thesis" bind:value={firstQuest.title} aria-label="Quest name" />
+          <input class="input w-28" type="number" min="0" max="168" step="0.5" placeholder="h / week" bind:value={firstQuest.weekly_hours} aria-label="Hours per week (optional)" />
+          <button type="submit" class="btn btn-ghost ring-1 ring-zinc-700 text-xs" disabled={saving || !firstQuest.title.trim()}>Create</button>
+        </div>
+      </form>
+
+      <div class="mt-6 flex items-center justify-between">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>
+        <button type="button" class="btn btn-primary px-5" onclick={() => go(1)} disabled={saving}>Continue</button>
       </div>
     {:else}
       <p class="mt-4 text-sm text-zinc-400 leading-6">

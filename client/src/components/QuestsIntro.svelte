@@ -1,0 +1,305 @@
+<script>
+  // "How Quests works": four short animated slides about the Quests section.
+  // Shown on the first-launch screen when Quests is picked, and from
+  // How Daydeck works ("Quests in detail"). CSS-only animations (plus a ticking
+  // clock), all stopped by "reduce motion".
+  //   1. Quests are goals   — tasks join a quest, its progress fills
+  //   2. Plan, then focus   — drag a task into the week, start the timer
+  //   3. Time gets logged   — blocks appear in the log, hours vs target
+  //   4. Look back weekly   — the review: hours per day, top 3 for next week
+  import Icon from './Icon.svelte';
+
+  let { onDone = null, doneLabel = 'Continue' } = $props();
+
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const TABS = [
+    ['home', 'Home', 'sun'],
+    ['plan', 'Plan', 'grid'],
+    ['calendar', 'Calendar', 'calendar'],
+    ['focus', 'Focus', 'target'],
+    ['quests', 'Quests', 'quests'],
+    ['review', 'Review', 'checklist'],
+  ];
+
+  const SLIDES = [
+    {
+      tabs: ['quests'],
+      title: 'A quest is a goal you work towards',
+      text: 'A thesis, a trip, getting fit. Give it a colour, an end date and — if you like — hours per week. Your normal tasks join a quest, and its card shows how far you are: tasks done and hours this week.',
+    },
+    {
+      tabs: ['home', 'plan', 'focus'],
+      title: 'Plan the week, then focus',
+      text: 'Plan shows the next 7 days with your calendar: drag tasks from the list onto a time. Home lists today’s tasks with a ▶ on each, and Focus is a big clock — a stopwatch, or Pomodoro rounds with breaks.',
+    },
+    {
+      tabs: ['calendar'],
+      title: 'Every minute you spend gets logged',
+      text: 'Each timer run lands in the Calendar tab as a block in its quest’s colour. Forgot the timer? Click an empty slot and log it. Blocks can be moved, stretched, edited or deleted.',
+    },
+    {
+      tabs: ['review'],
+      title: 'Look back once a week',
+      text: 'Review shows the week in numbers: hours per quest against the target, the last 12 weeks, what you finished and what kept slipping. Write two lines and pick your top 3 — they become next week’s tasks. Sunday evening you get a reminder.',
+    },
+  ];
+
+  let slide = $state(0);
+  const on = (id) => SLIDES[slide].tabs.includes(id);
+
+  // Slide 2: a clock that ticks (a still 25:00 with reduced motion).
+  let secs = $state(0);
+  $effect(() => {
+    if (slide !== 1 || reduceMotion) return;
+    secs = 0;
+    const t = setInterval(() => (secs = (secs + 1) % 3600), 1000);
+    return () => clearInterval(t);
+  });
+  const clock = $derived(reduceMotion ? '25:00' : `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`);
+
+  function next() {
+    if (slide < SLIDES.length - 1) slide++;
+    else onDone?.();
+  }
+  function onKey(e) {
+    if (e.key === 'ArrowRight') next();
+    if (e.key === 'ArrowLeft' && slide > 0) slide--;
+  }
+
+  const Q = [
+    { c: '#6366f1', name: 'Thesis', icon: '🎓' },
+    { c: '#10b981', name: 'Fitness', icon: '💪' },
+    { c: '#f59e0b', name: 'Spanish', icon: '🇪🇸' },
+  ];
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div class="qi select-none outline-none" class:still={reduceMotion} tabindex="0" role="group" aria-roledescription="slides" aria-label="How Quests works" onkeydown={onKey}>
+  <!-- the six tabs; the ones this slide is about light up -->
+  <div class="mb-2 flex flex-wrap gap-1">
+    {#each TABS as [id, label, icon] (id)}
+      <span class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] ring-1 transition-colors {on(id) ? 'bg-indigo-500/15 text-indigo-200 ring-indigo-500/40' : 'text-zinc-500 ring-zinc-800'}">
+        <Icon name={icon} cls="w-3 h-3" />{label}
+      </span>
+    {/each}
+  </div>
+
+  <div class="relative aspect-[16/10] overflow-hidden rounded-xl bg-zinc-950/70 ring-1 ring-zinc-800">
+    {#key slide}
+      {#if slide === 0}
+        <!-- a quest card; tasks fly in and join it; the bars fill -->
+        <div class="absolute inset-0 flex items-center justify-center gap-[5%] px-[5%] fade-in">
+          <div class="flex w-[34%] flex-col gap-1.5">
+            {#each ['Outline chapter 3', 'Read two papers', 'Write methods', 'Meet supervisor'] as t, i (t)}
+              <div class="task-fly flex items-center gap-1.5 rounded-md bg-zinc-800/70 px-2 py-1 text-[9.5px] text-zinc-300 ring-1 ring-zinc-700/60" style="animation-delay: {300 + i * 450}ms">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-zinc-600"></span>
+                <span class="truncate">{t}</span>
+                <span class="dot ml-auto h-1.5 w-1.5 shrink-0 rounded-full" style="animation-delay: {700 + i * 450}ms"></span>
+              </div>
+            {/each}
+          </div>
+          <svg viewBox="0 0 40 10" class="h-3 w-[8%] shrink-0" aria-hidden="true"><path d="M1 5h34m-4-4 4 4-4 4" class="flow" /></svg>
+          <div class="quest-card relative w-[44%] overflow-hidden rounded-xl bg-zinc-900 p-2.5 ring-1 ring-zinc-700 pop" style="animation-delay: 100ms">
+            <span class="absolute inset-y-0 left-0 w-1 bg-indigo-500"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="grid h-6 w-6 place-items-center rounded-lg bg-indigo-500/20 text-xs">🎓</span>
+              <div>
+                <div class="text-[11px] font-semibold text-zinc-100">Thesis</div>
+                <div class="text-[8.5px] text-zinc-500">42 days left · 10 h / week</div>
+              </div>
+            </div>
+            <div class="mt-2 flex justify-between text-[8.5px] text-zinc-500"><span>Tasks</span><span>2 / 4 done</span></div>
+            <div class="mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="fill h-full rounded-full bg-indigo-500" style="--to: 50%; animation-delay: 2.2s"></div></div>
+            <div class="mt-1.5 flex justify-between text-[8.5px] text-zinc-500"><span>This week</span><span>6.5 h / 10 h</span></div>
+            <div class="mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="fill h-full rounded-full bg-indigo-500" style="--to: 65%; animation-delay: 2.6s"></div></div>
+          </div>
+        </div>
+      {:else if slide === 1}
+        <!-- the plan grid: a task slides from the list into a slot; then the focus clock runs -->
+        <div class="absolute inset-0 flex gap-[3%] p-[4%] fade-in">
+          <div class="relative grid flex-1 grid-cols-5 gap-px overflow-hidden rounded-lg bg-zinc-800/60 ring-1 ring-zinc-800">
+            {#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as d, i (d)}
+              <div class="relative bg-zinc-950/80">
+                <div class="py-0.5 text-center text-[8px] {i === 0 ? 'text-today font-semibold' : 'text-zinc-500'}">{d}</div>
+                {#if i === 1}<div class="absolute inset-x-0.5 top-[22%] h-[16%] rounded bg-zinc-600/30 text-[7.5px] text-zinc-400 px-0.5">Lecture</div>{/if}
+                {#if i === 3}<div class="absolute inset-x-0.5 top-[55%] h-[20%] rounded bg-zinc-600/30 text-[7.5px] text-zinc-400 px-0.5">Work</div>{/if}
+                {#if i === 2}<div class="absolute inset-x-0.5 top-[40%] h-[22%] rounded bg-emerald-500/30 text-[7.5px] text-emerald-100 px-0.5 ring-1 ring-emerald-500/50 pop" style="animation-delay: 500ms">Gym</div>{/if}
+              </div>
+            {/each}
+            <!-- the dragged task lands in Monday morning -->
+            <div class="drag-in absolute left-[0.5%] top-[30%] w-[19%] rounded bg-indigo-500/35 px-1 py-0.5 text-[7.5px] font-medium text-indigo-50 ring-1 ring-indigo-400/70">Write methods</div>
+          </div>
+          <div class="flex w-[34%] flex-col gap-[6%]">
+            <div class="rounded-lg bg-zinc-900 p-1.5 ring-1 ring-zinc-800">
+              <div class="text-[7.5px] font-semibold uppercase tracking-wider text-zinc-500">Next 7 days</div>
+              <div class="leave mt-1 rounded bg-zinc-800 px-1 py-0.5 text-[8px] text-zinc-300">Write methods</div>
+              <div class="mt-0.5 rounded bg-zinc-800 px-1 py-0.5 text-[8px] text-zinc-400">Read two papers</div>
+            </div>
+            <div class="focus flex flex-1 flex-col items-center justify-center rounded-lg bg-zinc-900 ring-1 ring-zinc-800">
+              <div class="text-[7.5px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Focusing</div>
+              <div class="font-mono text-[18px] font-light tabular-nums text-zinc-100">{clock}</div>
+              <div class="mt-0.5 flex items-center gap-1 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[8px] text-rose-200"><Icon name="stop" cls="w-2.5 h-2.5" /> Stop</div>
+            </div>
+          </div>
+        </div>
+      {:else if slide === 2}
+        <!-- the time log fills up; the week total climbs toward the target -->
+        <div class="absolute inset-0 flex flex-col gap-[4%] p-[4%] fade-in">
+          <div class="relative grid flex-1 grid-cols-5 gap-px overflow-hidden rounded-lg bg-zinc-800/60 ring-1 ring-zinc-800">
+            {#each [0, 1, 2, 3, 4] as d (d)}
+              <div class="relative bg-zinc-950/80"></div>
+            {/each}
+            {#each [[0, 12, 22, 0], [0, 48, 14, 1], [1, 20, 30, 0], [2, 8, 16, 2], [2, 58, 20, 1], [3, 30, 26, 0], [4, 15, 18, 2], [4, 50, 22, 0]] as [day, top, h, q], i (i)}
+              <div
+                class="block-in absolute rounded px-0.5 text-[7px] font-medium text-white/90 ring-1"
+                style="left: calc({day * 20}% + 2px); width: calc(20% - 4px); top: {top}%; height: {h}%; background: {Q[q].c}55; --tw-ring-color: {Q[q].c}aa; animation-delay: {300 + i * 260}ms"
+              >{Q[q].name}</div>
+            {/each}
+          </div>
+          <div class="flex items-center gap-[3%] text-[9px] text-zinc-400">
+            {#each Q as q, i (q.name)}
+              <span class="flex items-center gap-1 pop" style="animation-delay: {2400 + i * 150}ms"><span class="h-1.5 w-1.5 rounded-full" style="background: {q.c}"></span>{q.name}</span>
+            {/each}
+            <div class="ml-auto flex w-[34%] items-center gap-1.5">
+              <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800"><div class="fill h-full rounded-full bg-indigo-400" style="--to: 72%; animation-delay: 2.6s"></div></div>
+              <span class="tabular-nums text-zinc-300">13 h / 18 h</span>
+            </div>
+          </div>
+        </div>
+      {:else}
+        <!-- the review: hours per day rise, the top 3 get written, Sunday's bell rings -->
+        <div class="absolute inset-0 flex gap-[4%] p-[4%] fade-in">
+          <div class="flex flex-1 flex-col rounded-lg bg-zinc-900 p-2 ring-1 ring-zinc-800">
+            <div class="text-[9px] font-semibold text-zinc-300">Time on quests <span class="ml-1 text-zinc-500">13 h of 18 h</span></div>
+            <div class="mt-auto flex h-[70%] items-end gap-[6%]">
+              {#each [55, 80, 35, 90, 60, 20, 10] as h, i (i)}
+                <div class="flex h-full flex-1 flex-col justify-end">
+                  <div class="bar rounded-t-sm bg-indigo-500/80" style="--h: {h}%; animation-delay: {200 + i * 140}ms"></div>
+                  <div class="mt-0.5 text-center text-[7px] text-zinc-500">{'MTWTFSS'[i]}</div>
+                </div>
+              {/each}
+            </div>
+          </div>
+          <div class="flex w-[40%] flex-col gap-[5%]">
+            <div class="rounded-lg bg-zinc-900 p-2 ring-1 ring-zinc-800">
+              <div class="text-[8px] font-semibold uppercase tracking-wider text-zinc-500">Top 3 for next week</div>
+              {#each ['Draft introduction', 'Run 3×', 'Book flights'] as t, i (t)}
+                <div class="write mt-1 flex items-center gap-1 text-[8.5px] text-zinc-200" style="animation-delay: {1300 + i * 500}ms">
+                  <span class="text-zinc-500">{i + 1}.</span>{t}
+                </div>
+              {/each}
+            </div>
+            <div class="flex flex-1 items-center gap-2 rounded-lg bg-amber-500/10 px-2 ring-1 ring-amber-500/30 pop" style="animation-delay: 2.8s">
+              <span class="bell text-amber-300"><Icon name="bell" cls="w-4 h-4" /></span>
+              <span class="text-[8.5px] leading-tight text-amber-100">Sunday 18:00<br /><span class="text-amber-200/70">Weekly review</span></span>
+            </div>
+          </div>
+        </div>
+      {/if}
+    {/key}
+  </div>
+
+  <div class="mt-4 min-h-[7.5rem]">
+    <h3 class="text-[15px] font-semibold text-zinc-100">{SLIDES[slide].title}</h3>
+    <p class="mt-1 text-sm leading-6 text-zinc-400">{SLIDES[slide].text}</p>
+  </div>
+
+  <div class="mt-3 flex items-center gap-3">
+    <div class="flex flex-1 gap-1.5">
+      {#each SLIDES as s, i (i)}
+        <button
+          type="button"
+          class="h-1.5 rounded-full transition-all {i === slide ? 'w-6 bg-indigo-400' : 'w-1.5 bg-zinc-700 hover:bg-zinc-600'}"
+          aria-label="Slide {i + 1}: {s.title}"
+          aria-current={i === slide ? 'step' : undefined}
+          onclick={() => (slide = i)}
+        ></button>
+      {/each}
+    </div>
+    {#if slide > 0}
+      <button type="button" class="btn btn-ghost text-xs" onclick={() => slide--}>Back</button>
+    {/if}
+    {#if slide < SLIDES.length - 1 || onDone}
+      <button type="button" class="btn btn-primary px-4 text-sm" onclick={next}>
+        {slide < SLIDES.length - 1 ? 'Next' : doneLabel}
+      </button>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .fade-in { animation: fade 0.35s ease-out both; }
+  .pop { animation: pop 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; scale: 0.85; } }
+
+  /* 1: tasks fly toward the card, get the quest's dot; bars fill */
+  .task-fly { animation: task-fly 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+  @keyframes task-fly { from { opacity: 0; transform: translateX(-14px); } }
+  .dot { background: var(--dd-zinc-700); animation: dot 0.4s ease-out both; }
+  @keyframes dot { to { background: var(--dd-indigo-500); } }
+  .fill { width: 0; animation: fill 1.1s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+  @keyframes fill { to { width: var(--to); } }
+  .quest-card { outline: 0 solid rgb(99 102 241 / 0.35); animation: pop 0.45s ease-out both, glow 2.6s ease-out 2.2s infinite; }
+  @keyframes glow {
+    0% { outline-width: 0; outline-color: rgb(99 102 241 / 0.4); }
+    70%, 100% { outline-width: 8px; outline-color: rgb(99 102 241 / 0); }
+  }
+  .flow {
+    fill: none; stroke: var(--dd-zinc-600); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 4 3; animation: dash 0.9s linear infinite;
+  }
+  @keyframes dash { to { stroke-dashoffset: -14; } }
+
+  /* 2: the task leaves the list and lands in the grid; the focus card lights up */
+  .leave { animation: leave 3.6s ease-in-out 0.6s infinite both; }
+  @keyframes leave {
+    0%, 8% { opacity: 1; }
+    20%, 80% { opacity: 0.25; }
+    100% { opacity: 1; }
+  }
+  .drag-in { animation: drag-in 3.6s ease-in-out 0.6s infinite both; }
+  @keyframes drag-in {
+    0%, 8% { opacity: 0; transform: translate(420%, -60%) rotate(4deg); }
+    14% { opacity: 1; }
+    34%, 82% { opacity: 1; transform: translate(0, 0) rotate(0); }
+    100% { opacity: 0; transform: translate(0, 0); }
+  }
+  .focus { animation: focus-on 3.6s ease-in-out 0.6s infinite both; }
+  @keyframes focus-on {
+    0%, 34% { box-shadow: inset 0 0 0 1px var(--dd-zinc-800); }
+    44%, 86% { box-shadow: inset 0 0 0 1px rgb(99 102 241 / 0.6); }
+    100% { box-shadow: inset 0 0 0 1px var(--dd-zinc-800); }
+  }
+
+  /* 3: blocks appear one by one */
+  .block-in { animation: block-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; transform-origin: top; }
+  @keyframes block-in { from { opacity: 0; transform: scaleY(0.2); } }
+
+  /* 4: bars rise, the top 3 get written, the bell rings */
+  .bar { height: 0; animation: bar 0.7s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+  @keyframes bar { to { height: var(--h); } }
+  .write { animation: write 0.5s ease-out both; }
+  @keyframes write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  .bell { display: inline-block; animation: ring 2.4s ease-in-out 3.2s infinite; }
+  @keyframes ring {
+    0%, 20%, 100% { transform: rotate(0); }
+    4% { transform: rotate(14deg); }
+    8% { transform: rotate(-12deg); }
+    12% { transform: rotate(7deg); }
+    16% { transform: rotate(-3deg); }
+  }
+
+  /* Reduce motion: the end state, no loops. */
+  .still :global(*) { animation: none !important; }
+  .still .fill { width: var(--to); }
+  .still .bar { height: var(--h); }
+  .still .drag-in { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    .qi :global(*) { animation: none !important; }
+    .qi .fill { width: var(--to); }
+    .qi .bar { height: var(--h); }
+    .qi .drag-in { opacity: 1; }
+  }
+</style>

@@ -21,11 +21,10 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Routines** | Daily / weekday routines with done-logging and current streak counter |
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
-| **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
 | **Quests** | Goals that group your tasks. **Home** (today's tasks with a timer), **Plan** (the next 7 days as a time grid with your events; drag tasks from the list of what's due soon or undated onto a time or a day), **Calendar** (the time log: edit, move, resize or delete blocks, log forgotten time), **Focus** (stopwatch or Pomodoro), **Quests** (progress, hours per week against a target), **Review** (the week in numbers, a short reflection whose top 3 become next week's tasks, a Sunday-evening reminder). One timer at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h. In the desktop app the running timer sits in the menu bar / tray, and **Ctrl/Cmd+Alt+T** stops it or starts the last one again |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
-**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Health**, **Notes** and **Quests** are
+**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Notes** and **Quests** are
 optional: a new install asks on first launch which ones you want, and you can switch them any time in
 **Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
 stays in the database and is back when you switch it on again. Existing installs keep every section on, except
@@ -58,7 +57,7 @@ iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
 │   ├── ics.js   # ICS parser, recurrence, Google feed polling
 │   ├── notify.js# ntfy push reminders (due/overdue checks + poller)
 │   ├── data/    # study roadmap seed
-│   └── routes/  # tasks, routines, notes, study, health, weather, settings, notifications
+│   └── routes/  # tasks, routines, notes, study, weather, settings, notifications
 ├── client/          Svelte 5 + Vite + Tailwind frontend
 │   └── src/{App.svelte, pages/, components/, lib/}
 ├── desktop/         Electron shell + electron-builder config (macOS .dmg, Windows .exe)
@@ -220,22 +219,6 @@ The Calendar page has Day, Week and Month views (keys: ← → to move, T today,
 
 Edits only touch title, time, location and notes — alarms, attendees and anything else other apps set are kept. Recurring events ask whether a change applies to **this event** or **all events**. If an event was changed on another device since the last sync, Daydeck refuses to overwrite it, reloads, and asks you to redo the change.
 
-## Health (KalTrack bridge)
-
-The **Health** page and the **Health** widget on the Today page show today's
-protein and calorie intake, live, from a separate
-[KalTrack](https://github.com/L385-glitch/kaltrack) instance. Set the KalTrack
-URL in the app UI under **Settings → KalTrack** (includes a Test button), or
-via the `KALTRACK_URL` environment variable as a fallback (e.g.
-`http://<nas-ip>:8770`). The profile to read is set there too (or via
-`KALTRACK_USER`); if none is set and KalTrack has only one profile, that one is used. Since KalTrack 2.8 the profile PIN is enforced, so if the
-profile has a PIN, enter it in **Settings → KalTrack** (or set `KALTRACK_PIN`);
-Daydeck logs in once, keeps the session, and logs in again by itself if
-KalTrack rejects it (e.g. after a PIN change). Daydeck polls KalTrack at most once per minute and shows the
-profile's protein/energy totals against its targets. If KalTrack is down, the
-widget just shows "KalTrack offline" — everything else in Daydeck keeps
-working.
-
 ## Notifications (iPhone via ntfy)
 
 Daydeck pushes reminders to your iPhone for every **task** and **study
@@ -285,10 +268,6 @@ the icons simply don't show.
 | `NTFY_URL` | `http://ntfy:2020` | ntfy server base URL (fallback for Settings → Notifications) |
 | `NTFY_TOPIC` | *(empty)* | ntfy topic (fallback for Settings → Notifications) |
 | `NOTIFY_CHECK_MINUTES` | `15` | How often due/overdue tasks are checked for a push reminder |
-| `KALTRACK_URL` | *(empty)* | Base URL of a KalTrack instance (e.g. `http://<nas-ip>:8770`). Fallback for the URL set in Settings → KalTrack. Empty = Health widget disabled |
-| `KALTRACK_USER` | *(empty)* | KalTrack profile name the Health widget reads (fallback for Settings → KalTrack). Empty = the only profile, if there is just one |
-| `KALTRACK_TOKEN` | *(empty)* | Set if your KalTrack instance uses a global `KALTRACK_TOKEN` |
-| `KALTRACK_PIN` | *(empty)* | PIN of the KalTrack profile (needed since KalTrack 2.8 if the profile has one). Fallback for the PIN set in Settings → KalTrack |
 | `WEATHER_LAT` | *(empty)* | Latitude for the daily weather forecast (Open-Meteo), used when no city is set in Settings. Empty = no weather shown |
 | `WEATHER_LON` | *(empty)* | Longitude for the daily weather forecast (Open-Meteo) |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |

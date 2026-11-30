@@ -69,7 +69,7 @@ await t('new install: new-install defaults, setup screen pending', () => {
   mods.initModules();
   assert.deepEqual(enabledIds(), mods.defaultModulesForNewInstall());
   assert.deepEqual(enabledIds(), CORE, 'new installs start with core only');
-  assert.ok(!enabledIds().includes('work') && !enabledIds().includes('health') && !enabledIds().includes('notes'));
+  assert.ok(!enabledIds().includes('work') && !enabledIds().includes('notes') && !enabledIds().includes('quests'));
   assert.equal(mods.setupDone(), false);
 });
 await t('initModules is idempotent (keeps the stored choice)', () => {
@@ -118,7 +118,6 @@ await t('disabled module routes answer 404, enabled ones run', async () => {
   assert.equal(off.code, 404);
   assert.deepEqual(off.body, { error: 'not found' });
   assert.equal((await call('GET', '/api/notes')).code, 404);
-  assert.equal((await call('GET', '/api/health/config')).code, 404);
   assert.equal((await call('GET', '/api/tasks')).code, 200);
   mods.setEnabledModules([...CORE, 'work']);
   const on = await call('GET', '/api/work');
@@ -143,9 +142,10 @@ await t('GET /api/modules lists every module with its state', async () => {
 });
 await t('PUT /api/modules saves, marks setup done, rejects bad bodies', async () => {
   reset();
-  const r = await call('PUT', '/api/modules', { enabled: ['health'], setup_done: true });
+  const r = await call('PUT', '/api/modules', { enabled: ['work', 'health'], setup_done: true }); // 'health' was removed: ignored
   assert.equal(r.body.setup_done, true);
-  assert.equal(r.body.modules.find((m) => m.id === 'health').enabled, true);
+  assert.equal(r.body.modules.find((m) => m.id === 'work').enabled, true);
+  assert.ok(!r.body.modules.some((m) => m.id === 'health'));
   assert.equal(r.body.modules.find((m) => m.id === 'notes').enabled, false);
   assert.equal((await call('PUT', '/api/modules', { enabled: 'work' })).code, 400);
 });
