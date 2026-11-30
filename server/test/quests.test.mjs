@@ -312,7 +312,9 @@ await t('saving the reflection turns the top 3 into next Monday’s tasks, once'
   const r3 = (await call('PUT', '/api/quests/review', { ...body, top3: [{ title: 'Draft intro', quest_id: q.id }, { title: 'Call dad' }] })).body;
   assert.equal(r3.created, 1);
   assert.equal(r3.review.top3.length, 2);
-  assert.equal((await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23')).body.review.change, 'Fewer meetings, more sleep');
+  const saved = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23')).body.review;
+  assert.equal(saved.change, 'Fewer meetings', 'the last save wins');
+  assert.deepEqual(saved.top3.map((x) => x.title), ['Draft intro', 'Call dad']);
 });
 await t('Sunday-evening reminder until the review is written', async () => {
   const { setSetting } = await imp('db.js');
