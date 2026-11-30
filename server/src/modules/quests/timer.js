@@ -1,0 +1,168 @@
+// Quests module: the timer and the time log (ROADMAP.md, Phase 4).
+//
+// One timer runs at a time: the running entry is the row whose ended_at is
+// NULL (a unique index guarantees there is at most one). Starting a timer
+// stops the running one. Entries snapshot their task's quest and title, so
+// the log keeps its history when a task is moved or deleted.
+import { db } from '../../db.js';
+import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
+
+export const REMIND_AFTER_MS = 3 * 3600 * 1000; // "still running?" reminder
+export const AUTO_STOP_AFTER_MS = 12 * 3600 * 1000; // forgotten timers end here
+const MAX_ENTRY_MS = 24 * 3600 * 1000;
+const SKEW_MS = 60 * 1000; // clocks of phone/laptop/server differ a little
+
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const getEntry = (id) => db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id);
+export const runningEntry = () => db.prepare('SELECT * FROM time_entries WHERE ended_at IS NULL LIMIT 1').get() || null;
+
+/** An entry with its quest's colour/title and its task's done flag, for the client. */
+function withInfo(e) {
+  if (!e) return null;
+  const q = e.quest_id ? db.prepare('SELECT title, color, icon FROM quests WHERE id = ?').get(e.quest_id) : null;
+  const t = e.task_id ? db.prepare('SELECT done FROM tasks WHERE id = ?').get(e.task_id) : null;
+  return { ...e, quest_title: q?.title ?? null, quest_color: q?.color ?? null, quest_icon: q?.icon ?? null, task_done: t ? !!t.done : null };
+}
+
+/** Stop the running timer at `endMs` (never before it started). Returns the stopped entry or null. */
+export function stopRunning(endMs = Date.now(), note = null) {
+  const cur = runningEntry();
+  if (!cur) return null;
+  const end = Math.max(Date.parse(cur.started_at), Math.min(endMs, Date.now()));
+  if (note) db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), note, cur.id);
+  else db.prepare('UPDATE time_entries SET ended_at = ? WHERE id = ?').run(iso(end), cur.id);
+  return getEntry(cur.id);
+}
+
+/** Task/quest/title of a new entry: from the task when one is given. */
+function subject(body) {
+  const taskId = body?.task_id ? Number(body.task_id) : null;
+  const task = taskId ? db.prepare('SELECT id, title, quest_id FROM tasks WHERE id = ?').get(taskId) : null;
+  if (taskId && !task) return { error: 'task not found' };
+  const questId = 'quest_id' in (body || {}) ? questIdOrNull(body.quest_id) : task?.quest_id ?? null;
+  const title = String(body?.title ?? '').trim().slice(0, 200) || task?.title || '';
+  if (!task && !title) return { error: 'pick a task or give the time a title' };
+  return { task_id: task?.id ?? null, quest_id: questId, title };
+}
+
+/** Background job: end timers that were clearly forgotten. */
+export function autoStopForgotten(now = Date.now()) {
+  const cur = runningEntry();
+  if (!cur || now - Date.parse(cur.started_at) < AUTO_STOP_AFTER_MS) return null;
+  const end = Date.parse(cur.started_at) + AUTO_STOP_AFTER_MS;
+  db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), 'Stopped automatically after 12 h — adjust it in the log', cur.id);
+  console.log(`[quests] stopped a forgotten timer (${cur.title})`);
+  return getEntry(cur.id);
+}
+
+/** Notification hook item: a timer that has been running for a long time. */
+export function timerReminders({ now }) {
+  const cur = runningEntry();
+  if (!cur) return [];
+  const ran = now - Date.parse(cur.started_at);
+  if (ran < REMIND_AFTER_MS) return [];
+  const hours = Math.floor(ran / 3600000);
+  return [
+    {
+      key: `quests:timer:${cur.id}`,
+      title: 'Timer still running',
+      message: `“${cur.title || 'Untitled'}” has been running for ${hours} h. Forgot to stop it? It stops by itself after 12 h.`,
+      tag: 'stopwatch',
+      href: '#/quests/focus',
+    },
+  ];
+}
+
+/** Validate a start/end pair (ms). Returns an error message or null. */
+function checkRange(start, end) {
+  if (!Number.isFinite(start)) return 'invalid start time';
+  if (start > Date.now() + SKEW_MS) return 'the start is in the future';
+  if (end === null) return null;
+  if (!Number.isFinite(end)) return 'invalid end time';
+  if (end <= start) return 'the end must be after the start';
+  if (end > Date.now() + SKEW_MS) return 'the end is in the future';
+  if (end - start > MAX_ENTRY_MS) return 'an entry can be at most 24 hours';
+  return null;
+}
+
+export default async function (app) {
+  app.get('/api/quests/timer', () => ({ running: withInfo(runningEntry()), now: new Date().toISOString() }));
+
+  // { task_id } or { title, quest_id }; optional source 'focus'.
+  app.post('/api/quests/timer/start', (req, reply) => {
+    const s = subject(req.body);
+    if (s.error) return reply.code(400).send({ error: s.error });
+    const source = req.body?.source === 'focus' ? 'focus' : 'timer';
+    const now = Date.now();
+    const entry = db.transaction(() => {
+      stopRunning(now);
+      const r = db
+        .prepare('INSERT INTO time_entries (task_id, quest_id, title, started_at, ended_at, source) VALUES (?, ?, ?, ?, NULL, ?)')
+        .run(s.task_id, s.quest_id, s.title, iso(now), source);
+      return getEntry(r.lastInsertRowid);
+    })();
+    return { running: withInfo(entry) };
+  });
+
+  // Optional { ended_at } (e.g. the end of a Pomodoro round), never in the future.
+  app.post('/api/quests/timer/stop', (req) => {
+    const at = instantOrNull(req.body?.ended_at);
+    return { stopped: withInfo(stopRunning(at ? Date.parse(at) : Date.now())), running: null };
+  });
+
+  // The log: entries overlapping [from, to) (ISO instants).
+  app.get('/api/quests/entries', (req, reply) => {
+    const from = instantOrNull(req.query.from);
+    const to = instantOrNull(req.query.to);
+    if (!from || !to) return reply.code(400).send({ error: 'from and to are required' });
+    return entriesBetween(from, to).map(withInfo);
+  });
+
+  // Log time by hand: { task_id | title (+ quest_id), started_at, ended_at, note }.
+  app.post('/api/quests/entries', (req, reply) => {
+    const s = subject(req.body);
+    if (s.error) return reply.code(400).send({ error: s.error });
+    const start = Date.parse(instantOrNull(req.body?.started_at) || '');
+    const end = Date.parse(instantOrNull(req.body?.ended_at) || '');
+    const err = checkRange(start, Number.isFinite(end) ? end : NaN);
+    if (err) return reply.code(400).send({ error: err });
+    const r = db
+      .prepare("INSERT INTO time_entries (task_id, quest_id, title, started_at, ended_at, source, note) VALUES (?, ?, ?, ?, ?, 'manual', ?)")
+      .run(s.task_id, s.quest_id, s.title, iso(start), iso(end), String(req.body?.note ?? '').slice(0, 500));
+    return withInfo(getEntry(r.lastInsertRowid));
+  });
+
+  // Fix an entry: { started_at, ended_at, quest_id, title, note }. A running
+  // entry can only move its start.
+  app.patch('/api/quests/entries/:id', (req, reply) => {
+    const cur = getEntry(Number(req.params.id));
+    if (!cur) return reply.code(404).send({ error: 'not found' });
+    const body = req.body || {};
+    const fields = {};
+    if ('started_at' in body) fields.started_at = instantOrNull(body.started_at);
+    if ('ended_at' in body && cur.ended_at) fields.ended_at = instantOrNull(body.ended_at);
+    if ('quest_id' in body) fields.quest_id = questIdOrNull(body.quest_id);
+    if ('title' in body) {
+      const title = String(body.title ?? '').trim().slice(0, 200);
+      if (!title) return reply.code(400).send({ error: 'the title cannot be empty' });
+      fields.title = title;
+    }
+    if ('note' in body) fields.note = String(body.note ?? '').slice(0, 500);
+    if ('started_at' in fields && !fields.started_at) return reply.code(400).send({ error: 'invalid start time' });
+    if ('ended_at' in fields && !fields.ended_at) return reply.code(400).send({ error: 'invalid end time' });
+    const start = Date.parse(fields.started_at ?? cur.started_at);
+    const end = cur.ended_at ? Date.parse(fields.ended_at ?? cur.ended_at) : null;
+    const err = checkRange(start, end);
+    if (err) return reply.code(400).send({ error: err });
+    if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
+    db.prepare(`UPDATE time_entries SET ${Object.keys(fields).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(fields), cur.id);
+    return withInfo(getEntry(cur.id));
+  });
+
+  app.delete('/api/quests/entries/:id', (req, reply) => {
+    const r = db.prepare('DELETE FROM time_entries WHERE id = ?').run(Number(req.params.id));
+    if (!r.changes) return reply.code(404).send({ error: 'not found' });
+    return { ok: true };
+  });
+}
+

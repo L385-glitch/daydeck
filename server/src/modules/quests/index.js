@@ -1,9 +1,31 @@
 // Quests (ROADMAP.md, Phase 4): goals that group tasks, with a timer, a week
 // plan, a time log and a weekly review. Optional and opt-in: an update never
 // switches it on; the user picks it in Settings or on the first-launch screen.
+import { isModuleEnabled } from '../index.js';
+import { timerReminders, autoStopForgotten } from './timer.js';
+
+const CHECK_MS = 5 * 60 * 1000;
+
+/** Ends timers that ran for 12 h (someone forgot to stop them). */
+function forgottenTimerJob() {
+  const tick = () => {
+    if (!isModuleEnabled('quests')) return;
+    try {
+      autoStopForgotten();
+    } catch (e) {
+      console.error(`[quests] auto-stop failed: ${e.message}`);
+    }
+  };
+  tick();
+  const t = setInterval(tick, CHECK_MS);
+  if (typeof t.unref === 'function') t.unref();
+}
+
 export default {
   id: 'quests',
   core: false,
   optIn: true,
-  routes: [() => import('./routes.js')],
+  routes: [() => import('./routes.js'), () => import('./timer.js')],
+  jobs: [forgottenTimerJob],
+  notifications: (ctx) => timerReminders(ctx),
 };

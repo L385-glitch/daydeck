@@ -3,6 +3,7 @@
   // the top. The tab lives in the URL (#/quests/<tab>), so links, the back
   // button and a reload keep it.
   import Icon from '../components/Icon.svelte';
+  import TimerBar from '../components/quests/TimerBar.svelte';
   import { QUEST_TABS } from '../modules/quests/tabs.js';
 
   const readTab = () => {
@@ -38,6 +39,9 @@
       </a>
     {/each}
   </nav>
+
+  <!-- The running timer, on every tab but Focus (which is the big version). -->
+  {#if tab !== 'focus'}<TimerBar />{/if}
 
   {#key tab}
     <Current />

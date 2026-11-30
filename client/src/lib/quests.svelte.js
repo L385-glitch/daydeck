@@ -46,3 +46,89 @@ export function daysUntil(iso) {
   const a = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((Date.UTC(y, m - 1, d) - a) / 86400000);
 }
+
+// ---------- the timer (one at a time, kept on the server) ----------
+
+export const timer = $state({ running: null, loaded: false, now: Date.now() });
+
+let tickHandle = null;
+let pollHandle = null;
+let users = 0;
+
+/** Ask the server what's running (also picks up timers started on another device). */
+export async function loadTimer() {
+  try {
+    const r = await api.get('/api/quests/timer');
+    timer.running = r.running;
+  } catch {
+    /* offline: keep the last known state */
+  } finally {
+    timer.loaded = true;
+  }
+  return timer.running;
+}
+
+/**
+ * Keep `timer.now` ticking every second and the running state fresh every
+ * 20 s while something on screen shows the timer. Returns a stop function
+ * (use it as an $effect's cleanup).
+ */
+export function watchTimer() {
+  users++;
+  if (users === 1) {
+    loadTimer();
+    tickHandle = setInterval(() => (timer.now = Date.now()), 1000);
+    pollHandle = setInterval(() => !document.hidden && loadTimer(), 20_000);
+  }
+  return () => {
+    users--;
+    if (users === 0) {
+      clearInterval(tickHandle);
+      clearInterval(pollHandle);
+    }
+  };
+}
+
+/** Start timing a task ({ task_id }) or free time ({ title, quest_id }). Stops the running one. */
+export async function startTimer(body) {
+  const r = await api.post('/api/quests/timer/start', body);
+  if (r?.running) timer.running = r.running;
+  timer.now = Date.now();
+  return timer.running;
+}
+
+/** Stop the running timer (optionally at an earlier moment, e.g. a Pomodoro's end). */
+export async function stopTimer(endedAt = null) {
+  const r = await api.post('/api/quests/timer/stop', endedAt ? { ended_at: endedAt } : {});
+  timer.running = null;
+  return r?.stopped || null;
+}
+
+/** Seconds the running timer has been going (0 when none). */
+export const runningSeconds = () =>
+  timer.running ? Math.max(0, Math.floor((timer.now - Date.parse(timer.running.started_at)) / 1000)) : 0;
+
+/** 3725 → "1:02:05", 125 → "2:05". */
+export function fmtClock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+/** Seconds of an entry inside [fromMs, toMs); a running entry counts up to now. */
+export function entrySeconds(e, fromMs = -Infinity, toMs = Infinity, now = Date.now()) {
+  const s = Date.parse(e.started_at);
+  const end = e.ended_at ? Date.parse(e.ended_at) : now;
+  const a = Math.max(s, fromMs);
+  const b = Math.min(end, toMs);
+  return b > a ? (b - a) / 1000 : 0;
+}
+
+/** Local midnight of a day and of the next one, as ISO instants. */
+export function dayRange(d = new Date()) {
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  return { start, end, from: start.toISOString(), to: end.toISOString() };
+}
