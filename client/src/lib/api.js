@@ -4,13 +4,6 @@ import { cacheGet, saveCache, queueMutation } from './offline.js';
 // queued offline — the server itself needs internet for those.
 const NO_QUEUE = /\/sync(\/|$)/;
 
-// A failed write that no page handles is shown as a notice by
-// components/ToastHost.svelte (it looks for this flag).
-function writeError(method, err) {
-  if (method !== 'GET') err.apiWrite = true;
-  return err;
-}
-
 async function req(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const hasBody = opts.body !== undefined;
@@ -50,3 +43,10 @@ export const api = {
   patch: (p, body) => req(p, { method: 'PATCH', body: body ?? {} }),
   del: (p) => req(p, { method: 'DELETE' }),
 };
+
+// A failed write that no page handles is shown as a notice by
+// components/ToastHost.svelte (it looks for this flag).
+function writeError(method, err) {
+  if (method !== 'GET') err.apiWrite = true;
+  return err;
+}
