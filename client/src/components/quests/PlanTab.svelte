@@ -37,15 +37,26 @@
     }
   });
 
+  // Phones show 3 days at a time (7 columns would be ~40px wide); the list
+  // beside/below the grid still covers the next 7 days.
+  const narrowQuery = window.matchMedia('(max-width: 639px)');
+  let narrow = $state(narrowQuery.matches);
+  $effect(() => {
+    const onChange = () => (narrow = narrowQuery.matches);
+    narrowQuery.addEventListener('change', onChange);
+    return () => narrowQuery.removeEventListener('change', onChange);
+  });
+  const span = $derived(narrow ? 3 : 7);
+
   const today = todayIso();
   const horizon = isoDate(addDays(new Date(), 6)); // the list shows up to here
-  const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(first, i)));
+  const days = $derived(Array.from({ length: span }, (_, i) => addDays(first, i)));
   const isos = $derived(days.map(isoDate));
   const isCurrent = $derived(isos[0] === today);
 
   async function load() {
     try {
-      const [t, ev] = await Promise.all([api.get('/api/tasks?all=1'), api.get(`/api/events?from=${isos[0]}&to=${isos[6]}`), loadQuests()]);
+      const [t, ev] = await Promise.all([api.get('/api/tasks?all=1'), api.get(`/api/events?from=${isos[0]}&to=${isos[isos.length - 1]}`), loadQuests()]);
       tasks = t;
       events = ev.filter((e) => !String(e.id).startsWith('task-')); // tasks are drawn as tasks
     } catch {
@@ -218,13 +229,13 @@
 
 <div class="flex flex-wrap items-center justify-between gap-2">
   <div class="flex items-center gap-1">
-    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Previous 7 days" onclick={() => (first = addDays(first, -7))}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
+    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Previous {span} days" onclick={() => (first = addDays(first, -span))}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
     <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-1 ring-zinc-800 disabled:opacity-40" disabled={isCurrent} onclick={() => (first = midnight(new Date()))}>Today</button>
-    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Next 7 days" onclick={() => (first = addDays(first, 7))}><Icon name="chevronRight" cls="w-4 h-4" /></button>
-    <span class="ml-2 text-sm text-zinc-300">{isCurrent ? 'Next 7 days · ' : ''}{fmtDay(days[0])} – {fmtDay(days[6])}</span>
+    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Next {span} days" onclick={() => (first = addDays(first, span))}><Icon name="chevronRight" cls="w-4 h-4" /></button>
+    <span class="ml-2 text-sm text-zinc-300">{isCurrent ? `Next ${span} days · ` : ''}{fmtDay(days[0])} – {fmtDay(days[days.length - 1])}</span>
   </div>
   <label class="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-    <input type="checkbox" class="accent-indigo-500" bind:checked={showRepeating} /> Repeating tasks
+    <input type="checkbox" class="accent-indigo-500 h-4 w-4" bind:checked={showRepeating} /> Repeating tasks
   </label>
 </div>
 {#if alertMsg}<p class="mt-2 text-sm text-rose-400" role="alert">{alertMsg}</p>{/if}
