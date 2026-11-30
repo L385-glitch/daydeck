@@ -49,7 +49,7 @@ export async function t(name, fn) {
     passed++;
     console.log(`  ✓ ${name}`);
   } catch (e) {
-    console.log(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 3).join('\n    ')}`);
+    console.log(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 10).join('\n    ')}`);
     process.exitCode = 1;
   }
 }
