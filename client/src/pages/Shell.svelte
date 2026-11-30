@@ -10,6 +10,7 @@
   import { isEnabled } from '../modules/state.svelte.js';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import Tour from '../components/Tour.svelte';
+  import TimerPill from '../components/quests/TimerPill.svelte';
   import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import Today from '../pages/Today.svelte';
@@ -460,3 +461,5 @@
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}
+<!-- A running Quests timer, on every page but Quests (which shows its own bar). -->
+{#if isEnabled('quests') && page !== 'quests'}<TimerPill />{/if}
