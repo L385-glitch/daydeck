@@ -46,6 +46,13 @@
   const tasks = $derived(allTasks.filter((t) => !t.done && (!t.due || t.due.slice(0, 10) <= horizon)));
   // Courses the study widget can tag a task with: the ones currently being taken.
   const activeCourses = $derived(courses.filter((c) => c.source !== 'roadmap' && c.status === 'active'));
+  // Study widget: the next deadlines and exams (today on), soonest first.
+  const studyUpcoming = $derived(
+    allTasks
+      .filter((t) => !t.done && t.due && (t.kind === 'deadline' || t.kind === 'exam') && t.due.slice(0, 10) >= today)
+      .sort((a, b) => a.due.localeCompare(b.due))
+      .slice(0, 5)
+  );
   // id -> name, so the Tasks widget can label a task with its course.
   const courseName = $derived(Object.fromEntries(courses.map((c) => [c.id, c.name])));
 
@@ -276,7 +283,7 @@
         {:else if item.id === 'tasks'}
           <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'study'}
-          <M courses={activeCourses} onAdd={addStudyTask} />
+          <M courses={activeCourses} onAdd={addStudyTask} upcoming={studyUpcoming} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
         {:else if item.id === 'notewidget'}

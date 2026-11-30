@@ -1,10 +1,30 @@
 <script>
-  // Quick add for study tasks, deadlines and exams. Entries with a date also go
-  // into a CalDAV calendar (chosen below the form), so they show on the phone.
+  // What's coming up in Study (the next deadlines and exams, with how many
+  // days are left) and a quick add for study tasks, deadlines and exams.
+  // Entries with a date also go into a CalDAV calendar (chosen below the
+  // form), so they show on the phone. The form folds away behind "Add" while
+  // there is something to show above it.
   import Icon from '../../components/Icon.svelte';
   import { api } from '../../lib/api.js';
+  import { relDay, todayIso, taskTitle } from '../../lib/util.js';
 
-  let { onAdd = null, courses = [] } = $props();
+  let { onAdd = null, courses = [], upcoming = [] } = $props();
+
+  let formOpen = $state(false);
+  const showForm = $derived(formOpen || upcoming.length === 0);
+
+  const today = todayIso();
+  function daysLeft(due) {
+    const [y, m, d] = due.slice(0, 10).split('-').map(Number);
+    const [ty, tm, td] = today.split('-').map(Number);
+    return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 864e5);
+  }
+  function whenLabel(due) {
+    const n = daysLeft(due);
+    if (n <= 1) return relDay(due.slice(0, 10));
+    if (n < 14) return `in ${n} days`;
+    return relDay(due.slice(0, 10));
+  }
 
   const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
 
@@ -63,7 +83,46 @@
   const selectValue = $derived(!target ? 'auto' : target.setting === 'off' ? 'off' : String(target.calendar?.id ?? 'auto'));
 </script>
 
-<form class="space-y-2" onsubmit={submit}>
+{#if upcoming.length}
+  <ul class="space-y-1">
+    {#each upcoming as t (t.id)}
+      {@const n = daysLeft(t.due)}
+      <li class="-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+        <span
+          class="grid h-7 w-7 shrink-0 place-items-center rounded-lg ring-1 {t.kind === 'exam'
+            ? 'bg-rose-500/10 text-rose-300 ring-rose-500/30'
+            : 'bg-amber-500/10 text-amber-300 ring-amber-500/30'}"
+          title={t.kind === 'exam' ? 'Exam' : 'Deadline'}
+        >
+          <Icon name={t.kind === 'exam' ? 'study' : 'calendar'} cls="w-3.5 h-3.5" />
+        </span>
+        <a href="#/tasks?id={t.id}" class="min-w-0 flex-1">
+          <span class="block truncate text-sm text-zinc-100" title={taskTitle(t)}>{t.title}</span>
+          <span class="block truncate text-[11px] text-zinc-500">{t.kind === 'exam' ? 'Exam' : 'Deadline'}{t.course_name ? ` · ${t.course_name}` : ''}</span>
+        </a>
+        <span class="shrink-0 text-[12px] tabular-nums {n <= 3 ? (t.kind === 'exam' ? 'text-rose-300' : 'text-amber-300') : 'text-zinc-400'}">{whenLabel(t.due)}</span>
+      </li>
+    {/each}
+  </ul>
+  <button
+    type="button"
+    class="mt-2 flex items-center gap-1.5 rounded-lg px-1 py-1 text-xs text-zinc-400 hover:text-zinc-200"
+    aria-expanded={formOpen}
+    onclick={() => (formOpen = !formOpen)}
+  >
+    <Icon name={formOpen ? 'chevronUp' : 'plus'} cls="w-3.5 h-3.5" />
+    {formOpen ? 'Close' : 'Add a task, deadline or exam'}
+  </button>
+{/if}
+
+{#if showForm}
+<form class="space-y-2 {upcoming.length ? 'mt-2 border-t border-zinc-800/70 pt-3' : ''}" onsubmit={submit}>
+  <div class="flex gap-2">
+    <input class="input min-w-0 flex-1 !py-1.5 text-xs" placeholder="e.g. Analysis 2 exam" bind:value={form.title} aria-label="Title" />
+    <button class="btn btn-ghost shrink-0 px-2.5 !py-1.5" type="submit" disabled={saving} aria-label="Add">
+      <Icon name="plus" cls="w-4 h-4" />
+    </button>
+  </div>
   <select class="input w-full !py-1.5 text-xs" bind:value={form.course_id} aria-label="Course">
     <option value="">No course</option>
     {#each courses as c (c.id)}
@@ -84,12 +143,6 @@
         <input type="time" class="input min-w-0 flex-1 !py-1.5 text-xs" bind:value={form.endTime} disabled={!form.time} aria-label="End time (optional)" />
       </span>
     {/if}
-  </div>
-  <div class="flex gap-2">
-    <input class="input min-w-0 flex-1 !py-1.5 text-xs" placeholder="e.g. Analysis 2 exam" bind:value={form.title} />
-    <button class="btn btn-ghost shrink-0 px-2.5 !py-1.5" type="submit" disabled={saving} aria-label="Add">
-      <Icon name="plus" cls="w-4 h-4" />
-    </button>
   </div>
 
   {#if target && target.calendars.length}
@@ -112,3 +165,6 @@
     <p class="text-[11px] {note.error ? 'text-red-400' : 'text-emerald-400'}" role="status">{note.text}</p>
   {/if}
 </form>
+{:else if note}
+  <p class="mt-1 text-[11px] {note.error ? 'text-red-400' : 'text-emerald-400'}" role="status">{note.text}</p>
+{/if}
