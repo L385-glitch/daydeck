@@ -36,6 +36,7 @@
       "main.mjs",
       "updater.mjs",
       "notifier.mjs",
+      "tray.mjs",
       "preload.cjs",
       "bundle/**/*"
     ],

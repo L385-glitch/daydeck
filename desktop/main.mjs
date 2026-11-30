@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initUpdater, checkForUpdates } from './updater.mjs';
 import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
+import { startTrayTimer, stopTrayTimer } from './tray.mjs';
 
 const HOST = '127.0.0.1';
 const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
@@ -406,7 +407,7 @@ async function smokeTest() {
     if (m.setup_done) throw new Error('setup_done should be false on a new install');
     const on = Object.fromEntries(m.modules.map((x) => [x.id, x.enabled]));
     for (const id of ['today', 'calendar', 'tasks', 'routines', 'study']) if (!on[id]) throw new Error(`${id} should be on`);
-    for (const id of ['work', 'health', 'notes']) if (on[id]) throw new Error(`${id} should be off`);
+    for (const id of ['work', 'health', 'notes', 'quests']) if (on[id]) throw new Error(`${id} should be off`);
   });
   await check('new install: Study asks for a setup level, no plan seeded', async () => {
     const r = await (await get('/api/study/roadmap')).json();
@@ -511,5 +512,12 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       isEnabled: notificationsOn,
       onClick: openFromNotification,
     });
+    // Quests timer in the menu bar / tray (only while the section is on).
+    startTrayTimer({
+      getBackend: () => origin,
+      open: openFromNotification,
+      notify: (title, body) => notificationsOn() && showNotification(title, body, '#/quests/home'),
+    });
   });
+  app.on('will-quit', stopTrayTimer);
 }
