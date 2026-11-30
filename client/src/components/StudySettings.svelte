@@ -1,8 +1,10 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   // Study settings: how the program counts. Program name, total credits, term
   // system, grading scale, credit unit and default credits per course; plus
   // re-applying the template the program came from.
   import Icon from './Icon.svelte';
+  import Modal from './Modal.svelte';
   import { api } from '../lib/api.js';
 
   let { open = $bindable(false), onsaved = () => {}, level = null, onChangeSetup = () => {} } = $props();
@@ -78,7 +80,7 @@
 
   async function reapply() {
     if (!template) return;
-    if (!confirm(`Re-apply "${template.title}"? Missing plan courses are added and plan colors, offers and credits are reset to the template. Your own courses, grades and planner stay.`)) return;
+    if (!(await confirmDialog({ title: 'Re-apply the template?', message: `"${template.title}": missing plan courses are added and plan colors, offers and credits are reset to the template. Your own courses, grades and planner stay.`, confirmLabel: 'Re-apply' }))) return;
     saving = true;
     msg = null;
     try {
@@ -94,21 +96,8 @@
   }
 </script>
 
-{#if open}
-  <div
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Study settings"
-    tabindex="-1"
-    onclick={(e) => e.target === e.currentTarget && (open = false)}
-    onkeydown={(e) => e.key === 'Escape' && (open = false)}
-  >
-    <div class="max-h-[92vh] w-full space-y-4 overflow-y-auto rounded-t-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800 sm:max-w-md sm:rounded-2xl">
-      <div class="flex items-center justify-between">
-        <h2 class="text-[15px] font-semibold text-zinc-100">Study settings</h2>
-        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
-      </div>
+<Modal bind:open title="Study settings">
+    <div class="space-y-4">
 
       {#if data}
         <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); save(); }}>
@@ -171,5 +160,4 @@
 
       {#if msg}<p class="text-xs {msg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{msg.text}</p>{/if}
     </div>
-  </div>
-{/if}
+</Modal>

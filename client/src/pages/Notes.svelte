@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
   // Notes, modelled on Apple Notes: a list grouped by date (pinned first) with
   // search, and an editor where the first line is the title. Everything saves
@@ -213,7 +214,7 @@
     }
   }
   async function purge(n) {
-    if (!confirm(`Delete "${n.title}" permanently? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ title: 'Delete permanently?', message: `"${n.title}" is deleted for good. This cannot be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     await api.del(`/api/notes/${n.id}?permanent=1`);
     destroyEditor();
     selId = null;
@@ -244,9 +245,9 @@
   const is = (name, attrs) => (ui, editor ? editor.isActive(name, attrs) : false);
   const inTable = $derived((ui, !!editor && editor.isActive('table')));
 
-  function setLink() {
+  async function setLink() {
     const prev = editor.getAttributes('link').href || '';
-    const url = prompt('Link address', prev || 'https://');
+    const url = await promptDialog({ title: prev ? 'Edit link' : 'Add link', value: prev || 'https://', placeholder: 'https://…', confirmLabel: 'Save', message: prev ? 'Leave empty to remove the link.' : '' });
     if (url === null) return;
     if (!url.trim() || url.trim() === 'https://') chain().extendMarkRange('link').unsetLink().run();
     else chain().extendMarkRange('link').setLink({ href: url.trim() }).run();

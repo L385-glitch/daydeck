@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import CourseCard from '../components/CourseCard.svelte';
   import StudyPlanner from '../components/StudyPlanner.svelte';
@@ -380,7 +381,7 @@
   }
 
   async function removeCourse(c) {
-    if (!confirm(`Delete course “${c.name}” and its items?`)) return;
+    if (!(await confirmDialog({ title: 'Delete this course?', message: `“${c.name}” and its tasks, exams and grade are deleted.`, confirmLabel: 'Delete', danger: true }))) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
   }
