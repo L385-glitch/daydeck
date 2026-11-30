@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: Phase 1, 2, 2b and 3 done (2026-11-30); only the OS-dialog screenshots of Phase 3 are open. Next: Phase 4 (Quest features). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1, 2, 2b and 3 done (2026-11-30); only the OS-dialog screenshots of Phase 3 are open. Next: Phase 4 (Quests section, plan agreed 2026-11-30). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
@@ -264,19 +264,65 @@ make what's there easy to understand and less cluttered. Frontend only unless no
 
 ---
 
-## Phase 4 — Quest features (open-ended)
+## Phase 4 — Quests section (≈ 2–3 weeks of evenings)
 
 The `L385-glitch/quest` repo is a pixel-perfect clone of web.quest.app (design tokens copied 1:1, UI
 strings extracted from their bundle). **Keep that repo private and do not ship its design or text in
-Daydeck.** Reimplement the *ideas* in Daydeck's own design (it's React vs. Svelte, so a rewrite anyway).
+Daydeck.** Reimplement the *ideas* in Daydeck's own design (React vs. Svelte, so a rewrite anyway).
+Visual overview: the "Daydeck Phase 4 – Quests" whiteboard on claude.ai.
 
-Daydeck already overlaps: Tasks ↔ quest tasks, Work ↔ time entries + weekly target. So this is
-"extend Tasks/Work + add a Quests module", not a bolt-on:
+### Decisions (2026-11-30)
 
-- [ ] Quests: goals that group tasks
-- [ ] Focus timer
-- [ ] Plan view + weekly review
-- [ ] Importer for Luca's existing `quest.db`
+- **One optional section, "Quests"**, picked on the first-launch screen or in Settings like Work or
+  Notes. Off for new installs, and off on existing installs too (their saved `enabled_modules` list
+  doesn't contain it). One sidebar entry; its six tabs sit across the top of the page.
+- **Quests add a goal layer on top of Daydeck's tasks, not a second task list.** One `tasks` table;
+  a task joins a quest via `tasks.quest_id`. A task finished in Quests → Home is done on Today too.
+- **Work stays separate.** It's for work shifts; quest time never counts toward the Work ledger.
+- **No time-blocking.** The Quests calendar is a *log* of time already spent, not a planner.
+- **Not now:** `quest.db` importer (Luca doesn't use Quest any more), time estimates on tasks.
+- **Switching the section off hides everything but deletes nothing** (quests and time stay).
+
+### The six tabs
+
+1. **Home:** today's tasks split into quest work and other; filter by quest; ▶ starts the timer;
+   unfinished tasks from earlier days → "Move to today".
+2. **Plan:** week board, one column per day plus a no-date column; dragging sets the due date;
+   each day shows its calendar events and Study deadlines; show/hide repeating tasks.
+3. **Calendar (time log):** each timer run is a block in its quest's colour; drag a block to fix it,
+   click an empty slot to log forgotten time; week total vs. the hours/week target.
+4. **Focus:** full-screen timer for one task. Stopwatch by default, optional Pomodoro (25/5).
+   One timer at a time, stored on the server (survives reloads, syncs to the phone), reminder and
+   auto-stop if forgotten. Desktop app: tray timer, global shortcut, native alerts.
+5. **Quests:** a quest = title, colour, icon, optional start/end date, optional hours/week target.
+   Progress = tasks done + hours this week. Ending a quest: move its open tasks to another quest,
+   unassign them, or archive them with it.
+6. **Review:** hours per quest vs. target + ~12-week trend; tasks finished and tasks that kept
+   moving; routine streaks and Study items if those sections are on; short reflection whose top 3
+   become next week's tasks; Sunday evening reminder.
+
+### How it's built
+
+Small PRs merged into `main`, the section switched off until it's ready. `main` builds only publish
+the `:main` image; the NAS runs `:latest`, which changes only on a release tag. Testing happens with
+mock data (and a NAS backup copy before the release that switches it on). Every PR that touches
+Tasks gets a test that Tasks is unchanged while the section is off.
+
+- [ ] **PR 1 — database groundwork** (nothing visible): `quests` and `time_entries` tables,
+      `tasks.quest_id`, `tasks.sort_order`; additive and idempotent.
+- [ ] **PR 2 — section + Quests tab:** register the `quests` module (server + client), quest CRUD,
+      quest chips on tasks, ending a quest; mock-data seed script for testing.
+- [ ] **PR 3 — Home + timer + Focus:** time-entry API, ▶ on tasks, Home tab, Focus tab with
+      stopwatch/Pomodoro; desktop tray timer.
+- [ ] **PR 4 — Plan + Calendar log.**
+- [ ] **PR 5 — Review** + Sunday reminder.
+
+### Later
+
+- Merge the time log into Daydeck's main Calendar as a layer you can show or hide.
+- Then: calendar events can count toward a quest (per event or per calendar); an event and a timer
+  running at the same time count once; quest end dates in the all-day row.
+- A "Quest work" widget for Today.
 
 ---
 
