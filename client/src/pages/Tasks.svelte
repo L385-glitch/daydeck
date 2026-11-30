@@ -8,6 +8,7 @@
   import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
   import QuestChip from '../components/quests/QuestChip.svelte';
   import QuestSelect from '../components/quests/QuestSelect.svelte';
+  import ExamQuestDialog from '../components/quests/ExamQuestDialog.svelte';
 
   // With the Quests section on, tasks show and pick their quest (Phase 4).
   // Off: nothing quest-related is shown or sent, so Tasks behaves as before.
@@ -21,6 +22,13 @@
   let newDue = $state('');
   let newRepeat = $state('');
   let newQuest = $state(null);
+  // An exam can become a quest (ends on the exam day, keeps the course).
+  let examForQuest = $state(null);
+  let examDialogOpen = $state(false);
+  function makeQuest(t) {
+    examForQuest = t;
+    examDialogOpen = true;
+  }
   let expanded = $state(null);
   let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '', kind: 'task', quest_id: null });
 
@@ -177,6 +185,15 @@
                     </button>
                     {#if questsOn && t.quest_id}
                       <QuestChip quest={questById(t.quest_id)} />
+                    {:else if questsOn && t.kind === 'exam' && !t.done}
+                      <button
+                        type="button"
+                        class="chip cursor-pointer ring-indigo-500/40 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20"
+                        title="Make this exam a quest: it ends on the exam day and keeps the course"
+                        onclick={() => makeQuest(t)}
+                      >
+                        <Icon name="quests" cls="w-3 h-3" /> Make it a quest
+                      </button>
                     {/if}
                     {#if t.kind && t.kind !== 'task'}
                       <span class="chip {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
@@ -250,3 +267,7 @@
     </div>
   {/if}
 </div>
+
+{#if questsOn}
+  <ExamQuestDialog bind:open={examDialogOpen} exam={examForQuest} onsaved={() => (loadQuests(), load())} />
+{/if}

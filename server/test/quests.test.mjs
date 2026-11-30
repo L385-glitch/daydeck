@@ -371,4 +371,50 @@ await t('routines can join a quest and count toward it in the review', async () 
   assert.equal(db.prepare('SELECT quest_id FROM routines WHERE id = ?').get(r.id).quest_id, null);
 });
 
+console.log('exams as quests');
+await t('an exam becomes a quest: named after its course, ends on the exam day, keeps the course', async () => {
+  const course = db.prepare("INSERT INTO courses (name, color) VALUES ('Statistics I', '#0ea5e9')").run().lastInsertRowid;
+  const future = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+  const exam = db.prepare("INSERT INTO tasks (title, due, kind, course_id) VALUES ('Exam', ?, 'exam', ?)").run(`${future}T09:00`, course).lastInsertRowid;
+  const lab = db.prepare("INSERT INTO tasks (title, due, kind, course_id) VALUES ('Lab report', ?, 'deadline', ?)").run(future, course).lastInsertRowid;
+  const sheet = db.prepare("INSERT INTO tasks (title, kind, course_id) VALUES ('Exercise sheet 4', 'task', ?)").run(course).lastInsertRowid;
+  const other = db.prepare("INSERT INTO tasks (title, kind) VALUES ('Unrelated', 'task')").run().lastInsertRowid;
+
+  // Suggested: the exam (with its course's tasks to add); tasks and deadlines are never suggested as quests.
+  const sug = (await call('GET', '/api/quests/suggestions')).body;
+  const s = sug.exams.find((x) => x.id === Number(exam));
+  assert.ok(s, 'exam suggested');
+  assert.equal(s.display_title, 'Exam (Statistics I)');
+  assert.deepEqual(s.course_tasks.map((x) => x.id).sort(), [Number(lab), Number(sheet)].sort());
+  assert.ok(!sug.exams.some((x) => x.id === Number(lab) || x.id === Number(sheet)));
+
+  // Tasks and deadlines can't be turned into quests.
+  assert.equal((await call('POST', `/api/quests/from-exam/${lab}`)).code, 400);
+
+  const r = await call('POST', `/api/quests/from-exam/${exam}`, { task_ids: [lab, other] });
+  assert.equal(r.code, 200);
+  const q = r.body.quest;
+  assert.equal(q.title, 'Statistics I exam');
+  assert.equal(q.ends_on, future);
+  assert.equal(q.course_id, Number(course));
+  assert.equal(q.exam_task_id, Number(exam));
+  assert.equal(q.color, '#0ea5e9', 'the course colour');
+  assert.equal(r.body.added_tasks, 1, 'only tasks of the same course are added');
+  const qid = (id) => db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(id).quest_id;
+  assert.equal(qid(exam), q.id, 'the exam joins its quest');
+  assert.equal(qid(lab), q.id);
+  assert.equal(qid(other), null);
+  assert.equal((await call('POST', `/api/quests/from-exam/${exam}`)).code, 409, 'only once');
+
+  // Now: no exam suggestion, but the course's remaining task is offered for the quest.
+  const sug2 = (await call('GET', '/api/quests/suggestions')).body;
+  assert.ok(!sug2.exams.some((x) => x.id === Number(exam)));
+  const add = sug2.add_tasks.find((x) => x.quest_id === q.id);
+  assert.deepEqual(add.tasks.map((x) => x.id), [Number(sheet)]);
+  assert.equal((await call('POST', `/api/quests/${q.id}/tasks`, { task_ids: [sheet] })).body.added, 1);
+  assert.ok(!(await call('GET', '/api/quests/suggestions')).body.add_tasks.some((x) => x.quest_id === q.id));
+  const listed = (await call('GET', '/api/quests')).body.find((x) => x.id === q.id);
+  assert.equal(listed.course_name, 'Statistics I');
+});
+
 summary();
