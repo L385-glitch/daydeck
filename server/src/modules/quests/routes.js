@@ -3,8 +3,8 @@
 // tasks.quest_id (set through PATCH /api/tasks/:id).
 import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
-import { unlinkStudyTask } from '../../studysync.js';
-import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats } from './lib.js';
+import { unlinkStudyTask, syncStudyTask } from '../../studysync.js';
+import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats, isDay } from './lib.js';
 
 function cleanQuest(body, { partial }) {
   const out = {};
@@ -90,6 +90,33 @@ export default async function (app) {
     const order = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quests WHERE status = 'active'").get().n;
     db.prepare("UPDATE quests SET status = 'active', completed_at = NULL, sort_order = ?, updated_at = ? WHERE id = ?").run(order, nowIso(), id);
     return getQuest(id);
+  });
+
+  // Plan board: the tasks of one column, in their new order. { day: 'YYYY-MM-DD' | null, ids: [...] }
+  // Every listed task gets that day (keeping its time of day) and its position.
+  // A study entry whose date changed follows in its calendar.
+  app.put('/api/quests/plan/order', async (req, reply) => {
+    const body = req.body || {};
+    const day = body.day === null ? null : isDay(body.day) ? body.day : undefined;
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : null;
+    if (day === undefined || !ids) return reply.code(400).send({ error: '`day` (YYYY-MM-DD or null) and `ids` are required' });
+    const get = db.prepare('SELECT * FROM tasks WHERE id = ?');
+    const set = db.prepare('UPDATE tasks SET due = ?, sort_order = ? WHERE id = ?');
+    const moved = [];
+    db.transaction(() => {
+      ids.forEach((id, i) => {
+        const t = get.get(id);
+        if (!t) return;
+        const due = day === null ? null : day + (t.due && t.due.length > 10 ? t.due.slice(10) : '');
+        set.run(due, i + 1, id);
+        if (due !== t.due) moved.push(id);
+      });
+    })();
+    for (const id of moved) {
+      const t = get.get(id);
+      if (t.source === 'study' || t.caldav_href) await syncStudyTask(t);
+    }
+    return { ok: true, moved: moved.length };
   });
 
   // Deleting a quest unlinks its tasks (they stay in Tasks) and keeps its

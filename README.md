@@ -22,7 +22,7 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
-| **Quests** | Goals that group your tasks. **Home** (today's tasks with a timer), **Focus** (stopwatch or Pomodoro), **Quests** (progress, hours per week against a target). One timer at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h |
+| **Quests** | Goals that group your tasks. **Home** (today's tasks with a timer), **Plan** (the week as a board, drag tasks between days, with each day's events), **Calendar** (the time log: fix blocks, log forgotten time), **Focus** (stopwatch or Pomodoro), **Quests** (progress, hours per week against a target). One timer at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
 **Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Health**, **Notes** and **Quests** are

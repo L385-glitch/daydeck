@@ -236,4 +236,20 @@ await t('delete an entry', async () => {
   assert.equal((await call('DELETE', `/api/quests/entries/${e.id}`)).code, 404);
 });
 
+console.log('plan board');
+await t('a column’s new order sets the day (keeping the time) and the position', async () => {
+  const a = (await call('POST', '/api/tasks', { title: 'A', due: '2026-12-01T14:30' })).body;
+  const b = (await call('POST', '/api/tasks', { title: 'B', due: '2026-12-03' })).body;
+  const c = (await call('POST', '/api/tasks', { title: 'C' })).body;
+  const r = await call('PUT', '/api/quests/plan/order', { day: '2026-12-02', ids: [b.id, a.id, c.id] });
+  assert.equal(r.body.moved, 3);
+  const get = (id) => db.prepare('SELECT due, sort_order FROM tasks WHERE id = ?').get(id);
+  assert.deepEqual(get(b.id), { due: '2026-12-02', sort_order: 1 });
+  assert.deepEqual(get(a.id), { due: '2026-12-02T14:30', sort_order: 2 });
+  assert.deepEqual(get(c.id), { due: '2026-12-02', sort_order: 3 });
+  await call('PUT', '/api/quests/plan/order', { day: null, ids: [a.id] });
+  assert.equal(get(a.id).due, null, 'the no-date column clears the date');
+  assert.equal((await call('PUT', '/api/quests/plan/order', { day: 'monday', ids: [] })).code, 400);
+});
+
 summary();
