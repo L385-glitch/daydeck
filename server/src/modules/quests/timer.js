@@ -6,6 +6,7 @@
 // the log keeps its history when a task is moved or deleted.
 import { db } from '../../db.js';
 import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
+import { courseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 
 export const REMIND_AFTER_MS = 3 * 3600 * 1000; // "still running?" reminder
 export const AUTO_STOP_AFTER_MS = 12 * 3600 * 1000; // forgotten timers end here
@@ -37,10 +38,10 @@ export function stopRunning(endMs = Date.now(), note = null) {
 /** Task/quest/title of a new entry: from the task when one is given. */
 function subject(body) {
   const taskId = body?.task_id ? Number(body.task_id) : null;
-  const task = taskId ? db.prepare('SELECT id, title, quest_id FROM tasks WHERE id = ?').get(taskId) : null;
+  const task = taskId ? db.prepare(`SELECT t.id, t.title, t.quest_id, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} WHERE t.id = ?`).get(taskId) : null;
   if (taskId && !task) return { error: 'task not found' };
   const questId = 'quest_id' in (body || {}) ? questIdOrNull(body.quest_id) : task?.quest_id ?? null;
-  const title = String(body?.title ?? '').trim().slice(0, 200) || task?.title || '';
+  const title = String(body?.title ?? '').trim().slice(0, 200) || (task ? courseTitle(task.title, task.course_name) : '');
   if (!task && !title) return { error: 'pick a task or give the time a title' };
   return { task_id: task?.id ?? null, quest_id: questId, title };
 }

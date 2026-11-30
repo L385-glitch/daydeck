@@ -7,7 +7,7 @@
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
-  import { fmtDuration, fmtFullDate, relDay, todayIso, localDayIso } from '../../lib/util.js';
+  import { fmtDuration, fmtFullDate, relDay, todayIso, localDayIso, taskTitle } from '../../lib/util.js';
   import {
     quests,
     loadQuests,
@@ -190,13 +190,13 @@
               <button
                 type="button"
                 class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-1 transition-colors {t.done ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400' : 'ring-zinc-700 hover:ring-indigo-400'}"
-                aria-label={t.done ? `Mark “${t.title}” not done` : `Mark “${t.title}” done`}
+                aria-label={t.done ? `Mark “${taskTitle(t)}” not done` : `Mark “${taskTitle(t)}” done`}
                 onclick={() => toggle(t)}
               >
                 {#if t.done}<Icon name="check" cls="w-3 h-3" />{/if}
               </button>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
+                <span class="block truncate text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{taskTitle(t)}</span>
                 {#if g.key === 'quest' && filter === 'all'}
                   <span class="mt-0.5 block sm:hidden"><QuestChip quest={questById(t.quest_id)} /></span>
                 {/if}
@@ -214,11 +214,11 @@
                 <span class="text-[11px] tabular-nums text-zinc-500" title="Tracked today">{fmtDuration(secs * 1000)}</span>
               {/if}
               {#if !t.done}
-                <a href="#/quests/focus?task={t.id}" class="btn btn-ghost !p-1.5 text-zinc-500" aria-label="Focus on “{t.title}”" title="Focus"><Icon name="target" cls="w-4 h-4" /></a>
+                <a href="#/quests/focus?task={t.id}" class="btn btn-ghost !p-1.5 text-zinc-500" aria-label="Focus on “{taskTitle(t)}”" title="Focus"><Icon name="target" cls="w-4 h-4" /></a>
                 <button
                   type="button"
                   class="btn !p-1.5 {running ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30' : 'btn-ghost text-indigo-300'}"
-                  aria-label={running ? `Stop timer on “${t.title}”` : `Start timer on “${t.title}”`}
+                  aria-label={running ? `Stop timer on “${taskTitle(t)}”` : `Start timer on “${taskTitle(t)}”`}
                   title={running ? 'Stop' : 'Start timer'}
                   onclick={() => play(t)}
                 >

@@ -9,7 +9,7 @@
   import { confirmDialog } from '../../lib/dialog.svelte.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { quests, loadQuests, fmtHours, daysUntil } from '../../lib/quests.svelte.js';
-  import { relDay, todayIso, fmtDate } from '../../lib/util.js';
+  import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
 
   let tasks = $state([]);
   let expanded = $state(new Set());
@@ -194,10 +194,10 @@
                 <button
                   type="button"
                   class="h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400"
-                  aria-label="Mark “{t.title}” done"
+                  aria-label="Mark “{taskTitle(t)}” done"
                   onclick={() => toggleTask(t)}
                 ></button>
-                <span class="min-w-0 flex-1 truncate text-sm text-zinc-200">{t.title}</span>
+                <span class="min-w-0 flex-1 truncate text-sm text-zinc-200">{taskTitle(t)}</span>
                 {#if t.due}
                   <span class="chip {t.due.slice(0, 10) < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">{relDay(t.due.slice(0, 10))}</span>
                 {/if}

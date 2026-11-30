@@ -95,3 +95,10 @@ export function isoWeek(d) {
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/**
+ * A task's title as lists show it: study entries carry their course
+ * ("Lab report (Physics)"). The server sends it as `display_title`; edit
+ * fields keep using the plain `title`.
+ */
+export const taskTitle = (t) => t?.display_title || t?.title || '';
