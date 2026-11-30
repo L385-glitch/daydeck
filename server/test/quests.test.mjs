@@ -147,4 +147,93 @@ await t('off again: routes 404, data kept', async () => {
   assert.ok((await call('GET', '/api/quests')).body.length >= 2);
 });
 
+console.log('timer and log');
+const timer = await imp('modules/quests/timer.js');
+const ago = (h) => new Date(Date.now() - h * 3600000).toISOString();
+let qa;
+let ta;
+await t('start: snapshots the task’s quest and title; one timer at a time', async () => {
+  qa = (await call('POST', '/api/quests', { title: 'Timer quest' })).body;
+  ta = (await call('POST', '/api/tasks', { title: 'Timed task', quest_id: qa.id })).body;
+  const r = await call('POST', '/api/quests/timer/start', { task_id: ta.id });
+  assert.equal(r.body.running.task_id, ta.id);
+  assert.equal(r.body.running.quest_id, qa.id);
+  assert.equal(r.body.running.title, 'Timed task');
+  assert.equal(r.body.running.quest_title, 'Timer quest');
+  const r2 = await call('POST', '/api/quests/timer/start', { title: 'Emails' });
+  assert.equal(r2.body.running.task_id, null);
+  assert.equal(r2.body.running.quest_id, null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries WHERE ended_at IS NULL').get().n, 1);
+  assert.ok(db.prepare('SELECT ended_at FROM time_entries WHERE task_id = ? ORDER BY id DESC').get(ta.id).ended_at, 'first one stopped');
+  assert.equal((await call('POST', '/api/quests/timer/start', {})).code, 400);
+  assert.equal((await call('POST', '/api/quests/timer/start', { task_id: 99999 })).code, 400);
+});
+await t('stop (also at a given earlier time, never before the start)', async () => {
+  const run = (await call('GET', '/api/quests/timer')).body.running;
+  assert.ok(run);
+  const r = await call('POST', '/api/quests/timer/stop', { ended_at: '2000-01-01T00:00:00Z' });
+  assert.equal(r.body.stopped.ended_at, run.started_at, 'clamped to the start');
+  assert.equal((await call('GET', '/api/quests/timer')).body.running, null);
+  assert.equal((await call('POST', '/api/quests/timer/stop')).body.stopped, null, 'nothing running → null');
+});
+await t('log time by hand: validated', async () => {
+  const bad = [
+    { task_id: ta.id, started_at: ago(2), ended_at: ago(3) },
+    { task_id: ta.id, started_at: ago(1), ended_at: new Date(Date.now() + 3600000).toISOString() },
+    { task_id: ta.id, started_at: ago(30), ended_at: ago(2) },
+    { task_id: ta.id, started_at: ago(2) },
+  ];
+  for (const b of bad) assert.equal((await call('POST', '/api/quests/entries', b)).code, 400, JSON.stringify(b));
+  const r = await call('POST', '/api/quests/entries', { title: 'Reading', quest_id: qa.id, started_at: ago(3), ended_at: ago(2), note: 'ch. 2' });
+  assert.equal(r.code, 200);
+  assert.equal(r.body.source, 'manual');
+  assert.equal(r.body.quest_id, qa.id);
+  assert.equal(r.body.note, 'ch. 2');
+});
+await t('fix an entry; a running entry only moves its start', async () => {
+  const e = db.prepare("SELECT * FROM time_entries WHERE title = 'Reading'").get();
+  assert.equal((await call('PATCH', `/api/quests/entries/${e.id}`, { ended_at: ago(4) })).code, 400);
+  const ok = await call('PATCH', `/api/quests/entries/${e.id}`, { started_at: ago(3.5), title: 'Reading papers', quest_id: null });
+  assert.equal(ok.body.title, 'Reading papers');
+  assert.equal(ok.body.quest_id, null);
+  const run = (await call('POST', '/api/quests/timer/start', { task_id: ta.id })).body.running;
+  const p = await call('PATCH', `/api/quests/entries/${run.id}`, { started_at: ago(0.5), ended_at: ago(0.1) });
+  assert.equal(p.body.ended_at, null, 'still running');
+  assert.ok(Math.abs(Date.parse(p.body.started_at) - (Date.now() - 1800000)) < 5000);
+});
+await t('the log lists entries overlapping a range', async () => {
+  const list = (await call('GET', `/api/quests/entries?from=${encodeURIComponent(ago(5))}&to=${encodeURIComponent(new Date().toISOString())}`)).body;
+  assert.ok(list.some((e) => e.title === 'Reading papers'));
+  assert.ok(list.some((e) => e.ended_at === null), 'running entry included');
+  assert.equal((await call('GET', '/api/quests/entries')).code, 400);
+});
+await t('a long-running timer gets one reminder, then stops itself after 12 h', async () => {
+  const run = timer.runningEntry();
+  assert.deepEqual(timer.timerReminders({ now: Date.now() }), [], 'no reminder yet');
+  db.prepare('UPDATE time_entries SET started_at = ? WHERE id = ?').run(ago(4), run.id);
+  const items = timer.timerReminders({ now: Date.now() });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].key, `quests:timer:${run.id}`);
+  assert.equal(timer.autoStopForgotten(), null, 'not yet');
+  db.prepare('UPDATE time_entries SET started_at = ? WHERE id = ?').run(ago(13), run.id);
+  const stopped = timer.autoStopForgotten();
+  assert.ok(Math.abs(Date.parse(stopped.ended_at) - Date.parse(stopped.started_at) - 12 * 3600000) < 1000, 'ends 12 h after its start');
+  assert.match(stopped.note, /automatically/);
+  assert.equal(timer.runningEntry(), null);
+});
+await t('reminders only while the section is on', async () => {
+  await call('POST', '/api/quests/timer/start', { task_id: ta.id });
+  db.prepare('UPDATE time_entries SET started_at = ? WHERE ended_at IS NULL').run(ago(4));
+  assert.ok(mods.collectModuleNotifications({ now: Date.now(), today: '', dueStatus: () => null, dueLabel: String }).some((i) => i.key.startsWith('quests:timer:')));
+  off();
+  assert.ok(!mods.collectModuleNotifications({ now: Date.now(), today: '', dueStatus: () => null, dueLabel: String }).some((i) => i.key.startsWith('quests:')));
+  on();
+  await call('POST', '/api/quests/timer/stop');
+});
+await t('delete an entry', async () => {
+  const e = db.prepare("SELECT id FROM time_entries WHERE title = 'Reading papers'").get();
+  assert.equal((await call('DELETE', `/api/quests/entries/${e.id}`)).code, 200);
+  assert.equal((await call('DELETE', `/api/quests/entries/${e.id}`)).code, 404);
+});
+
 summary();

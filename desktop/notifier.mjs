@@ -63,10 +63,10 @@ export async function checkNow() {
   const fresh = items.filter((i) => i?.key && !seen[i.key]);
   const now = Date.now();
   if (fresh.length > MAX_PER_ROUND) {
-    for (const i of fresh.slice(0, MAX_PER_ROUND - 1)) show(i.title, i.message, '#/tasks');
+    for (const i of fresh.slice(0, MAX_PER_ROUND - 1)) show(i.title, i.message, i.href || '#/tasks');
     show('Daydeck', `${fresh.length - MAX_PER_ROUND + 1} more tasks are due or overdue`, '#/tasks');
   } else {
-    for (const i of fresh) show(i.title, i.message, '#/tasks');
+    for (const i of fresh) show(i.title, i.message, i.href || '#/tasks'); // items may name their page
   }
   for (const i of fresh) seen[i.key] = now;
   // Forget old entries so the file stays small.
