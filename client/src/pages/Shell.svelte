@@ -9,8 +9,8 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
-  import Tour from '../components/Tour.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
+  import Tour from '../components/Tour.svelte';
   import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import { anyModalOpen } from '../lib/dialog.svelte.js';
@@ -475,7 +475,7 @@
   {/if}
 </div>
 
+<QuickAdd bind:open={quickOpen} onclosed={quickClosed} />
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
-<QuickAdd bind:open={quickOpen} onclosed={quickClosed} />
 {#if tour.open}<Tour {page} />{/if}
