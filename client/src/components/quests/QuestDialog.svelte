@@ -70,7 +70,7 @@
   <form class="flex flex-col gap-3" onsubmit={save}>
     <div class="flex gap-2">
       <input class="input w-14 text-center" maxlength="4" placeholder="🎯" bind:value={form.icon} aria-label="Icon (an emoji)" title="Icon (an emoji)" />
-      <!-- svelte-ignore a11y_autofocus (the name is what you type first; Modal focuses [autofocus]) -->
+      <!-- svelte-ignore a11y_autofocus -->
       <input class="input flex-1" placeholder="What's the goal?" bind:value={form.title} aria-label="Name" autofocus />
     </div>
     <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Colour">
