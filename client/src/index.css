@@ -139,6 +139,66 @@ body {
   }
 }
 
+/* The focus timer runs on this task: a light travels around the element's
+   border, in --dd-ring (set it inline to the quest's colour; indigo if unset).
+   Reusable: add .dd-running-ring to anything with a border-radius. A rotating
+   conic gradient on ::before, masked down to a 2px frame. Reduced motion (or
+   no @property support): a still, glowing ring. In the components layer so an
+   element's own `absolute` utility still wins over `position: relative`. */
+@property --dd-ring-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes dd-ring-spin {
+  to {
+    --dd-ring-angle: 360deg;
+  }
+}
+@layer components {
+  .dd-running-ring {
+    position: relative;
+    isolation: isolate;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--dd-ring, #6366f1) 30%, transparent),
+      0 0 14px -3px color-mix(in srgb, var(--dd-ring, #6366f1) 70%, transparent);
+  }
+  .dd-running-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 2px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--dd-ring-angle, 0deg),
+      transparent 0deg,
+      transparent 150deg,
+      color-mix(in srgb, var(--dd-ring, #6366f1) 45%, transparent) 260deg,
+      var(--dd-ring, #6366f1) 335deg,
+      #fff 352deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    animation: dd-ring-spin 2.4s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dd-running-ring::before {
+      animation: none;
+      background: var(--dd-ring, #6366f1);
+      opacity: 0.85;
+    }
+  }
+}
+
 /* A nav tab that is being dragged to reorder */
 .dd-dragging {
   position: relative;

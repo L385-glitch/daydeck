@@ -345,6 +345,9 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
       the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both
       tabs, `daydeck.quests.fullDay` in the browser).
+- [x] Plan: an "Add a task" field at the top of every day; tasks without a time are boxes with done,
+      quest, ▶ timer and ⋯ → Delete. The task being timed gets a light running around its border
+      (`.dd-running-ring`, reusable; still ring with reduced motion).
 
 ### Later
 
