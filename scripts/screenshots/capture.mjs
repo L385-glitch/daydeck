@@ -26,27 +26,29 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 // ---- demo calendar feed (this week, Mon–Fri) ----------------------------------------
 const today = new Date();
 const monday = addDays(today, -((today.getDay() + 6) % 7));
-function ics() {
+function ics(which) {
   const ev = [];
   const stamp = (d, h, m) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(h)}${pad(m)}00`;
-  const add = (offset, h, m, dur, title, loc = '') => {
+  const add = (offset, h, m, dur, title, loc = '', kind = 'uni') => {
+    if (kind !== which) return;
     const d = addDays(monday, offset);
     const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m + dur);
-    ev.push(`BEGIN:VEVENT\r\nUID:demo-${ev.length}@daydeck\r\nDTSTAMP:${stamp(d, 0, 0)}Z\r\nDTSTART;TZID=Europe/Zurich:${stamp(d, h, m)}\r\nDTEND;TZID=Europe/Zurich:${stamp(end, end.getHours(), end.getMinutes())}\r\nSUMMARY:${title}\r\n${loc ? `LOCATION:${loc}\r\n` : ''}END:VEVENT`);
+    ev.push(`BEGIN:VEVENT\r\nUID:demo-${which}-${ev.length}@daydeck\r\nDTSTAMP:${stamp(d, 0, 0)}Z\r\nDTSTART;TZID=Europe/Zurich:${stamp(d, h, m)}\r\nDTEND;TZID=Europe/Zurich:${stamp(end, end.getHours(), end.getMinutes())}\r\nSUMMARY:${title}\r\n${loc ? `LOCATION:${loc}\r\n` : ''}END:VEVENT`);
   };
   add(0, 8, 15, 90, 'Analysis I', 'Room 2.14');
-  add(0, 13, 0, 60, 'Team stand-up');
+  add(0, 13, 0, 60, 'Team stand-up', '', 'personal');
   add(1, 10, 0, 90, 'Introduction to Programming', 'Lab B');
-  add(1, 17, 30, 60, 'Climbing');
+  add(1, 17, 30, 60, 'Climbing', '', 'personal');
   add(2, 8, 15, 90, 'Analysis I', 'Room 2.14');
-  add(2, 12, 0, 60, 'Lunch with Mia');
+  add(2, 12, 0, 60, 'Lunch with Mia', '', 'personal');
   add(3, 9, 0, 120, 'Linear Algebra', 'Room 1.02');
-  add(3, 15, 0, 45, 'Dentist');
+  add(3, 15, 0, 45, 'Dentist', '', 'personal');
   add(4, 10, 0, 90, 'Data Science Seminar');
-  add(4, 19, 0, 120, 'Board game night');
+  add(4, 19, 0, 120, 'Board game night', '', 'personal');
   return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Daydeck demo//EN\r\n${ev.join('\r\n')}\r\nEND:VCALENDAR\r\n`;
 }
-const feed = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(ics()));
+// Two feeds: lectures (the course calendar) and personal events.
+const feed = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(ics(req.url.includes('personal') ? 'personal' : 'uni')));
 await new Promise((r) => feed.listen(4050, '127.0.0.1', r));
 
 // ---- servers ------------------------------------------------------------------------
@@ -85,7 +87,8 @@ async function api(method, p, body) {
 // ---- demo data (all invented) ---------------------------------------------------------
 const { EXAMPLE_PROGRAM } = await import(path.join(ROOT, 'client/src/lib/programFile.js'));
 await api('PUT', '/api/modules', { enabled: ['today', 'calendar', 'tasks', 'routines', 'study', 'work', 'notes'], setup_done: true });
-await api('POST', '/api/calendars', { name: 'University', url: 'http://127.0.0.1:4050/demo.ics', color: '#6366f1' });
+await api('POST', '/api/calendars', { name: 'University', url: 'http://127.0.0.1:4050/uni.ics', color: '#6366f1' });
+await api('POST', '/api/calendars', { name: 'Personal', url: 'http://127.0.0.1:4050/personal.ics', color: '#10b981' });
 await api('PUT', '/api/weather/location', { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland' }).catch(() => {});
 for (const t of [
   { title: 'Hand in exercise sheet 4', due: day(today), priority: 2, kind: 'deadline' },
