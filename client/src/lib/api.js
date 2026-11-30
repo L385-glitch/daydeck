@@ -4,6 +4,13 @@ import { cacheGet, saveCache, queueMutation } from './offline.js';
 // queued offline — the server itself needs internet for those.
 const NO_QUEUE = /\/sync(\/|$)/;
 
+// A failed write that no page handles is shown as a notice by
+// components/ToastHost.svelte (it looks for this flag).
+function writeError(method, err) {
+  if (method !== 'GET') err.apiWrite = true;
+  return err;
+}
+
 async function req(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const hasBody = opts.body !== undefined;
@@ -24,11 +31,11 @@ async function req(path, opts = {}) {
     // Queue writes and replay them when the connection returns.
     if (!NO_QUEUE.test(path) && queueMutation(method, path, hasBody ? opts.body : undefined))
       return { queued: true };
-    throw new Error('Offline');
+    throw writeError(method, new Error('Offline'));
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw writeError(method, new Error(data.error || `HTTP ${res.status}`));
   }
   if (res.status === 204) return null;
   const data = await res.json();
