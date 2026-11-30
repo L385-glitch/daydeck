@@ -14,7 +14,8 @@
       return [];
     }
   };
-  let open = $state(readOpen().includes(id));
+  const wasOpen = () => readOpen().includes(id);
+  let open = $state(wasOpen());
 
   function toggle() {
     open = !open;

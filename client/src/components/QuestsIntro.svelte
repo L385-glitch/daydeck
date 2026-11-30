@@ -74,7 +74,7 @@
   ];
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="qi select-none outline-none" class:still={reduceMotion} tabindex="0" role="group" aria-roledescription="slides" aria-label="How Quests works" onkeydown={onKey}>
   <!-- the six tabs; the ones this slide is about light up -->
   <div class="mb-2 flex flex-wrap gap-1">
