@@ -142,7 +142,7 @@
     {#each [['all', 'All'], ...activeList.map((q) => [q.id, `${q.icon ? `${q.icon} ` : ''}${q.title}`, q.color]), ['none', 'Other']] as [id, label, color] (id)}
       <button
         type="button"
-        class="chip cursor-pointer !px-2 !py-1 text-xs {filter === id ? 'bg-zinc-700/70 text-zinc-100 ring-zinc-500' : 'bg-zinc-900 text-zinc-400 ring-zinc-800 hover:text-zinc-200'}"
+        class="tap chip cursor-pointer !px-2 !py-1 text-xs {filter === id ? 'bg-zinc-700/70 text-zinc-100 ring-zinc-500' : 'bg-zinc-900 text-zinc-400 ring-zinc-800 hover:text-zinc-200'}"
         aria-pressed={filter === id}
         onclick={() => pickFilter(id)}
       >
@@ -189,7 +189,7 @@
             <li class="card flex items-center gap-3 px-3 py-2 {running ? 'ring-indigo-500/50' : ''}">
               <button
                 type="button"
-                class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-1 transition-colors {t.done ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400' : 'ring-zinc-700 hover:ring-indigo-400'}"
+                class="tap grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-1 transition-colors {t.done ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400' : 'ring-zinc-700 hover:ring-indigo-400'}"
                 aria-label={t.done ? `Mark “${taskTitle(t)}” not done` : `Mark “${taskTitle(t)}” done`}
                 onclick={() => toggle(t)}
               >

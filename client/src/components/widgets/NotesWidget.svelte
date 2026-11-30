@@ -19,7 +19,7 @@
 <div class="space-y-1">
   {#if notes.length === 0}
     <p class="py-4 text-center text-sm text-zinc-400">
-      No notes yet. <a href="#/notes" class="text-indigo-300 hover:text-indigo-200">Write one →</a>
+      No notes yet. <a href="#/notes" class="tap text-indigo-300 hover:text-indigo-200">Write one →</a>
     </p>
   {/if}
   {#each notes as n (n.id)}

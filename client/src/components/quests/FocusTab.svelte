@@ -194,7 +194,7 @@
         type="button"
         role="radio"
         aria-checked={mode === v}
-        class="rounded-md px-3 py-1 text-xs font-medium {mode === v ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}"
+        class="tap rounded-md px-3 py-1 text-xs font-medium {mode === v ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}"
         disabled={!!pomo}
         onclick={() => (mode = v)}
       >{label}</button>

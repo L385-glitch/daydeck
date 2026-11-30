@@ -178,7 +178,11 @@ if (DEVICES_MODE) {
         for (const el of document.querySelectorAll('button, a[href], select, input[type=checkbox]')) {
           const r = el.getBoundingClientRect();
           if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
-          if (r.width < 32 || r.height < 32) { n++; if (ex.length < 4) ex.push(`${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+          // The invisible ::after tap area (.btn / .tap on touch screens) counts.
+          const a = getComputedStyle(el, '::after');
+          const w = Math.max(r.width, a.content !== 'none' ? parseFloat(a.width) || 0 : 0);
+          const h = Math.max(r.height, a.content !== 'none' ? parseFloat(a.height) || 0 : 0);
+          if (w < 32 || h < 32) { n++; if (ex.length < 4) ex.push(`${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)} ${Math.round(w)}x${Math.round(h)}`); }
         }
         return { n, ex };
       });

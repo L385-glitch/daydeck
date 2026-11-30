@@ -37,7 +37,7 @@
       <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
         <button
           type="button"
-          class="mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400 cursor-pointer"
+          class="tap mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400 cursor-pointer"
           aria-label="Complete"
           onclick={() => onComplete(t)}
         ></button>
@@ -64,7 +64,7 @@
         {#if focusOn}
           <a
             href="#/quests/focus?task={t.id}"
-            class="-mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300"
+            class="tap -mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300"
             aria-label="Focus on “{t.title}”"
             title="Focus on this task"
           ><Icon name="target" cls="w-4 h-4" /></a>

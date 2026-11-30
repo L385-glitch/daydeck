@@ -130,8 +130,8 @@
     <p class="mt-1 text-sm text-zinc-500">{groups.reduce((n, g) => n + (g.key === 'done' ? 0 : g.items.length), 0)} open · {tasks.filter((t) => t.done).length} done</p>
   </header>
 
-  <form class="card p-3 flex flex-col sm:flex-row gap-2" onsubmit={add}>
-    <input id="new-task" class="input flex-1" placeholder="Add a task…" bind:value={newTitle} />
+  <form class="card p-3 flex flex-col sm:flex-row sm:flex-wrap gap-2" onsubmit={add}>
+    <input id="new-task" class="input flex-1 sm:basis-full lg:basis-0" placeholder="Add a task…" bind:value={newTitle} />
     <input class="input sm:w-40" type="date" bind:value={newDue} aria-label="Due date" />
     <select class="input sm:w-32" bind:value={newRepeat} aria-label="Repeat">
       {#each REPEATS as r (r.v)}
@@ -141,7 +141,7 @@
     {#if questsOn && quests.list.some((q) => q.status === 'active')}
       <QuestSelect bind:value={newQuest} cls="sm:w-40" />
     {/if}
-    <button class="btn btn-primary" type="submit">Add</button>
+    <button class="btn btn-primary sm:ml-auto lg:ml-0" type="submit">Add</button>
   </form>
 
   {#if loading}
@@ -158,7 +158,7 @@
                   <div class="flex items-center gap-3">
                     <button
                       type="button"
-                      class="w-[18px] h-[18px] shrink-0 rounded-full ring-1 cursor-pointer transition-colors {t.done
+                      class="tap w-[18px] h-[18px] shrink-0 rounded-full ring-1 cursor-pointer transition-colors {t.done
                         ? 'bg-emerald-500/20 ring-emerald-500/60 text-emerald-400 grid place-items-center'
                         : 'ring-zinc-700 hover:ring-indigo-400'}"
                       aria-label="Toggle done"
@@ -166,15 +166,17 @@
                     >
                       {#if t.done}<Icon name="check" cls="w-3 h-3" />{/if}
                     </button>
+                    <!-- Phones: chips wrap under the title; sm+: one line. -->
+                    <div class="flex flex-1 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <button
                       type="button"
-                      class="flex-1 min-w-0 text-left cursor-pointer"
+                      class="basis-full sm:basis-0 sm:flex-1 min-w-0 text-left cursor-pointer"
                       onclick={() => openEdit(t)}
                     >
                       <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{taskTitle(t)}</span>
                     </button>
                     {#if questsOn && t.quest_id}
-                      <QuestChip quest={questById(t.quest_id)} cls="hidden sm:inline-flex" />
+                      <QuestChip quest={questById(t.quest_id)} />
                     {/if}
                     {#if t.kind && t.kind !== 'task'}
                       <span class="chip {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
@@ -193,15 +195,17 @@
                     {#if t.priority > 0}
                       <span class="chip {prio(t.priority).cls}">{prio(t.priority).label}</span>
                     {/if}
-                    <button class="btn btn-ghost px-1.5 -my-1" aria-label="Edit" onclick={() => openEdit(t)}>
+                    </div>
+                    <!-- Phones: tapping the title opens these (Save/Delete below). -->
+                    <button class="btn btn-ghost px-1.5 -my-1 hidden sm:inline-flex" aria-label="Edit" onclick={() => openEdit(t)}>
                       <Icon name="chevronRight" cls="w-3.5 h-3.5 {expanded === t.id ? 'rotate-90' : ''}" />
                     </button>
-                    <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete" onclick={() => remove(t)}>
+                    <button class="btn btn-danger px-1.5 -my-1 hidden sm:inline-flex" aria-label="Delete" onclick={() => remove(t)}>
                       <Icon name="trash" cls="w-3.5 h-3.5" />
                     </button>
                   </div>
                   {#if expanded === t.id}
-                    <div class="mt-3 pl-8 flex flex-col gap-2">
+                    <div class="mt-3 sm:pl-8 flex flex-col gap-2">
                       <input class="input" bind:value={draft.title} aria-label="Title" />
                       <textarea class="input min-h-20 resize-y" bind:value={draft.notes} placeholder="Notes…"></textarea>
                       <div class="flex flex-wrap gap-2">

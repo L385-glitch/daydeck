@@ -193,7 +193,7 @@
               <li class="flex items-center gap-3 py-1.5">
                 <button
                   type="button"
-                  class="h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400"
+                  class="tap h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400"
                   aria-label="Mark “{taskTitle(t)}” done"
                   onclick={() => toggleTask(t)}
                 ></button>

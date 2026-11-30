@@ -267,7 +267,7 @@ String(anchorDate.getFullYear())
             role="tab"
             aria-selected={view === v.id}
             title="{v.label} ({v.key.toUpperCase()})"
-            class="rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === v.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
+            class="tap rounded-md px-3 py-1 text-[13px] font-medium transition-colors {view === v.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
             onclick={() => (view = v.id)}
           >{v.label}</button>
         {/each}
@@ -275,7 +275,7 @@ String(anchorDate.getFullYear())
       {#if view !== 'month'}
         <button
           type="button"
-          class="rounded-lg px-2.5 py-1 text-[13px] font-medium ring-1 transition-colors {fullDay ? 'seg-on ring-transparent' : 'text-zinc-400 ring-zinc-700 hover:text-zinc-200'}"
+          class="tap rounded-lg px-2.5 py-1 text-[13px] font-medium ring-1 transition-colors {fullDay ? 'seg-on ring-transparent' : 'text-zinc-400 ring-zinc-700 hover:text-zinc-200'}"
           aria-pressed={fullDay}
           title={fullDay ? 'Showing all 24 hours' : 'Showing only the hours with events'}
           onclick={() => (fullDay = !fullDay)}
@@ -357,7 +357,7 @@ String(anchorDate.getFullYear())
     {#each calendars as cal (cal.id)}
       <button
         type="button"
-        class="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors {hidden.has(cal.id)
+        class="tap flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors {hidden.has(cal.id)
           ? 'text-zinc-500 hover:bg-zinc-800/50'
           : 'text-zinc-300 hover:bg-zinc-800/50'}"
         onclick={() => toggleCalendar(cal.id)}
@@ -375,7 +375,7 @@ String(anchorDate.getFullYear())
     {/each}
     <button
       type="button"
-      class="ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
+      class="tap ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
       onclick={() => (davOpen = true)}
     >
       <Icon name="gear" cls="w-3.5 h-3.5" /> Calendar accounts

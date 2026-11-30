@@ -158,12 +158,12 @@
 </script>
 
 <div>
-  <div class="flex items-start justify-between gap-3">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
       <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
     </div>
-    <div class="flex shrink-0 flex-wrap justify-end gap-2">
+    <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
       <button type="button" class="btn btn-ghost hidden text-xs ring-1 ring-zinc-700 md:inline-flex" onclick={() => runShortcut('help')} title="Or press ?">
         <kbd class="rounded bg-zinc-800 px-1 font-mono text-[10px] text-zinc-300">?</kbd> Shortcuts
       </button>

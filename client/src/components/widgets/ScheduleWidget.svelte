@@ -72,10 +72,10 @@
     <span class="truncate">{rangeLabel}</span>
     <div class="flex shrink-0 items-center">
       {#if offset !== 0}
-        <button type="button" class="rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" onclick={() => (offset = 0)}>This week</button>
+        <button type="button" class="tap rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" onclick={() => (offset = 0)}>This week</button>
       {/if}
-      <button type="button" class="grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Previous week" onclick={() => offset--}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
-      <button type="button" class="grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Next week" onclick={() => offset++}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
+      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Previous week" onclick={() => offset--}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
+      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Next week" onclick={() => offset++}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
     </div>
   </div>
   <div class="min-h-0 flex-1">
