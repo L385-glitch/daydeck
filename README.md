@@ -4,6 +4,15 @@ A self-hosted, feature-rich **daily dashboard** that runs as a single Docker con
 
 Everything you need to plan the day in one dark-mode, responsive web app:
 
+![The Today page: this week's schedule with weather, routines, tasks, a study quick-add and notes](docs/screenshots/today.png)
+
+<p align="center">
+  <img src="docs/screenshots/calendar-week.png" alt="Calendar, week view" width="49%">
+  <img src="docs/screenshots/study.png" alt="Study: credits, grade average, this semester's courses and module groups" width="49%">
+</p>
+
+<sub>Screenshots with invented demo data, taken automatically (`.github/workflows/screenshots.yml`).</sub>
+
 | Module | What it does |
 |---|---|
 | **Today** | One-glance overview: today's calendar events (with per-day weather icons), open tasks, routines due today, open study deadlines |
