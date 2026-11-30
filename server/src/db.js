@@ -414,6 +414,13 @@ CREATE TABLE IF NOT EXISTS quest_reviews (
   if (!cols.has('moved_count')) db.exec('ALTER TABLE tasks ADD COLUMN moved_count INTEGER NOT NULL DEFAULT 0');
 }
 
+// Migration: routines can belong to a quest (counted in that quest's weekly
+// review). Additive; deleting a quest unlinks its routines.
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(routines)').all().map((c) => c.name));
+  if (!cols.has('quest_id')) db.exec('ALTER TABLE routines ADD COLUMN quest_id INTEGER REFERENCES quests(id) ON DELETE SET NULL');
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.

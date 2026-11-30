@@ -4,15 +4,29 @@
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { todayIso, WEEKDAYS_FULL } from '../lib/util.js';
+  import { isEnabled } from '../modules/state.svelte.js';
+  import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
+  import QuestChip from '../components/quests/QuestChip.svelte';
+  import QuestSelect from '../components/quests/QuestSelect.svelte';
+
+  // With the Quests section on, a routine can count toward a quest (its weekly
+  // review). Off: nothing quest-related is shown or sent.
+  const questsOn = isEnabled('quests');
+  if (questsOn) loadQuests();
+  const withQuest = (body) => {
+    if (questsOn) return body;
+    const { quest_id, ...rest } = body;
+    return rest;
+  };
 
   const today = todayIso();
   let due = $state([]);
   let all = $state([]);
   let busy = $state(false);
 
-  let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week' });
+  let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week', quest_id: null });
   let editing = $state(null); // routine id being edited, or null
-  let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week' });
+  let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week', quest_id: null });
   let manage = $state(false);
 
   const SECTIONS = [
@@ -47,7 +61,7 @@
   async function saveNew(e) {
     e.preventDefault();
     if (!form.name.trim()) return;
-    await api.post('/api/routines', form);
+    await api.post('/api/routines', withQuest(form));
     form = { ...form, name: '', description: '' };
     load();
   }
@@ -61,6 +75,7 @@
       weekday: r.weekday ?? 1,
       repeat_count: r.repeat_count ?? 1,
       repeat_period: r.repeat_period ?? 'week',
+      quest_id: r.quest_id ?? null,
     };
     editing = r.id;
   }
@@ -72,7 +87,7 @@
   }
 
   async function saveEdit() {
-    await api.patch(`/api/routines/${editing}`, draft);
+    await api.patch(`/api/routines/${editing}`, withQuest(draft));
     editing = null;
     load();
   }
@@ -221,6 +236,9 @@
             <option value="afternoon">Afternoon</option>
             <option value="evening">Evening</option>
           </select>
+          {#if questsOn && quests.list.some((q) => q.status === 'active')}
+            <QuestSelect bind:value={form.quest_id} />
+          {/if}
         </div>
       </form>
 
@@ -236,6 +254,9 @@
                     {freqLabel(r)} · {r.time_of_day}
                   </span>
               </button>
+              {#if questsOn && r.quest_id}
+                <QuestChip quest={questById(r.quest_id)} cls="hidden sm:inline-flex" />
+              {/if}
               <button class="btn btn-ghost text-xs" onclick={() => flipActive(r)}>{r.active ? 'Disable' : 'Enable'}</button>
               <button class="btn btn-ghost px-1.5" aria-label="Edit" onclick={() => startEdit(r)}>
                 <Icon name="chevronRight" cls="w-3.5 h-3.5" />
@@ -283,6 +304,9 @@
                     <option value="afternoon">Afternoon</option>
                     <option value="evening">Evening</option>
                   </select>
+                  {#if questsOn}
+                    <QuestSelect bind:value={draft.quest_id} />
+                  {/if}
                   <button class="btn btn-primary" onclick={saveEdit}>Save</button>
                   <button class="btn btn-ghost" onclick={() => (editing = null)}>Cancel</button>
                 </div>

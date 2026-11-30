@@ -1,4 +1,5 @@
 import { db } from '../../db.js';
+import { questIdOrNull } from '../quests/lib.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isoOf = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -62,6 +63,8 @@ function sanitize(body) {
     repeat_count: frequency === 'custom' ? clampCount(body?.repeat_count, period) : null,
     repeat_period: period,
     sort: Number.isInteger(Number(body?.sort)) ? Number(body.sort) : 0,
+    // Quests section: the quest this routine counts toward in the weekly review.
+    quest_id: questIdOrNull(body?.quest_id),
   };
 }
 
@@ -120,9 +123,9 @@ export default async function (app) {
     if (!r.name) return reply.code(400).send({ error: 'name is required' });
     const res = db
       .prepare(
-        'INSERT INTO routines (name, description, frequency, time_of_day, weekday, repeat_count, repeat_period, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO routines (name, description, frequency, time_of_day, weekday, repeat_count, repeat_period, sort, quest_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
-      .run(r.name, r.description, r.frequency, r.time_of_day, r.weekday, r.repeat_count, r.repeat_period, r.sort);
+      .run(r.name, r.description, r.frequency, r.time_of_day, r.weekday, r.repeat_count, r.repeat_period, r.sort, r.quest_id);
     return db.prepare('SELECT * FROM routines WHERE id = ?').get(res.lastInsertRowid);
   });
 
@@ -149,6 +152,7 @@ export default async function (app) {
     if ('repeat_period' in body) fields.repeat_period = body.repeat_period === 'month' ? 'month' : 'week';
     if ('sort' in body) fields.sort = Number(body.sort) || 0;
     if ('active' in body) fields.active = body.active ? 1 : 0;
+    if ('quest_id' in body) fields.quest_id = questIdOrNull(body.quest_id);
     // Leaving "custom" clears the repeat fields
     if ((fields.frequency ?? cur.frequency) !== 'custom') {
       if (cur.repeat_count != null) fields.repeat_count = null;

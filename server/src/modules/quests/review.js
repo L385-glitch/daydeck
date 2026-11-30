@@ -3,7 +3,7 @@
 // The client sends its local week as instants (from = Monday 00:00, to = the
 // next Monday) plus the Monday's date, which keys the saved reflection.
 import { db, setting } from '../../db.js';
-import { nowIso } from '../../routes/helpers.js';
+import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull } from './lib.js';
 
@@ -69,11 +69,13 @@ export function weekReview({ from, to, week, today }) {
 
   // Tasks finished this week, and open ones that keep getting pushed back.
   const done = db
-    .prepare('SELECT id, title, quest_id, completed_at FROM tasks WHERE done = 1 AND completed_at >= ? AND completed_at < ? ORDER BY completed_at ASC')
-    .all(from, to);
+    .prepare(`SELECT t.id, t.title, t.quest_id, t.completed_at, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 1 AND t.completed_at >= ? AND t.completed_at < ? ORDER BY t.completed_at ASC`)
+    .all(from, to)
+    .map(withCourseTitle);
   const pushed = db
-    .prepare('SELECT id, title, quest_id, due, moved_count FROM tasks WHERE done = 0 AND moved_count >= 2 ORDER BY moved_count DESC, id ASC LIMIT 5')
-    .all();
+    .prepare(`SELECT t.id, t.title, t.quest_id, t.due, t.moved_count, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 0 AND t.moved_count >= 2 ORDER BY t.moved_count DESC, t.id ASC LIMIT 5`)
+    .all()
+    .map(withCourseTitle);
 
   // Routines: how many of the check-ins that applied (up to today) were done.
   let routines = null;
@@ -99,21 +101,32 @@ export function weekReview({ from, to, week, today }) {
       }
       due += rDue;
       checked += rDone;
-      return { id: r.id, name: r.name, due: rDue, done: rDone };
+      return { id: r.id, name: r.name, quest_id: r.quest_id ?? null, due: rDue, done: rDone };
     });
     routines = { due, done: checked, rows: rows.filter((r) => r.due > 0) };
+  }
+  // Routines assigned to a quest count toward that quest's row.
+  const routinesByQuest = new Map();
+  for (const r of routines?.rows || []) {
+    if (!r.quest_id) continue;
+    const agg = routinesByQuest.get(r.quest_id) || { due: 0, done: 0 };
+    agg.due += r.due;
+    agg.done += r.done;
+    routinesByQuest.set(r.quest_id, agg);
   }
 
   // Coming up: deadlines and exams in the week after.
   const next = db
     .prepare(
-      "SELECT id, title, due, kind, quest_id FROM tasks WHERE done = 0 AND kind IN ('deadline', 'exam') AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ? ORDER BY due ASC"
+      `SELECT t.id, t.title, t.due, t.kind, t.quest_id, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN}
+       WHERE t.done = 0 AND t.kind IN ('deadline', 'exam') AND substr(t.due, 1, 10) >= ? AND substr(t.due, 1, 10) <= ? ORDER BY t.due ASC`
     )
-    .all(addDaysIso(week, 7), addDaysIso(week, 13));
+    .all(addDaysIso(week, 7), addDaysIso(week, 13))
+    .map(withCourseTitle);
 
   return {
     week,
-    quests: questRows,
+    quests: questRows.map((q) => ({ ...q, routines: routinesByQuest.get(q.id) || null })),
     other_seconds: other,
     total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
     target_seconds: questRows.filter((q) => q.status === 'active' && q.target_seconds).reduce((n, q) => n + q.target_seconds, 0),

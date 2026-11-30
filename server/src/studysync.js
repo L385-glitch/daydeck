@@ -7,6 +7,7 @@
 import { db, setting, setSetting } from './db.js';
 import { tzInstant } from './ics.js';
 import { createEventIn, updateEventAt, deleteEventAt } from './caldav.js';
+import { courseTitle } from './routes/helpers.js';
 
 const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
 const DEFAULT_MINUTES = { exam: 120, deadline: 30, task: 60 };
@@ -39,7 +40,7 @@ const setLink = db.prepare('UPDATE tasks SET caldav_cal_id = ?, caldav_href = ? 
 function eventBody(task) {
   const course = task.course_id ? db.prepare('SELECT name FROM courses WHERE id = ?').get(task.course_id)?.name : null;
   const kind = KIND_LABEL[task.kind] || 'Task';
-  const title = course && !task.title.toLowerCase().includes(course.toLowerCase()) ? `${task.title} (${course})` : task.title;
+  const title = courseTitle(task.title, course);
   const description = [`${kind}${course ? ` for ${course}` : ''}, added in Daydeck`, task.notes].filter(Boolean).join('\n\n');
   const base = { title, description, categories: ['Study', kind] };
   const due = String(task.due);

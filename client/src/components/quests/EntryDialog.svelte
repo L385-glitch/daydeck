@@ -5,7 +5,7 @@
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { isoDate } from '../../lib/util.js';
+  import { isoDate, taskTitle } from '../../lib/util.js';
 
   // entry: an existing entry, or { started_at, ended_at } for a new one.
   let { open = $bindable(false), entry = null, tasks = [], onsaved = () => {} } = $props();
@@ -107,7 +107,7 @@
       <label class="text-xs text-zinc-500">Task
         <select class="input mt-1 w-full" value={form.task_id ?? ''} onchange={(e) => pickTask(e.currentTarget.value)}>
           <option value="">Something else…</option>
-          {#each tasks as t (t.id)}<option value={t.id}>{t.title}</option>{/each}
+          {#each tasks as t (t.id)}<option value={t.id}>{taskTitle(t)}</option>{/each}
         </select>
       </label>
       {#if !form.task_id}
