@@ -41,8 +41,10 @@
   let calendarCount = $state(null); // null = unknown (then no "add a calendar" hint)
   let courses = $state([]);
 
-  // Tasks widget: due today or overdue, plus items added from the study widget.
-  const tasks = $derived(allTasks.filter((t) => !t.done && ((!t.due || t.due <= today) || t.source === 'study')));
+  // Tasks widget: what's due in the next 7 days (overdue included) and what has
+  // no date — not everything that's open, which gets long.
+  const horizon = isoDate(addDays(new Date(), 6));
+  const tasks = $derived(allTasks.filter((t) => !t.done && (!t.due || t.due.slice(0, 10) <= horizon)));
   // Courses the study widget can tag a task with: the ones currently being taken.
   const activeCourses = $derived(courses.filter((c) => c.source !== 'roadmap' && c.status === 'active'));
   // id -> name, so the Tasks widget can label a task with its course.

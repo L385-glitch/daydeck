@@ -8,6 +8,9 @@ export const QUEST_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e
 
 export const quests = $state({ list: [], loaded: false });
 
+// Drag & drop type for a task dragged onto the Plan grid (value: its id).
+export const TASK_MIME = 'text/x-daydeck-task';
+
 /** Monday 00:00 (local) of the week containing `ref`, and the week after it. */
 export function weekRange(ref = new Date()) {
   const monday = addDays(ref, -((ref.getDay() + 6) % 7));
