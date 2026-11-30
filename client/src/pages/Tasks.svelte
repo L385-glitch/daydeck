@@ -1,6 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import EmptyState from '../components/EmptyState.svelte';
   import { todayIso, relDay } from '../lib/util.js';
 
   const today = todayIso();
@@ -109,7 +110,7 @@
   </header>
 
   <form class="card p-3 flex flex-col sm:flex-row gap-2" onsubmit={add}>
-    <input class="input flex-1" placeholder="Add a task…" bind:value={newTitle} />
+    <input id="new-task" class="input flex-1" placeholder="Add a task…" bind:value={newTitle} />
     <input class="input sm:w-40" type="date" bind:value={newDue} aria-label="Due date" />
     <select class="input sm:w-32" bind:value={newRepeat} aria-label="Repeat">
       {#each REPEATS as r (r.v)}
@@ -205,7 +206,12 @@
         {/if}
       {/each}
       {#if groups.every((g) => !g.items.length)}
-        <p class="text-zinc-600 text-sm py-10 text-center">Nothing here — add a task above.</p>
+        <EmptyState
+          icon="tasks"
+          title="No tasks yet"
+          text="To-dos, deadlines and exams. Give one a date and it shows up on Today and in the calendar — Daydeck reminds you when it's due."
+          action={{ label: 'Add a task', onclick: () => document.getElementById('new-task')?.focus() }}
+        />
       {/if}
     </div>
   {/if}

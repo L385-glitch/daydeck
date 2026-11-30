@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../components/EmptyState.svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { todayIso, WEEKDAYS_FULL } from '../lib/util.js';
@@ -143,7 +144,21 @@
           </section>
         {/if}
       {/each}
-      {#if due.length === 0}
+      {#if all.length === 0}
+        <EmptyState
+          icon="routines"
+          title="No routines yet"
+          text="Habits you tick off — every day, on certain weekdays, or a few times a week. Today's show up on the Today page, with a streak."
+          action={{
+            label: 'Add a routine',
+            onclick: () => {
+              const el = document.getElementById('new-routine');
+              el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              el?.focus({ preventScroll: true });
+            },
+          }}
+        />
+      {:else if due.length === 0}
         <p class="text-zinc-600 text-sm py-8 text-center">Nothing due today. Add a routine below or hit “Manage”.</p>
       {/if}
     </div>
@@ -157,7 +172,7 @@
       <!-- Create -->
       <form class="card mt-3 p-4 flex flex-col gap-2" onsubmit={saveNew}>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input class="input flex-1" placeholder="New routine (e.g. Stretch 10 min)" bind:value={form.name} />
+          <input id="new-routine" class="input flex-1" placeholder="New routine (e.g. Stretch 10 min)" bind:value={form.name} />
           <button class="btn btn-primary" type="submit">Add</button>
         </div>
         <div class="flex flex-wrap gap-2">

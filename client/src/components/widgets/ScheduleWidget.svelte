@@ -5,11 +5,13 @@
   // Narrow tiles scroll sideways and start at today.
   import Icon from '../../components/Icon.svelte';
   import TimeGrid from '../cal/TimeGrid.svelte';
+  import EmptyState from '../EmptyState.svelte';
   import { eventDays, fitRange } from '../../lib/calLayout.js';
   import { weekDays, isoWeek } from '../../lib/util.js';
   import { weatherFor } from '../../lib/weather.js';
 
-  let { events, weather = null } = $props();
+  // noCalendars: nothing to show yet because no calendar is set up (not just a free week).
+  let { events, weather = null, noCalendars = false } = $props();
 
   const week = weekDays(new Date()); // the page remounts when the date changes
   const days = week.map((d) => d.iso);
@@ -36,6 +38,15 @@
   {/if}
 {/snippet}
 
+{#if noCalendars && !events.length}
+  <EmptyState
+    compact
+    icon="calendar"
+    title="Your week shows up here"
+    text="Add a calendar — a feed from Google, iCloud or your university, or a CalDAV account."
+    action={{ label: 'Add a calendar', href: '#/calendar?accounts=1' }}
+  />
+{:else}
 <div class="h-full" bind:clientWidth={width}>
   <TimeGrid
     {days}
@@ -50,3 +61,4 @@
     dayExtra={weatherChip}
   />
 </div>
+{/if}

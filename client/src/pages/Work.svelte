@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../components/EmptyState.svelte';
   // Work time: start/stop, today and this week at a glance, the overtime
   // balance, a day log of the days actually worked, and the weekly history.
   // Target, month adjustments and reset live in the settings dialog.
@@ -289,6 +290,18 @@
   {:else}
     {#if error}
       <div class="card mb-4 p-3 text-sm text-rose-300">{error}</div>
+    {/if}
+
+    {#if data.days.every((d) => !d.blocks.length) && !data.open_block && (data.weekly?.weeks || []).every((w) => !w.logged_hours) && !data.weekly?.adjustments_hours}
+      <div class="card mb-4">
+        <EmptyState
+          compact
+          icon="work"
+          title="Nothing logged yet"
+          text="Press Start when you begin working and Stop when you're done. The hours count toward your weekly target and an overtime balance — set the target first."
+          action={{ label: 'Set weekly target', onclick: openSettings }}
+        />
+      </div>
     {/if}
 
     <!-- At a glance: today (with start/stop), this week, balance -->
