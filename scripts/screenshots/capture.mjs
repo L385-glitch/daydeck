@@ -214,6 +214,24 @@ if (DEVICES_MODE) {
         await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
         await page.getByRole('button', { name: 'Close menu' }).tap().catch(() => {});
       }
+      if (hash === 'quests/plan' || hash === 'quests/calendar') {
+        // The grid fits its hours to the entries; "Full day" shows all 24.
+        const hours = () => page.evaluate(() => {
+          const g = document.querySelector('[data-hours]');
+          const l = [...document.querySelectorAll('[data-hour-labels] span')].map((s) => s.textContent.trim());
+          return g ? `${g.dataset.hours} h, labels ${l[0]}…${l[l.length - 1]} (${l.length}), scroll ${g.scrollHeight}/${g.clientHeight}px` : 'no grid';
+        });
+        const fitted = await hours();
+        const toggle = page.getByRole('button', { name: 'Full day' });
+        await toggle.click().catch((e) => console.warn(e.message));
+        await sleep(400);
+        const full = await hours();
+        const pressed = await toggle.getAttribute('aria-pressed').catch(() => '?');
+        await toggle.click().catch(() => {});
+        await sleep(400);
+        const back = await hours();
+        console.log(`::notice title=${dev.id} ${hash} hours::fitted ${fitted} | Full day (pressed=${pressed}) ${full} | off again ${back}`);
+      }
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }

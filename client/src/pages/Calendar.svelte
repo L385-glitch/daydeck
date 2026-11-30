@@ -13,6 +13,7 @@
   import WeekRow from '../components/cal/WeekRow.svelte';
   import AgendaList from '../components/cal/AgendaList.svelte';
   import MiniMonth from '../components/cal/MiniMonth.svelte';
+  import FullDayToggle from '../components/cal/FullDayToggle.svelte';
   import { eventDays, fitRange } from '../lib/calLayout.js';
   import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS, phoneQuery } from '../lib/util.js';
 
@@ -273,13 +274,7 @@ String(anchorDate.getFullYear())
         {/each}
       </div>
       {#if view !== 'month'}
-        <button
-          type="button"
-          class="tap rounded-lg px-2.5 py-1 text-[13px] font-medium ring-1 transition-colors {fullDay ? 'seg-on ring-transparent' : 'text-zinc-400 ring-zinc-700 hover:text-zinc-200'}"
-          aria-pressed={fullDay}
-          title={fullDay ? 'Showing all 24 hours' : 'Showing only the hours with events'}
-          onclick={() => (fullDay = !fullDay)}
-        >Full day</button>
+        <FullDayToggle on={fullDay} onclick={() => (fullDay = !fullDay)} />
       {/if}
       <div class="flex items-center">
         <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(-1)} aria-label="Previous" title="Previous (←)"><Icon name="chevronLeft" cls="w-4 h-4" /></button>

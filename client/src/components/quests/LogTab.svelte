@@ -7,10 +7,12 @@
   import Icon from '../Icon.svelte';
   import WeekGrid from './WeekGrid.svelte';
   import EntryDialog from './EntryDialog.svelte';
+  import FullDayToggle from '../cal/FullDayToggle.svelte';
+  import { fitBlocks } from '../../lib/calLayout.js';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { addDays, isoWeek } from '../../lib/util.js';
-  import { quests, loadQuests, timer, watchTimer, entrySeconds, fmtHours, fmtClock } from '../../lib/quests.svelte.js';
+  import { addDays, isoDate, isoWeek } from '../../lib/util.js';
+  import { quests, loadQuests, timer, watchTimer, entrySeconds, fmtHours, fmtClock, questGrid, toggleQuestFullDay } from '../../lib/quests.svelte.js';
 
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
 
@@ -65,6 +67,10 @@
       resizable: !!e.ended_at,
     }))
   );
+
+  // Only the hours from the earliest to the latest entry (a running timer
+  // counts up to now), unless "Full day" is on.
+  const hourRange = $derived(questGrid.fullDay ? null : fitBlocks(items, days.map(isoDate)));
 
   const totals = $derived.by(() => {
     const from = Date.parse(range.from);
@@ -136,6 +142,7 @@
     <span class="ml-2 text-sm text-zinc-300">{weekLabel}</span>
   </div>
   <div class="flex items-center gap-2">
+    <FullDayToggle on={questGrid.fullDay} onclick={toggleQuestFullDay} fitTitle="Showing only the hours with logged time" />
     <button type="button" class="btn btn-ghost ring-1 ring-zinc-700 text-xs" onclick={() => (showList = !showList)} aria-expanded={showList}>
       <Icon name="checklist" cls="w-3.5 h-3.5" /> {showList ? 'Hide list' : 'All entries'}
     </button>
@@ -180,7 +187,7 @@
 {/if}
 
 <div class="mt-3">
-  <WeekGrid {days} {items} shade="future" now={timer.now} onSlot={newAt} onOpen={edit} onChange={moved} />
+  <WeekGrid {days} {items} range={hourRange} shade="future" now={timer.now} onSlot={newAt} onOpen={edit} onChange={moved} />
 </div>
 <p class="mt-2 text-[11px] text-zinc-600">Click a block to edit or delete it · drag to move · drag its lower edge to change the end · click an empty slot to log time</p>
 

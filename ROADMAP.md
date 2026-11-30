@@ -342,6 +342,9 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       named after the course, ends on the exam day, keeps the course (`quests.course_id`,
       `quests.exam_task_id`), the exam joins it; the course's open tasks/deadlines are offered as tasks
       to add — never as quests.
+- [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
+      the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both
+      tabs, `daydeck.quests.fullDay` in the browser).
 
 ### Later
 
