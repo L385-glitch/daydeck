@@ -1,30 +1,34 @@
 <script>
-  // Plan tab: the week as a board, one column per day plus a "No date" column.
-  // Drag a task to another day (or tap it to pick a day). Each day also shows
-  // its calendar events, so you see how full it already is.
+  // Plan tab: the next 7 days (starting today) as a time grid, like the
+  // Calendar tab. Tasks with a time are blocks (drag to move, drag the lower
+  // edge for the end); tasks with a day but no time sit in the day's top row;
+  // calendar events show for context. The list on the right has what's open
+  // for the next 7 days and everything without a date — drag from it onto a
+  // time or a day, or drop a task on "No date" to take its date away.
   import Icon from '../Icon.svelte';
-  import Modal from '../Modal.svelte';
-  import QuestSelect from './QuestSelect.svelte';
+  import WeekGrid from './WeekGrid.svelte';
+  import PlanTaskDialog from './PlanTaskDialog.svelte';
   import { api } from '../../lib/api.js';
+  import { fillHeight } from '../../lib/fillHeight.js';
   import { eventDays } from '../../lib/calLayout.js';
-  import { addDays, isoDate, isoWeek, todayIso, fmtTime } from '../../lib/util.js';
-  import { quests, loadQuests, questById, startTimer } from '../../lib/quests.svelte.js';
+  import { addDays, isoDate, todayIso, relDay } from '../../lib/util.js';
+  import { loadQuests, questById, timer, watchTimer, TASK_MIME } from '../../lib/quests.svelte.js';
 
   const REPEAT_KEY = 'daydeck-plan-repeating';
-  const today = todayIso();
-  const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  const DEFAULT_COLOR = '#6366f1';
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-  let monday = $state(startOfWeek(new Date()));
+  let first = $state(midnight(new Date())); // the plan always starts today (arrows move it 7 days)
   let tasks = $state([]);
   let events = $state([]);
   let showRepeating = $state(localStorage.getItem(REPEAT_KEY) !== '0');
-  let dragId = $state(null);
-  let drop = $state(null); // { col, index }
-  let adding = $state(null); // column key with the inline add field open
+  let dialogOpen = $state(false);
+  let dialogTask = $state(null);
   let addTitle = $state('');
-  let menu = $state(null); // task being edited in the tap menu
-  let menuDraft = $state({ day: '', quest_id: null });
+  let overList = $state(false);
+  let alertMsg = $state('');
 
+  $effect(() => watchTimer());
   $effect(() => {
     try {
       localStorage.setItem(REPEAT_KEY, showRepeating ? '1' : '0');
@@ -33,261 +37,256 @@
     }
   });
 
-  const days = $derived(Array.from({ length: 7 }, (_, i) => isoDate(addDays(monday, i))));
+  const today = todayIso();
+  const horizon = isoDate(addDays(new Date(), 6)); // the list shows up to here
+  const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(first, i)));
+  const isos = $derived(days.map(isoDate));
+  const isCurrent = $derived(isos[0] === today);
 
   async function load() {
-    const from = days[0];
-    const to = days[6];
     try {
-      const [t, ev] = await Promise.all([api.get('/api/tasks?all=1'), api.get(`/api/events?from=${from}&to=${to}`), loadQuests()]);
+      const [t, ev] = await Promise.all([api.get('/api/tasks?all=1'), api.get(`/api/events?from=${isos[0]}&to=${isos[6]}`), loadQuests()]);
       tasks = t;
-      events = ev.filter((e) => !String(e.id).startsWith('task-')); // tasks are on the board already
+      events = ev.filter((e) => !String(e.id).startsWith('task-')); // tasks are drawn as tasks
     } catch {
       /* offline */
     }
   }
   $effect(() => {
-    days;
+    isos;
     load();
   });
 
   const dayOf = (t) => (t.due ? t.due.slice(0, 10) : null);
-  const order = (a, b) =>
-    (a.sort_order || 1e6) - (b.sort_order || 1e6) || (a.due || '').localeCompare(b.due || '') || b.priority - a.priority || a.id - b.id;
-  const columnTasks = (key) =>
-    tasks
-      .filter((t) => (showRepeating || !t.repeat) && (key === 'none' ? !t.due && !t.done : dayOf(t) === key))
-      .sort((a, b) => a.done - b.done || order(a, b));
-  const dayEvents = (iso) =>
-    events
-      .filter((e) => {
-        const { first, last } = eventDays(e);
-        return first <= iso && iso <= last;
-      })
-      .sort((a, b) => (b.all_day ? 1 : 0) - (a.all_day ? 1 : 0) || String(a.start).localeCompare(String(b.start)));
+  const timed = (t) => !!t.due && t.due.length > 10;
+  const colorOf = (t) => questById(t.quest_id)?.color || DEFAULT_COLOR;
+  const shown = (t) => showRepeating || !t.repeat;
+  const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const taskStart = (t) => new Date(t.due).getTime(); // 'YYYY-MM-DDTHH:MM' is local time
+  function taskEnd(t) {
+    const s = taskStart(t);
+    const e = t.due_end ? new Date(`${dayOf(t)}T${t.due_end}`).getTime() : 0;
+    return e > s ? e : s + 30 * 60000;
+  }
 
-  const columns = $derived([
-    ...days.map((iso, i) => ({ key: iso, date: addDays(monday, i) })),
-    { key: 'none', date: null },
+  // Blocks: the timed tasks of these days, and the calendar's timed events (for context).
+  const items = $derived([
+    ...events
+      .filter((e) => !e.all_day)
+      .map((e) => ({
+        key: `ev-${e.id}`,
+        ref: { kind: 'event', ev: e },
+        start: Date.parse(e.start),
+        end: Date.parse(e.end || e.start),
+        color: e.calendar_color || '#71717a',
+        title: e.title,
+        dim: true,
+      })),
+    ...tasks
+      .filter((t) => timed(t) && shown(t) && isos.includes(dayOf(t)))
+      .map((t) => ({
+        key: `t-${t.id}`,
+        ref: { kind: 'task', t },
+        start: taskStart(t),
+        end: taskEnd(t),
+        color: colorOf(t),
+        title: t.title,
+        done: !!t.done,
+        movable: !t.done,
+        resizable: !t.done,
+      })),
   ]);
 
-  const weekLabel = $derived.by(() => {
-    const end = addDays(monday, 6);
-    const f = (d, o) => d.toLocaleDateString(undefined, o);
-    const sameMonth = end.getMonth() === monday.getMonth();
-    return `Week ${isoWeek(monday)} · ${f(monday, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' })} – ${f(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-  });
-
-  // ---------- drag & drop (pointer devices) ----------
-  function dragStart(e, t) {
-    dragId = t.id;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(t.id));
-  }
-  function dragOver(e, col) {
-    if (dragId === null) return;
-    const t = tasks.find((x) => x.id === dragId);
-    if (col === 'none' && t?.repeat) return; // repeating tasks need a date
-    e.preventDefault();
-    const cards = [...e.currentTarget.querySelectorAll('[data-task]')].filter((el) => Number(el.dataset.task) !== dragId);
-    let index = cards.length;
-    for (const [i, el] of cards.entries()) {
-      const r = el.getBoundingClientRect();
-      if (e.clientY < r.top + r.height / 2) {
-        index = i;
-        break;
+  // The top row: tasks with a day but no time, and all-day events.
+  const allDay = $derived.by(() => {
+    const out = Object.fromEntries(isos.map((i) => [i, []]));
+    for (const e of events.filter((x) => x.all_day)) {
+      const { first: a, last: b } = eventDays(e);
+      for (const i of isos) {
+        if (a <= i && i <= b) out[i].push({ key: `ev-${e.id}`, ref: { kind: 'event', ev: e }, title: e.title, color: e.calendar_color || '#71717a', fixed: true });
       }
     }
-    drop = { col, index };
-  }
-  async function dropOn(e, col) {
-    e.preventDefault();
-    const id = dragId;
-    const at = drop?.col === col ? drop.index : 0;
-    dragId = null;
-    drop = null;
-    if (id === null) return;
-    const ids = columnTasks(col).filter((t) => !t.done && t.id !== id).map((t) => t.id);
-    ids.splice(at, 0, id);
-    await saveColumn(col, ids);
-  }
-  function dragEnd() {
-    dragId = null;
-    drop = null;
-  }
-
-  async function saveColumn(col, ids) {
-    // Show it right away, then save.
-    const day = col === 'none' ? null : col;
-    tasks = tasks.map((t) => {
-      const i = ids.indexOf(t.id);
-      if (i < 0) return t;
-      return { ...t, due: day === null ? null : day + (t.due && t.due.length > 10 ? t.due.slice(10) : ''), sort_order: i + 1 };
-    });
-    await api.put('/api/quests/plan/order', { day, ids });
-    load();
-  }
-
-  // ---------- tap menu (and keyboard / touch) ----------
-  function openMenu(t) {
-    menu = t;
-    menuDraft = { day: dayOf(t) || '', quest_id: t.quest_id ?? null };
-  }
-  async function saveMenu() {
-    const t = menu;
-    const body = { quest_id: menuDraft.quest_id };
-    const newDay = menuDraft.day || null;
-    if (newDay !== dayOf(t)) {
-      if (!newDay && t.repeat) body.due = t.due;
-      else body.due = newDay ? newDay + (t.due && t.due.length > 10 ? t.due.slice(10) : '') : null;
+    for (const t of tasks) {
+      const d = dayOf(t);
+      if (!d || timed(t) || !out[d] || !shown(t)) continue;
+      out[d].push({ key: `t-${t.id}`, ref: { kind: 'task', t, id: t.id }, title: t.title, color: colorOf(t), done: !!t.done });
     }
-    menu = null;
-    await api.patch(`/api/tasks/${t.id}`, body);
-    load();
+    for (const i of isos) out[i].sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0) || (x.fixed ? 0 : 1) - (y.fixed ? 0 : 1));
+    return out;
+  });
+
+  // The list on the right: overdue, the next 7 days, no date.
+  const listGroups = $derived.by(() => {
+    const open = tasks.filter((t) => !t.done && shown(t));
+    const byDue = (a, b) => (a.due || '').localeCompare(b.due || '') || b.priority - a.priority;
+    return [
+      { key: 'overdue', label: 'Overdue', items: open.filter((t) => dayOf(t) && dayOf(t) < today).sort(byDue) },
+      { key: 'week', label: 'Next 7 days', items: open.filter((t) => dayOf(t) && dayOf(t) >= today && dayOf(t) <= horizon).sort(byDue) },
+      { key: 'none', label: 'No date', items: open.filter((t) => !t.due).sort((a, b) => b.priority - a.priority || b.id - a.id) },
+    ];
+  });
+
+  // ---------- changes ----------
+  function flash(msg) {
+    alertMsg = msg;
+    setTimeout(() => (alertMsg = ''), 4000);
   }
-  async function toggleDone(t) {
-    menu = null;
-    await api.patch(`/api/tasks/${t.id}`, { done: !t.done });
+  async function patch(t, body) {
+    tasks = tasks.map((x) => (x.id === t.id ? { ...x, ...body } : x)); // show it right away
+    try {
+      await api.patch(`/api/tasks/${t.id}`, body);
+    } catch (e) {
+      flash(e.message);
+    }
     load();
-  }
-  async function timeIt(t) {
-    menu = null;
-    await startTimer({ task_id: t.id });
-    window.location.hash = '#/quests/home';
   }
 
-  async function add(e, col) {
+  // A block was moved or its end dragged.
+  function onChange(ref, { start, end }) {
+    if (ref.kind !== 'task') return;
+    const t = ref.t;
+    const s = new Date(start);
+    const e = new Date(end);
+    const resized = start === taskStart(t);
+    let dueEnd = null;
+    if (t.due_end || resized) dueEnd = isoDate(e) === isoDate(s) ? hm(e) : '23:59';
+    patch(t, { due: `${isoDate(s)}T${hm(s)}`, due_end: dueEnd });
+  }
+
+  // A task from the list (or the top row) was dropped on a time or a day.
+  function onDropTask({ iso, minutes, id }) {
+    const t = tasks.find((x) => x.id === id);
+    if (!t) return;
+    if (minutes === null) return patch(t, { due: iso, due_end: null });
+    const s = new Date(`${iso}T00:00`);
+    s.setMinutes(minutes);
+    const dur = timed(t) && t.due_end ? taskEnd(t) - taskStart(t) : 0; // keep its length
+    const e = new Date(s.getTime() + dur);
+    patch(t, { due: `${iso}T${hm(s)}`, due_end: dur && isoDate(e) === iso ? hm(e) : null });
+  }
+
+  const isTaskDrag = (e) => [...(e.dataTransfer?.types || [])].includes(TASK_MIME);
+  function dropOnList(e) {
+    if (!isTaskDrag(e)) return;
+    e.preventDefault();
+    overList = false;
+    const t = tasks.find((x) => x.id === Number(e.dataTransfer.getData(TASK_MIME)));
+    if (!t || !t.due) return;
+    if (t.repeat) return flash('A repeating task needs a day.');
+    patch(t, { due: null, due_end: null });
+  }
+  function dragOverList(e) {
+    if (!isTaskDrag(e)) return;
+    e.preventDefault();
+    overList = true;
+  }
+  function listDragStart(e, t) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(TASK_MIME, String(t.id));
+    e.dataTransfer.setData('text/plain', t.title);
+  }
+
+  // ---------- dialogs ----------
+  function onOpen(ref) {
+    if (ref.kind === 'event') {
+      window.location.hash = `#/calendar?date=${eventDays(ref.ev).first}&view=day`;
+      return;
+    }
+    openTask(ref.t);
+  }
+  function openTask(t) {
+    dialogTask = t;
+    dialogOpen = true;
+  }
+  function onSlot(day, minutes) {
+    const s = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);
+    const e = new Date(s.getTime() + 60 * 60000);
+    openTask({ due: `${isoDate(s)}T${hm(s)}`, due_end: isoDate(e) === isoDate(s) ? hm(e) : null });
+  }
+
+  async function add(e) {
     e.preventDefault();
     const title = addTitle.trim();
     if (!title) return;
     addTitle = '';
-    await api.post('/api/tasks', { title, due: col === 'none' ? null : col });
+    await api.post('/api/tasks', { title });
     load();
   }
+
+  const fmtDay = (d) => d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2">
   <div class="flex items-center gap-1">
-    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Previous week" onclick={() => (monday = addDays(monday, -7))}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
-    <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-1 ring-zinc-800" onclick={() => (monday = startOfWeek(new Date()))}>This week</button>
-    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Next week" onclick={() => (monday = addDays(monday, 7))}><Icon name="chevronRight" cls="w-4 h-4" /></button>
-    <span class="ml-2 text-sm text-zinc-300">{weekLabel}</span>
+    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Previous 7 days" onclick={() => (first = addDays(first, -7))}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
+    <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-1 ring-zinc-800 disabled:opacity-40" disabled={isCurrent} onclick={() => (first = midnight(new Date()))}>Today</button>
+    <button type="button" class="btn btn-ghost !p-1.5" aria-label="Next 7 days" onclick={() => (first = addDays(first, 7))}><Icon name="chevronRight" cls="w-4 h-4" /></button>
+    <span class="ml-2 text-sm text-zinc-300">{isCurrent ? 'Next 7 days · ' : ''}{fmtDay(days[0])} – {fmtDay(days[6])}</span>
   </div>
   <label class="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
     <input type="checkbox" class="accent-indigo-500" bind:checked={showRepeating} /> Repeating tasks
   </label>
 </div>
+{#if alertMsg}<p class="mt-2 text-sm text-rose-400" role="alert">{alertMsg}</p>{/if}
 
-<div class="mt-4 flex gap-2 overflow-x-auto pb-3">
-  {#each columns as col (col.key)}
-    {@const list = columnTasks(col.key)}
-    {@const isToday = col.key === today}
-    {@const past = col.key !== 'none' && col.key < today}
-    <section
-      class="flex w-56 shrink-0 flex-col rounded-2xl p-2 ring-1 lg:w-auto lg:min-w-0 lg:flex-1 {col.key === 'none'
-        ? 'bg-zinc-900/40 ring-zinc-800/60'
-        : isToday
-          ? 'bg-indigo-500/[0.06] ring-indigo-500/30'
-          : 'bg-zinc-900/60 ring-zinc-800/70'} {drop?.col === col.key ? '!ring-indigo-400/70' : ''}"
-      aria-label={col.key === 'none' ? 'No date' : col.date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-      ondragover={(e) => dragOver(e, col.key)}
-      ondragleave={(e) => !e.currentTarget.contains(e.relatedTarget) && drop?.col === col.key && (drop = null)}
-      ondrop={(e) => dropOn(e, col.key)}
-    >
-      <header class="mb-2 flex items-baseline justify-between px-1">
-        {#if col.key === 'none'}
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">No date</h2>
-        {:else}
-          <h2 class="text-xs font-semibold uppercase tracking-wider {isToday ? 'text-indigo-300' : past ? 'text-zinc-600' : 'text-zinc-400'}">
-            {col.date.toLocaleDateString(undefined, { weekday: 'short' })}
-            <span class="ml-1 text-sm font-semibold normal-case tracking-normal {isToday ? 'text-indigo-200' : 'text-zinc-300'}">{col.date.getDate()}</span>
-          </h2>
-        {/if}
-        <span class="text-[11px] tabular-nums text-zinc-600">{list.filter((t) => !t.done).length || ''}</span>
-      </header>
+<div class="mt-3 flex flex-col gap-3 lg:flex-row">
+  <div class="min-w-0 flex-1">
+    <WeekGrid {days} {items} {allDay} shade="past" now={timer.now} {onSlot} {onOpen} {onChange} {onDropTask} />
+  </div>
 
-      {#if col.key !== 'none'}
-        {@const evs = dayEvents(col.key)}
-        {#if evs.length}
-          <ul class="mb-2 flex flex-col gap-0.5 px-1" aria-label="Events">
-            {#each evs.slice(0, 4) as ev (ev.id)}
-              <li class="flex items-center gap-1.5 truncate text-[11px] text-zinc-500" title={ev.title}>
-                <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {ev.calendar_color || '#71717a'}"></span>
-                {#if !ev.all_day}<span class="tabular-nums text-zinc-600">{fmtTime(ev.start)}</span>{/if}
-                <span class="truncate">{ev.title}</span>
+  <!-- what's open in the next 7 days, and what has no date yet -->
+  <aside
+    class="card flex w-full shrink-0 flex-col overflow-hidden lg:w-64"
+    use:fillHeight={{ min: 260 }}
+    aria-label="Tasks to plan"
+  >
+    <form class="border-b border-zinc-800/70 p-2" onsubmit={add}>
+      <input class="input w-full !py-1.5 text-[13px]" placeholder="Add a task (no date)…" bind:value={addTitle} />
+    </form>
+    <div class="min-h-0 flex-1 overflow-y-auto p-2">
+      {#each listGroups as g (g.key)}
+        {#if g.items.length || g.key === 'none'}
+          <!-- Only "No date" takes drops: dropping a task there takes its date away. -->
+          <div
+            role="group"
+            class="mt-3 rounded-lg first:mt-0 {g.key === 'none' && overList ? 'bg-indigo-500/10 ring-1 ring-indigo-400/50' : ''}"
+            ondragover={(e) => g.key === 'none' && dragOverList(e)}
+            ondragleave={(e) => g.key === 'none' && !e.currentTarget.contains(e.relatedTarget) && (overList = false)}
+            ondrop={(e) => g.key === 'none' && dropOnList(e)}
+          >
+          <h3 class="mb-1 px-1 pt-1 text-[10.5px] font-semibold uppercase tracking-wider {g.key === 'overdue' ? 'text-rose-400' : 'text-zinc-500'}">{g.label} · {g.items.length}</h3>
+          <ul class="flex flex-col gap-1">
+            {#each g.items as t (t.id)}
+              {@const q = questById(t.quest_id)}
+              <li>
+                <button
+                  type="button"
+                  draggable="true"
+                  ondragstart={(e) => listDragStart(e, t)}
+                  onclick={() => openTask(t)}
+                  class="relative block w-full cursor-grab overflow-hidden rounded-lg bg-zinc-800/60 py-1.5 pl-3 pr-2 text-left ring-1 ring-zinc-700/50 hover:bg-zinc-800 active:cursor-grabbing"
+                >
+                  <span class="absolute inset-y-0 left-0 w-1" style="background: {q?.color || 'transparent'}"></span>
+                  <span class="line-clamp-2 text-[12.5px] leading-snug text-zinc-200">{t.title}</span>
+                  <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-zinc-500">
+                    {#if t.due}<span class={dayOf(t) < today ? 'text-rose-300' : ''}>{relDay(dayOf(t))}{timed(t) ? ` · ${t.due.slice(11, 16)}` : ''}</span>{/if}
+                    {#if t.kind === 'exam'}<span class="text-rose-300">Exam</span>{:else if t.kind === 'deadline'}<span class="text-amber-300">Deadline</span>{/if}
+                    {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
+                    {#if q}<span class="truncate">{q.icon ? `${q.icon} ` : ''}{q.title}</span>{/if}
+                  </span>
+                </button>
               </li>
             {/each}
-            {#if evs.length > 4}<li class="text-[11px] text-zinc-600">+{evs.length - 4} more</li>{/if}
           </ul>
-        {/if}
-      {/if}
-
-      <ul class="flex min-h-10 flex-1 flex-col gap-1">
-        {#each list as t, i (t.id)}
-          {@const q = questById(t.quest_id)}
-          {#if drop?.col === col.key && drop.index === list.filter((x) => !x.done && x.id !== dragId).indexOf(t) && !t.done}
-            <li class="h-0.5 rounded-full bg-indigo-400" aria-hidden="true"></li>
+          {#if g.key === 'none' && !g.items.length}
+            <p class="rounded-lg border border-dashed border-zinc-800 px-2 py-3 text-center text-[11px] text-zinc-600">Drop a task here to take its date away</p>
           {/if}
-          <li
-            data-task={t.done ? undefined : t.id}
-            draggable={!t.done}
-            ondragstart={(e) => dragStart(e, t)}
-            ondragend={dragEnd}
-            class="group relative overflow-hidden rounded-lg bg-zinc-800/60 ring-1 ring-zinc-700/50 {t.done ? 'opacity-50' : 'cursor-grab active:cursor-grabbing'} {dragId === t.id ? 'opacity-40' : ''}"
-          >
-            {#if q}<span class="absolute inset-y-0 left-0 w-1" style="background: {q.color}"></span>{/if}
-            <button type="button" class="block w-full px-2.5 py-1.5 text-left" onclick={() => openMenu(t)}>
-              <span class="line-clamp-2 text-[13px] leading-5 {t.done ? 'text-zinc-500 line-through' : 'text-zinc-200'}">{t.title}</span>
-              <span class="mt-0.5 flex flex-wrap items-center gap-1 text-[10.5px] text-zinc-500">
-                {#if t.due && t.due.length > 10}<span class="tabular-nums">{t.due.slice(11, 16)}</span>{/if}
-                {#if t.kind === 'exam'}<span class="text-rose-300">Exam</span>{:else if t.kind === 'deadline'}<span class="text-amber-300">Deadline</span>{/if}
-                {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
-                {#if q}<span class="truncate">{q.icon ? `${q.icon} ` : ''}{q.title}</span>{/if}
-              </span>
-            </button>
-          </li>
-        {/each}
-        {#if drop?.col === col.key && drop.index >= list.filter((x) => !x.done && x.id !== dragId).length}
-          <li class="h-0.5 rounded-full bg-indigo-400" aria-hidden="true"></li>
+          </div>
         {/if}
-      </ul>
-
-      {#if adding === col.key}
-        <form class="mt-1" onsubmit={(e) => add(e, col.key)}>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="input w-full !px-2 !py-1.5 text-[13px]" placeholder="New task…" bind:value={addTitle} autofocus onblur={() => !addTitle && (adding = null)} onkeydown={(e) => e.key === 'Escape' && (adding = null)} />
-        </form>
-      {:else}
-        <button type="button" class="mt-1 flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] text-zinc-500 opacity-70 hover:bg-zinc-800/60 hover:text-zinc-300 hover:opacity-100" onclick={() => ((adding = col.key), (addTitle = ''))}>
-          <Icon name="plus" cls="w-3.5 h-3.5" /> Add
-        </button>
-      {/if}
-    </section>
-  {/each}
-</div>
-<p class="mt-1 text-[11px] text-zinc-600">Drag a task to another day, or tap it to pick a day and quest.</p>
-
-<Modal open={!!menu} title={menu?.title || ''} size="sm" onclose={() => (menu = null)}>
-  {#if menu}
-    <div class="flex flex-col gap-3">
-      <label class="text-xs text-zinc-500">Day
-        <input class="input mt-1 w-full" type="date" bind:value={menuDraft.day} />
-      </label>
-      {#if menu.repeat && !menuDraft.day}<p class="text-xs text-amber-300">A repeating task needs a day.</p>{/if}
-      {#if quests.list.length}
-        <label class="text-xs text-zinc-500">Quest
-          <QuestSelect bind:value={menuDraft.quest_id} cls="mt-1 w-full" />
-        </label>
-      {/if}
+      {/each}
     </div>
-  {/if}
-  {#snippet footer()}
-    {#if menu}
-      {#if !menu.done}
-        <button type="button" class="btn btn-ghost mr-auto text-sm" onclick={() => timeIt(menu)}><Icon name="play" cls="w-3.5 h-3.5" /> Start timer</button>
-      {/if}
-      <button type="button" class="btn btn-ghost text-sm" onclick={() => toggleDone(menu)}>{menu.done ? 'Not done' : 'Done'}</button>
-      <button type="button" class="btn btn-primary text-sm" onclick={saveMenu} disabled={menu.repeat && !menuDraft.day}>Save</button>
-    {/if}
-  {/snippet}
-</Modal>
+  </aside>
+</div>
+<p class="mt-2 text-[11px] text-zinc-600">Drag tasks from the list onto a time or a day · drag blocks to move them · click an empty slot to add a task · tap anything to edit it</p>
+
+<PlanTaskDialog bind:open={dialogOpen} task={dialogTask} onsaved={load} />

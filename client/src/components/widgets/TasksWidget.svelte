@@ -1,6 +1,10 @@
 <script>
   import Icon from '../../components/Icon.svelte';
   import { relDay } from '../../lib/util.js';
+  import { isEnabled } from '../../modules/state.svelte.js';
+
+  // With the Quests section on, each task can go straight into Focus.
+  const focusOn = isEnabled('quests');
 
   let { tasks, today, courseName = {}, onAdd, onComplete } = $props();
   let newTask = $state('');
@@ -57,6 +61,14 @@
             </span>
           {/if}
         </div>
+        {#if focusOn}
+          <a
+            href="#/quests/focus?task={t.id}"
+            class="-mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300"
+            aria-label="Focus on “{t.title}”"
+            title="Focus on this task"
+          ><Icon name="target" cls="w-4 h-4" /></a>
+        {/if}
       </div>
     {/each}
   </div>
