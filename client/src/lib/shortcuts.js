@@ -56,4 +56,5 @@ export const PAGE_SHORTCUTS = {
   tasks: [{ keys: ['N'], text: 'Add a task' }],
   routines: [{ keys: ['N'], text: 'Add a routine' }],
   study: [{ keys: ['N'], text: 'Add a course' }],
+  quests: [{ keys: ['N'], text: 'New item on this tab (quest, task)' }],
 };

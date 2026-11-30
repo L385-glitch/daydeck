@@ -22,10 +22,15 @@ function apply(s) {
   moduleState.setupDone = !!s.setup_done;
 }
 
-/** Is the module switched on? Unknown ids and "no answer yet" count as on. */
+// Modules only the user switches on (server: `optIn`). Without an answer that
+// lists them — first start, or a cached answer from before they existed — they
+// count as off, so an update never flashes a new tab.
+const OPT_IN = new Set(['quests']);
+
+/** Is the module switched on? Unknown ids and "no answer yet" count as on (opt-in modules: off). */
 export function isEnabled(id) {
   const m = moduleState.list?.find((x) => x.id === id);
-  return m ? m.enabled : true;
+  return m ? m.enabled : !OPT_IN.has(id);
 }
 
 export async function loadModules() {

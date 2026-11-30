@@ -1,5 +1,6 @@
 import { db } from '../../db.js';
 import { applyUpdate, nowIso } from '../../routes/helpers.js';
+import { questIdOrNull } from '../quests/lib.js';
 import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../../studysync.js';
 
 const castTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
@@ -20,6 +21,10 @@ const PATCH_SCHEMA = [
   { col: 'kind', cast: castKind },
   { col: 'course_id', cast: (v) => (v ? Number(v) : null) },
   { col: 'due_end', cast: castTime },
+  // Quests section (Phase 4): which quest the task belongs to, and its manual
+  // order within a day on the Plan board.
+  { col: 'quest_id', cast: questIdOrNull },
+  { col: 'sort_order', cast: (v) => (Number.isInteger(Number(v)) ? Number(v) : 0) },
 ];
 
 function sanitize(body) {
@@ -34,6 +39,7 @@ function sanitize(body) {
     source: String(body?.source ?? '').trim().slice(0, 20),
     course_id: body?.course_id ? Number(body.course_id) : null,
     due_end: castTime(body?.due_end),
+    quest_id: questIdOrNull(body?.quest_id),
   };
 }
 
@@ -83,8 +89,8 @@ export default async function (app) {
     const t = sanitize(req.body);
     if (!t.title) return reply.code(400).send({ error: 'title is required' });
     const r = db
-      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source, course_id, due_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source, t.course_id, t.due_end);
+      .prepare('INSERT INTO tasks (title, notes, due, priority, repeat, kind, source, course_id, due_end, quest_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(t.title, t.notes, t.due, t.priority, t.repeat, t.kind, t.source, t.course_id, t.due_end, t.quest_id);
     const calendar_error = t.source === 'study' ? await syncStudyTask(Number(r.lastInsertRowid)) : null;
     return { ...db.prepare('SELECT * FROM tasks WHERE id = ?').get(r.lastInsertRowid), calendar_error };
   });

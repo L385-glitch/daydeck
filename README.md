@@ -22,12 +22,14 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
 | **Health** | Nutrition overview — live protein & energy from KalTrack (more to come) |
+| **Quests** | Goals that group your tasks: progress, hours per week against a target, ending a quest (more tabs coming in Phase 4) |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
-**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Health** and **Notes** are
+**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Health**, **Notes** and **Quests** are
 optional: a new install asks on first launch which ones you want, and you can switch them any time in
 **Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
-stays in the database and is back when you switch it on again. Existing installs keep every section on.
+stays in the database and is back when you switch it on again. Existing installs keep every section on, except
+Quests, which is only ever switched on by you.
 
 ## Architecture
 
@@ -80,6 +82,18 @@ npm run dev:client   # Vite dev server on http://localhost:5173 (proxies /api)
 ```
 
 Open http://localhost:5173.
+
+**Trying Quests with mock data** (never touches your real data): fill a separate test database, then run the
+server on it.
+
+```bash
+DATA_DIR=/tmp/daydeck-test npm run seed:quests --workspace server
+DATA_DIR=/tmp/daydeck-test npm run dev:server
+```
+
+The seed refuses to run without `DATA_DIR`, on the default data folder, or on a database that already has tasks.
+With Docker, start a container on a new, empty volume and run `docker exec <container> node server/scripts/seed-quests.mjs`
+(the real NAS database has tasks, so the seed refuses to run there).
 
 ## Desktop app (macOS / Windows)
 
