@@ -20,9 +20,10 @@
 
   let counts = $state({ tasks: 0, routines: 0 });
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
-  // Desktop sidebar: with a mouse/trackpad it is a strip of icons that opens
-  // over the page while the cursor (or keyboard focus) is on it. Touch-only
-  // screens (tablets in the md layout) can't hover, so they keep the full one.
+  // Sidebar (md+): a strip of icons that opens over the page. With a
+  // mouse/trackpad it opens while the cursor (or keyboard focus) is on it;
+  // touch screens (iPads) can't hover, so a menu button at the top opens it
+  // and tapping outside or picking a page closes it. Icons navigate directly.
   const hoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
   let canHover = $state(hoverQuery.matches);
   $effect(() => {
@@ -61,7 +62,7 @@
       sideOpen = false;
     }
   });
-  const sideExpanded = $derived(!canHover || sideOpen);
+  const sideExpanded = $derived(sideOpen);
   let drawerOpen = $state(false);
   let navOrder = $state(loadNavOrder());
   // Tabs of switched-off modules are hidden but keep their place in navOrder.
@@ -228,7 +229,7 @@
   {#if canHover}
     <!-- The strip keeps its 4rem in the layout; the panel widens over the page. -->
     <aside
-      class="hidden md:block w-16 shrink-0 sticky top-0 h-screen z-40"
+      class="hidden md:block w-16 shrink-0 sticky top-0 h-dvh z-40"
       aria-label="Sections"
       onmouseenter={openSide}
       onmouseleave={closeSide}
@@ -247,10 +248,31 @@
       </div>
     </aside>
   {:else}
-    <aside
-      class="hidden md:flex w-56 p-4 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 sticky top-0 h-screen"
-    >
-      <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} />
+    <!-- Touch (iPad): the same strip; the menu button opens it over the page. -->
+    {#if sideOpen}
+      <div class="fixed inset-0 z-30 hidden bg-black/40 md:block" role="presentation" onclick={() => (sideOpen = false)}></div>
+    {/if}
+    <aside class="hidden md:block w-16 shrink-0 sticky top-0 h-dvh z-40" aria-label="Sections">
+      <div
+        class="absolute inset-y-0 left-0 flex flex-col overflow-hidden whitespace-nowrap border-r border-zinc-800/60 bg-zinc-950 px-2 pb-4 transition-[width,box-shadow] duration-200 ease-out {sideOpen
+          ? 'w-56 shadow-2xl shadow-black/60'
+          : 'w-16'}"
+        style="padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem)"
+        role="presentation"
+        onkeydown={(e) => e.key === 'Escape' && (sideOpen = false)}
+      >
+        <button
+          type="button"
+          class="tap mb-3 flex items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+          aria-label={sideOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={sideOpen}
+          onclick={() => (sideOpen = !sideOpen)}
+        >
+          <Icon name={sideOpen ? 'panelLeft' : 'menu'} cls="w-[18px] h-[18px] shrink-0" />
+          <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">Close</span>
+        </button>
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} />
+      </div>
     </aside>
   {/if}
 
@@ -279,7 +301,7 @@
     <main
       class="flex-1 w-full min-w-0 {navMode === 'sidebar'
         ? 'px-3 pb-6 pt-3 sm:px-4 md:px-5 md:py-5'
-        : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'}"
+        : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'} md:pt-[calc(env(safe-area-inset-top,0px)_+_1.25rem)] md:pb-[calc(env(safe-area-inset-bottom,0px)_+_1.25rem)]"
     >
       {#key `${page}:${syncSeq}:${day}`}
         <PageComponent />

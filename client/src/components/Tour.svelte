@@ -8,10 +8,11 @@
   //   3. Done                    — where to find this again
   import Icon from './Icon.svelte';
   import { endTour } from '../lib/tour.svelte.js';
+  import { PHONE_MAX } from '../lib/util.js';
 
   let { page = '' } = $props();
 
-  const phone = typeof window !== 'undefined' && window.innerWidth < 768;
+  const phone = typeof window !== 'undefined' && window.innerWidth <= PHONE_MAX;
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const STEPS = [

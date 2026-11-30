@@ -1,4 +1,5 @@
 <script>
+  import { phoneQuery } from '../lib/util.js';
   import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
@@ -20,7 +21,7 @@
   let selId = $state(null);
   let status = $state(''); // '', 'saving', 'error'
 
-  const mobileQuery = window.matchMedia('(max-width: 767px)');
+  const mobileQuery = phoneQuery();
   let isMobile = $state(mobileQuery.matches);
   mobileQuery.addEventListener('change', (e) => (isMobile = e.matches));
   let mobileEditing = $state(false);

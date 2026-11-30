@@ -14,7 +14,7 @@
   import AgendaList from '../components/cal/AgendaList.svelte';
   import MiniMonth from '../components/cal/MiniMonth.svelte';
   import { eventDays, fitRange } from '../lib/calLayout.js';
-  import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS } from '../lib/util.js';
+  import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS, phoneQuery } from '../lib/util.js';
 
   const VIEWS = [
     { id: 'day', label: 'Day', key: 'd' },
@@ -64,7 +64,7 @@
   // #/calendar?accounts=1 opens the account dialog (first-launch "Add your calendar").
   let davOpen = $state(params.get('accounts') === '1');
 
-  const mobileQuery = window.matchMedia('(max-width: 767px)');
+  const mobileQuery = phoneQuery();
   let isMobile = $state(mobileQuery.matches);
   mobileQuery.addEventListener('change', (e) => (isMobile = e.matches));
 
