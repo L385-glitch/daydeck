@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 
 const OUT = path.resolve(process.argv[2] || 'docs/screenshots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -188,6 +188,21 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'settings' && dev.id !== 'laptop') {
+        // Settings → Quick tour must show the tour card on screen.
+        await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => console.warn(e.message));
+        await sleep(800);
+        const card = await page.evaluate(() => {
+          const el = document.querySelector('[role=dialog][aria-label="Quick tour"]');
+          if (!el) return 'missing';
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return `top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} h=${Math.round(r.height)} vh=${innerHeight} css-bottom=${cs.bottom} hash=${location.hash}`;
+        });
+        console.log(`::notice title=tour ${dev.id}::${card}`);
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__tour.png`) });
+        await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
+      }
       if (dev.id === 'ipad-portrait' && hash === 'today') {
         const railW = () => page.evaluate(() => Math.round(document.querySelector('aside[aria-label=Sections] > div')?.getBoundingClientRect().width || 0));
         const closedW = await railW();
@@ -205,6 +220,59 @@ if (DEVICES_MODE) {
     await ctx.close();
   }
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  // Settings → Quick tour on an iPhone with animations on, in Chromium and
+  // (when installed) WebKit — the engine of Safari on iOS.
+  const engines = [['chromium', browser]];
+  const tourLines = []; // one annotation: a step shows at most 10
+  try {
+    engines.push(['webkit', await webkit.launch()]);
+  } catch (e) {
+    console.log(`::notice title=tour webkit::not installed (${e.message.split('\n')[0]})`);
+  }
+  for (const [name, b] of engines) {
+    // 'frozen': animations that never advance (a stalled animation clock), so
+    // the card shows whatever its first animation frame looks like.
+    for (const motion of ['no-preference', 'reduce', 'frozen']) {
+      const { defaultBrowserType, ...iphone } = devices['iPhone 15'];
+      const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await page.goto(`${demo}/#/settings`, { waitUntil: 'networkidle' });
+      await sleep(1200);
+      await page.evaluate((frozen) => {
+        if (frozen) {
+          new MutationObserver(() => {
+            for (const a of document.getAnimations()) if (a.playState !== 'paused') { a.pause(); a.currentTime = 0; }
+          }).observe(document.body, { childList: true, subtree: true });
+        }
+        window.__clicks = 0;
+        document.addEventListener('click', () => window.__clicks++, true);
+      }, motion === 'frozen');
+      await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => errors.push(`tap: ${e.message.split('\n')[0]}`));
+      const lines = [];
+      for (const at of [60, 500, 2000]) {
+        await sleep(at - (lines.length ? [60, 500, 2000][lines.length - 1] : 0));
+        lines.push(`${at}ms ` + (await page.evaluate(() => {
+          const el = document.querySelector('[role=dialog][aria-label="Quick tour"]');
+          const head = `hash=${location.hash} clicks=${window.__clicks}`;
+          if (!el) return `${head} card=missing`;
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const anims = (el.getAnimations?.() || []).map((a) => `${a.animationName || 'anim'}:${a.playState}@${Math.round(a.currentTime ?? -1)}`).join(',');
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+          const onTop = hit && el.contains(hit) ? 'yes' : `no(${hit?.tagName.toLowerCase()}.${String(hit?.className || '').split(' ').slice(0, 3).join('.')})`;
+          return `${head} top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} vh=${innerHeight} opacity=${cs.opacity} transform=${cs.transform} anims=[${anims}] onTop=${onTop}`;
+        })));
+      }
+      await page.screenshot({ path: path.join(OUT, `tour-${name}-${motion}.png`) });
+      tourLines.push(`[${name} motion=${motion}]`, ...lines, ...(errors.length ? [`errors: ${errors.slice(0, 4).join(' | ')}`] : []));
+      await ctx.close();
+    }
+    if (b !== browser) await b.close();
+  }
+  console.log(`::notice title=tour iphone-15 engines::${tourLines.join('%0A')}`);
   await browser.close();
   for (const p of procs) p.kill();
   feed.close();

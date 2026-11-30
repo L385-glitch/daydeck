@@ -171,8 +171,11 @@
 </div>
 
 <style>
-  .tour { animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  /* Only a slide, no fade from invisible: the card must be readable even if
+     the animation never runs or never finishes (seen on an iPhone home-screen
+     app, where Settings → Quick tour then showed nothing). */
+  .tour { animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes rise { from { transform: translateY(12px); } }
   .tour-ring { animation: ring-pulse 1.6s ease-out infinite; }
   @keyframes ring-pulse {
     0% { box-shadow: 0 0 0 0 rgb(129 140 248 / 0.5); }

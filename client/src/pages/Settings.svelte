@@ -11,7 +11,7 @@
   import HowItWorks from '../components/HowItWorks.svelte';
   import Modal from '../components/Modal.svelte';
   import { runShortcut } from '../lib/shortcuts.js';
-  import { startTour } from '../lib/tour.svelte.js';
+  import { startTourOnToday } from '../lib/tour.svelte.js';
   import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
 
   // Desktop app in "Server display" mode: the settings that belong to the
@@ -173,10 +173,7 @@
       <button
         type="button"
         class="btn btn-ghost text-xs ring-1 ring-zinc-700"
-        onclick={() => {
-          window.location.hash = '#/today';
-          startTour();
-        }}
+        onclick={startTourOnToday}
       >
         <Icon name="target" cls="w-4 h-4 text-indigo-400" /> Quick tour
       </button>

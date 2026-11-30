@@ -20,10 +20,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Install Playwright (Chromium)
+      - name: Install Playwright (Chromium, WebKit)
         run: |
           npm i --no-save --no-package-lock playwright
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Capture
         run: node scripts/screenshots/capture.mjs responsive --devices
       - uses: actions/upload-artifact@v4
