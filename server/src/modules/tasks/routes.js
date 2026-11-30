@@ -1,5 +1,5 @@
 import { db } from '../../db.js';
-import { applyUpdate, nowIso } from '../../routes/helpers.js';
+import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { questIdOrNull } from '../quests/lib.js';
 import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../../studysync.js';
 
@@ -81,8 +81,12 @@ export default async function (app) {
 
   app.get('/api/tasks', (req) => {
     const all = req.query.all === '1';
-    const order = 'ORDER BY (due IS NULL) ASC, (CASE WHEN done = 0 THEN 0 ELSE 1 END) ASC, due ASC, priority DESC, id DESC';
-    return db.prepare(`SELECT * FROM tasks ${all ? '' : 'WHERE done = 0 '}${order}`).all();
+    const order = 'ORDER BY (t.due IS NULL) ASC, (CASE WHEN t.done = 0 THEN 0 ELSE 1 END) ASC, t.due ASC, t.priority DESC, t.id DESC';
+    // course_name + display_title: study entries show their course ("Lab report (Physics)").
+    return db
+      .prepare(`SELECT t.*, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} ${all ? '' : 'WHERE t.done = 0 '}${order}`)
+      .all()
+      .map(withCourseTitle);
   });
 
   app.post('/api/tasks', async (req, reply) => {

@@ -329,4 +329,46 @@ await t('Sunday-evening reminder until the review is written', async () => {
   assert.equal(review.reviewReminder({ now: sunday }).length, 0);
 });
 
+console.log('course titles and routines in quests');
+on();
+await t('study entries carry their course in the title lists show; the stored title stays', async () => {
+  const cid = db.prepare("INSERT INTO courses (name) VALUES ('Physics')").run().lastInsertRowid;
+  const a = (await call('POST', '/api/tasks', { title: 'Lab report', kind: 'deadline', course_id: cid })).body;
+  const b = (await call('POST', '/api/tasks', { title: 'Physics exam prep', course_id: cid })).body;
+  const c = (await call('POST', '/api/tasks', { title: 'Groceries' })).body;
+  const list = (await call('GET', '/api/tasks?all=1')).body;
+  const by = (id) => list.find((x) => x.id === id);
+  assert.equal(by(a.id).title, 'Lab report', 'stored title unchanged');
+  assert.equal(by(a.id).course_name, 'Physics');
+  assert.equal(by(a.id).display_title, 'Lab report (Physics)');
+  assert.equal(by(b.id).display_title, 'Physics exam prep', 'no doubling when the title names the course');
+  assert.equal(by(c.id).display_title, 'Groceries');
+  assert.equal(by(c.id).course_name, null);
+  // Renaming the course follows everywhere.
+  db.prepare("UPDATE courses SET name = 'Physik' WHERE id = ?").run(cid);
+  assert.equal((await call('GET', '/api/tasks')).body.find((x) => x.id === a.id).display_title, 'Lab report (Physik)');
+  // A timer started on it logs the full title.
+  const run = (await call('POST', '/api/quests/timer/start', { task_id: a.id })).body;
+  assert.equal(run.running.title, 'Lab report (Physik)');
+  await call('POST', '/api/quests/timer/stop', {});
+});
+await t('routines can join a quest and count toward it in the review', async () => {
+  const q = (await call('POST', '/api/quests', { title: 'Fitness' })).body;
+  const r = (await call('POST', '/api/routines', { name: 'Run', frequency: 'daily', quest_id: q.id })).body;
+  assert.equal(r.quest_id, q.id);
+  const plain = (await call('POST', '/api/routines', { name: 'Read', frequency: 'daily', quest_id: 9999 })).body;
+  assert.equal(plain.quest_id, null, 'unknown quest ids are dropped');
+  for (const d of ['2026-11-23', '2026-11-24']) db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(r.id, d);
+  const rv = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23&today=2026-11-29')).body;
+  assert.deepEqual(rv.quests.find((x) => x.id === q.id).routines, { due: 7, done: 2 });
+  assert.equal(rv.routines.rows.find((x) => x.id === r.id).quest_id, q.id);
+  // Editing other fields keeps the quest; null unassigns.
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { name: 'Run 5k' })).body.quest_id, q.id);
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { quest_id: null })).body.quest_id, null);
+  await call('PATCH', `/api/routines/${r.id}`, { quest_id: q.id });
+  // Deleting the quest unlinks the routine but keeps it.
+  await call('DELETE', `/api/quests/${q.id}`);
+  assert.equal(db.prepare('SELECT quest_id FROM routines WHERE id = ?').get(r.id).quest_id, null);
+});
+
 summary();

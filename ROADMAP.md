@@ -319,6 +319,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       later day by hand, for "kept moving".)
 - [x] **PR 6 — desktop:** tray / menu-bar timer and the Ctrl/Cmd+Alt+T shortcut (from PR 3, split out
       because it can only be tried in the real app).
+- [x] **PR 7 — course titles + routines in quests:** tasks/deadlines/exams with a course show
+      "Title (Course)" in Tasks and every Quests tab (computed on read as `display_title`, stored title
+      unchanged; same rule as the calendar sync). Routines can belong to a quest (`routines.quest_id`,
+      additive) and count toward that quest in Review.
 - [ ] Try it with mock data (`npm run seed:quests`), then on a copy of the NAS backup, then release.
 
 ### Later

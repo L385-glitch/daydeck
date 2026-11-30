@@ -5,7 +5,7 @@
   import Icon from '../Icon.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
-  import { addDays, isoDate, isoWeek, todayIso, relDay, WEEKDAYS } from '../../lib/util.js';
+  import { addDays, isoDate, isoWeek, todayIso, relDay, WEEKDAYS, taskTitle } from '../../lib/util.js';
   import { quests, loadQuests, questById, fmtHours } from '../../lib/quests.svelte.js';
 
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
@@ -91,7 +91,9 @@
             <li>
               <div class="flex justify-between text-xs">
                 <span class="flex min-w-0 items-center gap-1.5 text-zinc-300"><span class="h-2 w-2 shrink-0 rounded-full" style="background: {q.color}"></span><span class="truncate">{q.icon ? `${q.icon} ` : ''}{q.title}</span></span>
-                <span class="tabular-nums text-zinc-400">{fmtHours(q.seconds)}{q.target_seconds ? ` / ${fmtHours(q.target_seconds)}` : ''}</span>
+                <span class="shrink-0 tabular-nums text-zinc-400">
+                  {#if q.routines}<span class="mr-2 text-zinc-500" title="Routine check-ins this week">{q.routines.done}/{q.routines.due} routines ·</span>{/if}{fmtHours(q.seconds)}{q.target_seconds ? ` / ${fmtHours(q.target_seconds)}` : ''}
+                </span>
               </div>
               <div class="mt-1 h-2 overflow-hidden rounded-full bg-zinc-800">
                 <div class="h-full rounded-full" style="width: {q.target_seconds ? pct(q.seconds, q.target_seconds) : pct(q.seconds, Math.max(...data.quests.map((x) => x.seconds), 1))}%; background: {q.color}"></div>
@@ -135,7 +137,7 @@
             {@const q = questById(t.quest_id)}
             <li class="flex items-center gap-2 text-xs text-zinc-400">
               <Icon name="check" cls="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-              <span class="truncate">{t.title}</span>
+              <span class="truncate">{taskTitle(t)}</span>
               {#if q}<span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {q.color}" title={q.title}></span>{/if}
             </li>
           {/each}
@@ -152,7 +154,7 @@
         <ul class="mt-2 flex flex-col gap-1">
           {#each data.pushed_back as t (t.id)}
             <li class="flex items-center justify-between gap-2 text-xs text-zinc-300">
-              <span class="truncate">{t.title}</span><span class="shrink-0 tabular-nums text-amber-300">moved {t.moved_count}×</span>
+              <span class="truncate">{taskTitle(t)}</span><span class="shrink-0 tabular-nums text-amber-300">moved {t.moved_count}×</span>
             </li>
           {/each}
         </ul>
@@ -168,7 +170,14 @@
         <p class="text-[11px] text-zinc-500">{data.routines.done} of {data.routines.due} check-ins</p>
         <ul class="mt-2 flex flex-col gap-1">
           {#each data.routines.rows as r (r.id)}
-            <li class="flex justify-between text-xs text-zinc-400"><span class="truncate">{r.name}</span><span class="tabular-nums">{r.done}/{r.due}</span></li>
+            {@const rq = questById(r.quest_id)}
+            <li class="flex justify-between gap-2 text-xs text-zinc-400">
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate">{r.name}</span>
+                {#if rq}<span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {rq.color}" title="Quest: {rq.title}"></span>{/if}
+              </span>
+              <span class="tabular-nums">{r.done}/{r.due}</span>
+            </li>
           {/each}
         </ul>
       {:else}
@@ -182,7 +191,7 @@
         <ul class="mt-2 flex flex-wrap gap-2">
           {#each data.next_week as t (t.id)}
             <li class="chip {t.kind === 'exam' ? 'ring-rose-500/30 bg-rose-500/10 text-rose-300' : 'ring-amber-500/30 bg-amber-500/10 text-amber-300'}">
-              {t.kind === 'exam' ? 'Exam' : 'Deadline'} · {t.title} · {relDay(t.due.slice(0, 10))}
+              {t.kind === 'exam' ? 'Exam' : 'Deadline'} · {taskTitle(t)} · {relDay(t.due.slice(0, 10))}
             </li>
           {/each}
         </ul>

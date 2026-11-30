@@ -3,7 +3,7 @@
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import EmptyState from '../components/EmptyState.svelte';
-  import { todayIso, relDay } from '../lib/util.js';
+  import { todayIso, relDay, taskTitle } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
   import QuestChip from '../components/quests/QuestChip.svelte';
@@ -171,7 +171,7 @@
                       class="flex-1 min-w-0 text-left cursor-pointer"
                       onclick={() => openEdit(t)}
                     >
-                      <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
+                      <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{taskTitle(t)}</span>
                     </button>
                     {#if questsOn && t.quest_id}
                       <QuestChip quest={questById(t.quest_id)} cls="hidden sm:inline-flex" />

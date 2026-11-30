@@ -6,7 +6,7 @@
   import Icon from '../Icon.svelte';
   import QuestChip from './QuestChip.svelte';
   import { api } from '../../lib/api.js';
-  import { fmtDuration, todayIso } from '../../lib/util.js';
+  import { fmtDuration, todayIso, taskTitle } from '../../lib/util.js';
   import {
     loadQuests,
     questById,
@@ -211,7 +211,7 @@
     <select class="input w-full text-center" bind:value={selected} aria-label="Task to focus on" disabled={running || !!pomo}>
       {#if !tasks.length}<option value={null}>No open tasks</option>{/if}
       {#each sorted() as t (t.id)}
-        <option value={t.id}>{t.title}{t.due && t.due.slice(0, 10) <= today ? ' · today' : ''}</option>
+        <option value={t.id}>{taskTitle(t)}{t.due && t.due.slice(0, 10) <= today ? ' · today' : ''}</option>
       {/each}
     </select>
     {#if quest}<div class="mt-2"><QuestChip {quest} /></div>{/if}

@@ -11,7 +11,7 @@
   import { api } from '../../lib/api.js';
   import { fillHeight } from '../../lib/fillHeight.js';
   import { eventDays } from '../../lib/calLayout.js';
-  import { addDays, isoDate, todayIso, relDay } from '../../lib/util.js';
+  import { addDays, isoDate, todayIso, relDay, taskTitle } from '../../lib/util.js';
   import { loadQuests, questById, timer, watchTimer, TASK_MIME } from '../../lib/quests.svelte.js';
 
   const REPEAT_KEY = 'daydeck-plan-repeating';
@@ -90,7 +90,7 @@
         start: taskStart(t),
         end: taskEnd(t),
         color: colorOf(t),
-        title: t.title,
+        title: taskTitle(t),
         done: !!t.done,
         movable: !t.done,
         resizable: !t.done,
@@ -109,7 +109,7 @@
     for (const t of tasks) {
       const d = dayOf(t);
       if (!d || timed(t) || !out[d] || !shown(t)) continue;
-      out[d].push({ key: `t-${t.id}`, ref: { kind: 'task', t, id: t.id }, title: t.title, color: colorOf(t), done: !!t.done });
+      out[d].push({ key: `t-${t.id}`, ref: { kind: 'task', t, id: t.id }, title: taskTitle(t), color: colorOf(t), done: !!t.done });
     }
     for (const i of isos) out[i].sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0) || (x.fixed ? 0 : 1) - (y.fixed ? 0 : 1));
     return out;
@@ -183,7 +183,7 @@
   function listDragStart(e, t) {
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData(TASK_MIME, String(t.id));
-    e.dataTransfer.setData('text/plain', t.title);
+    e.dataTransfer.setData('text/plain', taskTitle(t));
   }
 
   // ---------- dialogs ----------
@@ -267,7 +267,7 @@
                   class="relative block w-full cursor-grab overflow-hidden rounded-lg bg-zinc-800/60 py-1.5 pl-3 pr-2 text-left ring-1 ring-zinc-700/50 hover:bg-zinc-800 active:cursor-grabbing"
                 >
                   <span class="absolute inset-y-0 left-0 w-1" style="background: {q?.color || 'transparent'}"></span>
-                  <span class="line-clamp-2 text-[12.5px] leading-snug text-zinc-200">{t.title}</span>
+                  <span class="line-clamp-2 text-[12.5px] leading-snug text-zinc-200">{taskTitle(t)}</span>
                   <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-zinc-500">
                     {#if t.due}<span class={dayOf(t) < today ? 'text-rose-300' : ''}>{relDay(dayOf(t))}{timed(t) ? ` · ${t.due.slice(11, 16)}` : ''}</span>{/if}
                     {#if t.kind === 'exam'}<span class="text-rose-300">Exam</span>{:else if t.kind === 'deadline'}<span class="text-amber-300">Deadline</span>{/if}

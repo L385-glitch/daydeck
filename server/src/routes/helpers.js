@@ -21,6 +21,21 @@ export function applyUpdate(table, id, body, schema) {
   return stmt.run(...params);
 }
 
+/**
+ * A task's title with its course, as Tasks, Quests and the calendar show it:
+ * "Lab report (Physics)". Left as is when the title already names the course.
+ */
+export function courseTitle(title, course) {
+  const t = String(title ?? '');
+  return course && !t.toLowerCase().includes(String(course).toLowerCase()) ? `${t} (${course})` : t;
+}
+
+/** Task rows with `course_name` and `display_title` (title + course) added. */
+export const withCourseTitle = (row) => (row ? { ...row, display_title: courseTitle(row.title, row.course_name) } : row);
+
+/** SELECT list + join that adds `course_name` to task rows (alias the tasks table as `t`). */
+export const TASK_COURSE_JOIN = 'LEFT JOIN courses c ON c.id = t.course_id';
+
 export const nowIso = () => new Date().toISOString();
 
 export const clampInt = (v, min, max) => {

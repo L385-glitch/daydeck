@@ -1,4 +1,5 @@
 <script>
+  import { taskTitle } from '../../lib/util.js';
   // A task on the Plan tab: create one at a clicked time, or edit one —
   // title, quest, day, time (optional), done; start its timer or focus on it.
   import Icon from '../Icon.svelte';
@@ -70,7 +71,7 @@
     onsaved();
   }
   async function remove() {
-    if (!(await confirmDialog({ title: `Delete “${task.title}”?`, message: 'The task is removed. Time already logged on it stays in the log.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: `Delete “${taskTitle(task)}”?`, message: 'The task is removed. Time already logged on it stays in the log.', confirmLabel: 'Delete', danger: true }))) return;
     await api.del(`/api/tasks/${task.id}`);
     open = false;
     onsaved();
