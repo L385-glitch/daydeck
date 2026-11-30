@@ -1,6 +1,8 @@
 <script>
+  import { tick } from 'svelte';
   import { registerShortcut } from '../lib/shortcuts.js';
   import EmptyState from '../components/EmptyState.svelte';
+  import { confirmDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { todayIso, WEEKDAYS_FULL } from '../lib/util.js';
@@ -27,7 +29,10 @@
   let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week', quest_id: null });
   let editing = $state(null); // routine id being edited, or null
   let draft = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week', quest_id: null });
-  let manage = $state(false);
+  // "Manage" shows the list of all routines and the create form. Without any
+  // routines there is nothing to hide, so it's always open then.
+  let manage = $state(/[?&]manage=1/.test(window.location.hash));
+  const showManage = $derived(manage || all.length === 0);
 
   const SECTIONS = [
     { id: 'morning', label: 'Morning' },
@@ -92,8 +97,18 @@
     load();
   }
 
+  // Deleting a routine also deletes its check-in history (streaks), so ask
+  // first and point to Disable, which keeps it.
   async function remove(r) {
+    const ok = await confirmDialog({
+      title: `Delete “${r.name}”?`,
+      message: 'Its check-ins and streak are deleted too. To pause it and keep its history, use Disable instead.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     await api.del(`/api/routines/${r.id}`);
+    if (editing === r.id) editing = null;
     load();
   }
 
@@ -102,13 +117,17 @@
     load();
   }
 
+  async function focusNewRoutine() {
+    manage = true;
+    await tick();
+    const el = document.getElementById('new-routine');
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el?.focus({ preventScroll: true });
+  }
+
   // N: add a routine (the create form lives under "All routines")
   $effect(() =>
-    registerShortcut('new', () => {
-      const el = document.getElementById('new-routine');
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el?.focus({ preventScroll: true });
-    })
+    registerShortcut('new', () => focusNewRoutine())
   );
 </script>
 
@@ -118,9 +137,11 @@
       <h1 class="text-xl font-semibold text-zinc-100">Routines</h1>
       <p class="mt-1 text-sm text-zinc-500">Habit check-ins for today — streaks keep counting if you finish before day end.</p>
     </div>
-    <button class="btn btn-ghost" onclick={() => (manage = !manage)}>
-      {manage ? 'Close' : 'Manage'}
-    </button>
+    {#if all.length > 0}
+      <button class="btn btn-ghost" onclick={() => (manage = !manage)} aria-expanded={manage}>
+        {manage ? 'Done' : 'Manage'}
+      </button>
+    {/if}
   </header>
 
   {#if busy}
@@ -176,19 +197,19 @@
           text="Habits you tick off — every day, on certain weekdays, or a few times a week. Today's show up on the Today page, with a streak."
           action={{
             label: 'Add a routine',
-            onclick: () => {
-              const el = document.getElementById('new-routine');
-              el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-              el?.focus({ preventScroll: true });
-            },
+            onclick: focusNewRoutine,
           }}
         />
       {:else if due.length === 0}
-        <p class="text-zinc-600 text-sm py-8 text-center">Nothing due today. Add a routine below or hit “Manage”.</p>
+        <p class="text-zinc-600 text-sm py-8 text-center">
+          Nothing due today.
+          {#if !manage}<button type="button" class="text-indigo-300 hover:text-indigo-200" onclick={() => (manage = true)}>Manage routines</button>{/if}
+        </p>
       {/if}
     </div>
 
-    <!-- Management -->
+    <!-- Management (behind "Manage" once there are routines) -->
+    {#if showManage}
     <div class="mt-8 pt-6 border-t border-zinc-800/60">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-semibold text-zinc-200">All routines</h2>
@@ -316,5 +337,6 @@
         {/each}
       </div>
     </div>
+    {/if}
   {/if}
 </div>
