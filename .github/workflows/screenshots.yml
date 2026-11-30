@@ -1,0 +1,42 @@
+name: Screenshots
+
+# Takes the README / INSTALL.md screenshots (scripts/screenshots/capture.mjs):
+# a brand-new install for the first-launch screens and one with invented demo
+# data for the app. Commits them to docs/screenshots/ on the branch it runs on
+# (pushes by GITHUB_TOKEN don't trigger workflows, so no loop).
+#   Actions → Screenshots → Run workflow (pick a branch), or push to
+#   docs/screenshots.
+on:
+  workflow_dispatch:
+  push:
+    branches: [docs/screenshots]
+    paths-ignore: [docs/screenshots/**]
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright (Chromium)
+        run: |
+          npm i --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Capture
+        run: node scripts/screenshots/capture.mjs docs/screenshots
+      - name: Commit the screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Screenshots: update (demo data)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
