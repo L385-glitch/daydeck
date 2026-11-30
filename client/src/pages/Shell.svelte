@@ -134,8 +134,10 @@
         api.get('/api/tasks'),
         api.get(`/api/routines/due?date=${todayIso()}`),
       ]);
+      // Badges mean "needs you today": overdue + due today, not every open task.
+      const today = todayIso();
       counts = {
-        tasks: tasks.length,
+        tasks: tasks.filter((t) => t.due && t.due.slice(0, 10) <= today).length,
         routines: routines.filter((r) => !r.done).length,
       };
     } catch {
@@ -147,6 +149,21 @@
   $effect(() => {
     page;
     loadCounts();
+  });
+  // Ticking off a task or routine updates the badges right away, not only on
+  // the next page change (lib/api.js fires daydeck:changed after writes).
+  $effect(() => {
+    let t;
+    const onChanged = (e) => {
+      if (!/^\/api\/(tasks|routines)/.test(e.detail?.path || '')) return;
+      clearTimeout(t);
+      t = setTimeout(loadCounts, 300);
+    };
+    window.addEventListener('daydeck:changed', onChanged);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('daydeck:changed', onChanged);
+    };
   });
 
   const Current = $derived(page === 'settings' ? { label: 'Settings' } : navItems.find((n) => n.id === page) || NAV[0]);

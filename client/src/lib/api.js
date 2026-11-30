@@ -4,6 +4,16 @@ import { cacheGet, saveCache, queueMutation } from './offline.js';
 // queued offline — the server itself needs internet for those.
 const NO_QUEUE = /\/sync(\/|$)/;
 
+// After a successful write: lets parts of the app that show a summary (the
+// sidebar/tab badges) refresh without knowing which page made the change.
+function changed(method, path) {
+  try {
+    window.dispatchEvent(new CustomEvent('daydeck:changed', { detail: { method, path } }));
+  } catch {
+    /* ignore */
+  }
+}
+
 async function req(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const hasBody = opts.body !== undefined;
@@ -30,6 +40,7 @@ async function req(path, opts = {}) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `HTTP ${res.status}`);
   }
+  if (method !== 'GET') changed(method, path);
   if (res.status === 204) return null;
   const data = await res.json();
   if (method === 'GET') saveCache(path, data);
