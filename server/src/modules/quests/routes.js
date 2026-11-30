@@ -101,14 +101,15 @@ export default async function (app) {
     const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : null;
     if (day === undefined || !ids) return reply.code(400).send({ error: '`day` (YYYY-MM-DD or null) and `ids` are required' });
     const get = db.prepare('SELECT * FROM tasks WHERE id = ?');
-    const set = db.prepare('UPDATE tasks SET due = ?, sort_order = ? WHERE id = ?');
+    const set = db.prepare('UPDATE tasks SET due = ?, sort_order = ?, moved_count = moved_count + ? WHERE id = ?');
     const moved = [];
     db.transaction(() => {
       ids.forEach((id, i) => {
         const t = get.get(id);
         if (!t) return;
         const due = day === null ? null : day + (t.due && t.due.length > 10 ? t.due.slice(10) : '');
-        set.run(due, i + 1, id);
+        const later = due && t.due && !t.done && due.slice(0, 10) > t.due.slice(0, 10) ? 1 : 0; // pushed back
+        set.run(due, i + 1, later, id);
         if (due !== t.due) moved.push(id);
       });
     })();

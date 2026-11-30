@@ -252,4 +252,80 @@ await t('a column’s new order sets the day (keeping the time) and the position
   assert.equal((await call('PUT', '/api/quests/plan/order', { day: 'monday', ids: [] })).code, 400);
 });
 
+console.log('weekly review');
+const review = await imp('modules/quests/review.js');
+await t('pushing a task to a later day counts; repeats rolling over and earlier dates don’t', async () => {
+  const x = (await call('POST', '/api/tasks', { title: 'Procrastinated', due: '2026-12-01' })).body;
+  await call('PATCH', `/api/tasks/${x.id}`, { due: '2026-12-02' });
+  await call('PATCH', `/api/tasks/${x.id}`, { due: '2026-12-01' }); // earlier: no
+  await call('PUT', '/api/quests/plan/order', { day: '2026-12-05', ids: [x.id] });
+  assert.equal(db.prepare('SELECT moved_count FROM tasks WHERE id = ?').get(x.id).moved_count, 2);
+  const r = (await call('POST', '/api/tasks', { title: 'Daily', due: '2026-11-01', repeat: 'daily' })).body;
+  await call('PATCH', `/api/tasks/${r.id}`, { done: true });
+  assert.equal(db.prepare('SELECT moved_count FROM tasks WHERE id = ?').get(r.id).moved_count, 0);
+});
+await t('the week in numbers', async () => {
+  // Week of Mon 2026-11-23 (UTC here).
+  const from = '2026-11-23T00:00:00Z';
+  const to = '2026-11-30T00:00:00Z';
+  const q = (await call('POST', '/api/quests', { title: 'Review quest', weekly_hours: 5, color: '#ef4444' })).body;
+  const ins = db.prepare('INSERT INTO time_entries (task_id, quest_id, title, started_at, ended_at) VALUES (?, ?, ?, ?, ?)');
+  ins.run(null, q.id, 'Work', '2026-11-23T08:00:00Z', '2026-11-23T10:00:00Z'); // Mon 2 h
+  ins.run(null, q.id, 'Work', '2026-11-25T08:00:00Z', '2026-11-25T09:00:00Z'); // Wed 1 h
+  ins.run(null, null, 'Admin', '2026-11-26T08:00:00Z', '2026-11-26T08:30:00Z'); // Thu 0.5 h, no quest
+  ins.run(null, q.id, 'Old', '2026-11-10T08:00:00Z', '2026-11-10T12:00:00Z'); // 2 weeks before
+  db.prepare("INSERT INTO tasks (title, done, completed_at) VALUES ('Finished', 1, '2026-11-24T10:00:00.000Z')").run();
+  db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Exam stats', '2026-12-03', 'exam')").run();
+  const rid = db.prepare("INSERT INTO routines (name, frequency) VALUES ('Stretch', 'daily')").run().lastInsertRowid;
+  for (const d of ['2026-11-23', '2026-11-24', '2026-11-25']) db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(rid, d);
+  const r = (await call('GET', `/api/quests/review?from=${from}&to=${to}&week=2026-11-23&today=2026-11-29`)).body;
+  const row = r.quests.find((x) => x.id === q.id);
+  assert.equal(row.seconds, 3 * 3600);
+  assert.equal(row.target_seconds, 5 * 3600);
+  assert.equal(r.other_seconds, 1800);
+  assert.equal(r.daily[0], 2 * 3600);
+  assert.equal(r.daily[2], 3600);
+  assert.equal(r.daily[3], 1800);
+  assert.equal(r.trend.length, 12);
+  assert.equal(r.trend[11].quest_seconds >= 3 * 3600, true);
+  assert.equal(r.trend[9].quest_seconds >= 4 * 3600, true, 'two weeks back');
+  assert.ok(r.tasks_done.some((x) => x.title === 'Finished'));
+  assert.ok(r.next_week.some((x) => x.title === 'Exam stats'));
+  const st = r.routines.rows.find((x) => x.name === 'Stretch');
+  assert.deepEqual([st.due, st.done], [7, 3]);
+  assert.equal(r.review, null);
+  assert.equal((await call('GET', '/api/quests/review?week=2026-11-23')).code, 400);
+});
+await t('saving the reflection turns the top 3 into next Monday’s tasks, once', async () => {
+  const q = db.prepare("SELECT id FROM quests WHERE title = 'Review quest'").get();
+  const body = { week: '2026-11-23', went_well: 'Focus mornings', change: 'Fewer meetings', top3: [{ title: 'Draft intro', quest_id: q.id }, { title: 'Call mum' }, { title: '' }] };
+  const r1 = (await call('PUT', '/api/quests/review', body)).body;
+  assert.equal(r1.created, 2);
+  assert.equal(r1.review.went_well, 'Focus mornings');
+  const t1 = db.prepare("SELECT * FROM tasks WHERE title = 'Draft intro'").get();
+  assert.equal(t1.due, '2026-11-30');
+  assert.equal(t1.quest_id, q.id);
+  const r2 = (await call('PUT', '/api/quests/review', { ...body, change: 'Fewer meetings, more sleep' })).body;
+  assert.equal(r2.created, 0, 'unchanged lines are not added again');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE title = 'Draft intro'").get().n, 1);
+  const r3 = (await call('PUT', '/api/quests/review', { ...body, top3: [{ title: 'Draft intro', quest_id: q.id }, { title: 'Call dad' }] })).body;
+  assert.equal(r3.created, 1);
+  assert.equal(r3.review.top3.length, 2);
+  const saved = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23')).body.review;
+  assert.equal(saved.change, 'Fewer meetings', 'the last save wins');
+  assert.deepEqual(saved.top3.map((x) => x.title), ['Draft intro', 'Call dad']);
+});
+await t('Sunday-evening reminder until the review is written', async () => {
+  const { setSetting } = await imp('db.js');
+  setSetting('user_tz', 'UTC');
+  const sunday = Date.parse('2026-12-06T19:00:00Z');
+  assert.equal(review.reviewReminder({ now: Date.parse('2026-12-06T10:00:00Z') }).length, 0, 'not in the morning');
+  assert.equal(review.reviewReminder({ now: Date.parse('2026-12-05T19:00:00Z') }).length, 0, 'not on Saturday');
+  const items = review.reviewReminder({ now: sunday });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].key, 'quests:review:2026-11-30');
+  await call('PUT', '/api/quests/review', { week: '2026-11-30', went_well: 'ok', top3: [] });
+  assert.equal(review.reviewReminder({ now: sunday }).length, 0);
+});
+
 summary();

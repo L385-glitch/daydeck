@@ -394,6 +394,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_time_entries_running
   db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_quest ON tasks (quest_id)');
 }
 
+// Migration: Quests weekly review (ROADMAP.md, Phase 4, PR 5). Additive.
+//  - quest_reviews: one reflection per week (week = its Monday, YYYY-MM-DD);
+//    top3 is a JSON list of { title, quest_id, task_id } (task_id once created).
+//  - tasks.moved_count: how often an open task's date was pushed to a later
+//    day by hand (not by a repeat rolling over) — "tasks you keep moving".
+{
+  db.exec(`
+CREATE TABLE IF NOT EXISTS quest_reviews (
+  week       TEXT PRIMARY KEY,
+  went_well  TEXT NOT NULL DEFAULT '',
+  change     TEXT NOT NULL DEFAULT '',
+  top3       TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT
+);
+`);
+  const cols = new Set(db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name));
+  if (!cols.has('moved_count')) db.exec('ALTER TABLE tasks ADD COLUMN moved_count INTEGER NOT NULL DEFAULT 0');
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.

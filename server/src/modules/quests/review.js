@@ -1,0 +1,205 @@
+// Quests module: the weekly review (ROADMAP.md, Phase 4).
+//
+// The client sends its local week as instants (from = Monday 00:00, to = the
+// next Monday) plus the Monday's date, which keys the saved reflection.
+import { db, setting } from '../../db.js';
+import { nowIso } from '../../routes/helpers.js';
+import { appliesOn } from '../routines/routes.js';
+import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull } from './lib.js';
+
+const DAY = 86400000;
+const TREND_WEEKS = 12;
+
+const pad = (n) => String(n).padStart(2, '0');
+function addDaysIso(iso, n) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+export function getReview(week) {
+  const r = db.prepare('SELECT * FROM quest_reviews WHERE week = ?').get(week);
+  if (!r) return null;
+  let top3 = [];
+  try {
+    top3 = JSON.parse(r.top3);
+  } catch {
+    /* ignore */
+  }
+  return { ...r, top3 };
+}
+
+/** Everything the Review tab shows for one week. */
+export function weekReview({ from, to, week, today }) {
+  const fromMs = Date.parse(from);
+  const toMs = Date.parse(to);
+  const now = Date.now();
+
+  // Hours per quest (and without a quest), per day, and the trend.
+  const quests = db.prepare('SELECT id, title, color, icon, status, weekly_hours FROM quests').all();
+  const byQuest = new Map();
+  let other = 0;
+  const daily = Array.from({ length: 7 }, () => 0);
+  for (const e of entriesBetween(from, to)) {
+    const s = overlapSeconds(e, fromMs, toMs, now);
+    if (e.quest_id) byQuest.set(e.quest_id, (byQuest.get(e.quest_id) || 0) + s);
+    else other += s;
+    for (let i = 0; i < 7; i++) daily[i] += overlapSeconds(e, fromMs + i * DAY, fromMs + (i + 1) * DAY, now);
+  }
+  const questRows = quests
+    .filter((q) => q.status === 'active' || byQuest.has(q.id))
+    .map((q) => ({ ...q, seconds: byQuest.get(q.id) || 0, target_seconds: q.weekly_hours ? q.weekly_hours * 3600 : null }))
+    .sort((a, b) => b.seconds - a.seconds);
+
+  const trend = [];
+  const trendFrom = fromMs - (TREND_WEEKS - 1) * 7 * DAY;
+  const trendEntries = entriesBetween(new Date(trendFrom).toISOString(), to);
+  for (let w = 0; w < TREND_WEEKS; w++) {
+    const a = trendFrom + w * 7 * DAY;
+    const b = a + 7 * DAY;
+    let quest = 0;
+    let all = 0;
+    for (const e of trendEntries) {
+      const s = overlapSeconds(e, a, b, now);
+      all += s;
+      if (e.quest_id) quest += s;
+    }
+    trend.push({ from: new Date(a).toISOString(), quest_seconds: quest, total_seconds: all });
+  }
+
+  // Tasks finished this week, and open ones that keep getting pushed back.
+  const done = db
+    .prepare('SELECT id, title, quest_id, completed_at FROM tasks WHERE done = 1 AND completed_at >= ? AND completed_at < ? ORDER BY completed_at ASC')
+    .all(from, to);
+  const pushed = db
+    .prepare('SELECT id, title, quest_id, due, moved_count FROM tasks WHERE done = 0 AND moved_count >= 2 ORDER BY moved_count DESC, id ASC LIMIT 5')
+    .all();
+
+  // Routines: how many of the check-ins that applied (up to today) were done.
+  let routines = null;
+  const active = db.prepare('SELECT * FROM routines WHERE active = 1').all();
+  if (active.length) {
+    const end = today < addDaysIso(week, 6) ? today : addDaysIso(week, 6);
+    const logs = db.prepare('SELECT routine_id, date FROM routine_logs WHERE done = 1 AND date >= ? AND date <= ?').all(week, end);
+    const doneSet = new Set(logs.map((l) => `${l.routine_id}:${l.date}`));
+    let due = 0;
+    let checked = 0;
+    const rows = active.map((r) => {
+      let rDue = 0;
+      let rDone = 0;
+      if (r.frequency === 'custom') {
+        rDue = r.repeat_period === 'month' ? 0 : r.repeat_count || 1; // monthly ones are left out of a week
+        rDone = Math.min(rDue, logs.filter((l) => l.routine_id === r.id).length);
+      } else {
+        for (let d = week; d <= end; d = addDaysIso(d, 1)) {
+          if (!appliesOn(r, d)) continue;
+          rDue++;
+          if (doneSet.has(`${r.id}:${d}`)) rDone++;
+        }
+      }
+      due += rDue;
+      checked += rDone;
+      return { id: r.id, name: r.name, due: rDue, done: rDone };
+    });
+    routines = { due, done: checked, rows: rows.filter((r) => r.due > 0) };
+  }
+
+  // Coming up: deadlines and exams in the week after.
+  const next = db
+    .prepare(
+      "SELECT id, title, due, kind, quest_id FROM tasks WHERE done = 0 AND kind IN ('deadline', 'exam') AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ? ORDER BY due ASC"
+    )
+    .all(addDaysIso(week, 7), addDaysIso(week, 13));
+
+  return {
+    week,
+    quests: questRows,
+    other_seconds: other,
+    total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
+    target_seconds: questRows.filter((q) => q.status === 'active' && q.target_seconds).reduce((n, q) => n + q.target_seconds, 0),
+    daily,
+    trend,
+    tasks_done: done,
+    pushed_back: pushed,
+    routines,
+    next_week: next,
+    review: getReview(week),
+  };
+}
+
+/** The user's local weekday/hour/date (Settings timezone, else the server's). */
+function localNow(now = new Date()) {
+  let tz = setting('user_tz') || undefined;
+  try {
+    if (tz) new Intl.DateTimeFormat('en', { timeZone: tz });
+  } catch {
+    tz = undefined;
+  }
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), weekday: parts.weekday };
+}
+
+/** Notification hook: Sunday evening, if this week's review isn't written yet. */
+export function reviewReminder({ now }) {
+  const local = localNow(new Date(now));
+  if (local.weekday !== 'Sun' || local.hour < 18) return [];
+  const monday = addDaysIso(local.date, -6);
+  if (getReview(monday)) return [];
+  // Only for people who actually use Quests.
+  if (!db.prepare("SELECT 1 AS x FROM quests WHERE status = 'active' LIMIT 1").get()) return [];
+  return [
+    {
+      key: `quests:review:${monday}`,
+      title: 'Weekly review',
+      message: 'How did the week go? Five minutes to look back and pick your top 3 for next week.',
+      tag: 'spiral_notepad',
+      href: '#/quests/review',
+    },
+  ];
+}
+
+export default async function (app) {
+  app.get('/api/quests/review', (req, reply) => {
+    const from = instantOrNull(req.query.from);
+    const to = instantOrNull(req.query.to);
+    const week = String(req.query.week || '');
+    const today = isDay(req.query.today) ? req.query.today : week;
+    if (!from || !to || !isDay(week)) return reply.code(400).send({ error: 'from, to and week (its Monday) are required' });
+    return weekReview({ from, to, week, today });
+  });
+
+  // Save the reflection: { week, went_well, change, top3: [{ title, quest_id }] }.
+  // Each top-3 item becomes a task on the next Monday (once).
+  app.put('/api/quests/review', (req, reply) => {
+    const body = req.body || {};
+    if (!isDay(body.week)) return reply.code(400).send({ error: 'week (its Monday) is required' });
+    const prev = getReview(body.week);
+    const nextMonday = addDaysIso(body.week, 7);
+    const insert = db.prepare('INSERT INTO tasks (title, due, quest_id) VALUES (?, ?, ?)');
+    const items = (Array.isArray(body.top3) ? body.top3 : []).slice(0, 3).map((item, i) => {
+      const title = String(item?.title ?? '').trim().slice(0, 200);
+      const quest_id = questIdOrNull(item?.quest_id);
+      const old = prev?.top3?.[i];
+      // Keep the task made last time when the line is unchanged.
+      const task_id = old?.task_id && old.title === title && db.prepare('SELECT 1 AS x FROM tasks WHERE id = ?').get(old.task_id) ? old.task_id : null;
+      return { title, quest_id, task_id };
+    });
+    let created = 0;
+    db.transaction(() => {
+      for (const it of items) {
+        if (!it.title || it.task_id) continue;
+        it.task_id = Number(insert.run(it.title, nextMonday, it.quest_id).lastInsertRowid);
+        created++;
+      }
+      db.prepare(
+        `INSERT INTO quest_reviews (week, went_well, change, top3, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(week) DO UPDATE SET went_well = excluded.went_well, change = excluded.change, top3 = excluded.top3, updated_at = excluded.updated_at`
+      ).run(body.week, String(body.went_well ?? '').slice(0, 4000), String(body.change ?? '').slice(0, 4000), JSON.stringify(items.filter((i) => i.title)), nowIso());
+    })();
+    return { review: getReview(body.week), created };
+  });
+}
