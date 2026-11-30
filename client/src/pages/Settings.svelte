@@ -6,6 +6,15 @@
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import DesktopCard from '../components/DesktopCard.svelte';
+  import HowItWorks from '../components/HowItWorks.svelte';
+  import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
+
+  // Desktop app in "Server display" mode: the settings that belong to the
+  // server (ntfy, KalTrack, backup/restore) are hidden here — they are managed
+  // in the server's web page. Sections and weather stay: they change what this
+  // window shows (and are shared with the server's other devices).
+  const serverDisplay = $derived(isServerDisplay());
+  let introOpen = $state(false);
 
   // Integrations that aren't set up show as a compact "Set up" row until opened.
   let ktLoaded = $state(false);
@@ -217,8 +226,39 @@
 </script>
 
 <div>
-  <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
-  <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
+      <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
+    </div>
+    <button type="button" class="btn btn-ghost shrink-0 text-xs ring-1 ring-zinc-700" onclick={() => (introOpen = true)}>
+      <Icon name="sparkles" cls="w-4 h-4 text-indigo-400" /> How Daydeck works
+    </button>
+  </div>
+
+  {#if introOpen}
+    <div
+      class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+      role="presentation"
+      onclick={() => (introOpen = false)}
+    >
+      <div
+        class="card w-full max-w-xl bg-zinc-900 p-5 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="How Daydeck works"
+        tabindex="-1"
+        onclick={(e) => e.stopPropagation()}
+        onkeydown={(e) => e.key === 'Escape' && (introOpen = false)}
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-zinc-200">How Daydeck works</h2>
+          <button type="button" class="btn btn-ghost !p-1" aria-label="Close" onclick={() => (introOpen = false)}><Icon name="x" cls="w-4 h-4" /></button>
+        </div>
+        <HowItWorks onDone={() => (introOpen = false)} doneLabel="Done" />
+      </div>
+    </div>
+  {/if}
 
   <div class="mt-6 grid items-start gap-6 xl:grid-cols-2">
   <div class="card p-5 xl:col-span-2">
@@ -269,7 +309,16 @@
     <div class="mt-3"><WeatherLocation /></div>
   </div>
 
-  {#if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
+  {#if serverDisplay}
+  <div class="card p-5">
+    <h2 class="text-sm font-semibold text-zinc-200">Server settings</h2>
+    <p class="mt-1 text-xs text-zinc-500 leading-5">
+      This window shows your Daydeck server <span class="text-zinc-300">{desktopInfo.state?.backend?.origin}</span>.
+      Phone notifications, KalTrack and backups belong to the server: open that address in your browser to change them.
+      Reminders on this computer are under This computer.
+    </p>
+  </div>
+  {:else if isEnabled('health') && ktLoaded && !ktConfigured && !ktOpen}
   <div class="card p-5 flex items-center justify-between gap-3">
     <div>
       <h2 class="text-sm font-semibold text-zinc-200">KalTrack (Health widget)</h2>
@@ -325,7 +374,9 @@
   </div>
   {/if}
 
-  {#if ntLoaded && !ntConfigured && !ntOpen}
+  {#if serverDisplay}
+    <!-- managed on the server -->
+  {:else if ntLoaded && !ntConfigured && !ntOpen}
   <div class="card p-5 flex items-center justify-between gap-3">
     <div>
       <h2 class="text-sm font-semibold text-zinc-200">Notifications (phone)</h2>
@@ -388,6 +439,7 @@
   </div>
   {/if}
 </div>
+  {#if !serverDisplay}
   <div class="card p-5 mt-6">
     <h2 class="text-sm font-semibold text-zinc-200">Data</h2>
     <p class="mt-1 text-xs text-zinc-500 leading-5">
@@ -404,6 +456,7 @@
     </div>
     {#if dataMsg}<p class="mt-2 text-xs {dataMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{dataMsg.text}</p>{/if}
   </div>
+  {/if}
 
   {#if version}
     <p class="mt-8 text-center text-[11px] text-zinc-600" title={version.commit ? `commit ${version.commit}` : ''}>

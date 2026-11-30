@@ -1,14 +1,15 @@
 # Daydeck Roadmap
 
-Status: Phase 1 done (v1.3.0, 2026-11-29); Phase 2 (desktop apps) in review (#8). Next small step: Phase 2b (version + backup in Settings). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1, 2 and 2b done (2026-11-29). Now: Phase 3 (UX polish), before Phase 4 (Quest features) adds more. Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
 production instance that runs on Luca's TrueNAS.
 
-**Order:** Phase 0 → 1 → 2 → 3. Modules come before packaging (otherwise friends get Luca's degree,
+**Order:** Phase 0 → 1 → 2 → 3 → 4. Modules come before packaging (otherwise friends get Luca's degree,
 work contract and every section switched on). Desktop comes before Quest (gets the app to friends
-sooner; Quest is the part most likely to grow).
+sooner; Quest is the part most likely to grow). UX polish comes before Quest: phases 1–2 added a lot,
+and new friends meet the onboarding first.
 
 ---
 
@@ -78,7 +79,7 @@ restores all its data.
 | Work | optional | off for new installs |
 | Health (KalTrack) | optional | off for new installs |
 | Notes | optional | off for new installs |
-| Quests (Phase 3) | optional | off for new installs |
+| Quests (Phase 4) | optional | off for new installs |
 
 ### Structure
 
@@ -226,7 +227,31 @@ which version they're on, and they own their data with no NAS backup behind it. 
 
 ---
 
-## Phase 3 — Quest features (open-ended)
+## Phase 3 — UX polish (≈ 1 week of evenings)
+
+Phases 1–2 added sections, setup levels, desktop apps and a server mode. Before Quest adds more,
+make what's there easy to understand and less cluttered. Frontend only unless noted.
+
+- [x] **Mode toggle (desktop app):** Settings → This computer → *Standalone* (this computer's data)
+      or *Server display* (the app shows a Daydeck server, e.g. the NAS). In server display mode the
+      settings that belong to the server disappear from the app (phone notifications via ntfy, KalTrack,
+      backup/restore); they are managed in the server's web UI. Uses the existing desktop bridge.
+- [x] **Onboarding rework** (`pages/Welcome.svelte`):
+  - a short animated "How Daydeck works": sections → everything lands on Today → reminders & sync
+    (`components/HowItWorks.svelte`, also reachable from Settings; respects reduced motion);
+  - desktop app: Standalone or Server display as the first choice;
+  - Study setup right after picking sections (skippable — the chooser still appears on first open);
+  - program-file guide in the Study setup: what the `.json` contains, an example, and a prompt to copy
+    into an AI chat that turns a study-plan PDF into the file.
+- [x] **Sidebar opens on hover** (desktop, pointer devices): collapsed to icons, expands over the page
+      while the cursor (or keyboard focus) is on it. Replaces the Minimize button. Touch-only screens
+      keep the full sidebar; phone layout unchanged.
+- [ ] Next candidates: empty states per section, consistent dialogs/confirmations, keyboard shortcuts,
+      README screenshots of the friend install flow.
+
+---
+
+## Phase 4 — Quest features (open-ended)
 
 The `L385-glitch/quest` repo is a pixel-perfect clone of web.quest.app (design tokens copied 1:1, UI
 strings extracted from their bundle). **Keep that repo private and do not ship its design or text in

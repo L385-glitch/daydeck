@@ -15,7 +15,48 @@
 
   let counts = $state({ tasks: 0, routines: 0 });
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
-  let sidebarMin = $state(localStorage.getItem('daydeck-sidebar-min') === '1');
+  // Desktop sidebar: with a mouse/trackpad it is a strip of icons that opens
+  // over the page while the cursor (or keyboard focus) is on it. Touch-only
+  // screens (tablets in the md layout) can't hover, so they keep the full one.
+  const hoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let canHover = $state(hoverQuery.matches);
+  $effect(() => {
+    const onChange = () => (canHover = hoverQuery.matches);
+    hoverQuery.addEventListener('change', onChange);
+    return () => hoverQuery.removeEventListener('change', onChange);
+  });
+  let sideOpen = $state(false);
+  let sideTimer;
+  let pointerInside = false;
+  // Short delays: passing over the strip on the way to the page doesn't open
+  // it, and leaving it for a moment doesn't snap it shut.
+  function openSide() {
+    pointerInside = true;
+    clearTimeout(sideTimer);
+    sideTimer = setTimeout(() => (sideOpen = true), 90);
+  }
+  function closeSide(e) {
+    pointerInside = false;
+    clearTimeout(sideTimer);
+    // Dragging a tab to reorder it may wander outside: close after the drop.
+    if (e?.buttons) {
+      window.addEventListener('pointerup', () => !pointerInside && closeSide(), { once: true });
+      return;
+    }
+    sideTimer = setTimeout(() => (sideOpen = false), 220);
+  }
+  function sideFocusOut(e) {
+    if (!e.currentTarget.contains(e.relatedTarget) && !pointerInside) closeSide();
+  }
+  $effect(() => () => clearTimeout(sideTimer));
+  $effect(() => {
+    page; // a page picked by keyboard closes it; under the cursor it stays open
+    if (!pointerInside) {
+      clearTimeout(sideTimer);
+      sideOpen = false;
+    }
+  });
+  const sideExpanded = $derived(!canHover || sideOpen);
   let drawerOpen = $state(false);
   let navOrder = $state(loadNavOrder());
   // Tabs of switched-off modules are hidden but keep their place in navOrder.
@@ -76,15 +117,6 @@
     drawerOpen = false;
     try {
       localStorage.setItem('daydeck-nav', navMode);
-    } catch {
-      /* ignore */
-    }
-  }
-
-  function toggleSidebarMin() {
-    sidebarMin = !sidebarMin;
-    try {
-      localStorage.setItem('daydeck-sidebar-min', sidebarMin ? '1' : '0');
     } catch {
       /* ignore */
     }
@@ -171,18 +203,34 @@
 </script>
 
 <div class="min-h-screen flex">
-  <aside
-    class="hidden md:flex {sidebarMin ? 'w-16 p-2' : 'w-56 p-4'} shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 sticky top-0 h-screen transition-[width] duration-150"
-  >
-    <SideNav
-      page={page}
-      counts={counts}
-      order={navItems}
-      onReorder={reorderNav}
-      min={sidebarMin}
-      onMinToggle={toggleSidebarMin}
-    />
-  </aside>
+  {#if canHover}
+    <!-- The strip keeps its 4rem in the layout; the panel widens over the page. -->
+    <aside
+      class="hidden md:block w-16 shrink-0 sticky top-0 h-screen z-40"
+      aria-label="Sections"
+      onmouseenter={openSide}
+      onmouseleave={closeSide}
+      onfocusin={() => {
+        clearTimeout(sideTimer);
+        sideOpen = true;
+      }}
+      onfocusout={sideFocusOut}
+    >
+      <div
+        class="absolute inset-y-0 left-0 flex flex-col overflow-hidden whitespace-nowrap border-r border-zinc-800/60 bg-zinc-950 px-2 py-4 transition-[width,box-shadow] duration-200 ease-out {sideOpen
+          ? 'w-56 shadow-2xl shadow-black/60'
+          : 'w-16'}"
+      >
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} />
+      </div>
+    </aside>
+  {:else}
+    <aside
+      class="hidden md:flex w-56 p-4 shrink-0 flex-col border-r border-zinc-800/60 bg-zinc-950/60 sticky top-0 h-screen"
+    >
+      <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} />
+    </aside>
+  {/if}
 
   <div class="flex-1 min-w-0 flex flex-col">
     {#if navMode === 'sidebar'}
