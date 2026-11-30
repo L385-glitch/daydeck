@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: Phase 1, 2, 2b and 3 done (2026-11-30); only the OS-dialog screenshots of Phase 3 are open. Next: Phase 4 (Quests section, plan agreed 2026-11-30). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1, 2, 2b and 3 done (2026-11-30); only the OS-dialog screenshots of Phase 3 are open. Now: Phase 4 (Quests section) — built as PRs #29–#34, being tested. Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
@@ -308,14 +308,18 @@ the `:main` image; the NAS runs `:latest`, which changes only on a release tag. 
 mock data (and a NAS backup copy before the release that switches it on). Every PR that touches
 Tasks gets a test that Tasks is unchanged while the section is off.
 
-- [ ] **PR 1 — database groundwork** (nothing visible): `quests` and `time_entries` tables,
+- [x] **PR 1 — database groundwork** (nothing visible): `quests` and `time_entries` tables,
       `tasks.quest_id`, `tasks.sort_order`; additive and idempotent.
-- [ ] **PR 2 — section + Quests tab:** register the `quests` module (server + client), quest CRUD,
+- [x] **PR 2 — section + Quests tab:** register the `quests` module (server + client), quest CRUD,
       quest chips on tasks, ending a quest; mock-data seed script for testing.
-- [ ] **PR 3 — Home + timer + Focus:** time-entry API, ▶ on tasks, Home tab, Focus tab with
-      stopwatch/Pomodoro; desktop tray timer.
-- [ ] **PR 4 — Plan + Calendar log.**
-- [ ] **PR 5 — Review** + Sunday reminder.
+- [x] **PR 3 — Home + timer + Focus:** time-entry API, ▶ on tasks, Home tab, Focus tab with
+      stopwatch/Pomodoro (the tray timer became PR 6).
+- [x] **PR 4 — Plan + Calendar log.** (`PUT /api/quests/plan/order`; the log is a week grid with drag to move/resize.)
+- [x] **PR 5 — Review** + Sunday reminder. (`quest_reviews` table; `tasks.moved_count` counts pushes to a
+      later day by hand, for "kept moving".)
+- [x] **PR 6 — desktop:** tray / menu-bar timer and the Ctrl/Cmd+Alt+T shortcut (from PR 3, split out
+      because it can only be tried in the real app).
+- [ ] Try it with mock data (`npm run seed:quests`), then on a copy of the NAS backup, then release.
 
 ### Later
 
