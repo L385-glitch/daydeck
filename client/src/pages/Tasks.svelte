@@ -1,4 +1,5 @@
 <script>
+  import { registerShortcut } from '../lib/shortcuts.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import EmptyState from '../components/EmptyState.svelte';
@@ -101,6 +102,9 @@
     expanded = null;
     await load();
   }
+
+  // N: add a task
+  $effect(() => registerShortcut('new', () => document.getElementById('new-task')?.focus()));
 </script>
 
 <div>

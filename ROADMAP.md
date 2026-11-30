@@ -254,7 +254,9 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       `components/DialogHost.svelte`; all 10 `confirm()`/`prompt()` calls), one modal shell (`components/Modal.svelte`:
       backdrop, bottom sheet on phones, Escape for the top-most only, focus in/out) used by Work settings,
       Study settings, Calendar accounts, How Daydeck works and the repeating-event move.
-- [ ] **Keyboard shortcuts:** global ones + a `?` overview.
+- [x] **Keyboard shortcuts:** `1`–`9` tabs, `,` Settings, `N` new item on the current page, `/` search (Notes),
+      `?` overview incl. the page's own keys (`lib/shortcuts.js`, `components/ShortcutsHelp.svelte`); never while
+      typing or with a dialog open.
 - [ ] **README screenshots** of the friend install flow.
 
 ---

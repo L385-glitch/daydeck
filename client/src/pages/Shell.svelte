@@ -8,6 +8,8 @@
   import { todayIso } from '../lib/util.js';
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
+  import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
+  import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
@@ -144,6 +146,23 @@
   });
 
   const Current = $derived(page === 'settings' ? { label: 'Settings' } : navItems.find((n) => n.id === page) || NAV[0]);
+
+  // ---------- keyboard shortcuts (lib/shortcuts.js) ----------
+  // 1–9 tabs · , Settings · ? overview · N new item (the page decides; the
+  // Calendar page handles its own N) · / search (Notes).
+  let helpOpen = $state(false);
+  $effect(() => registerShortcut('help', () => (helpOpen = true)));
+  function onGlobalKey(e) {
+    if (!shortcutAllowed(e)) return;
+    let handled = true;
+    if (e.key === '?') helpOpen = true;
+    else if (e.key === ',') window.location.hash = '#/settings';
+    else if (/^[1-9]$/.test(e.key) && navItems[Number(e.key) - 1]) window.location.hash = `#/${navItems[Number(e.key) - 1].id}`;
+    else if (e.key.toLowerCase() === 'n' && page !== 'calendar') handled = runShortcut('new');
+    else if (e.key === '/') handled = runShortcut('search');
+    else handled = false;
+    if (handled) e.preventDefault();
+  }
 
   // Page component of the current route: Settings, an enabled module's page,
   // or Today (the shell's own page, also the fallback for unknown routes and
@@ -411,3 +430,6 @@
     </div>
   {/if}
 </div>
+
+<svelte:window onkeydown={onGlobalKey} />
+<ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
