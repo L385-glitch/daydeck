@@ -13,6 +13,10 @@
 //                  enabled (jobs of optional modules must check isModuleEnabled()
 //                  on every tick, since a started interval keeps running)
 //   notifications  fn(ctx) → due reminder items, collected by notify.js
+//   optIn          true = only ever switched on by the user (Settings or the
+//                  first-launch screen), never by the "existing install" rule or
+//                  the "no setting = everything on" fallback. For modules added
+//                  after installs already exist, so an update doesn't show a new tab.
 import { db, setting, setSetting } from '../db.js';
 import today from './today/index.js';
 import calendar from './calendar/index.js';
@@ -22,11 +26,14 @@ import notes from './notes/index.js';
 import study from './study/index.js';
 import health from './health/index.js';
 import work from './work/index.js';
+import quests from './quests/index.js';
 
 // Registration order matches the old routes/index.js.
-export const MODULES = [calendar, tasks, routines, notes, study, health, today, work];
+export const MODULES = [calendar, tasks, routines, notes, study, health, today, work, quests];
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const CORE_IDS = MODULES.filter((m) => m.core).map((m) => m.id);
+// Modules that "everything on" means: all but the opt-in ones.
+const LEGACY_IDS = MODULES.filter((m) => !m.optIn).map((m) => m.id);
 
 const ENABLED_KEY = 'enabled_modules'; // JSON array of module ids
 const SETUP_KEY = 'setup_done'; // '1' once the first-launch screen was completed (or skipped)
@@ -68,9 +75,9 @@ export function defaultModulesForNewInstall() {
 export function initModules() {
   if (setting(ENABLED_KEY) !== null) return;
   if (hasExistingData()) {
-    setSetting(ENABLED_KEY, JSON.stringify(MODULES.map((m) => m.id)));
+    setSetting(ENABLED_KEY, JSON.stringify(LEGACY_IDS));
     setSetting(SETUP_KEY, '1');
-    console.log('[modules] existing install: all modules enabled');
+    console.log('[modules] existing install: all modules enabled (opt-in ones stay off)');
   } else {
     setSetting(ENABLED_KEY, JSON.stringify(defaultModulesForNewInstall()));
     console.log('[modules] new install: first-launch setup pending');
@@ -92,7 +99,8 @@ export function isModuleEnabled(id) {
   if (!m) return false;
   if (m.core) return true;
   const ids = storedIds();
-  return ids === null || ids.includes(id); // no/malformed setting = everything on (old behaviour)
+  if (ids === null) return !m.optIn; // no/malformed setting = everything on (old behaviour)
+  return ids.includes(id);
 }
 
 /** Modules that are switched on, in registry order. */

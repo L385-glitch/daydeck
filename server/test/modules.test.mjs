@@ -49,6 +49,8 @@ async function t(name, fn) {
 }
 const enabledIds = () => mods.enabledModules().map((m) => m.id);
 const ALL = mods.MODULES.map((m) => m.id);
+// "Everything on" for existing installs leaves opt-in modules (Quests) off.
+const LEGACY = mods.MODULES.filter((m) => !m.optIn).map((m) => m.id);
 const CORE = mods.MODULES.filter((m) => m.core).map((m) => m.id);
 const reset = () => {
   delSetting('enabled_modules');
@@ -80,14 +82,15 @@ await t('existing install (has data, no setting): everything on, no setup screen
   db.prepare("INSERT INTO tasks (title) VALUES ('existing')").run();
   assert.equal(mods.hasExistingData(), true);
   mods.initModules();
-  assert.deepEqual(enabledIds(), ALL);
+  assert.deepEqual(enabledIds(), LEGACY);
+  assert.ok(!enabledIds().includes('quests'), 'opt-in Quests stays off after an update');
   assert.equal(mods.setupDone(), true);
 });
 await t('a missing or malformed setting means everything on (old behaviour)', () => {
   reset();
-  assert.deepEqual(enabledIds(), ALL);
+  assert.deepEqual(enabledIds(), LEGACY);
   db.prepare("INSERT INTO settings (key, value) VALUES ('enabled_modules', 'not json')").run();
-  assert.deepEqual(enabledIds(), ALL);
+  assert.deepEqual(enabledIds(), LEGACY);
 });
 
 console.log('toggles');

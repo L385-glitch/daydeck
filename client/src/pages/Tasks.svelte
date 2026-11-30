@@ -4,6 +4,15 @@
   import { api } from '../lib/api.js';
   import EmptyState from '../components/EmptyState.svelte';
   import { todayIso, relDay } from '../lib/util.js';
+  import { isEnabled } from '../modules/state.svelte.js';
+  import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
+  import QuestChip from '../components/quests/QuestChip.svelte';
+  import QuestSelect from '../components/quests/QuestSelect.svelte';
+
+  // With the Quests section on, tasks show and pick their quest (Phase 4).
+  // Off: nothing quest-related is shown or sent, so Tasks behaves as before.
+  const questsOn = isEnabled('quests');
+  if (questsOn) loadQuests();
 
   const today = todayIso();
   let tasks = $state([]);
@@ -11,8 +20,9 @@
   let newTitle = $state('');
   let newDue = $state('');
   let newRepeat = $state('');
+  let newQuest = $state(null);
   let expanded = $state(null);
-  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '', kind: 'task' });
+  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '', kind: 'task', quest_id: null });
 
   const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
   const KIND_CHIP = {
@@ -62,7 +72,13 @@
     if (!title) return;
     newTitle = '';
     // A recurring task needs a due date to anchor on — default to today
-    await api.post('/api/tasks', { title, due: newDue || (newRepeat ? today : null), priority: 0, repeat: newRepeat || null });
+    await api.post('/api/tasks', {
+      title,
+      due: newDue || (newRepeat ? today : null),
+      priority: 0,
+      repeat: newRepeat || null,
+      ...(questsOn ? { quest_id: newQuest } : {}),
+    });
     newDue = '';
     newRepeat = '';
     load();
@@ -86,7 +102,7 @@
   }
 
   function openEdit(t) {
-    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '', kind: t.kind || 'task' };
+    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '', kind: t.kind || 'task', quest_id: t.quest_id ?? null };
     expanded = expanded === t.id ? null : t.id;
   }
 
@@ -98,6 +114,7 @@
       priority: draft.priority,
       repeat: draft.repeat || null,
       kind: draft.kind,
+      ...(questsOn ? { quest_id: draft.quest_id } : {}),
     });
     expanded = null;
     await load();
@@ -121,6 +138,9 @@
         <option value={r.v}>{r.label}</option>
       {/each}
     </select>
+    {#if questsOn && quests.list.some((q) => q.status === 'active')}
+      <QuestSelect bind:value={newQuest} cls="sm:w-40" />
+    {/if}
     <button class="btn btn-primary" type="submit">Add</button>
   </form>
 
@@ -153,6 +173,9 @@
                     >
                       <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{t.title}</span>
                     </button>
+                    {#if questsOn && t.quest_id}
+                      <QuestChip quest={questById(t.quest_id)} cls="hidden sm:inline-flex" />
+                    {/if}
                     {#if t.kind && t.kind !== 'task'}
                       <span class="chip {KIND_CHIP[t.kind]}">{KIND_LABEL[t.kind]}</span>
                     {/if}
@@ -198,6 +221,9 @@
                             <option value={k}>{KIND_LABEL[k]}</option>
                           {/each}
                         </select>
+                        {#if questsOn}
+                          <QuestSelect bind:value={draft.quest_id} />
+                        {/if}
                         <button class="btn btn-primary" onclick={() => saveEdit(t)}>Save</button>
                         <button class="btn btn-danger" onclick={() => remove(t)}>Delete</button>
                       </div>

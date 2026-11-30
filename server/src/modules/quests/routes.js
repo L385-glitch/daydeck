@@ -1,0 +1,102 @@
+// Quests module routes (ROADMAP.md, Phase 4): quests = goals that group tasks.
+// Tasks stay in the Tasks module's table; a task joins a quest via
+// tasks.quest_id (set through PATCH /api/tasks/:id).
+import { db } from '../../db.js';
+import { nowIso } from '../../routes/helpers.js';
+import { unlinkStudyTask } from '../../studysync.js';
+import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats } from './lib.js';
+
+function cleanQuest(body, { partial }) {
+  const out = {};
+  for (const { col, cast } of QUEST_SCHEMA) {
+    if (partial && !(col in (body || {}))) continue;
+    out[col] = cast(body?.[col]);
+  }
+  return out;
+}
+
+const getQuest = (id) => db.prepare('SELECT * FROM quests WHERE id = ?').get(id);
+
+export default async function (app) {
+  // ?from=&to= (ISO instants, the client's local week) adds range_seconds.
+  app.get('/api/quests', (req) => {
+    const from = instantOrNull(req.query.from);
+    const to = instantOrNull(req.query.to);
+    return questsWithStats({ from, to });
+  });
+
+  app.post('/api/quests', (req, reply) => {
+    const q = cleanQuest(req.body, { partial: false });
+    if (!q.title) return reply.code(400).send({ error: 'title is required' });
+    if (q.starts_on && q.ends_on && q.ends_on < q.starts_on) return reply.code(400).send({ error: 'the end date is before the start date' });
+    const order = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quests WHERE status = 'active'").get().n;
+    const cols = [...Object.keys(q), 'sort_order'];
+    const r = db
+      .prepare(`INSERT INTO quests (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+      .run(...Object.values(q), order);
+    return getQuest(r.lastInsertRowid);
+  });
+
+  app.patch('/api/quests/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    const cur = getQuest(id);
+    if (!cur) return reply.code(404).send({ error: 'not found' });
+    const q = cleanQuest(req.body, { partial: true });
+    if ('title' in q && !q.title) return reply.code(400).send({ error: 'title cannot be empty' });
+    const starts = 'starts_on' in q ? q.starts_on : cur.starts_on;
+    const ends = 'ends_on' in q ? q.ends_on : cur.ends_on;
+    if (starts && ends && ends < starts) return reply.code(400).send({ error: 'the end date is before the start date' });
+    if (!Object.keys(q).length) return reply.code(400).send({ error: 'nothing to update' });
+    q.updated_at = nowIso();
+    db.prepare(`UPDATE quests SET ${Object.keys(q).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(q), id);
+    return getQuest(id);
+  });
+
+  // New order of the active quests: { ids: [...] }.
+  app.put('/api/quests/order', (req, reply) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : null;
+    if (!ids) return reply.code(400).send({ error: '`ids` must be a list of quest ids' });
+    const set = db.prepare('UPDATE quests SET sort_order = ? WHERE id = ?');
+    db.transaction(() => ids.forEach((id, i) => set.run(i + 1, id)))();
+    return { ok: true };
+  });
+
+  // End a quest: { status: 'completed' | 'archived', open_tasks: 'move' | 'unassign' | 'delete', move_to }.
+  // Its time entries keep pointing at it either way, so the history stays.
+  app.post('/api/quests/:id/end', async (req, reply) => {
+    const id = Number(req.params.id);
+    const cur = getQuest(id);
+    if (!cur) return reply.code(404).send({ error: 'not found' });
+    const body = req.body || {};
+    const status = body.status === 'archived' ? 'archived' : 'completed';
+    const mode = ['move', 'unassign', 'delete'].includes(body.open_tasks) ? body.open_tasks : 'unassign';
+    const target = mode === 'move' ? questIdOrNull(body.move_to) : null;
+    if (mode === 'move' && (!target || target === id)) return reply.code(400).send({ error: 'pick another quest to move the open tasks to' });
+
+    const open = db.prepare('SELECT * FROM tasks WHERE quest_id = ? AND done = 0').all(id);
+    if (mode === 'delete') {
+      for (const t of open) await unlinkStudyTask(t); // study entries also leave their calendar
+      db.prepare('DELETE FROM tasks WHERE quest_id = ? AND done = 0').run(id);
+    } else {
+      db.prepare('UPDATE tasks SET quest_id = ? WHERE quest_id = ? AND done = 0').run(target, id);
+    }
+    db.prepare('UPDATE quests SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), nowIso(), id);
+    return { quest: getQuest(id), open_tasks: open.length };
+  });
+
+  app.post('/api/quests/:id/reopen', (req, reply) => {
+    const id = Number(req.params.id);
+    if (!getQuest(id)) return reply.code(404).send({ error: 'not found' });
+    const order = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quests WHERE status = 'active'").get().n;
+    db.prepare("UPDATE quests SET status = 'active', completed_at = NULL, sort_order = ?, updated_at = ? WHERE id = ?").run(order, nowIso(), id);
+    return getQuest(id);
+  });
+
+  // Deleting a quest unlinks its tasks (they stay in Tasks) and keeps its
+  // logged time, without a quest.
+  app.delete('/api/quests/:id', (req, reply) => {
+    const r = db.prepare('DELETE FROM quests WHERE id = ?').run(Number(req.params.id));
+    if (!r.changes) return reply.code(404).send({ error: 'not found' });
+    return { ok: true };
+  });
+}
