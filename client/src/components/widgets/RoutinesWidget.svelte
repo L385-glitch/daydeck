@@ -10,7 +10,7 @@
 <div class="space-y-1">
   {#if routines.length === 0}
     <p class="py-4 text-center text-sm text-zinc-400">
-      Nothing due today. <a href="#/routines" class="text-indigo-300 hover:text-indigo-200">Add a routine →</a>
+      Nothing due today. <a href="#/routines" class="tap text-indigo-300 hover:text-indigo-200">Add a routine →</a>
     </p>
   {/if}
   {#each routines as r (r.id)}

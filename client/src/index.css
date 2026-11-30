@@ -109,6 +109,29 @@ body {
   @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1;
 }
 
+/* Touch screens: a bigger tap area for small controls without changing how
+   they look. An invisible ::after reaches past the edges (.btn by 6px, .tap —
+   checkboxes, segmented tabs, chips, grips — to about 44px). In the components
+   layer so an element's own `absolute`/`fixed` utility still wins. */
+@layer components {
+  @media (pointer: coarse) {
+    .btn,
+    .tap {
+      position: relative;
+    }
+    .btn::after,
+    .tap::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+    .tap::after {
+      /* grows toward 44px (at most 12px per side), never shrinks */
+      inset: max(-12px, min(-6px, calc((100% - 44px) / 2)));
+    }
+  }
+}
+
 /* A nav tab that is being dragged to reorder */
 .dd-dragging {
   position: relative;

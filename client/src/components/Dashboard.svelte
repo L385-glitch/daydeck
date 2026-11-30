@@ -159,7 +159,7 @@
       <header class="flex shrink-0 select-none items-center gap-2 px-4 pb-1 pt-3">
         <button
           type="button"
-          class="dd-grip -ml-1.5 cursor-grab rounded-md p-1 text-zinc-500 transition-colors hover:bg-zinc-800/60 hover:text-zinc-300"
+          class="tap dd-grip -ml-1.5 cursor-grab rounded-md p-1 text-zinc-500 transition-colors hover:bg-zinc-800/60 hover:text-zinc-300"
           aria-label="Drag to move {item.title}"
           onpointerdown={(e) => startDrag(e, item.id)}
         >
@@ -168,7 +168,7 @@
         <Icon name={item.icon} cls="w-4 h-4 shrink-0 text-indigo-400" />
         <h2 class="min-w-0 flex-1 truncate text-[15px] font-medium text-zinc-100">{item.title}</h2>
         {#if item.action}
-          <a href={item.action.href} class="shrink-0 text-xs text-zinc-400 transition-colors hover:text-zinc-200">{item.action.label}</a>
+          <a href={item.action.href} class="tap shrink-0 text-xs text-zinc-400 transition-colors hover:text-zinc-200">{item.action.label}</a>
         {/if}
       </header>
       <div class="dd-body min-h-0 flex-1 overflow-y-auto px-4 pb-4">

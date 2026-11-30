@@ -48,7 +48,7 @@
         {#each notes as n (n.id)}
           <button
             type="button"
-            class="shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs ring-1 transition-colors {current && current.id === n.id
+            class="tap shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs ring-1 transition-colors {current && current.id === n.id
               ? 'bg-indigo-500/15 text-indigo-200 ring-indigo-500/50'
               : 'text-zinc-400 ring-zinc-800 hover:text-zinc-200 hover:ring-zinc-700'}"
             onclick={() => select(n.id)}
@@ -61,7 +61,7 @@
 
     {#if current}
       <div class="mb-1.5 flex shrink-0 items-center gap-2 text-[11px] text-zinc-500">
-        <button type="button" class="cursor-pointer text-zinc-400 hover:text-indigo-300" title="Open note" onclick={() => onOpen(current?.id)}>
+        <button type="button" class="tap cursor-pointer text-zinc-400 hover:text-indigo-300" title="Open note" onclick={() => onOpen(current?.id)}>
           {current.title} →
         </button>
         {#if items.length}
@@ -74,7 +74,7 @@
           <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
             <button
               type="button"
-              class="mt-0.5 flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 transition-colors {it.done
+              class="tap mt-0.5 flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 transition-colors {it.done
                 ? 'bg-emerald-500/30 ring-emerald-400 text-emerald-300'
                 : 'ring-zinc-700 hover:ring-emerald-400'}"
               aria-label="Toggle"

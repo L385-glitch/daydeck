@@ -423,7 +423,7 @@
           type="button"
           role="tab"
           aria-selected={view === t.id}
-          class="flex-1 rounded-md px-3 py-1 text-[13px] font-medium transition-colors sm:flex-none {view === t.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
+          class="tap flex-1 rounded-md px-3 py-1 text-[13px] font-medium transition-colors sm:flex-none {view === t.id ? 'seg-on' : 'text-zinc-400 hover:text-zinc-200'}"
           onclick={() => (view = t.id)}
         >{t.label}</button>
       {/each}
@@ -545,7 +545,7 @@
         <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
           <button
             type="button"
-            class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'groups'
+            class="tap px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'groups'
               ? 'seg-on'
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'groups')}
@@ -554,7 +554,7 @@
           </button>
           <button
             type="button"
-            class="px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'semesters'
+            class="tap px-3 py-1 text-xs cursor-pointer transition-colors {mySort === 'semesters'
               ? 'seg-on'
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'semesters')}
@@ -670,7 +670,7 @@
           <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
             <button
               type="button"
-              class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
+              class="tap px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'groups'
                 ? 'seg-on'
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'groups')}
@@ -679,7 +679,7 @@
             </button>
             <button
               type="button"
-              class="px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
+              class="tap px-3 py-1 text-xs cursor-pointer transition-colors {roadmapSort === 'semesters'
                 ? 'seg-on'
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'semesters')}
@@ -770,7 +770,7 @@
           <div class="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-zinc-800/40">
             <button
               type="button"
-              class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-[1.5px] ring-zinc-500 hover:ring-emerald-400"
+              class="tap grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-[1.5px] ring-zinc-500 hover:ring-emerald-400"
               aria-label="Mark “{it.title}” done"
               onclick={async () => {
                 await api.patch(`/api/study/items/${it.id}`, { done: true });

@@ -1,0 +1,45 @@
+name: Responsive check
+
+# Every page at iPhone / iPad / laptop sizes with demo data, plus a report of
+# pages that scroll sideways and small tap targets
+# (scripts/screenshots/capture.mjs --devices). Uploaded as an artifact, never
+# committed.  Actions → Responsive check → Run workflow, or push to ux/**.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ux/**']
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright (Chromium)
+        run: |
+          npm i --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Capture
+        run: node scripts/screenshots/capture.mjs responsive --devices
+      - uses: actions/upload-artifact@v4
+        with:
+          name: responsive
+          path: responsive/
+          retention-days: 14
+      - name: Report as annotations
+        if: always()
+        run: |
+          node -e '
+            const r = require("./responsive/report.json");
+            const devs = [...new Set(r.map((x) => x.device))];
+            for (const d of devs) {
+              const lines = r.filter((x) => x.device === d).map((x) =>
+                `${x.page}: ${x.overflow ? `OVERFLOW ${x.scrollWidth}>${x.vw} [${x.out.join(" | ")}]` : "ok"}` +
+                (x.smallTargets ? ` · small targets ${x.smallTargets.n} [${x.smallTargets.ex.join(" | ")}]` : ""));
+              console.log(`::notice title=${d}::${lines.join("%0A")}`);
+            }'
