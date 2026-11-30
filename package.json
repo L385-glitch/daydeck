@@ -2,7 +2,7 @@
   "name": "daydeck",
   "version": "1.4.0",
   "private": true,
-  "description": "Personal daily dashboard: calendar, tasks, routines, study, notes, work, health",
+  "description": "Personal daily dashboard: calendar, tasks, routines, study, notes, work, quests",
   "workspaces": [
     "server",
     "client"

@@ -9,11 +9,14 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
+  import Tour from '../components/Tour.svelte';
+  import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
   let { page } = $props();
+  openQueuedTour(); // the short tour after the first-launch screen
 
   let counts = $state({ tasks: 0, routines: 0 });
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
@@ -310,6 +313,7 @@
           class="relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10.5px] font-medium {moreOpen || onMorePage ? 'text-indigo-300' : 'text-zinc-500'}"
           aria-expanded={moreOpen}
           onclick={() => (moreOpen = !moreOpen)}
+          data-tour="more"
         >
           <span class="relative">
             <Icon name="grid" cls="w-6 h-6" />
@@ -433,3 +437,4 @@
 
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
+{#if tour.open}<Tour {page} />{/if}

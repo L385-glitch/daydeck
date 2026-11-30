@@ -24,12 +24,11 @@ import tasks from './tasks/index.js';
 import routines from './routines/index.js';
 import notes from './notes/index.js';
 import study from './study/index.js';
-import health from './health/index.js';
 import work from './work/index.js';
 import quests from './quests/index.js';
 
 // Registration order matches the old routes/index.js.
-export const MODULES = [calendar, tasks, routines, notes, study, health, today, work, quests];
+export const MODULES = [calendar, tasks, routines, notes, study, today, work, quests];
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const CORE_IDS = MODULES.filter((m) => m.core).map((m) => m.id);
 // Modules that "everything on" means: all but the opt-in ones.
@@ -59,7 +58,7 @@ export function hasExistingData() {
 
 /**
  * Modules a brand-new install starts with: core only. Optional modules (Work,
- * Health, Notes, …) are picked on the first-launch screen or in Settings.
+ * Notes, Quests, …) are picked on the first-launch screen or in Settings.
  */
 export function defaultModulesForNewInstall() {
   return CORE_IDS;

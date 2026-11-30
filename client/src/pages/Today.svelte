@@ -36,7 +36,6 @@
   let allTasks = $state([]);
   let noteList = $state([]);
   let linkedNotes = $state([]); // notes flagged as widget notes -> the note-checklist tile
-  let health = $state(null);
   let weather = $state(null);
   let calendarCount = $state(null); // null = unknown (then no "add a calendar" hint)
   let courses = $state([]);
@@ -138,9 +137,6 @@
       if (has('tasks') || has('study')) jobs.push(api.get('/api/tasks').then((r) => (allTasks = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/study/courses').then((r) => (courses = r)));
       if (has('notes') || has('notewidget')) jobs.push(loadNotes());
-      if (has('health')) {
-        jobs.push(api.get('/api/health/summary').then((r) => (health = r)).catch((e) => (health = { error: e.message })));
-      }
       await Promise.all(jobs);
     } finally {
       loading = false;
@@ -219,6 +215,7 @@
         ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/50 hover:bg-indigo-500/25'
         : 'btn-ghost'}"
       onclick={() => (editing = !editing)}
+      data-tour="today-edit"
     >
       <Icon name="edit" cls="w-3.5 h-3.5" />
       {editing ? 'Done' : 'Edit'}
@@ -284,8 +281,6 @@
           <M notes={noteList} />
         {:else if item.id === 'notewidget'}
           <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />
-        {:else if item.id === 'health'}
-          <M data={health} />
         {/if}
       {/snippet}
     </Dashboard>

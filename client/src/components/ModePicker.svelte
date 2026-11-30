@@ -89,7 +89,7 @@
   {#if selected === 'server' && current === 'server'}
     <p class="text-xs text-zinc-500 leading-5">
       Showing <span class="text-zinc-300">{backend.origin}</span>. Settings that belong to the server (phone notifications,
-      KalTrack, backups) are managed in its web page; open that address in your browser.
+      backups) are managed in its web page; open that address in your browser.
     </p>
   {:else if selected === 'server'}
     {#if backend.fallbackFrom}

@@ -2,7 +2,7 @@
 
 Daydeck for macOS and Windows is the same app as the Docker version, in one window. Everything stays
 on your computer: there is no account and nothing is sent anywhere unless you set it up (calendar
-feeds, ntfy, KalTrack, weather).
+feeds, ntfy, weather).
 
 The apps aren't signed with a paid Apple / Microsoft certificate, so the first launch shows a
 warning once. After that Daydeck opens normally and updates itself.
@@ -47,8 +47,8 @@ Daydeck starts with a short tour and a few choices — all of them can be change
 1. **How it works** — three short slides (skip them if you like).
 2. **Mode** — *Standalone* (data on this computer) or *Server display* (show your Daydeck server, e.g.
    the NAS; see below).
-3. **Sections** — Today, Calendar, Tasks, Routines and Study are always there; switch on Work, Health
-   and Notes if you want them.
+3. **Sections** — Today, Calendar, Tasks, Routines and Study are always there; switch on Work, Notes
+   and Quests if you want them.
 4. **Study** — just track courses, set up your degree, or import a program file. The guide shows how to
    turn your study plan PDF into that file with an AI chat (prompt to copy included). Skip it if you're
    not studying.

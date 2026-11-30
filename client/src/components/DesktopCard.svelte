@@ -1,4 +1,5 @@
 <script>
+  import SettingsSection from './SettingsSection.svelte';
   // Settings → "This computer": only shown inside the desktop app.
   //  - Mode: Standalone (this computer's own data, built-in server) or
   //    Server display (the window shows a Daydeck server, e.g. the Docker
@@ -35,13 +36,13 @@
 </script>
 
 {#if desktop && state}
-  <div class="card p-5">
-    <div class="flex items-center justify-between">
-      <h2 class="text-sm font-semibold text-zinc-200">This computer</h2>
-      <span class="text-[11px] text-zinc-500">Daydeck desktop {state.version}</span>
-    </div>
-
-    <div class="mt-3">
+  <SettingsSection
+    id="desktop"
+    title="This computer"
+    icon="laptop"
+    summary="Daydeck desktop {state.version} · {state.backend.mode === 'server' ? 'shows a Daydeck server' : 'data on this computer'} · reminders {state.notifications.enabled ? 'on' : 'off'}"
+  >
+    <div>
       <p class="text-[13px] text-zinc-300">Mode</p>
       <div class="mt-2"><ModePicker /></div>
       {#if state.backend.mode !== 'server'}
@@ -66,5 +67,5 @@
     </div>
     <button class="btn btn-ghost mt-2 !py-1 text-xs ring-1 ring-zinc-700" onclick={test} disabled={!state.notifications.supported}>Send test</button>
     {#if msg}<p class="mt-2 text-xs {msg.error ? 'text-rose-400' : 'text-emerald-400'}">{msg.text}</p>{/if}
-  </div>
+  </SettingsSection>
 {/if}

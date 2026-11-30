@@ -77,7 +77,7 @@ restores all its data.
 | Routines | core | always on |
 | Study | core | always on |
 | Work | optional | off for new installs |
-| Health (KalTrack) | optional | off for new installs |
+| ~~Health (KalTrack)~~ | removed 2026-11-30 | the bridge wasn't used enough; data and settings left untouched |
 | Notes | optional | off for new installs |
 | Quests (Phase 4) | optional | off for new installs |
 
@@ -320,6 +320,19 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] **PR 6 — desktop:** tray / menu-bar timer and the Ctrl/Cmd+Alt+T shortcut (from PR 3, split out
       because it can only be tried in the real app).
 - [ ] Try it with mock data (`npm run seed:quests`), then on a copy of the NAS backup, then release.
+
+### After v1.8 (2026-11-30)
+
+- [x] Plan as a 7-day time grid from today; list = overdue + next 7 days + no date (v1.8.1).
+- [x] Time log: edit / delete entries reliably, plus an "All entries" list (v1.8.1).
+- [x] Today: Tasks widget = next 7 days + no date; Focus button; Schedule widget week arrows (v1.8.1).
+- [x] Health / KalTrack bridge removed (module, page, widget, settings, env vars). Old installs: a stored
+      `health` id in `enabled_modules`, a `health` widget in the Today layout and `kaltrack_*` settings
+      are simply ignored.
+- [x] Settings: every card collapsible except the section switches.
+- [x] Onboarding: a Quests step with animated slides (+ optional first quest); How Daydeck works has a
+      Quests slide with "Quests in detail"; a short tour after setup (arrange Today, order the sidebar),
+      replayable from Settings → Quick tour.
 
 ### Later
 
