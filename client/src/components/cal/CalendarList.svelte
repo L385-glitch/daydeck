@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../../lib/dialog.svelte.js';
   // All calendars (CalDAV and ICS feeds): colour, show/hide, study flag, sync,
   // remove, and adding a read-only ICS feed (e.g. a Google Calendar link).
   import Icon from '../Icon.svelte';
@@ -62,7 +63,7 @@
     }
   }
   async function remove(cal) {
-    if (!confirm(`Remove "${cal.name}" from Daydeck? Its events disappear here; ${cal.kind === 'caldav' ? 'the calendar itself stays on the server' : 'the feed itself is not affected'}.`)) return;
+    if (!(await confirmDialog({ title: `Remove "${cal.name}"?`, message: `Its events disappear from Daydeck; ${cal.kind === 'caldav' ? 'the calendar itself stays on the server' : 'the feed itself is not affected'}.`, confirmLabel: 'Remove', danger: true }))) return;
     try {
       await api.del(`/api/calendars/${cal.id}`);
       await load();

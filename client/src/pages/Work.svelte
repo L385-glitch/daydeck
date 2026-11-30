@@ -1,5 +1,7 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
+  import Modal from '../components/Modal.svelte';
   // Work time: start/stop, today and this week at a glance, the overtime
   // balance, a day log of the days actually worked, and the weekly history.
   // Target, month adjustments and reset live in the settings dialog.
@@ -257,7 +259,7 @@
   }
 
   async function resetAll() {
-    if (!confirm('Delete all logged work times and the weekly overtime history? The weekly target and month adjustments are kept. This cannot be undone.')) return;
+    if (!(await confirmDialog({ title: 'Delete all work logs?', message: 'All logged work times and the weekly overtime history are deleted. The weekly target and month adjustments are kept. This cannot be undone.', confirmLabel: 'Delete all', danger: true }))) return;
     try {
       await api.del('/api/work');
       settingsOpen = false;
@@ -499,21 +501,8 @@
   </div>
 {/snippet}
 
-{#if settingsOpen}
-  <div
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Work settings"
-    tabindex="-1"
-    onclick={(e) => e.target === e.currentTarget && (settingsOpen = false)}
-    onkeydown={(e) => e.key === 'Escape' && (settingsOpen = false)}
-  >
-    <div class="max-h-[92vh] w-full space-y-5 overflow-y-auto rounded-t-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800 sm:max-w-md sm:rounded-2xl">
-      <div class="flex items-center justify-between">
-        <h2 class="text-[15px] font-semibold text-zinc-100">Work settings</h2>
-        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (settingsOpen = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
-      </div>
+<Modal bind:open={settingsOpen} title="Work settings">
+    <div class="space-y-5">
 
       <section class="space-y-2">
         <h3 class="text-[13px] font-semibold text-zinc-200">Weekly target</h3>
@@ -570,5 +559,4 @@
         <button class="btn btn-ghost !py-1.5 text-xs !text-rose-400 ring-1 ring-rose-500/30 hover:!text-rose-300" onclick={resetAll}>Delete all work logs</button>
       </section>
     </div>
-  </div>
-{/if}
+</Modal>

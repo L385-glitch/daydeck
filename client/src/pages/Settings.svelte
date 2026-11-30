@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import { api } from '../lib/api.js';
   import { clearOfflineData } from '../lib/offline.js';
   import Icon from '../components/Icon.svelte';
@@ -7,6 +8,7 @@
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import DesktopCard from '../components/DesktopCard.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
+  import Modal from '../components/Modal.svelte';
   import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
 
   // Desktop app in "Server display" mode: the settings that belong to the
@@ -35,7 +37,7 @@
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!file) return;
-    if (!confirm(`Replace ALL Daydeck data with "${file.name}"?\n\nYour current data is kept on the server as an undo copy (app.db.before-import-…). Daydeck restarts afterwards.`)) return;
+    if (!(await confirmDialog({ title: 'Replace all data?', message: `Everything in Daydeck is replaced with "${file.name}".\n\nYour current data is kept as an undo copy next to the database (app.db.before-import-…). Daydeck restarts afterwards.`, confirmLabel: 'Replace and restart', danger: true }))) return;
     importing = true;
     dataMsg = { text: 'Uploading…' };
     try {
@@ -236,29 +238,9 @@
     </button>
   </div>
 
-  {#if introOpen}
-    <div
-      class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
-      role="presentation"
-      onclick={() => (introOpen = false)}
-    >
-      <div
-        class="card w-full max-w-xl bg-zinc-900 p-5 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label="How Daydeck works"
-        tabindex="-1"
-        onclick={(e) => e.stopPropagation()}
-        onkeydown={(e) => e.key === 'Escape' && (introOpen = false)}
-      >
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-zinc-200">How Daydeck works</h2>
-          <button type="button" class="btn btn-ghost !p-1" aria-label="Close" onclick={() => (introOpen = false)}><Icon name="x" cls="w-4 h-4" /></button>
-        </div>
-        <HowItWorks onDone={() => (introOpen = false)} doneLabel="Done" />
-      </div>
-    </div>
-  {/if}
+  <Modal bind:open={introOpen} title="How Daydeck works" size="lg">
+    <HowItWorks onDone={() => (introOpen = false)} doneLabel="Done" />
+  </Modal>
 
   <div class="mt-6 grid items-start gap-6 xl:grid-cols-2">
   <div class="card p-5 xl:col-span-2">

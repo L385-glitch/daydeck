@@ -8,6 +8,7 @@
   import EventDialog from '../components/EventDialog.svelte';
   import CalDavDialog from '../components/CalDavDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Modal from '../components/Modal.svelte';
   import TimeGrid from '../components/cal/TimeGrid.svelte';
   import WeekRow from '../components/cal/WeekRow.svelte';
   import AgendaList from '../components/cal/AgendaList.svelte';
@@ -393,19 +394,14 @@ String(anchorDate.getFullYear())
     </div>
   {/if}
 
-  {#if pendingMove}
-    <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Move repeating event">
-      <div class="w-full max-w-sm space-y-3 rounded-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800">
-        <p class="text-[15px] font-semibold text-zinc-100">Move "{pendingMove.ev.title}"</p>
-        <p class="text-[13px] text-zinc-400">This is a repeating event. Move only this one, or every event in the series by the same amount?</p>
-        <div class="flex justify-end gap-2 pt-1">
-          <button class="btn btn-ghost text-[13px]" onclick={() => (pendingMove = null)}>Cancel</button>
-          <button class="btn btn-ghost text-[13px] ring-1 ring-zinc-700" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'all')}>All events</button>
-          <button class="btn btn-primary text-[13px]" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'this')}>This event</button>
-        </div>
-      </div>
-    </div>
-  {/if}
+  <Modal open={!!pendingMove} title={pendingMove ? `Move "${pendingMove.ev.title}"?` : ''} size="sm" onclose={() => (pendingMove = null)}>
+    <p class="text-sm leading-6 text-zinc-400">This is a repeating event. Move only this one, or every event in the series by the same amount?</p>
+    {#snippet footer()}
+      <button class="btn btn-ghost text-sm" onclick={() => (pendingMove = null)}>Cancel</button>
+      <button class="btn btn-ghost text-sm ring-1 ring-zinc-700" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'all')}>All events</button>
+      <button class="btn btn-primary text-sm" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'this')}>This event</button>
+    {/snippet}
+  </Modal>
   {#if toast}
     <div class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-zinc-800 px-4 py-2.5 text-[13px] text-zinc-100 shadow-xl ring-1 ring-zinc-700" role="status">{toast}</div>
   {/if}

@@ -1,5 +1,7 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
+  import Modal from './Modal.svelte';
   import { api } from '../lib/api.js';
   import CalendarList from './cal/CalendarList.svelte';
 
@@ -49,7 +51,7 @@
   }
 
   async function disconnect() {
-    if (!confirm('Disconnect this CalDAV account? Synced calendars are removed from Daydeck (your calendar app keeps its data).')) return;
+    if (!(await confirmDialog({ title: 'Disconnect CalDAV account?', message: 'Synced calendars are removed from Daydeck. Your calendar app keeps its data.', confirmLabel: 'Disconnect', danger: true }))) return;
     saving = true;
     error = '';
     try {
@@ -65,23 +67,8 @@
   }
 </script>
 
-{#if open}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-    role="dialog"
-    aria-modal="true"
-    onclick={(e) => e.target === e.currentTarget && (open = false)}
-    onkeydown={(e) => e.key === 'Escape' && (open = false)}
-    tabindex="-1"
-  >
-    <div class="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-200 flex items-center gap-2">
-          <Icon name="cloud" cls="w-4 h-4 text-indigo-400" />
-          Calendar accounts
-        </h2>
-        <button class="btn btn-ghost px-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
-      </div>
+<Modal bind:open title="Calendar accounts" size="lg">
+    <div class="space-y-3">
 
       {#if status?.configured}
         <p class="text-xs text-zinc-400">
@@ -126,5 +113,4 @@
         </div>
       {/key}
     </div>
-  </div>
-{/if}
+</Modal>

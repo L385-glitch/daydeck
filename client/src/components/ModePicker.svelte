@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   // Desktop app only: Standalone or Server display. Used in Settings → This
   // computer and on the first-launch screen. Picking the other mode shows what
   // it takes (a server address, or a confirm); switching restarts the app.
@@ -45,7 +46,7 @@
 
   async function useServer(url) {
     const leaving = url ? 'Daydeck will show the data of that server' : "Daydeck will show this computer's own data again";
-    if (!confirm(`${leaving} and restart.\n\nNothing is copied or deleted: this computer's data stays here, the server's data stays on the server.`)) return;
+    if (!(await confirmDialog({ title: url ? 'Switch to Server display?' : 'Switch to Standalone?', message: `${leaving} and restart.\n\nNothing is copied or deleted: this computer's data stays here, the server's data stays on the server.`, confirmLabel: 'Switch and restart' }))) return;
     busy = true;
     serverMsg = null;
     try {

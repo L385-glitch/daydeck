@@ -250,7 +250,10 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       action that fills it, optional setup link — Tasks, Routines, Notes, Work, Calendar, Study (+ "Add
       course" by hand, which level 1 promised), Today's Schedule/Routines/Notes widgets ("not set up" vs
       "nothing today").
-- [ ] **Consistent dialogs/confirmations:** in-app confirm/prompt instead of the browser's, one modal shell.
+- [x] **Consistent dialogs/confirmations:** in-app confirm/prompt instead of the browser's (`lib/dialog.svelte.js`,
+      `components/DialogHost.svelte`; all 10 `confirm()`/`prompt()` calls), one modal shell (`components/Modal.svelte`:
+      backdrop, bottom sheet on phones, Escape for the top-most only, focus in/out) used by Work settings,
+      Study settings, Calendar accounts, How Daydeck works and the repeating-event move.
 - [ ] **Keyboard shortcuts:** global ones + a `?` overview.
 - [ ] **README screenshots** of the friend install flow.
 

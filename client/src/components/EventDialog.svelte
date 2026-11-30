@@ -1,4 +1,5 @@
 <script>
+  import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { EVENT_COLORS } from '../lib/calLayout.js';
@@ -241,7 +242,7 @@
 
   async function deleteEvent() {
     if (!event || isCreate) return;
-    if (isRecurring && scope === 'all' && !confirm(`Delete every occurrence of "${event.title}"?`)) return;
+    if (isRecurring && scope === 'all' && !(await confirmDialog({ title: 'Delete the whole series?', message: `Every occurrence of "${event.title}" is deleted.`, confirmLabel: 'Delete all', danger: true }))) return;
     saving = true;
     error = '';
     try {
