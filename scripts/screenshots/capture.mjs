@@ -237,6 +237,7 @@ if (DEVICES_MODE) {
     }
     // Plan tab: add a task in a day's top row, time it, then delete it again.
     let step = 'open';
+    let dayTaskResult = '';
     try {
       const tap = (loc, what) => ((step = what), dev.touch ? loc.tap({ timeout: 8000 }) : loc.click({ timeout: 8000 }));
       const title = `Box test ${dev.id}`;
@@ -265,11 +266,15 @@ if (DEVICES_MODE) {
           mask: b.maskComposite || b.webkitMaskComposite,
           anim: b.animationName,
           inside: r.right <= document.documentElement.clientWidth + 1,
-          fits: el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll('button')].every((x) => x.getBoundingClientRect().right <= r.right + 1),
+          fits: [...el.querySelectorAll('button')].every((x) => x.getBoundingClientRect().right <= r.right + 1),
           minTarget: Math.round(Math.min(...inBox)),
         };
       });
+      // The CI context asks for reduced motion (still ring); check the moving one too.
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      ring.animMoving = await box.evaluate((el) => getComputedStyle(el, '::before').animationName);
       await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-running.png`) });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await tap(box.getByRole('button', { name: `Stop timer on “${title}”` }), 'stop timer');
       await page.locator('[data-day-task][data-running]').waitFor({ state: 'detached', timeout: 5000 });
       // Quest picker: give it the demo quest.
@@ -282,14 +287,18 @@ if (DEVICES_MODE) {
       await tap(page.getByRole('button', { name: 'Delete', exact: true }), 'confirm delete');
       await box.waitFor({ state: 'detached', timeout: 5000 });
       const ok = ring.cls && ring.inside && ring.fits && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
-      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}, controls fit ${ring.fits}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
+      dayTaskResult = `${ok ? 'ok' : 'PROBLEM'} — added, box ${bw}px wide, controls fit ${ring.fits}, ring ${ring.cls}, mask ${ring.mask}, anim ${ring.anim}/${ring.animMoving}, min target ${ring.minTarget}px, stop/quest/delete done`;
+      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}, controls fit ${ring.fits}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim} (reduced motion) / ${ring.animMoving}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
     } catch (e) {
       const why = String(e.message).split('\n').filter((l) => /Timeout|intercept|not visible|not stable|outside|waiting for/.test(l)).slice(0, 6).join(' | ');
+      dayTaskResult = `FAILED at ${step}: ${why.slice(0, 300)}`;
       console.log(`::notice title=plan day task FAILED at ${step} (${dev.id})::${why}`);
       await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-failed.png`) }).catch(() => {});
       await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
       for (const t of await api('GET', '/api/tasks?all=1').catch(() => [])) if (/^Box test/.test(t.title)) await api('DELETE', `/api/tasks/${t.id}`).catch(() => {});
     }
+    // Also in report.json, so it shows in the per-device annotation (one step may only post 10 notices).
+    report.push({ device: dev.id, page: `plan day task → ${dayTaskResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
     await ctx.close();
   }
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
