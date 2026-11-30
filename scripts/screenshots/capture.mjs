@@ -229,19 +229,26 @@ if (DEVICES_MODE) {
     console.log(`::notice title=tour webkit::not installed (${e.message.split('\n')[0]})`);
   }
   for (const [name, b] of engines) {
-    for (const motion of ['no-preference', 'reduce']) {
+    // 'frozen': animations that never advance (a stalled animation clock), so
+    // the card shows whatever its first animation frame looks like.
+    for (const motion of ['no-preference', 'reduce', 'frozen']) {
       const { defaultBrowserType, ...iphone } = devices['iPhone 15'];
-      const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion });
+      const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
       await page.goto(`${demo}/#/settings`, { waitUntil: 'networkidle' });
       await sleep(1200);
-      await page.evaluate(() => {
+      await page.evaluate((frozen) => {
+        if (frozen) {
+          new MutationObserver(() => {
+            for (const a of document.getAnimations()) if (a.playState !== 'paused') { a.pause(); a.currentTime = 0; }
+          }).observe(document.body, { childList: true, subtree: true });
+        }
         window.__clicks = 0;
         document.addEventListener('click', () => window.__clicks++, true);
-      });
+      }, motion === 'frozen');
       await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => errors.push(`tap: ${e.message.split('\n')[0]}`));
       const lines = [];
       for (const at of [60, 500, 2000]) {
