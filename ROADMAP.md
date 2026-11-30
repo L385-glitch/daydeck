@@ -1,6 +1,6 @@
 # Daydeck Roadmap
 
-Status: Phase 1, 2 and 2b done (2026-11-29). Now: Phase 3 (UX polish), before Phase 4 (Quest features) adds more. Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
+Status: Phase 1, 2, 2b and 3 done (2026-11-30); only the OS-dialog screenshots of Phase 3 are open. Next: Phase 4 (Quest features). Visual overview: the "Daydeck Roadmap" whiteboard on claude.ai.
 
 **Goal:** turn Daydeck from a personal dashboard for one NAS into an app friends can install
 (Docker, macOS `.dmg`, Windows `.exe`) and configure for themselves, without breaking the
@@ -257,7 +257,10 @@ make what's there easy to understand and less cluttered. Frontend only unless no
 - [x] **Keyboard shortcuts:** `1`–`9` tabs, `,` Settings, `N` new item on the current page, `/` search (Notes),
       `?` overview incl. the page's own keys (`lib/shortcuts.js`, `components/ShortcutsHelp.svelte`); never while
       typing or with a dialog open.
-- [ ] **README screenshots** of the friend install flow.
+- [x] **README screenshots** of the app and the first-launch flow, taken by CI with invented demo data
+      (`scripts/screenshots/capture.mjs`, `.github/workflows/screenshots.yml` → `docs/screenshots/`).
+- [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —
+      Luca takes them, then they go next to the steps in `desktop/INSTALL.md`.
 
 ---
 

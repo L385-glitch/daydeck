@@ -34,6 +34,28 @@ Intel Macs aren't built yet — ask if you need one.
 2. Run it. Windows shows *"Windows protected your PC"* → click **More info → Run anyway**.
 3. Daydeck installs for your user (no admin needed) and opens. It's in the Start menu from now on.
 
+## First launch
+
+Daydeck starts with a short tour and a few choices — all of them can be changed later in Settings.
+
+<p align="center">
+  <img src="../docs/screenshots/welcome-how-it-works.png" alt="Welcome: how Daydeck works" width="32%">
+  <img src="../docs/screenshots/welcome-sections.png" alt="Welcome: pick the sections you want" width="32%">
+  <img src="../docs/screenshots/welcome-study.png" alt="Welcome: how to set up Study, with the program-file guide" width="32%">
+</p>
+
+1. **How it works** — three short slides (skip them if you like).
+2. **Mode** — *Standalone* (data on this computer) or *Server display* (show your Daydeck server, e.g.
+   the NAS; see below).
+3. **Sections** — Today, Calendar, Tasks, Routines and Study are always there; switch on Work, Health
+   and Notes if you want them.
+4. **Study** — just track courses, set up your degree, or import a program file. The guide shows how to
+   turn your study plan PDF into that file with an AI chat (prompt to copy included). Skip it if you're
+   not studying.
+5. **Extras** — your city for the weather, and your calendars.
+
+Press **?** any time for the keyboard shortcuts.
+
 ## Updates
 
 Daydeck checks for a new version shortly after starting and every few hours (or via

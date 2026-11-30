@@ -1,0 +1,170 @@
+// Screenshots for the README / desktop/INSTALL.md (ROADMAP Phase 3), taken
+// by .github/workflows/screenshots.yml. Run from the repo root after
+// `npm ci && npm run build` and `npm i --no-save playwright && npx playwright
+// install chromium`:
+//
+//   node scripts/screenshots/capture.mjs docs/screenshots
+//
+// It starts two Daydeck servers on throwaway data folders: a brand-new one
+// (first-launch screens) and one filled with invented demo data through the
+// normal API (no personal data), plus a tiny server for a demo calendar feed.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const OUT = path.resolve(process.argv[2] || 'docs/screenshots');
+fs.mkdirSync(OUT, { recursive: true });
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n) => String(n).padStart(2, '0');
+const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+// ---- demo calendar feed (this week, Mon–Fri) ----------------------------------------
+const today = new Date();
+const monday = addDays(today, -((today.getDay() + 6) % 7));
+function ics(which) {
+  const ev = [];
+  const stamp = (d, h, m) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(h)}${pad(m)}00`;
+  const add = (offset, h, m, dur, title, loc = '', kind = 'uni') => {
+    if (kind !== which) return;
+    const d = addDays(monday, offset);
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m + dur);
+    ev.push(`BEGIN:VEVENT\r\nUID:demo-${which}-${ev.length}@daydeck\r\nDTSTAMP:${stamp(d, 0, 0)}Z\r\nDTSTART;TZID=Europe/Zurich:${stamp(d, h, m)}\r\nDTEND;TZID=Europe/Zurich:${stamp(end, end.getHours(), end.getMinutes())}\r\nSUMMARY:${title}\r\n${loc ? `LOCATION:${loc}\r\n` : ''}END:VEVENT`);
+  };
+  add(0, 8, 15, 90, 'Analysis I', 'Room 2.14');
+  add(0, 13, 0, 60, 'Team stand-up', '', 'personal');
+  add(1, 10, 0, 90, 'Introduction to Programming', 'Lab B');
+  add(1, 17, 30, 60, 'Climbing', '', 'personal');
+  add(2, 8, 15, 90, 'Analysis I', 'Room 2.14');
+  add(2, 12, 0, 60, 'Lunch with Mia', '', 'personal');
+  add(3, 9, 0, 120, 'Linear Algebra', 'Room 1.02');
+  add(3, 15, 0, 45, 'Dentist', '', 'personal');
+  add(4, 10, 0, 90, 'Data Science Seminar');
+  add(4, 19, 0, 120, 'Board game night', '', 'personal');
+  return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Daydeck demo//EN\r\n${ev.join('\r\n')}\r\nEND:VCALENDAR\r\n`;
+}
+// Two feeds: lectures (the course calendar) and personal events.
+const feed = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(ics(req.url.includes('personal') ? 'personal' : 'uni')));
+await new Promise((r) => feed.listen(4050, '127.0.0.1', r));
+
+// ---- servers ------------------------------------------------------------------------
+const procs = [];
+async function startServer(port) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daydeck-shot-'));
+  const p = spawn(process.execPath, [path.join(ROOT, 'server/src/index.js')], {
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, LOG_LEVEL: 'warn', DAYDECK_VERSION: process.env.DAYDECK_VERSION || '', TZ: 'Europe/Zurich' },
+    stdio: 'inherit',
+  });
+  procs.push(p);
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(`${base}/api/ping`)).ok) return base;
+    } catch {
+      /* not up yet */
+    }
+    await sleep(250);
+  }
+  throw new Error(`server on ${port} did not start`);
+}
+const fresh = await startServer(4051);
+const demo = await startServer(4052);
+
+async function api(method, p, body) {
+  const res = await fetch(demo + p, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(`${method} ${p} → ${res.status} ${await res.text()}`);
+  return res.json().catch(() => null);
+}
+
+// ---- demo data (all invented) ---------------------------------------------------------
+const { EXAMPLE_PROGRAM } = await import(path.join(ROOT, 'client/src/lib/programFile.js'));
+await api('PUT', '/api/modules', { enabled: ['today', 'calendar', 'tasks', 'routines', 'study', 'work', 'notes'], setup_done: true });
+await api('POST', '/api/calendars', { name: 'University', url: 'http://127.0.0.1:4050/uni.ics', color: '#6366f1' });
+await api('POST', '/api/calendars', { name: 'Personal', url: 'http://127.0.0.1:4050/personal.ics', color: '#10b981' });
+await api('PUT', '/api/weather/location', { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland' }).catch(() => {});
+for (const t of [
+  { title: 'Hand in exercise sheet 4', due: day(today), priority: 2, kind: 'deadline' },
+  { title: 'Book train tickets for the weekend', due: day(today) },
+  { title: 'Reply to the flat viewing email', due: day(addDays(today, -1)) },
+  { title: 'Linear Algebra exam', due: day(addDays(today, 9)), kind: 'exam' },
+  { title: 'Buy a birthday present for Sam', due: day(addDays(today, 3)) },
+  { title: 'Renew library books' },
+]) await api('POST', '/api/tasks', t);
+for (const r of [
+  { name: 'Stretch 10 min', frequency: 'daily', time_of_day: 'morning' },
+  { name: 'Read 20 pages', frequency: 'daily', time_of_day: 'evening' },
+  { name: 'Water the plants', frequency: 'custom', repeat_count: 2, repeat_period: 'week', time_of_day: 'evening' },
+]) await api('POST', '/api/routines', r);
+await api('POST', '/api/notes', { title: 'Packing list', body: '- [x] Passport\n- [ ] Charger\n- [ ] Rain jacket\n- [ ] Snacks for the train' });
+await api('POST', '/api/notes', { title: 'Thesis ideas', body: 'Ideas for the bachelor thesis:\n\n- Energy use of student flats\n- Bike lanes and commuting times' });
+await api('POST', '/api/study/setup', { level: 'plan', file: EXAMPLE_PROGRAM });
+const courses = await api('GET', '/api/study/courses');
+const plan = (n) => courses.find((c) => c.name === n);
+if (plan('Analysis I')) await api('PATCH', `/api/study/courses/${plan('Analysis I').id}`, { status: 'passed', grade: 5.25 });
+for (const name of ['Introduction to Programming', 'Linear Algebra']) {
+  const c = plan(name);
+  if (c) await api('POST', '/api/study/schedule', { course_id: c.id, semester: (await api('GET', '/api/study/summary')).currentSemester });
+}
+await api('PATCH', '/api/work/weekly-targets', { default: 16 });
+const block = (d, h1, h2) => ({ start: new Date(d.getFullYear(), d.getMonth(), d.getDate(), h1).toISOString(), stop: new Date(d.getFullYear(), d.getMonth(), d.getDate(), h2).toISOString() });
+// Last week Mon–Wed, so the week list and the balance have something to show.
+for (const [off, a, b] of [[-7, 8, 17], [-6, 9, 13], [-5, 8, 12]]) {
+  const d = addDays(monday, off);
+  await api('PUT', '/api/work/day', { day: day(d), blocks: [block(d, a, b)] }).catch((e) => console.warn(e.message));
+}
+
+// ---- capture ------------------------------------------------------------------------
+const browser = await chromium.launch();
+async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  // Keep the (virtual) cursor away from the hover sidebar, or it opens over the page.
+  await page.mouse.move(width - 4, height - 4);
+  await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
+  if (before) await before(page);
+  await page.mouse.move(width - 4, height - 4);
+  await sleep(wait);
+  await page.screenshot({ path: path.join(OUT, file) });
+  console.log(`[shot] ${file}`);
+  await ctx.close();
+}
+
+// First launch (fresh install)
+await shoot(fresh, '', 'welcome-how-it-works.png', { width: 1100, height: 820 });
+await shoot(fresh, '', 'welcome-sections.png', {
+  width: 1100,
+  height: 860,
+  before: async (p) => {
+    await p.getByRole('button', { name: /Skip intro/ }).click();
+    await p.getByRole('button', { name: /Notes/ }).click();
+  },
+});
+await shoot(fresh, '', 'welcome-study.png', {
+  width: 1100,
+  height: 1100,
+  before: async (p) => {
+    await p.getByRole('button', { name: /Skip intro/ }).click();
+    await p.getByRole('button', { name: /^Continue$/ }).click();
+    await p.getByRole('button', { name: /Import a program file/ }).click();
+  },
+});
+
+// The app with demo data
+await shoot(demo, '#/today', 'today.png', { width: 1440, height: 900, wait: 2500 });
+await shoot(demo, '#/calendar?view=week', 'calendar-week.png', { width: 1440, height: 900, wait: 2000 });
+await shoot(demo, '#/study', 'study.png', { width: 1440, height: 900 });
+await shoot(demo, '#/today', 'today-phone.png', { width: 390, height: 844, wait: 2500 });
+await shoot(demo, '#/settings', 'settings.png', { width: 1440, height: 1000 });
+
+await browser.close();
+for (const p of procs) p.kill();
+feed.close();
+console.log(`[shot] done → ${OUT}`);
