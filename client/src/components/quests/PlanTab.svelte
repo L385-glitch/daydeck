@@ -8,11 +8,12 @@
   import Icon from '../Icon.svelte';
   import WeekGrid from './WeekGrid.svelte';
   import PlanTaskDialog from './PlanTaskDialog.svelte';
+  import FullDayToggle from '../cal/FullDayToggle.svelte';
   import { api } from '../../lib/api.js';
   import { fillHeight } from '../../lib/fillHeight.js';
-  import { eventDays } from '../../lib/calLayout.js';
+  import { eventDays, fitBlocks } from '../../lib/calLayout.js';
   import { addDays, isoDate, todayIso, relDay, taskTitle } from '../../lib/util.js';
-  import { loadQuests, questById, timer, watchTimer, TASK_MIME } from '../../lib/quests.svelte.js';
+  import { loadQuests, questById, timer, watchTimer, TASK_MIME, questGrid, toggleQuestFullDay } from '../../lib/quests.svelte.js';
 
   const REPEAT_KEY = 'daydeck-plan-repeating';
   const DEFAULT_COLOR = '#6366f1';
@@ -107,6 +108,9 @@
         resizable: !t.done,
       })),
   ]);
+
+  // Only the hours from the earliest to the latest block, unless "Full day" is on.
+  const hourRange = $derived(questGrid.fullDay ? null : fitBlocks(items, isos));
 
   // The top row: tasks with a day but no time, and all-day events.
   const allDay = $derived.by(() => {
@@ -234,15 +238,18 @@
     <button type="button" class="btn btn-ghost !p-1.5" aria-label="Next {span} days" onclick={() => (first = addDays(first, span))}><Icon name="chevronRight" cls="w-4 h-4" /></button>
     <span class="ml-2 text-sm text-zinc-300">{isCurrent ? `Next ${span} days · ` : ''}{fmtDay(days[0])} – {fmtDay(days[days.length - 1])}</span>
   </div>
-  <label class="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-    <input type="checkbox" class="accent-indigo-500 h-4 w-4" bind:checked={showRepeating} /> Repeating tasks
-  </label>
+  <div class="flex items-center gap-3">
+    <label class="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+      <input type="checkbox" class="accent-indigo-500 h-4 w-4" bind:checked={showRepeating} /> Repeating tasks
+    </label>
+    <FullDayToggle on={questGrid.fullDay} onclick={toggleQuestFullDay} fitTitle="Showing only the hours with tasks or events" />
+  </div>
 </div>
 {#if alertMsg}<p class="mt-2 text-sm text-rose-400" role="alert">{alertMsg}</p>{/if}
 
 <div class="mt-3 flex flex-col gap-3 lg:flex-row">
   <div class="min-w-0 flex-1">
-    <WeekGrid {days} {items} {allDay} shade="past" now={timer.now} {onSlot} {onOpen} {onChange} {onDropTask} />
+    <WeekGrid {days} {items} {allDay} range={hourRange} shade="past" now={timer.now} {onSlot} {onOpen} {onChange} {onDropTask} />
   </div>
 
   <!-- what's open in the next 7 days, and what has no date yet -->
