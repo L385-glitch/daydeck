@@ -188,6 +188,12 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (dev.id === 'ipad-portrait' && hash === 'today') {
+        await page.getByRole('button', { name: 'Open menu' }).click().catch(() => {});
+        await sleep(400);
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
+        await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {});
+      }
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }

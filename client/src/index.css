@@ -33,6 +33,13 @@
 
 
 
+/* Tablet layout (sidebar instead of bottom tabs) from 700px, so every iPad —
+   including the iPad mini upright (744px) — gets it. Keep PHONE_MAX in
+   lib/util.js in step. */
+@theme {
+  --breakpoint-md: 43.75rem;
+}
+
 @theme inline {
   --color-zinc-950: var(--dd-zinc-950);
   --color-zinc-900: var(--dd-zinc-900);

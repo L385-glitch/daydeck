@@ -102,3 +102,7 @@ export const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thurs
  * fields keep using the plain `title`.
  */
 export const taskTitle = (t) => t?.display_title || t?.title || '';
+
+/** Widest phone layout in px (Tailwind `md` starts at 700px, see index.css). */
+export const PHONE_MAX = 699;
+export const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_MAX}px)`);
