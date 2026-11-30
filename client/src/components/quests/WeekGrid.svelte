@@ -200,7 +200,7 @@
           {@const chips = allDay[iso] || []}
           <div
             class="flex min-h-9 min-w-0 flex-col gap-0.5 border-l border-zinc-800/50 p-1 {dropHint && dropHint.iso === iso && dropHint.minutes === null ? 'bg-indigo-500/15' : ''}"
-            role="list"
+            role="group"
             aria-label="Tasks without a time"
             ondragover={(e) => overAllDay(e, iso)}
             ondragleave={leave}
@@ -209,7 +209,6 @@
             {#each chips.slice(0, 4) as c (c.key)}
               <button
                 type="button"
-                role="listitem"
                 draggable={!c.done && !c.fixed && !!onDropTask}
                 ondragstart={(e) => chipDragStart(e, c)}
                 ondragend={() => (dropHint = null)}
