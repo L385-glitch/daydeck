@@ -1,4 +1,5 @@
 <script>
+  import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import CourseCard from '../components/CourseCard.svelte';
@@ -408,6 +409,9 @@
       grading: scale,
     };
   }
+
+  // N: add a course
+  $effect(() => registerShortcut('new', openAddCourse));
 </script>
 
 <div>

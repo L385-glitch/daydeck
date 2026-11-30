@@ -1,4 +1,5 @@
 <script>
+  import { registerShortcut } from '../lib/shortcuts.js';
   import EmptyState from '../components/EmptyState.svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
@@ -85,6 +86,15 @@
     await api.patch(`/api/routines/${r.id}`, { active: !r.active });
     load();
   }
+
+  // N: add a routine (the create form lives under "All routines")
+  $effect(() =>
+    registerShortcut('new', () => {
+      const el = document.getElementById('new-routine');
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.focus({ preventScroll: true });
+    })
+  );
 </script>
 
 <div>

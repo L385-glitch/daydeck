@@ -1,4 +1,5 @@
 <script>
+  import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
   // Notes, modelled on Apple Notes: a list grouped by date (pinned first) with
@@ -307,6 +308,10 @@
       newNote();
     }
   }
+
+  // N: new note · /: search
+  $effect(() => registerShortcut('new', newNote));
+  $effect(() => registerShortcut('search', () => document.getElementById('notes-search')?.focus()));
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -325,7 +330,7 @@
     <div class="px-3 pb-2">
       <label class="flex items-center gap-2 rounded-lg bg-zinc-800/70 px-2.5 py-1.5 text-zinc-500 focus-within:ring-1 focus-within:ring-zinc-600">
         <Icon name="search" cls="w-4 h-4 shrink-0" />
-        <input class="min-w-0 flex-1 bg-transparent text-sm text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Search" bind:value={query} aria-label="Search notes" />
+        <input id="notes-search" class="min-w-0 flex-1 bg-transparent text-sm text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Search" bind:value={query} aria-label="Search notes" />
         {#if query}<button class="text-zinc-500 hover:text-zinc-300" aria-label="Clear search" onclick={() => (query = '')}><Icon name="x" cls="w-3.5 h-3.5" /></button>{/if}
       </label>
     </div>

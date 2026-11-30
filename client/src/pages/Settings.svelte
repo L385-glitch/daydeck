@@ -9,6 +9,7 @@
   import DesktopCard from '../components/DesktopCard.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import Modal from '../components/Modal.svelte';
+  import { runShortcut } from '../lib/shortcuts.js';
   import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
 
   // Desktop app in "Server display" mode: the settings that belong to the
@@ -233,9 +234,14 @@
       <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
       <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
     </div>
-    <button type="button" class="btn btn-ghost shrink-0 text-xs ring-1 ring-zinc-700" onclick={() => (introOpen = true)}>
-      <Icon name="sparkles" cls="w-4 h-4 text-indigo-400" /> How Daydeck works
-    </button>
+    <div class="flex shrink-0 flex-wrap justify-end gap-2">
+      <button type="button" class="btn btn-ghost hidden text-xs ring-1 ring-zinc-700 md:inline-flex" onclick={() => runShortcut('help')} title="Or press ?">
+        <kbd class="rounded bg-zinc-800 px-1 font-mono text-[10px] text-zinc-300">?</kbd> Shortcuts
+      </button>
+      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => (introOpen = true)}>
+        <Icon name="sparkles" cls="w-4 h-4 text-indigo-400" /> How Daydeck works
+      </button>
+    </div>
   </div>
 
   <Modal bind:open={introOpen} title="How Daydeck works" size="lg">

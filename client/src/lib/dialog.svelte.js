@@ -9,7 +9,7 @@ export const dialog = $state({ current: null }); // { kind, title, message, conf
 
 function open(kind, opts) {
   // A second request while one is open: the first one is answered "cancel".
-  dialog.current?.resolve(kind === 'prompt' ? null : false);
+  dialog.current?.resolve(dialog.current.kind === 'prompt' ? null : false);
   return new Promise((resolve) => {
     dialog.current = {
       kind,
@@ -43,3 +43,5 @@ export function pushModal(id) {
   };
 }
 export const isTopModal = (id) => stack[stack.length - 1] === id;
+/** Is any modal (or confirm/prompt) open? Plain-key shortcuts pause then. */
+export const anyModalOpen = () => stack.length > 0 || !!dialog.current;
