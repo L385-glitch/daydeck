@@ -86,7 +86,12 @@ function checkRange(start, end) {
 }
 
 export default async function (app) {
-  app.get('/api/quests/timer', () => ({ running: withInfo(runningEntry()), now: new Date().toISOString() }));
+  // `last` = the most recently stopped entry (the desktop app's "start again").
+  app.get('/api/quests/timer', () => ({
+    running: withInfo(runningEntry()),
+    last: withInfo(db.prepare('SELECT * FROM time_entries WHERE ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC LIMIT 1').get() || null),
+    now: new Date().toISOString(),
+  }));
 
   // { task_id } or { title, quest_id }; optional source 'focus'.
   app.post('/api/quests/timer/start', (req, reply) => {

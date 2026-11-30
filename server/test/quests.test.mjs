@@ -174,6 +174,7 @@ await t('stop (also at a given earlier time, never before the start)', async () 
   const r = await call('POST', '/api/quests/timer/stop', { ended_at: '2000-01-01T00:00:00Z' });
   assert.equal(r.body.stopped.ended_at, run.started_at, 'clamped to the start');
   assert.equal((await call('GET', '/api/quests/timer')).body.running, null);
+  assert.equal((await call('GET', '/api/quests/timer')).body.last.id, run.id, 'last = the one just stopped');
   assert.equal((await call('POST', '/api/quests/timer/stop')).body.stopped, null, 'nothing running → null');
 });
 await t('log time by hand: validated', async () => {
