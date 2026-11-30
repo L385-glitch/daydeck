@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 
 const OUT = path.resolve(process.argv[2] || 'docs/screenshots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -188,6 +188,21 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'settings' && dev.id !== 'laptop') {
+        // Settings → Quick tour must show the tour card on screen.
+        await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => console.warn(e.message));
+        await sleep(800);
+        const card = await page.evaluate(() => {
+          const el = document.querySelector('[role=dialog][aria-label="Quick tour"]');
+          if (!el) return 'missing';
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return `top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} h=${Math.round(r.height)} vh=${innerHeight} css-bottom=${cs.bottom} hash=${location.hash}`;
+        });
+        console.log(`::notice title=tour ${dev.id}::${card}`);
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__tour.png`) });
+        await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
+      }
       if (dev.id === 'ipad-portrait' && hash === 'today') {
         const railW = () => page.evaluate(() => Math.round(document.querySelector('aside[aria-label=Sections] > div')?.getBoundingClientRect().width || 0));
         const closedW = await railW();
@@ -199,6 +214,24 @@ if (DEVICES_MODE) {
         await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
         await page.getByRole('button', { name: 'Close menu' }).tap().catch(() => {});
       }
+      if (hash === 'quests/plan' || hash === 'quests/calendar') {
+        // The grid fits its hours to the entries; "Full day" shows all 24.
+        const hours = () => page.evaluate(() => {
+          const g = document.querySelector('[data-hours]');
+          const l = [...document.querySelectorAll('[data-hour-labels] span')].map((s) => s.textContent.trim());
+          return g ? `${g.dataset.hours} h, labels ${l[0]}…${l[l.length - 1]} (${l.length}), scroll ${g.scrollHeight}/${g.clientHeight}px` : 'no grid';
+        });
+        const fitted = await hours();
+        const toggle = page.getByRole('button', { name: 'Full day' });
+        await toggle.click().catch((e) => console.warn(e.message));
+        await sleep(400);
+        const full = await hours();
+        const pressed = await toggle.getAttribute('aria-pressed').catch(() => '?');
+        await toggle.click().catch(() => {});
+        await sleep(400);
+        const back = await hours();
+        console.log(`::notice title=${dev.id} ${hash} hours::fitted ${fitted} | Full day (pressed=${pressed}) ${full} | off again ${back}`);
+      }
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
@@ -208,6 +241,7 @@ if (DEVICES_MODE) {
       const tap = (loc, what) => ((step = what), dev.touch ? loc.tap({ timeout: 8000 }) : loc.click({ timeout: 8000 }));
       const title = `Box test ${dev.id}`;
       await page.goto(`${demo}/#/quests/plan`, { waitUntil: 'networkidle' });
+      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4); // keep the hover sidebar closed
       await sleep(800);
       const field = page.locator(`input[data-add-day="${day(today)}"]`);
       await tap(field, 'add field');
@@ -231,6 +265,7 @@ if (DEVICES_MODE) {
           mask: b.maskComposite || b.webkitMaskComposite,
           anim: b.animationName,
           inside: r.right <= document.documentElement.clientWidth + 1,
+          fits: el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll('button')].every((x) => x.getBoundingClientRect().right <= r.right + 1),
           minTarget: Math.round(Math.min(...inBox)),
         };
       });
@@ -246,8 +281,8 @@ if (DEVICES_MODE) {
       await tap(page.getByRole('menuitem', { name: 'Delete' }), 'menu delete');
       await tap(page.getByRole('button', { name: 'Delete', exact: true }), 'confirm delete');
       await box.waitFor({ state: 'detached', timeout: 5000 });
-      const ok = ring.cls && ring.inside && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
-      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
+      const ok = ring.cls && ring.inside && ring.fits && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
+      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}, controls fit ${ring.fits}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
     } catch (e) {
       const why = String(e.message).split('\n').filter((l) => /Timeout|intercept|not visible|not stable|outside|waiting for/.test(l)).slice(0, 6).join(' | ');
       console.log(`::notice title=plan day task FAILED at ${step} (${dev.id})::${why}`);
@@ -258,6 +293,59 @@ if (DEVICES_MODE) {
     await ctx.close();
   }
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  // Settings → Quick tour on an iPhone with animations on, in Chromium and
+  // (when installed) WebKit — the engine of Safari on iOS.
+  const engines = [['chromium', browser]];
+  const tourLines = []; // one annotation: a step shows at most 10
+  try {
+    engines.push(['webkit', await webkit.launch()]);
+  } catch (e) {
+    console.log(`::notice title=tour webkit::not installed (${e.message.split('\n')[0]})`);
+  }
+  for (const [name, b] of engines) {
+    // 'frozen': animations that never advance (a stalled animation clock), so
+    // the card shows whatever its first animation frame looks like.
+    for (const motion of ['no-preference', 'reduce', 'frozen']) {
+      const { defaultBrowserType, ...iphone } = devices['iPhone 15'];
+      const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await page.goto(`${demo}/#/settings`, { waitUntil: 'networkidle' });
+      await sleep(1200);
+      await page.evaluate((frozen) => {
+        if (frozen) {
+          new MutationObserver(() => {
+            for (const a of document.getAnimations()) if (a.playState !== 'paused') { a.pause(); a.currentTime = 0; }
+          }).observe(document.body, { childList: true, subtree: true });
+        }
+        window.__clicks = 0;
+        document.addEventListener('click', () => window.__clicks++, true);
+      }, motion === 'frozen');
+      await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => errors.push(`tap: ${e.message.split('\n')[0]}`));
+      const lines = [];
+      for (const at of [60, 500, 2000]) {
+        await sleep(at - (lines.length ? [60, 500, 2000][lines.length - 1] : 0));
+        lines.push(`${at}ms ` + (await page.evaluate(() => {
+          const el = document.querySelector('[role=dialog][aria-label="Quick tour"]');
+          const head = `hash=${location.hash} clicks=${window.__clicks}`;
+          if (!el) return `${head} card=missing`;
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const anims = (el.getAnimations?.() || []).map((a) => `${a.animationName || 'anim'}:${a.playState}@${Math.round(a.currentTime ?? -1)}`).join(',');
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+          const onTop = hit && el.contains(hit) ? 'yes' : `no(${hit?.tagName.toLowerCase()}.${String(hit?.className || '').split(' ').slice(0, 3).join('.')})`;
+          return `${head} top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} vh=${innerHeight} opacity=${cs.opacity} transform=${cs.transform} anims=[${anims}] onTop=${onTop}`;
+        })));
+      }
+      await page.screenshot({ path: path.join(OUT, `tour-${name}-${motion}.png`) });
+      tourLines.push(`[${name} motion=${motion}]`, ...lines, ...(errors.length ? [`errors: ${errors.slice(0, 4).join(' | ')}`] : []));
+      await ctx.close();
+    }
+    if (b !== browser) await b.close();
+  }
+  console.log(`::notice title=tour iphone-15 engines::${tourLines.join('%0A')}`);
   await browser.close();
   for (const p of procs) p.kill();
   feed.close();

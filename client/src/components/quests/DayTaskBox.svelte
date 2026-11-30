@@ -83,7 +83,9 @@
     onDelete?.();
   }
 
-  const ctl = 'tap grid h-5 w-5 shrink-0 cursor-pointer place-items-center rounded text-zinc-400 hover:bg-zinc-700/60 hover:text-zinc-100';
+  // Touch screens: 24px buttons, so the .tap areas of neighbours (44px) don't
+  // reach each other's centre and a tap on ▶ can't land on ⋯.
+  const ctl = 'tap grid h-5 w-5 pointer-coarse:h-6 pointer-coarse:w-6 shrink-0 cursor-pointer place-items-center rounded text-zinc-400 hover:bg-zinc-700/60 hover:text-zinc-100';
 </script>
 
 <div
@@ -112,7 +114,7 @@
     </button>
   </div>
 
-  <div class="mt-0.5 flex items-center justify-end gap-0.5">
+  <div class="mt-0.5 flex items-center justify-end gap-0.5 pointer-coarse:gap-1">
     <button
       type="button"
       class="{ctl} mr-auto"

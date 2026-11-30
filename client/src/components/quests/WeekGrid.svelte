@@ -1,8 +1,11 @@
 <script>
   // The time grid shared by the Quests Plan and Calendar tabs: a column per
-  // day, 24 scrollable hours, blocks side by side where they overlap, a "now"
-  // line, and an optional all-day row on top. It reaches down to the bottom of
-  // the screen.
+  // day, blocks side by side where they overlap, a "now" line, and an optional
+  // all-day row on top. It reaches down to the bottom of the screen.
+  //
+  //  - With a `range` ([startHour, endHour], see fitBlocks in calLayout.js) it
+  //    shows only those hours, stretched to the height (like the Calendar
+  //    page's week view); without one, all 24 hours, scrollable.
   //
   //  - Click a block to open it; drag it to move it (also to another day);
   //    drag its lower edge to change its end.
@@ -24,16 +27,18 @@
     onChange = null, // (ref, { start, end }) => void — moved / resized
     onDropTask = null, // ({ iso, minutes | null, id }) => void
     allDayLabel = 'no time',
+    range = null, // [startHour, endHour] to show only part of the day
     onAddTask = null, // ({ iso, title }) => void — shows an "Add a task" field at the top of each day
     dayTask = null, // snippet (chip) — draws a task chip of the all-day row (e.g. as a DayTaskBox)
   } = $props();
 
-  const HOUR = 44; // px per hour
+  const HOUR = 44; // px per hour (full day)
   const SNAP = 5; // minutes when dragging
   const DROP_SNAP = 15; // minutes when dropping a task
   const DAY = 86400000;
 
   let scroller = $state(null);
+  let viewH = $state(0);
   let grid = $state(null);
   let drag = $state(null); // { key, kind: 'move' | 'end', x0, y0, dMin, dDay, moved }
   let suppressClick = false;
@@ -44,10 +49,18 @@
   const todayIso = $derived(isoDate(new Date(now)));
   const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-  /** Blocks of one day: clipped to the day, side by side where they overlap. */
+  // The hours shown. Fitted: they share the height (within reason, else it scrolls).
+  const startH = $derived(range ? range[0] : 0);
+  const endH = $derived(range ? range[1] : 24);
+  const hourPx = $derived(range && viewH ? Math.max(20, Math.min(72, (viewH - 4) / (endH - startH))) : HOUR);
+  const topOf = (min) => ((min - startH * 60) / 60) * hourPx; // minutes after midnight → px from the top
+
+  /** Blocks of one day: clipped to the shown hours, side by side where they overlap. */
   function blocks(day) {
     const start = dayStart(day);
     const end = dayStart(new Date(start + DAY + 3600000)); // DST-safe next midnight
+    const from = new Date(day.getFullYear(), day.getMonth(), day.getDate(), startH).getTime();
+    const to = new Date(day.getFullYear(), day.getMonth(), day.getDate(), endH).getTime();
     const segs = [];
     for (const it of items) {
       let s = it.start;
@@ -58,10 +71,12 @@
           f += drag.dMin * 60000 + drag.dDay * DAY;
         } else f = Math.max(s + SNAP * 60000, f + drag.dMin * 60000);
       }
-      const a = Math.max(s, start);
-      const b = Math.min(f, end);
+      // The block being dragged is only clipped to the day, so it stays visible.
+      const dragging = drag?.key === it.key && drag.moved;
+      const a = Math.max(s, dragging ? start : from);
+      const b = Math.min(f, dragging ? end : to);
       if (b <= a) continue;
-      segs.push({ it, a, b, top: ((a - start) / 3600000) * HOUR, height: Math.max(16, ((b - a) / 3600000) * HOUR), lane: 0, lanes: 1, isEnd: b === f });
+      segs.push({ it, a, b, top: ((a - from) / 3600000) * hourPx, height: Math.max(16, ((b - a) / 3600000) * hourPx), lane: 0, lanes: 1, isEnd: b === f });
     }
     segs.sort((x, y) => x.a - y.a || y.b - x.b);
     let group = [];
@@ -85,21 +100,28 @@
     return segs;
   }
 
-  // Start scrolled to just before now (or the morning).
-  let scrolled = false;
+  // Full day: start scrolled to just before now (or the morning). Fitted: the top.
+  let scrolledFor = null;
   $effect(() => {
-    if (!scroller || scrolled) return;
-    const d = new Date(now);
-    const hour = days.some((x) => isoDate(x) === todayIso) ? Math.max(0, d.getHours() - 2) : 7.5;
-    scroller.scrollTop = Math.min(hour, 16) * HOUR;
-    scrolled = true;
+    const mode = range ? 'fit' : 'full';
+    if (!scroller || scrolledFor === mode) return;
+    if (range) scroller.scrollTop = 0;
+    else {
+      const d = new Date(now);
+      const hour = days.some((x) => isoDate(x) === todayIso) ? Math.max(0, d.getHours() - 2) : 7.5;
+      scroller.scrollTop = Math.min(hour, 16) * HOUR;
+    }
+    scrolledFor = mode;
   });
 
-  const nowTop = $derived(((new Date(now).getHours() * 60 + new Date(now).getMinutes()) / 60) * HOUR);
+  const nowMin = $derived(new Date(now).getHours() * 60 + new Date(now).getMinutes());
+  const nowShown = $derived(nowMin >= startH * 60 && nowMin <= endH * 60);
   const fmtHm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  /** Minutes after midnight at the pointer (snapped), within the shown hours. */
   const minutesAt = (e, el, snap) => {
-    const y = e.clientY - el.getBoundingClientRect().top;
-    return Math.max(0, Math.min(24 * 60 - snap, Math.floor(((y / HOUR) * 60) / snap) * snap));
+    const py = e.clientY - el.getBoundingClientRect().top;
+    const min = startH * 60 + Math.floor(((py / hourPx) * 60) / snap) * snap;
+    return Math.max(startH * 60, Math.min(endH * 60 - snap, min));
   };
 
   // ---------- blocks: click / drag / resize ----------
@@ -120,7 +142,7 @@
     drag = {
       ...drag,
       moved: true,
-      dMin: Math.round(((dy / HOUR) * 60) / SNAP) * SNAP,
+      dMin: Math.round(((dy / hourPx) * 60) / SNAP) * SNAP,
       dDay: drag.kind === 'move' ? Math.round(dx / colWidth) : 0,
     };
   }
@@ -280,16 +302,16 @@
   {/if}
 
   <!-- hours -->
-  <div bind:this={scroller} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-    <div class="relative flex" style="height: {24 * HOUR}px">
-      <div class="relative w-11 shrink-0">
-        {#each Array.from({ length: 23 }, (_, i) => i + 1) as h (h)}
-          <span class="absolute right-1.5 -translate-y-1/2 text-[10px] tabular-nums text-zinc-600" style="top: {h * HOUR}px">{String(h).padStart(2, '0')}:00</span>
+  <div bind:this={scroller} bind:clientHeight={viewH} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" data-hours="{startH}-{endH}">
+    <div class="relative flex" style="height: {(endH - startH) * hourPx}px">
+      <div class="relative w-11 shrink-0" data-hour-labels>
+        {#each Array.from({ length: endH - startH - 1 }, (_, i) => startH + i + 1) as h (h)}
+          <span class="absolute right-1.5 -translate-y-1/2 text-[10px] tabular-nums text-zinc-600" style="top: {topOf(h * 60)}px">{String(h).padStart(2, '0')}:00</span>
         {/each}
       </div>
       <div bind:this={grid} class="relative grid flex-1" style="grid-template-columns: {cols}">
-        {#each Array.from({ length: 24 }, (_, i) => i) as h (h)}
-          <div class="pointer-events-none absolute inset-x-0 border-t border-zinc-800/50" style="top: {h * HOUR}px"></div>
+        {#each Array.from({ length: endH - startH }, (_, i) => startH + i) as h (h)}
+          <div class="pointer-events-none absolute inset-x-0 border-t border-zinc-800/50" style="top: {topOf(h * 60)}px"></div>
         {/each}
         {#each days as d (d.getTime())}
           {@const iso = isoDate(d)}
@@ -301,13 +323,13 @@
             ondragleave={leave}
             ondrop={(e) => dropOn(e, iso, true)}
           >
-            {#if iso === todayIso}
-              <div class="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-today" style="top: {nowTop}px">
+            {#if iso === todayIso && nowShown}
+              <div class="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-today" style="top: {topOf(nowMin)}px">
                 <span class="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-today"></span>
               </div>
             {/if}
             {#if dropHint && dropHint.iso === iso && dropHint.minutes !== null}
-              <div class="pointer-events-none absolute inset-x-0.5 z-20 rounded border border-dashed border-indigo-400 bg-indigo-500/15 px-1 text-[10px] text-indigo-200" style="top: {(dropHint.minutes / 60) * HOUR}px; height: {HOUR / 2}px">
+              <div class="pointer-events-none absolute inset-x-0.5 z-20 rounded border border-dashed border-indigo-400 bg-indigo-500/15 px-1 text-[10px] text-indigo-200" style="top: {topOf(dropHint.minutes)}px; height: {hourPx / 2}px">
                 {String(Math.floor(dropHint.minutes / 60)).padStart(2, '0')}:{String(dropHint.minutes % 60).padStart(2, '0')}
               </div>
             {/if}

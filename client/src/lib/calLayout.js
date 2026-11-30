@@ -149,7 +149,7 @@ export const EVENT_COLORS = ['crimson', 'tomato', 'darkorange', 'gold', 'yellowg
  * The morning part of an event from the night before doesn't stretch it.
  * `empty` when there are no timed events.
  */
-export function fitRange(events, days, { minSpan = 3, empty = [8, 18] } = {}) {
+export function fitRange(events, days, opts) {
   let lo = 24 * 60;
   let hi = 0;
   for (const iso of days) {
@@ -159,6 +159,30 @@ export function fitRange(events, days, { minSpan = 3, empty = [8, 18] } = {}) {
       hi = Math.max(hi, it.top + it.height);
     }
   }
+  return hourSpan(lo, hi, opts);
+}
+
+/**
+ * fitRange for plain blocks ({ start, end } in ms, e.g. the Quests grids):
+ * the same rules, the same rounding and the same default for an empty week.
+ */
+export function fitBlocks(blocks, days, opts) {
+  let lo = 24 * 60;
+  let hi = 0;
+  for (const iso of days) {
+    const ds = dayStartMs(iso);
+    const de = dayStartMs(isoDate(addDays(new Date(ds), 1)));
+    for (const b of blocks) {
+      if (b.start < ds || b.start >= de) continue; // not on this day, or the morning part of last night's
+      lo = Math.min(lo, (b.start - ds) / MIN);
+      hi = Math.max(hi, (Math.min(Math.max(b.end, b.start), de) - ds) / MIN);
+    }
+  }
+  return hourSpan(lo, hi, opts);
+}
+
+/** Minutes lo..hi of a day as whole hours [start, end), at least `minSpan` long; `empty` if hi <= lo. */
+function hourSpan(lo, hi, { minSpan = 3, empty = [8, 18] } = {}) {
   if (hi <= lo) return empty;
   let s = Math.floor(lo / 60);
   let e = Math.ceil(hi / 60);

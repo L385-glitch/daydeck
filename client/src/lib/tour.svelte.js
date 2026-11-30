@@ -27,6 +27,14 @@ export function startTour() {
   tour.open = true;
 }
 
+/** Go to Today, then start the tour — once the page has switched, so the card
+ *  doesn't appear in the middle of the old page being swapped out. */
+export function startTourOnToday() {
+  if (/^#\/today(?:[/?]|$)/.test(window.location.hash)) return startTour();
+  window.addEventListener('hashchange', startTour, { once: true });
+  window.location.hash = '#/today';
+}
+
 export function endTour() {
   tour.open = false;
   try {

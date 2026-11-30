@@ -8,6 +8,27 @@ export const QUEST_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e
 
 export const quests = $state({ list: [], loaded: false });
 
+// "Full day" of the Plan and Calendar grids: one choice for both (like the
+// Calendar page's day and week views), kept in this browser.
+const FULL_DAY_KEY = 'daydeck.quests.fullDay';
+export const questGrid = $state({
+  fullDay: (() => {
+    try {
+      return localStorage.getItem(FULL_DAY_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })(),
+});
+export function toggleQuestFullDay() {
+  questGrid.fullDay = !questGrid.fullDay;
+  try {
+    localStorage.setItem(FULL_DAY_KEY, questGrid.fullDay ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+}
+
 // Drag & drop type for a task dragged onto the Plan grid (value: its id).
 export const TASK_MIME = 'text/x-daydeck-task';
 
