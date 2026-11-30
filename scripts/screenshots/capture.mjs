@@ -123,8 +123,11 @@ const browser = await chromium.launch();
 async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce' });
   const page = await ctx.newPage();
+  // Keep the (virtual) cursor away from the hover sidebar, or it opens over the page.
+  await page.mouse.move(width - 4, height - 4);
   await page.goto(`${base}/${hash}`, { waitUntil: 'networkidle' });
   if (before) await before(page);
+  await page.mouse.move(width - 4, height - 4);
   await sleep(wait);
   await page.screenshot({ path: path.join(OUT, file) });
   console.log(`[shot] ${file}`);
