@@ -203,19 +203,20 @@ if (DEVICES_MODE) {
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
     // Plan tab: add a task in a day's top row, time it, then delete it again.
+    let step = 'open';
     try {
-      const tap = (loc) => (dev.touch ? loc.tap() : loc.click());
+      const tap = (loc, what) => ((step = what), dev.touch ? loc.tap({ timeout: 8000 }) : loc.click({ timeout: 8000 }));
       const title = `Box test ${dev.id}`;
       await page.goto(`${demo}/#/quests/plan`, { waitUntil: 'networkidle' });
       await sleep(800);
       const field = page.locator(`input[data-add-day="${day(today)}"]`);
-      await tap(field);
+      await tap(field, 'add field');
       await field.fill(title);
       await field.press('Enter');
       const box = page.locator('[data-day-task]', { hasText: title });
       await box.waitFor({ timeout: 5000 });
       const bw = Math.round((await box.boundingBox()).width);
-      await tap(box.getByRole('button', { name: `Start timer on “${title}”` }));
+      await tap(box.getByRole('button', { name: `Start timer on “${title}”` }), 'start timer');
       await page.locator('[data-day-task][data-running]', { hasText: title }).waitFor({ timeout: 5000 });
       const ring = await box.evaluate((el) => {
         const b = getComputedStyle(el, '::before');
@@ -234,23 +235,25 @@ if (DEVICES_MODE) {
         };
       });
       await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-running.png`) });
-      await tap(box.getByRole('button', { name: `Stop timer on “${title}”` }));
+      await tap(box.getByRole('button', { name: `Stop timer on “${title}”` }), 'stop timer');
       await page.locator('[data-day-task][data-running]').waitFor({ state: 'detached', timeout: 5000 });
       // Quest picker: give it the demo quest.
-      await tap(box.getByRole('button', { name: 'Assign to a quest' }));
-      await tap(page.getByRole('menuitemradio', { name: /Bachelor thesis/ }));
+      await tap(box.getByRole('button', { name: 'Assign to a quest' }), 'quest button');
+      await tap(page.getByRole('menuitemradio', { name: /Bachelor thesis/ }), 'quest menu item');
       await box.getByRole('button', { name: /Quest: Bachelor thesis/ }).waitFor({ timeout: 5000 });
       // ⋯ → Delete → confirm.
-      await tap(box.getByRole('button', { name: `More for “${title}”` }));
-      await tap(page.getByRole('menuitem', { name: 'Delete' }));
-      await tap(page.getByRole('button', { name: 'Delete', exact: true }));
+      await tap(box.getByRole('button', { name: `More for “${title}”` }), 'more button');
+      await tap(page.getByRole('menuitem', { name: 'Delete' }), 'menu delete');
+      await tap(page.getByRole('button', { name: 'Delete', exact: true }), 'confirm delete');
       await box.waitFor({ state: 'detached', timeout: 5000 });
       const ok = ring.cls && ring.inside && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
       console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
     } catch (e) {
-      console.log(`::notice title=plan day task FAILED (${dev.id})::${String(e.message).split('\n')[0]}`);
+      const why = String(e.message).split('\n').filter((l) => /Timeout|intercept|not visible|not stable|outside|waiting for/.test(l)).slice(0, 6).join(' | ');
+      console.log(`::notice title=plan day task FAILED at ${step} (${dev.id})::${why}`);
       await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-failed.png`) }).catch(() => {});
       await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
+      for (const t of await api('GET', '/api/tasks?all=1').catch(() => [])) if (/^Box test/.test(t.title)) await api('DELETE', `/api/tasks/${t.id}`).catch(() => {});
     }
     await ctx.close();
   }
