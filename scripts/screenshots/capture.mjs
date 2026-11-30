@@ -202,6 +202,56 @@ if (DEVICES_MODE) {
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
+    // Plan tab: add a task in a day's top row, time it, then delete it again.
+    try {
+      const tap = (loc) => (dev.touch ? loc.tap() : loc.click());
+      const title = `Box test ${dev.id}`;
+      await page.goto(`${demo}/#/quests/plan`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const field = page.locator(`input[data-add-day="${day(today)}"]`);
+      await tap(field);
+      await field.fill(title);
+      await field.press('Enter');
+      const box = page.locator('[data-day-task]', { hasText: title });
+      await box.waitFor({ timeout: 5000 });
+      const bw = Math.round((await box.boundingBox()).width);
+      await tap(box.getByRole('button', { name: `Start timer on “${title}”` }));
+      await page.locator('[data-day-task][data-running]', { hasText: title }).waitFor({ timeout: 5000 });
+      const ring = await box.evaluate((el) => {
+        const b = getComputedStyle(el, '::before');
+        const r = el.getBoundingClientRect();
+        const inBox = [...el.querySelectorAll('button')].map((x) => {
+          const a = getComputedStyle(x, '::after');
+          const xr = x.getBoundingClientRect();
+          return Math.min(Math.max(xr.width, parseFloat(a.width) || 0), Math.max(xr.height, parseFloat(a.height) || 0));
+        });
+        return {
+          cls: el.classList.contains('dd-running-ring'),
+          mask: b.maskComposite || b.webkitMaskComposite,
+          anim: b.animationName,
+          inside: r.right <= document.documentElement.clientWidth + 1,
+          minTarget: Math.round(Math.min(...inBox)),
+        };
+      });
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-running.png`) });
+      await tap(box.getByRole('button', { name: `Stop timer on “${title}”` }));
+      await page.locator('[data-day-task][data-running]').waitFor({ state: 'detached', timeout: 5000 });
+      // Quest picker: give it the demo quest.
+      await tap(box.getByRole('button', { name: 'Assign to a quest' }));
+      await tap(page.getByRole('menuitemradio', { name: /Bachelor thesis/ }));
+      await box.getByRole('button', { name: /Quest: Bachelor thesis/ }).waitFor({ timeout: 5000 });
+      // ⋯ → Delete → confirm.
+      await tap(box.getByRole('button', { name: `More for “${title}”` }));
+      await tap(page.getByRole('menuitem', { name: 'Delete' }));
+      await tap(page.getByRole('button', { name: 'Delete', exact: true }));
+      await box.waitFor({ state: 'detached', timeout: 5000 });
+      const ok = ring.cls && ring.inside && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
+      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
+    } catch (e) {
+      console.log(`::notice title=plan day task FAILED (${dev.id})::${String(e.message).split('\n')[0]}`);
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-failed.png`) }).catch(() => {});
+      await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
+    }
     await ctx.close();
   }
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));

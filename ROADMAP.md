@@ -342,6 +342,9 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       named after the course, ends on the exam day, keeps the course (`quests.course_id`,
       `quests.exam_task_id`), the exam joins it; the course's open tasks/deadlines are offered as tasks
       to add — never as quests.
+- [x] Plan: an "Add a task" field at the top of every day; tasks without a time are boxes with done,
+      quest, ▶ timer and ⋯ → Delete. The task being timed gets a light running around its border
+      (`.dd-running-ring`, reusable; still ring with reduced motion).
 
 ### Later
 

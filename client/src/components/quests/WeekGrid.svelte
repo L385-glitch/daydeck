@@ -15,7 +15,7 @@
 
   let {
     days, // Date[] (local midnights)
-    items = [], // { key, start, end (ms), color, title, sub?, done?, dim?, running?, movable?, resizable?, ref }
+    items = [], // { key, start, end (ms), color, title, sub?, done?, dim?, running?, timing? (focus timer on it: moving ring), movable?, resizable?, ref }
     allDay = null, // { [iso]: [{ key, title, color, done?, fixed?, ref }] } — shows the all-day row (fixed: can't be dragged)
     shade = null, // 'future' | 'past': grey out that side of now
     now = Date.now(),
@@ -24,6 +24,8 @@
     onChange = null, // (ref, { start, end }) => void — moved / resized
     onDropTask = null, // ({ iso, minutes | null, id }) => void
     allDayLabel = 'no time',
+    onAddTask = null, // ({ iso, title }) => void — shows an "Add a task" field at the top of each day
+    dayTask = null, // snippet (chip) — draws a task chip of the all-day row (e.g. as a DayTaskBox)
   } = $props();
 
   const HOUR = 44; // px per hour
@@ -36,6 +38,8 @@
   let drag = $state(null); // { key, kind: 'move' | 'end', x0, y0, dMin, dDay, moved }
   let suppressClick = false;
   let dropHint = $state(null); // { iso, minutes | null }
+  let addText = $state({}); // { [iso]: text being typed into that day's add field }
+  let expanded = $state({}); // { [iso]: true } — days whose all-day row shows every chip
 
   const todayIso = $derived(isoDate(new Date(now)));
   const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -174,6 +178,20 @@
     e.dataTransfer.setData('text/plain', chip.title);
   }
 
+  function addKey(e, iso) {
+    if (e.key === 'Escape') {
+      addText[iso] = '';
+      e.currentTarget.blur();
+    }
+  }
+  function submitAdd(e, iso) {
+    e.preventDefault();
+    const title = (addText[iso] || '').trim();
+    if (!title) return;
+    addText[iso] = ''; // the field stays focused, ready for the next one
+    onAddTask?.({ iso, title });
+  }
+
   const cols = $derived(`repeat(${days.length}, minmax(0, 1fr))`);
   const isShaded = (iso) => (shade === 'future' ? iso > todayIso : shade === 'past' ? iso < todayIso : false);
 </script>
@@ -198,6 +216,7 @@
         {#each days as d (d.getTime())}
           {@const iso = isoDate(d)}
           {@const chips = allDay[iso] || []}
+          {@const limit = expanded[iso] ? chips.length : 4}
           <div
             class="flex min-h-9 min-w-0 flex-col gap-0.5 border-l border-zinc-800/50 p-1 {dropHint && dropHint.iso === iso && dropHint.minutes === null ? 'bg-indigo-500/15' : ''}"
             role="group"
@@ -206,7 +225,32 @@
             ondragleave={leave}
             ondrop={(e) => dropOn(e, iso, false)}
           >
-            {#each chips.slice(0, 4) as c (c.key)}
+            {#if onAddTask}
+              <form onsubmit={(e) => submitAdd(e, iso)}>
+                <input
+                  class="w-full min-w-0 rounded px-1 py-1 text-[11px] leading-tight text-zinc-200 placeholder-zinc-600 outline-none ring-1 ring-transparent transition-colors hover:bg-zinc-800/50 hover:placeholder-zinc-400 focus:bg-zinc-900 focus:ring-indigo-500/60"
+                  placeholder="+ Add a task"
+                  aria-label="Add a task on {d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}"
+                  enterkeyhint="done"
+                  autocomplete="off"
+                  data-add-day={iso}
+                  bind:value={() => addText[iso] ?? '', (v) => (addText[iso] = v)}
+                  onkeydown={(e) => addKey(e, iso)}
+                />
+              </form>
+            {/if}
+            {#each chips.slice(0, limit) as c (c.key)}
+              {#if dayTask && !c.fixed}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div
+                  class="min-w-0 {!c.done && onDropTask ? 'cursor-grab active:cursor-grabbing' : ''}"
+                  draggable={!c.done && !!onDropTask}
+                  ondragstart={(e) => chipDragStart(e, c)}
+                  ondragend={() => (dropHint = null)}
+                >
+                  {@render dayTask(c)}
+                </div>
+              {:else}
               <button
                 type="button"
                 draggable={!c.done && !c.fixed && !!onDropTask}
@@ -220,8 +264,15 @@
                 <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {c.color}"></span>
                 <span class="truncate">{c.title}</span>
               </button>
+              {/if}
             {/each}
-            {#if chips.length > 4}<span class="px-1 text-[10px] text-zinc-500">+{chips.length - 4} more</span>{/if}
+            {#if chips.length > 4}
+              {#if dayTask}
+                <button type="button" class="tap self-start rounded px-1 text-[10px] text-zinc-500 hover:text-zinc-300" aria-expanded={!!expanded[iso]} onclick={() => (expanded[iso] = !expanded[iso])}>
+                  {expanded[iso] ? 'Show less' : `+${chips.length - 4} more`}
+                </button>
+              {:else}<span class="px-1 text-[10px] text-zinc-500">+{chips.length - 4} more</span>{/if}
+            {/if}
           </div>
         {/each}
       </div>
@@ -267,7 +318,9 @@
                 class="absolute z-10 select-none overflow-hidden rounded-md px-1.5 py-0.5 text-[10.5px] leading-tight ring-1 touch-none
                   {drag?.key === it.key && drag.moved ? 'opacity-80 shadow-lg' : ''}
                   {it.running ? 'animate-pulse motion-reduce:animate-none' : it.movable ? 'cursor-grab' : 'cursor-pointer'}
-                  {it.dim ? 'opacity-60' : ''}"
+                  {it.dim ? 'opacity-60' : ''}
+                  {it.timing ? 'dd-running-ring' : ''}"
+                style:--dd-ring={it.timing ? it.color : undefined}
                 style="top: {b.top}px; height: {b.height}px; left: calc({(b.lane / b.lanes) * 100}% + 2px); width: calc({100 / b.lanes}% - 4px); background: {it.color}{it.dim ? '1f' : '33'}; --tw-ring-color: {it.color}88; color: #e4e4e7"
                 role="button"
                 tabindex="0"

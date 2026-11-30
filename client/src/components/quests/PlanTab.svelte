@@ -5,14 +5,19 @@
   // calendar events show for context. The list on the right has what's open
   // for the next 7 days and everything without a date — drag from it onto a
   // time or a day, or drop a task on "No date" to take its date away.
+  // Each day's top row starts with an "Add a task" field; its tasks are boxes
+  // (DayTaskBox) to tick off, give a quest, time or delete right there. The
+  // task the focus timer runs on gets a moving ring (box or timed block).
   import Icon from '../Icon.svelte';
   import WeekGrid from './WeekGrid.svelte';
   import PlanTaskDialog from './PlanTaskDialog.svelte';
+  import DayTaskBox from './DayTaskBox.svelte';
   import { api } from '../../lib/api.js';
   import { fillHeight } from '../../lib/fillHeight.js';
   import { eventDays } from '../../lib/calLayout.js';
   import { addDays, isoDate, todayIso, relDay, taskTitle } from '../../lib/util.js';
-  import { loadQuests, questById, timer, watchTimer, TASK_MIME } from '../../lib/quests.svelte.js';
+  import { confirmDialog } from '../../lib/dialog.svelte.js';
+  import { loadQuests, loadTimer, questById, timer, watchTimer, startTimer, stopTimer, TASK_MIME } from '../../lib/quests.svelte.js';
 
   const REPEAT_KEY = 'daydeck-plan-repeating';
   const DEFAULT_COLOR = '#6366f1';
@@ -103,6 +108,7 @@
         color: colorOf(t),
         title: taskTitle(t),
         done: !!t.done,
+        timing: timer.running?.task_id === t.id,
         movable: !t.done,
         resizable: !t.done,
       })),
@@ -149,6 +155,40 @@
     } catch (e) {
       flash(e.message);
     }
+    load();
+  }
+
+  // ---------- the boxes in each day's top row ----------
+  async function addOnDay({ iso, title }) {
+    try {
+      await api.post('/api/tasks', { title, due: iso });
+    } catch (e) {
+      flash(e.message);
+    }
+    load();
+  }
+  async function toggle(t) {
+    const done = !t.done;
+    await patch(t, { done });
+    if (done && timer.running?.task_id === t.id) await stopTimer().catch(() => {}); // like Home
+  }
+  async function play(t) {
+    try {
+      if (timer.running?.task_id === t.id) await stopTimer();
+      else await startTimer({ task_id: t.id });
+    } catch (e) {
+      flash(e.message);
+    }
+  }
+  async function remove(t) {
+    if (!(await confirmDialog({ title: `Delete “${taskTitle(t)}”?`, message: 'The task is removed. Time already logged on it stays in the log.', confirmLabel: 'Delete', danger: true }))) return;
+    tasks = tasks.filter((x) => x.id !== t.id);
+    try {
+      await api.del(`/api/tasks/${t.id}`);
+    } catch (e) {
+      flash(e.message);
+    }
+    if (timer.running?.task_id === t.id) loadTimer();
     load();
   }
 
@@ -242,7 +282,7 @@
 
 <div class="mt-3 flex flex-col gap-3 lg:flex-row">
   <div class="min-w-0 flex-1">
-    <WeekGrid {days} {items} {allDay} shade="past" now={timer.now} {onSlot} {onOpen} {onChange} {onDropTask} />
+    <WeekGrid {days} {items} {allDay} shade="past" now={timer.now} {onSlot} {onOpen} {onChange} {onDropTask} onAddTask={addOnDay} {dayTask} />
   </div>
 
   <!-- what's open in the next 7 days, and what has no date yet -->
@@ -298,6 +338,19 @@
     </div>
   </aside>
 </div>
-<p class="mt-2 text-[11px] text-zinc-600">Drag tasks from the list onto a time or a day · drag blocks to move them · click an empty slot to add a task · tap anything to edit it</p>
+{#snippet dayTask(c)}
+  {@const t = c.ref.t}
+  <DayTaskBox
+    task={t}
+    running={!!timer.running && timer.running.task_id === t.id}
+    onOpen={() => openTask(t)}
+    onToggle={() => toggle(t)}
+    onQuest={(id) => patch(t, { quest_id: id })}
+    onPlay={() => play(t)}
+    onDelete={() => remove(t)}
+  />
+{/snippet}
+
+<p class="mt-2 text-[11px] text-zinc-600">Type in a day's top row to add a task there · drag tasks from the list onto a time or a day · drag blocks to move them · click an empty slot to add a task · tap anything to edit it</p>
 
 <PlanTaskDialog bind:open={dialogOpen} task={dialogTask} onsaved={load} />
