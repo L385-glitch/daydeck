@@ -6,6 +6,7 @@
   import { DEFAULT_SCHEME, termKey, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
   import StudySettings from '../components/StudySettings.svelte';
   import StudySetup from '../components/StudySetup.svelte';
+  import EmptyState from '../components/EmptyState.svelte';
   import { todayIso } from '../lib/util.js';
 
   const today = todayIso();
@@ -72,6 +73,27 @@
   }
 
   const myCourses = $derived(courses.filter((c) => c.source !== 'roadmap'));
+
+  // ---- add a course by hand (also the empty states' main action) ----------------
+  let newCourse = $state(null); // { name, semester } while the form is open
+  let addingCourse = $state(false);
+  function openAddCourse() {
+    view = 'courses';
+    newCourse = { name: '', semester: summary?.currentSemester || '' };
+    setTimeout(() => document.getElementById('new-course-name')?.focus(), 0);
+  }
+  async function addOwnCourse() {
+    const name = newCourse?.name.trim();
+    if (!name) return;
+    addingCourse = true;
+    try {
+      await api.post('/api/study/courses', { name, semester: newCourse.semester.trim() });
+      newCourse = null;
+      await load();
+    } finally {
+      addingCourse = false;
+    }
+  }
 
   // ---- overview data --------------------------------------------------------------
   const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
@@ -462,7 +484,14 @@
           </div>
         {/each}
       {:else}
-        <p class="px-3 py-6 text-sm text-zinc-500">No courses yet. Sync your courses from the university calendar first.</p>
+        <EmptyState
+          compact
+          icon="study"
+          title="No courses yet"
+          text="Grades are entered per course. Add your courses by hand or import them from your university calendar."
+          action={{ label: 'Add a course', onclick: openAddCourse }}
+          secondary={{ label: 'Import from calendar', onclick: syncCourses }}
+        />
       {/each}
     </section>
     {#if gradeRows.length}
@@ -505,6 +534,9 @@
         <h3 class="text-[13px] font-semibold text-zinc-300">
           My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
         </h3>
+        <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-1 ring-zinc-800" onclick={openAddCourse}>
+          <Icon name="plus" cls="w-3.5 h-3.5" /> Add course
+        </button>
         <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
           <button
             type="button"
@@ -526,16 +558,25 @@
           </button>
         </div>
       </div>
+      {#if newCourse}
+        <form class="card mb-3 flex flex-wrap items-center gap-2 p-3" onsubmit={(e) => { e.preventDefault(); addOwnCourse(); }}>
+          <input id="new-course-name" class="input min-w-48 flex-1" placeholder="Course name" bind:value={newCourse.name} maxlength="120" />
+          <input class="input w-32" placeholder="Semester" bind:value={newCourse.semester} aria-label="Semester (e.g. {summary?.currentSemester || 'HS 26'})" maxlength="20" />
+          <button class="btn btn-primary text-xs" disabled={addingCourse || !newCourse.name.trim()}>{addingCourse ? 'Adding…' : 'Add'}</button>
+          <button type="button" class="btn btn-ghost text-xs" onclick={() => (newCourse = null)}>Cancel</button>
+        </form>
+      {/if}
       {#if myCourses.length === 0}
-        <div class="card p-8 text-center">
-          <p class="text-zinc-500 text-sm">No courses yet.</p>
-          <p class="text-zinc-600 text-xs mt-1">
-            {#if syncInfo?.calendar}
-              The “{syncInfo.calendar}” calendar has no course events right now.
-            {:else}
-              Mark your university calendar for course import: Calendar → Calendar accounts → the book icon next to the calendar.
-            {/if}
-          </p>
+        <div class="card">
+          <EmptyState
+            icon="study"
+            title="No courses yet"
+            text={syncInfo?.calendar
+              ? `The “${syncInfo.calendar}” calendar has no course events right now. Add courses by hand, or import them once the semester's events are in.`
+              : 'Your courses with their tasks, exams and grades. Add them by hand, or mark your university calendar for course import (Calendar → Calendar accounts → the book icon) and Study picks them up.'}
+            action={newCourse ? null : { label: 'Add a course', onclick: openAddCourse }}
+            secondary={{ label: syncInfo?.calendar ? 'Import again' : 'Set up course import', ...(syncInfo?.calendar ? { onclick: syncCourses } : { href: '#/calendar?accounts=1' }) }}
+          />
         </div>
       {:else if mySort === 'groups'}
         <div class="space-y-5">

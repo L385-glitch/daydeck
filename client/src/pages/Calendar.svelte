@@ -7,6 +7,7 @@
   import { onCalendarChange } from '../lib/live.js';
   import EventDialog from '../components/EventDialog.svelte';
   import CalDavDialog from '../components/CalDavDialog.svelte';
+  import EmptyState from '../components/EmptyState.svelte';
   import TimeGrid from '../components/cal/TimeGrid.svelte';
   import WeekRow from '../components/cal/WeekRow.svelte';
   import AgendaList from '../components/cal/AgendaList.svelte';
@@ -379,6 +380,18 @@ String(anchorDate.getFullYear())
       <Icon name="gear" cls="w-3.5 h-3.5" /> Calendar accounts
     </button>
   </div>
+
+  {#if loaded && calendars.length === 0}
+    <div class="card mb-4">
+      <EmptyState
+        compact
+        icon="calendar"
+        title="No calendars yet"
+        text="Subscribe to a calendar feed (Google, iCloud, your university timetable) or connect a CalDAV account. Tasks with a date already show up here."
+        action={{ label: 'Add a calendar', onclick: () => (davOpen = true) }}
+      />
+    </div>
+  {/if}
 
   {#if pendingMove}
     <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Move repeating event">

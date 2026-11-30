@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../components/EmptyState.svelte';
   // Notes, modelled on Apple Notes: a list grouped by date (pinned first) with
   // search, and an editor where the first line is the title. Everything saves
   // automatically. Deleted notes stay in Recently Deleted for 30 days.
@@ -331,13 +332,18 @@
     <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
       {#if loading}
         <p class="py-8 text-center text-sm text-zinc-600">Loading…</p>
+      {:else if !filtered.length && !query && !showDeleted}
+        <EmptyState
+          compact
+          icon="notes"
+          title="No notes yet"
+          text="Notes with checklists, tables and links. Flag one as a widget to tick its checklist right on Today."
+          action={{ label: 'New note', onclick: newNote }}
+        />
       {:else if !filtered.length}
         <p class="px-3 py-8 text-center text-sm text-zinc-500">
-          {query ? 'No matching notes.' : showDeleted ? 'Nothing here. Deleted notes stay for 30 days.' : 'No notes yet.'}
+          {query ? 'No matching notes.' : 'Nothing here. Deleted notes stay for 30 days.'}
         </p>
-        {#if !query && !showDeleted}
-          <div class="text-center"><button class="btn btn-ghost text-sm !text-amber-300" onclick={newNote}><Icon name="compose" cls="w-4 h-4" /> New note</button></div>
-        {/if}
       {/if}
       {#each groups as g (g.label)}
         <p class="px-3 pb-1 pt-3 text-xs font-semibold text-zinc-400">{g.label}</p>

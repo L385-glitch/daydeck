@@ -38,6 +38,7 @@
   let linkedNotes = $state([]); // notes flagged as widget notes -> the note-checklist tile
   let health = $state(null);
   let weather = $state(null);
+  let calendarCount = $state(null); // null = unknown (then no "add a calendar" hint)
   let courses = $state([]);
 
   // Tasks widget: due today or overdue, plus items added from the study widget.
@@ -127,6 +128,7 @@
       const has = (id) => widgetEnabled(id) && layout.some((l) => l.id === id);
       const jobs = [];
       if (has('schedule')) jobs.push(loadSchedule());
+      if (has('schedule')) jobs.push(api.get('/api/calendars').then((c) => (calendarCount = c.length)).catch(() => {}));
       if (has('schedule')) {
         jobs.push(api.get('/api/weather').then((r) => (weather = r.days)).catch(() => (weather = null)));
       }
@@ -269,7 +271,7 @@
       {#snippet body(item)}
         {@const M = WIDGETS[item.id].component}
         {#if item.id === 'schedule'}
-          <M {events} {weather} />
+          <M {events} {weather} noCalendars={calendarCount === 0} />
         {:else if item.id === 'routines'}
           <M {routines} onToggle={toggleRoutine} />
         {:else if item.id === 'tasks'}

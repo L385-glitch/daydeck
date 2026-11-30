@@ -246,8 +246,13 @@ make what's there easy to understand and less cluttered. Frontend only unless no
 - [x] **Sidebar opens on hover** (desktop, pointer devices): collapsed to icons, expands over the page
       while the cursor (or keyboard focus) is on it. Replaces the Minimize button. Touch-only screens
       keep the full sidebar; phone layout unchanged.
-- [ ] Next candidates: empty states per section, consistent dialogs/confirmations, keyboard shortcuts,
-      README screenshots of the friend install flow.
+- [x] **Empty states per section** (`components/EmptyState.svelte`): icon, what the section is for, the one
+      action that fills it, optional setup link — Tasks, Routines, Notes, Work, Calendar, Study (+ "Add
+      course" by hand, which level 1 promised), Today's Schedule/Routines/Notes widgets ("not set up" vs
+      "nothing today").
+- [ ] **Consistent dialogs/confirmations:** in-app confirm/prompt instead of the browser's, one modal shell.
+- [ ] **Keyboard shortcuts:** global ones + a `?` overview.
+- [ ] **README screenshots** of the friend install flow.
 
 ---
 
