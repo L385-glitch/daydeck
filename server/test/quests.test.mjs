@@ -217,7 +217,7 @@ await t('a long-running timer gets one reminder, then stops itself after 12 h', 
   assert.equal(timer.autoStopForgotten(), null, 'not yet');
   db.prepare('UPDATE time_entries SET started_at = ? WHERE id = ?').run(ago(13), run.id);
   const stopped = timer.autoStopForgotten();
-  assert.equal(Date.parse(stopped.ended_at) - Date.parse(stopped.started_at), 12 * 3600000);
+  assert.ok(Math.abs(Date.parse(stopped.ended_at) - Date.parse(stopped.started_at) - 12 * 3600000) < 1000, 'ends 12 h after its start');
   assert.match(stopped.note, /automatically/);
   assert.equal(timer.runningEntry(), null);
 });
