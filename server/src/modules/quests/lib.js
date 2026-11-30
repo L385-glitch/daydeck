@@ -71,7 +71,9 @@ export function entriesBetween(fromIso, toIso) {
  * is given) inside [from, to) — the client sends its local week.
  */
 export function questsWithStats({ from = null, to = null } = {}) {
-  const quests = db.prepare('SELECT * FROM quests ORDER BY (status != \'active\') ASC, sort_order ASC, id ASC').all();
+  const quests = db
+    .prepare("SELECT q.*, c.name AS course_name FROM quests q LEFT JOIN courses c ON c.id = q.course_id ORDER BY (q.status != 'active') ASC, q.sort_order ASC, q.id ASC")
+    .all();
   const counts = db
     .prepare('SELECT quest_id, SUM(done = 0) AS open, SUM(done = 1) AS done FROM tasks WHERE quest_id IS NOT NULL GROUP BY quest_id')
     .all();

@@ -338,6 +338,11 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       Quests slide with "Quests in detail"; a short tour after setup (arrange Today, order the sidebar),
       replayable from Settings → Quick tour.
 
+- [x] Exams → quests: "Make it a quest" on exams in Tasks, and suggestions on the Quests tab. The quest is
+      named after the course, ends on the exam day, keeps the course (`quests.course_id`,
+      `quests.exam_task_id`), the exam joins it; the course's open tasks/deadlines are offered as tasks
+      to add — never as quests.
+
 ### Later
 
 - Merge the time log into Daydeck's main Calendar as a layer you can show or hide.

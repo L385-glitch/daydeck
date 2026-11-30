@@ -421,6 +421,15 @@ CREATE TABLE IF NOT EXISTS quest_reviews (
   if (!cols.has('quest_id')) db.exec('ALTER TABLE routines ADD COLUMN quest_id INTEGER REFERENCES quests(id) ON DELETE SET NULL');
 }
 
+// Migration: a quest can come from an exam (Tasks → "Make it a quest", or the
+// suggestions on the Quests tab). It keeps the exam's course and the exam
+// itself; the exam's date becomes the quest's end. Additive.
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(quests)').all().map((c) => c.name));
+  if (!cols.has('course_id')) db.exec('ALTER TABLE quests ADD COLUMN course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL');
+  if (!cols.has('exam_task_id')) db.exec('ALTER TABLE quests ADD COLUMN exam_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL');
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.

@@ -5,6 +5,7 @@
   import EmptyState from '../EmptyState.svelte';
   import QuestDialog from './QuestDialog.svelte';
   import EndQuestDialog from './EndQuestDialog.svelte';
+  import ExamQuestDialog from './ExamQuestDialog.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
@@ -21,15 +22,51 @@
   let newTask = $state({});
   const today = todayIso();
 
+  // Suggestions: upcoming exams that could be quests, and course tasks that
+  // could join a course's quest (tasks and deadlines are never quests).
+  let suggestions = $state({ exams: [], add_tasks: [] });
+  const DISMISS_KEY = 'daydeck-exam-suggestions-dismissed';
+  let dismissed = $state(new Set((() => {
+    try {
+      return JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  })()));
+  let examOpen = $state(false);
+  let examFor = $state(null);
+
   async function load() {
     await loadQuests();
     try {
-      tasks = await api.get('/api/tasks?all=1');
+      const [t, sug] = await Promise.all([api.get('/api/tasks?all=1'), api.get('/api/quests/suggestions')]);
+      tasks = t;
+      suggestions = sug;
     } catch {
       /* keep what we have */
     }
   }
   load();
+
+  const examSuggestions = $derived(suggestions.exams.filter((e) => !dismissed.has(e.id)));
+  const toAdd = (questId) => suggestions.add_tasks.find((x) => x.quest_id === questId)?.tasks || [];
+
+  function dismissExam(id) {
+    dismissed = new Set([...dismissed, id]);
+    try {
+      localStorage.setItem(DISMISS_KEY, JSON.stringify([...dismissed]));
+    } catch {
+      /* ignore */
+    }
+  }
+  function makeQuest(exam) {
+    examFor = exam;
+    examOpen = true;
+  }
+  async function addToQuest(q, ids) {
+    await api.post(`/api/quests/${q.id}/tasks`, { task_ids: ids });
+    load();
+  }
 
   const active = $derived(quests.list.filter((q) => q.status === 'active'));
   const ended = $derived(quests.list.filter((q) => q.status !== 'active'));
@@ -118,6 +155,29 @@
   <button type="button" class="btn btn-primary text-sm" onclick={openNew}><Icon name="plus" cls="w-4 h-4" /> New quest</button>
 </div>
 
+{#if examSuggestions.length}
+  <section class="card mt-4 p-4" aria-label="Suggested quests">
+    <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+      <Icon name="sparkles" cls="w-3.5 h-3.5 text-indigo-400" /> Suggested from your exams
+    </h2>
+    <ul class="mt-2 flex flex-col gap-1.5">
+      {#each examSuggestions as e (e.id)}
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-zinc-800/40 px-3 py-2 ring-1 ring-zinc-800">
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm text-zinc-200">{taskTitle(e)}</span>
+            <span class="block text-[11px] text-zinc-500">
+              {#if e.due}Exam {relDay(e.due.slice(0, 10))}{:else}Exam, no date yet{/if}
+              {#if e.course_tasks.length} · {e.course_tasks.length} open task{e.course_tasks.length === 1 ? '' : 's'} in the course{/if}
+            </span>
+          </span>
+          <button type="button" class="btn btn-primary !py-1 text-xs" onclick={() => makeQuest(e)}><Icon name="quests" cls="w-3.5 h-3.5" /> Make it a quest</button>
+          <button type="button" class="btn btn-ghost !p-1.5 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
 {#if quests.loaded && !quests.list.length}
   <div class="card mt-4">
     <EmptyState
@@ -167,7 +227,9 @@
               {/if}
             </div>
           </div>
-          {#if dateLine(q)}<p class="mt-2 text-[11px] text-zinc-500">{dateLine(q)}</p>{/if}
+          {#if dateLine(q) || q.course_name}
+            <p class="mt-2 text-[11px] text-zinc-500">{[q.course_name, dateLine(q)].filter(Boolean).join(' · ')}</p>
+          {/if}
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
           <button type="button" class="btn btn-ghost !p-1.5 opacity-60 group-hover:opacity-100 disabled:!opacity-20" aria-label="Move up" disabled={i === 0} onclick={() => move(q, -1)}><Icon name="chevronUp" cls="w-4 h-4" /></button>
@@ -185,6 +247,7 @@
       >
         <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {open ? 'rotate-90' : ''}" />
         {q.open_tasks} open task{q.open_tasks === 1 ? '' : 's'}
+        {#if toAdd(q.id).length}<span class="text-indigo-300">· {toAdd(q.id).length} from {q.course_name} could join</span>{/if}
       </button>
       {#if open}
         <div class="border-t border-zinc-800/70 px-5 pb-3 pt-2">
@@ -204,6 +267,25 @@
               </li>
             {/each}
           </ul>
+          {#if toAdd(q.id).length}
+            {@const extra = toAdd(q.id)}
+            <div class="mt-2 rounded-lg bg-indigo-500/[0.06] p-2 ring-1 ring-indigo-500/20">
+              <div class="flex items-center justify-between gap-2 px-1">
+                <span class="text-[11px] text-indigo-200">Open in {q.course_name}, not in this quest yet</span>
+                <button type="button" class="btn btn-ghost !px-2 !py-0.5 text-[11px] text-indigo-200" onclick={() => addToQuest(q, extra.map((t) => t.id))}>Add all</button>
+              </div>
+              <ul class="mt-1 flex flex-col">
+                {#each extra as t (t.id)}
+                  <li class="flex items-center gap-2 px-1 py-1">
+                    <span class="min-w-0 flex-1 truncate text-[13px] text-zinc-300">{t.title}</span>
+                    {#if t.kind === 'deadline'}<span class="chip ring-amber-500/30 bg-amber-500/10 text-amber-300">Deadline</span>{/if}
+                    {#if t.due}<span class="text-[11px] text-zinc-500">{relDay(t.due.slice(0, 10))}</span>{/if}
+                    <button type="button" class="btn btn-ghost !p-1 text-indigo-300" aria-label="Add “{t.title}” to {q.title}" title="Add to this quest" onclick={() => addToQuest(q, [t.id])}><Icon name="plus" cls="w-3.5 h-3.5" /></button>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
           <form class="mt-2 flex gap-2" onsubmit={(e) => addTask(e, q)}>
             <input class="input flex-1 !py-1.5" placeholder="Add a task to this quest…" bind:value={newTask[q.id]} />
             <button type="submit" class="btn btn-ghost ring-1 ring-zinc-700 text-xs">Add</button>
@@ -239,4 +321,5 @@
 {/if}
 
 <QuestDialog bind:open={dialogOpen} quest={editing} onsaved={load} />
+<ExamQuestDialog bind:open={examOpen} exam={examFor} onsaved={load} />
 <EndQuestDialog bind:open={endOpen} quest={ending} onsaved={load} />
