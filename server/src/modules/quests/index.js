@@ -3,6 +3,7 @@
 // switches it on; the user picks it in Settings or on the first-launch screen.
 import { isModuleEnabled } from '../index.js';
 import { timerReminders, autoStopForgotten } from './timer.js';
+import { reviewReminder } from './review.js';
 
 const CHECK_MS = 5 * 60 * 1000;
 
@@ -25,7 +26,7 @@ export default {
   id: 'quests',
   core: false,
   optIn: true,
-  routes: [() => import('./routes.js'), () => import('./timer.js')],
+  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js')],
   jobs: [forgottenTimerJob],
-  notifications: (ctx) => timerReminders(ctx),
+  notifications: (ctx) => [...timerReminders(ctx), ...reviewReminder(ctx)],
 };

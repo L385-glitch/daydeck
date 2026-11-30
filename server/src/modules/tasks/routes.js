@@ -121,6 +121,10 @@ export default async function (app) {
       }
     }
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
+    // Pushed to a later day by hand (a repeat rolling over doesn't count).
+    if ('due' in body && fields.due && cur.due && !cur.done && !('done' in body) && fields.due.slice(0, 10) > cur.due.slice(0, 10)) {
+      fields.moved_count = (cur.moved_count || 0) + 1;
+    }
 
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     const stmt = db.prepare(`UPDATE tasks SET ${set} WHERE id = ?`);
