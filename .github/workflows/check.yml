@@ -26,6 +26,7 @@ jobs:
       - run: npm run test:study --workspace server
       - run: npm run test:modules --workspace server
       - run: npm run test:backup --workspace server
+      - run: npm run test:quests --workspace server
       - uses: actions/upload-artifact@v4
         with:
           name: client-dist
