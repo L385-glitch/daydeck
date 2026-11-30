@@ -188,6 +188,21 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'settings' && dev.id !== 'laptop') {
+        // Settings → Quick tour must show the tour card on screen.
+        await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => console.warn(e.message));
+        await sleep(800);
+        const card = await page.evaluate(() => {
+          const el = document.querySelector('[role=dialog][aria-label="Quick tour"]');
+          if (!el) return 'missing';
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return `top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} h=${Math.round(r.height)} vh=${innerHeight} css-bottom=${cs.bottom} hash=${location.hash}`;
+        });
+        console.log(`::notice title=tour ${dev.id}::${card}`);
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__tour.png`) });
+        await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
+      }
       if (dev.id === 'ipad-portrait' && hash === 'today') {
         const railW = () => page.evaluate(() => Math.round(document.querySelector('aside[aria-label=Sections] > div')?.getBoundingClientRect().width || 0));
         const closedW = await railW();
