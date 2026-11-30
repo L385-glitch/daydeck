@@ -189,10 +189,15 @@ if (DEVICES_MODE) {
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
       if (dev.id === 'ipad-portrait' && hash === 'today') {
-        await page.getByRole('button', { name: 'Open menu' }).click().catch(() => {});
+        const railW = () => page.evaluate(() => Math.round(document.querySelector('aside[aria-label=Sections] > div')?.getBoundingClientRect().width || 0));
+        const closedW = await railW();
+        await page.getByRole('button', { name: 'Open menu' }).tap().catch((e) => console.warn(e.message));
         await sleep(400);
+        const openW = await railW();
+        const mainLeft = await page.evaluate(() => Math.round(document.querySelector('main').getBoundingClientRect().left));
+        console.log(`::notice title=ipad menu::rail closed ${closedW}px, open ${openW}px, page starts at ${mainLeft}px`);
         await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
-        await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {});
+        await page.getByRole('button', { name: 'Close menu' }).tap().catch(() => {});
       }
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
