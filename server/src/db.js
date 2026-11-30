@@ -342,6 +342,58 @@ db.prepare("UPDATE courses SET module_group = 'Betriebswirtschaft, Methodik, Sof
   if (!slotCols.includes('span')) db.exec('ALTER TABLE study_plan_slots ADD COLUMN span INTEGER NOT NULL DEFAULT 1');
 }
 
+// Migration: Quests section (ROADMAP.md, Phase 4). Tables and columns only;
+// nothing reads them until the Quests module exists. Additive and idempotent.
+//  - quests: goals that group tasks (a task joins one via tasks.quest_id).
+//  - time_entries: the time log (timer runs and manually logged time).
+//    task_id/quest_id are snapshots taken when the entry is made, so the log
+//    keeps its history when a task is deleted or moved to another quest;
+//    title is kept for the same reason. ended_at NULL = timer running, and the
+//    partial unique index allows at most one running entry.
+//  - tasks.sort_order: manual order within a day (Plan board); 0 = unsorted.
+{
+  db.exec(`
+CREATE TABLE IF NOT EXISTS quests (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL DEFAULT '',
+  color        TEXT NOT NULL DEFAULT '#6366f1',
+  icon         TEXT,
+  starts_on    TEXT,
+  ends_on      TEXT,
+  weekly_hours REAL,
+  status       TEXT NOT NULL DEFAULT 'active',
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS time_entries (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+  quest_id   INTEGER REFERENCES quests(id) ON DELETE SET NULL,
+  title      TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL,
+  ended_at   TEXT,
+  source     TEXT NOT NULL DEFAULT 'timer',
+  note       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_time_entries_started ON time_entries (started_at);
+CREATE INDEX IF NOT EXISTS idx_time_entries_quest   ON time_entries (quest_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_time_entries_task    ON time_entries (task_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_time_entries_running
+  ON time_entries ((ended_at IS NULL)) WHERE ended_at IS NULL;
+`);
+  const cols = new Set(db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name));
+  // Deleting a quest unlinks its tasks instead of removing them.
+  if (!cols.has('quest_id')) db.exec('ALTER TABLE tasks ADD COLUMN quest_id INTEGER REFERENCES quests(id) ON DELETE SET NULL');
+  if (!cols.has('sort_order')) db.exec('ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_quest ON tasks (quest_id)');
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.
