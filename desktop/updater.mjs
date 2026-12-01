@@ -27,6 +27,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import { serverNoteFor } from './serverUpdate.mjs';
 
 const REPO = 'L385-glitch/daydeck';
 const RELEASES_PAGE = `https://github.com/${REPO}/releases/latest`;
@@ -99,7 +100,7 @@ function macBundle() {
   return { bundle };
 }
 
-async function fetchLatestRelease() {
+export async function fetchLatestRelease() {
   const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': `Daydeck/${app.getVersion()}` },
   });
@@ -199,10 +200,13 @@ export async function checkForUpdates({ manual = false } = {}) {
 async function prompt(version, { force = true } = {}) {
   if (!force && promptedFor === version) return; // asked once already; installs on quit
   promptedFor = version;
+  // In server mode the app and its server should match: say so if the server
+  // is behind (it's updated with a Docker command, see serverUpdate.mjs).
+  const serverNote = await serverNoteFor(version).catch(() => null);
   const { response } = await message({
     type: 'info',
     message: `Daydeck ${version} is ready`,
-    detail: 'Restart to update? Your data stays where it is. If you choose Later, the update is installed when you quit Daydeck.',
+    detail: `${serverNote ? `${serverNote}\n\n` : ''}Restart to update? Your data stays where it is. If you choose Later, the update is installed when you quit Daydeck.`,
     buttons: ['Restart now', 'Later'],
     defaultId: 0,
     cancelId: 1,
