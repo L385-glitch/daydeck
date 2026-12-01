@@ -29,6 +29,7 @@
     allDayLabel = 'no time',
     range = null, // [startHour, endHour] to show only part of the day
     onAddTask = null, // ({ iso, title }) => void — shows an "Add a task" field at the top of each day
+    addPlaceholder = '+ Add a task',
     dayTask = null, // snippet (chip) — draws a task chip of the all-day row (e.g. as a DayTaskBox)
   } = $props();
 
@@ -251,8 +252,8 @@
               <form onsubmit={(e) => submitAdd(e, iso)}>
                 <input
                   class="w-full min-w-0 rounded px-1 py-1 text-[11px] leading-tight text-zinc-200 placeholder-zinc-600 outline-none ring-1 ring-transparent transition-colors hover:bg-zinc-800/50 hover:placeholder-zinc-400 focus:bg-zinc-900 focus:ring-indigo-500/60"
-                  placeholder="+ Add a task"
-                  aria-label="Add a task on {d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}"
+                  placeholder={addPlaceholder}
+                  aria-label="{addPlaceholder.replace(/^\+\s*/, '')} on {d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}"
                   enterkeyhint="done"
                   autocomplete="off"
                   data-add-day={iso}

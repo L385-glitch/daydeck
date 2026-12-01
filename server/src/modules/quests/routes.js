@@ -74,14 +74,19 @@ export default async function (app) {
     if (mode === 'move' && (!target || target === id)) return reply.code(400).send({ error: 'pick another quest to move the open tasks to' });
 
     const open = db.prepare('SELECT * FROM tasks WHERE quest_id = ? AND done = 0').all(id);
+    let kept = 0;
     if (mode === 'delete') {
-      for (const t of open) await unlinkStudyTask(t); // study entries also leave their calendar
+      // Quests never change the calendar: study entries (which are also
+      // calendar events) are only unlinked from the quest, not deleted.
+      const inCalendar = (t) => t.source === 'study' || !!t.caldav_href;
+      kept = open.filter(inCalendar).length;
+      db.prepare("UPDATE tasks SET quest_id = NULL WHERE quest_id = ? AND done = 0 AND (source = 'study' OR caldav_href IS NOT NULL)").run(id);
       db.prepare('DELETE FROM tasks WHERE quest_id = ? AND done = 0').run(id);
     } else {
       db.prepare('UPDATE tasks SET quest_id = ? WHERE quest_id = ? AND done = 0').run(target, id);
     }
     db.prepare('UPDATE quests SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), nowIso(), id);
-    return { quest: getQuest(id), open_tasks: open.length };
+    return { quest: getQuest(id), open_tasks: open.length, kept_in_calendar: kept };
   });
 
   app.post('/api/quests/:id/reopen', (req, reply) => {

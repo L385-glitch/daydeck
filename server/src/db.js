@@ -430,6 +430,29 @@ CREATE TABLE IF NOT EXISTS quest_reviews (
   if (!cols.has('exam_task_id')) db.exec('ALTER TABLE quests ADD COLUMN exam_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL');
 }
 
+// Migration: planned focus sessions (Quests → Plan). The Plan tab is a layer
+// over the calendar: it plans when to work on a task (or a quest) without
+// changing the task's date or any calendar event. start_min/end_min are
+// minutes after midnight on `day`; NULL = planned for that day, no time yet.
+// A plan goes when its task is deleted; the task stays when a plan is removed.
+// Additive and idempotent.
+{
+  db.exec(`
+CREATE TABLE IF NOT EXISTS quest_plans (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id    INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+  quest_id   INTEGER REFERENCES quests(id) ON DELETE SET NULL,
+  title      TEXT NOT NULL DEFAULT '',
+  day        TEXT NOT NULL,
+  start_min  INTEGER,
+  end_min    INTEGER,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_quest_plans_day ON quest_plans (day);
+`);
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.

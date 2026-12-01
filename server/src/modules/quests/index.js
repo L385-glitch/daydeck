@@ -26,7 +26,7 @@ export default {
   id: 'quests',
   core: false,
   optIn: true,
-  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js')],
+  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js')],
   jobs: [forgottenTimerJob],
   notifications: (ctx) => [...timerReminders(ctx), ...reviewReminder(ctx)],
 };

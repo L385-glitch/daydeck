@@ -76,7 +76,7 @@
           </label>
           <label class="{radio} {mode === 'delete' ? 'bg-rose-500/10 ring-rose-500/40' : 'ring-zinc-800'}">
             <input type="radio" class="mt-1 accent-rose-500" bind:group={mode} value="delete" />
-            <span><span class="block text-zinc-200">Delete them</span><span class="block text-xs text-zinc-500">Their logged time stays</span></span>
+            <span><span class="block text-zinc-200">Delete them</span><span class="block text-xs text-zinc-500">Their logged time stays. Study entries that are also in your calendar are only unlinked.</span></span>
           </label>
         </div>
       </div>
