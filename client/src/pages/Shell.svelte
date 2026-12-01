@@ -9,6 +9,7 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
+  import LogWorkDialog from '../components/quests/LogWorkDialog.svelte';
   import Tour from '../components/Tour.svelte';
   import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
@@ -457,6 +458,8 @@
   {/if}
 </div>
 
+<!-- "What did you work on?" after a timer on a quest alone is stopped. -->
+{#if isEnabled('quests')}<LogWorkDialog />{/if}
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}

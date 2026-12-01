@@ -202,6 +202,19 @@ await t('fix an entry; a running entry only moves its start', async () => {
   assert.equal(p.body.ended_at, null, 'still running');
   assert.ok(Math.abs(Date.parse(p.body.started_at) - (Date.now() - 1800000)) < 5000);
 });
+await t('time on a quest alone can be linked to a task afterwards', async () => {
+  const e = (await call('POST', '/api/quests/entries', { title: 'Exploring', quest_id: qa.id, started_at: ago(2), ended_at: ago(1.5) })).body;
+  assert.equal(e.task_id, null);
+  assert.equal((await call('PATCH', `/api/quests/entries/${e.id}`, { task_id: 999999 })).code, 400, 'unknown task');
+  const task = (await call('POST', '/api/tasks', { title: 'Read related work', quest_id: qa.id })).body;
+  const linked = await call('PATCH', `/api/quests/entries/${e.id}`, { task_id: task.id, title: 'Read related work' });
+  assert.equal(linked.code, 200);
+  assert.equal(linked.body.task_id, task.id);
+  assert.equal(linked.body.quest_id, qa.id, 'quest unchanged');
+  assert.equal((await call('PATCH', `/api/quests/entries/${e.id}`, { task_id: null })).body.task_id, null, 'unlink');
+  await call('DELETE', `/api/quests/entries/${e.id}`);
+  await call('DELETE', `/api/tasks/${task.id}`);
+});
 await t('the log lists entries overlapping a range', async () => {
   const list = (await call('GET', `/api/quests/entries?from=${encodeURIComponent(ago(5))}&to=${encodeURIComponent(new Date().toISOString())}`)).body;
   assert.ok(list.some((e) => e.title === 'Reading papers'));

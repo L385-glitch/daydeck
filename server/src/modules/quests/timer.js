@@ -138,8 +138,9 @@ export default async function (app) {
     return withInfo(getEntry(r.lastInsertRowid));
   });
 
-  // Fix an entry: { started_at, ended_at, quest_id, title, note }. A running
-  // entry can only move its start.
+  // Fix an entry: { started_at, ended_at, quest_id, task_id, title, note }. A
+  // running entry can only move its start. task_id links time that was logged
+  // on a quest alone to the task made from it afterwards (or unlinks: null).
   app.patch('/api/quests/entries/:id', (req, reply) => {
     const cur = getEntry(Number(req.params.id));
     if (!cur) return reply.code(404).send({ error: 'not found' });
@@ -148,6 +149,11 @@ export default async function (app) {
     if ('started_at' in body) fields.started_at = instantOrNull(body.started_at);
     if ('ended_at' in body && cur.ended_at) fields.ended_at = instantOrNull(body.ended_at);
     if ('quest_id' in body) fields.quest_id = questIdOrNull(body.quest_id);
+    if ('task_id' in body) {
+      const taskId = body.task_id == null || body.task_id === '' ? null : Number(body.task_id);
+      if (taskId !== null && !db.prepare('SELECT 1 AS x FROM tasks WHERE id = ?').get(taskId)) return reply.code(400).send({ error: 'task not found' });
+      fields.task_id = taskId;
+    }
     if ('title' in body) {
       const title = String(body.title ?? '').trim().slice(0, 200);
       if (!title) return reply.code(400).send({ error: 'the title cannot be empty' });
