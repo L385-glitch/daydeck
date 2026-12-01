@@ -66,4 +66,5 @@ export const ICONS = {
   eye: '<path d="M3 12c0-2 4-7 9-7s9 5 9 7-4 7-9 7-9-5-9-7z"/><circle cx="12" cy="12" r="3"/>',
   toTop: '<path d="M6 4h12M12 20V9M7.5 13.5 12 9l4.5 4.5"/>',
   toBottom: '<path d="M6 20h12M12 4v11M7.5 10.5 12 15l4.5-4.5"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
 };

@@ -430,6 +430,43 @@ CREATE TABLE IF NOT EXISTS quest_reviews (
   if (!cols.has('exam_task_id')) db.exec('ALTER TABLE quests ADD COLUMN exam_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL');
 }
 
+// Migration: direction (vertical coherence). Areas of life, each with a
+// 5-year vision; goals (this year / semester) in an area; a quest can belong
+// to a goal, or directly to an area. Tasks belong to quests as before, so a
+// task's "why" is task → quest → goal → area. An area of kind 'study' also
+// collects quests linked to a course. Every link is optional and SET NULL
+// on delete. Additive and idempotent.
+{
+  db.exec(`
+CREATE TABLE IF NOT EXISTS quest_areas (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL,
+  vision     TEXT NOT NULL DEFAULT '',
+  color      TEXT NOT NULL DEFAULT '#6366f1',
+  icon       TEXT,
+  kind       TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS quest_goals (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  area_id      INTEGER REFERENCES quest_areas(id) ON DELETE SET NULL,
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL DEFAULT '',
+  target_date  TEXT,
+  status       TEXT NOT NULL DEFAULT 'active',
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at   TEXT
+);
+`);
+  const cols = new Set(db.prepare('PRAGMA table_info(quests)').all().map((c) => c.name));
+  if (!cols.has('goal_id')) db.exec('ALTER TABLE quests ADD COLUMN goal_id INTEGER REFERENCES quest_goals(id) ON DELETE SET NULL');
+  if (!cols.has('area_id')) db.exec('ALTER TABLE quests ADD COLUMN area_id INTEGER REFERENCES quest_areas(id) ON DELETE SET NULL');
+}
+
 // Migration: planned focus sessions (Quests → Plan). The Plan tab is a layer
 // over the calendar: it plans when to work on a task (or a quest) without
 // changing the task's date or any calendar event. start_min/end_min are

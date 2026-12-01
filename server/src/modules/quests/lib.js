@@ -28,7 +28,27 @@ export const QUEST_SCHEMA = [
   { col: 'starts_on', cast: castDay },
   { col: 'ends_on', cast: castDay },
   { col: 'weekly_hours', cast: castHours },
+  { col: 'goal_id', cast: (v) => rowIdOrNull('quest_goals', v) },
+  { col: 'area_id', cast: (v) => rowIdOrNull('quest_areas', v) },
 ];
+
+/** An id that exists in `table` (one of ours), or null. */
+export function rowIdOrNull(table, v) {
+  if (v === null || v === undefined || v === '') return null;
+  const id = Number(v);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(id) ? id : null;
+}
+
+/**
+ * The area a quest is in: its own, else its goal's, else — for a quest linked
+ * to a course — the first area of kind 'study'. null when it's in none.
+ */
+export function effectiveAreaSql(q = 'q') {
+  return `COALESCE(${q}.area_id,
+    (SELECT g.area_id FROM quest_goals g WHERE g.id = ${q}.goal_id),
+    CASE WHEN ${q}.course_id IS NOT NULL THEN (SELECT a.id FROM quest_areas a WHERE a.kind = 'study' ORDER BY a.sort_order, a.id LIMIT 1) END)`;
+}
 
 /** A valid quest id (number) or null. */
 export function questIdOrNull(v) {
@@ -74,7 +94,11 @@ export function entriesBetween(fromIso, toIso) {
 // `weeks - 1` before it, oldest first (the Quests tab's small trend lines).
 export function questsWithStats({ from = null, to = null, weeks = 0 } = {}) {
   const quests = db
-    .prepare("SELECT q.*, c.name AS course_name FROM quests q LEFT JOIN courses c ON c.id = q.course_id ORDER BY (q.status != 'active') ASC, q.sort_order ASC, q.id ASC")
+    .prepare(
+      `SELECT q.*, c.name AS course_name, g.title AS goal_title, ${effectiveAreaSql('q')} AS in_area_id
+         FROM quests q LEFT JOIN courses c ON c.id = q.course_id LEFT JOIN quest_goals g ON g.id = q.goal_id
+        ORDER BY (q.status != 'active') ASC, q.sort_order ASC, q.id ASC`
+    )
     .all();
   const counts = db
     .prepare('SELECT quest_id, SUM(done = 0) AS open, SUM(done = 1) AS done FROM tasks WHERE quest_id IS NOT NULL GROUP BY quest_id')

@@ -488,4 +488,52 @@ await t('ending a quest with "delete" keeps entries that are also in the calenda
   db.prepare('DELETE FROM tasks WHERE id = ?').run(cal.id);
 });
 
+await t('direction: areas with a vision, goals, quests linked up the chain', async () => {
+  on();
+  const study = (await call('POST', '/api/quests/areas', { title: 'Study', vision: 'A researcher in ML', kind: 'study', color: '#22c55e' })).body;
+  const health = (await call('POST', '/api/quests/areas', { title: 'Health', kind: 'nonsense' })).body;
+  assert.equal(study.kind, 'study');
+  assert.equal(health.kind, null, 'unknown kind → none');
+  assert.equal((await call('POST', '/api/quests/areas', { title: ' ' })).code, 400);
+
+  const goal = (await call('POST', '/api/quests/goals', { title: 'Finish the bachelor', area_id: study.id, target_date: '2027-07-31' })).body;
+  assert.equal(goal.area_id, study.id);
+  assert.equal((await call('POST', '/api/quests/goals', { title: 'x', area_id: 99999 })).body.area_id, null, 'unknown area → none');
+
+  // A quest under a goal is in the goal's area (its own area is cleared)
+  const q1 = (await call('POST', '/api/quests', { title: 'Thesis draft', goal_id: goal.id, area_id: health.id })).body;
+  assert.equal(q1.goal_id, goal.id);
+  assert.equal(q1.area_id, null);
+  const q2 = (await call('POST', '/api/quests', { title: 'Run 3x a week', area_id: health.id })).body;
+  const course = db.prepare("INSERT INTO courses (name) VALUES ('Linear Algebra')").run().lastInsertRowid;
+  const q3 = (await call('POST', '/api/quests', { title: 'LA exam' })).body;
+  db.prepare('UPDATE quests SET course_id = ? WHERE id = ?').run(course, q3.id);
+
+  const list = (await call('GET', '/api/quests')).body;
+  const byId = (id) => list.find((x) => x.id === id);
+  assert.equal(byId(q1.id).in_area_id, study.id, 'through the goal');
+  assert.equal(byId(q1.id).goal_title, 'Finish the bachelor');
+  assert.equal(byId(q2.id).in_area_id, health.id, 'its own area');
+  assert.equal(byId(q3.id).in_area_id, study.id, 'a course quest lands in the study area');
+
+  const dir = (await call('GET', '/api/quests/direction')).body;
+  assert.deepEqual(dir.areas.map((a) => a.title), ['Study', 'Health']);
+  assert.equal(dir.goals.find((g) => g.id === goal.id).active_quests, 1);
+
+  // Order, status, delete (children stay, unlinked)
+  assert.deepEqual((await call('PUT', '/api/quests/areas/order', { ids: [health.id, study.id] })).body.areas.map((a) => a.id), [health.id, study.id]);
+  const done = (await call('PATCH', `/api/quests/goals/${goal.id}`, { status: 'achieved' })).body;
+  assert.equal(done.status, 'achieved');
+  assert.ok(done.completed_at);
+  assert.equal((await call('PATCH', `/api/quests/goals/${goal.id}`, { status: 'maybe' })).code, 400);
+  assert.equal((await call('DELETE', `/api/quests/goals/${goal.id}`)).code, 204);
+  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(q1.id).goal_id, null, 'quest stays, unlinked');
+  assert.equal((await call('DELETE', `/api/quests/areas/${health.id}`)).code, 204);
+  assert.equal(db.prepare('SELECT area_id FROM quests WHERE id = ?').get(q2.id).area_id, null);
+
+  for (const q of [q1, q2, q3]) await call('DELETE', `/api/quests/${q.id}`);
+  await call('DELETE', `/api/quests/areas/${study.id}`);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(course);
+});
+
 summary();
