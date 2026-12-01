@@ -1,4 +1,5 @@
 import Quests from '../../pages/Quests.svelte';
+import QuestsWidget from '../../components/widgets/QuestsWidget.svelte';
 
 // Quests (ROADMAP.md, Phase 4). Opt-in: see OPT_IN in ../state.svelte.js.
 export default {
@@ -7,5 +8,13 @@ export default {
   description: 'Goals that group your tasks, with a timer, a week plan, a time log and a weekly review.',
   nav: { label: 'Quests', icon: 'quests' },
   page: Quests,
-  widgets: {},
+  widgets: {
+    quests: {
+      title: 'Quests',
+      icon: 'quests',
+      component: QuestsWidget,
+      default: { w: 4, h: 4 },
+      action: { href: '#/quests', label: 'Quests →' },
+    },
+  },
 };

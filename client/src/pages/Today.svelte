@@ -300,6 +300,8 @@
           <M courses={activeCourses} onAdd={addStudyTask} upcoming={studyUpcoming} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
+        {:else if item.id === 'quests'}
+          <M />
         {:else if item.id === 'notewidget'}
           <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />
         {/if}
