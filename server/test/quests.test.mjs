@@ -430,4 +430,58 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   assert.equal(listed.course_name, 'Statistics I');
 });
 
+await t('plans are a layer: planning never changes a task or the calendar', async () => {
+  on();
+  const task = (await call('POST', '/api/tasks', { title: 'Write chapter 3', due: '2026-12-10T09:00', quest_id: qa.id })).body;
+  const p = await call('POST', '/api/quests/plans', { task_id: task.id, day: '2026-12-03', start_min: 600, end_min: 690 });
+  assert.equal(p.code, 200);
+  assert.equal(p.body.title, 'Write chapter 3');
+  assert.equal(p.body.quest_id, qa.id, 'the quest comes from the task');
+  const due = () => db.prepare('SELECT due FROM tasks WHERE id = ?').get(task.id).due;
+  assert.equal(due(), '2026-12-10T09:00', 'the task keeps its date');
+
+  // Move, unplan the time, validation
+  assert.equal((await call('PATCH', `/api/quests/plans/${p.body.id}`, { day: '2026-12-04', start_min: 840, end_min: 900 })).body.day, '2026-12-04');
+  const untimed = (await call('PATCH', `/api/quests/plans/${p.body.id}`, { start_min: null })).body;
+  assert.equal(untimed.start_min, null);
+  assert.equal(untimed.end_min, null, 'no start, no end');
+  assert.equal((await call('PATCH', `/api/quests/plans/${p.body.id}`, { start_min: 600, end_min: 500 })).code, 400);
+  assert.equal(due(), '2026-12-10T09:00', 'still unchanged');
+
+  const list = (await call('GET', '/api/quests/plans?from=2026-12-01&to=2026-12-07')).body;
+  assert.ok(list.some((x) => x.id === p.body.id));
+  assert.equal((await call('GET', '/api/quests/plans?from=x&to=y')).code, 400);
+
+  // A new title creates a task without a date
+  const fresh = (await call('POST', '/api/quests/plans', { title: 'Read the reviews', quest_id: qa.id, day: '2026-12-03' })).body;
+  const ft = db.prepare('SELECT * FROM tasks WHERE id = ?').get(fresh.task_id);
+  assert.equal(ft.due, null, 'no date: nothing new in the calendar');
+  assert.equal(ft.quest_id, qa.id);
+
+  // Removing a plan keeps the task; deleting the task removes its plans
+  assert.equal((await call('DELETE', `/api/quests/plans/${p.body.id}`)).code, 204);
+  assert.ok(db.prepare('SELECT 1 AS x FROM tasks WHERE id = ?').get(task.id));
+  await call('DELETE', `/api/tasks/${fresh.task_id}`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM quest_plans WHERE id = ?').get(fresh.id).n, 0);
+  await call('DELETE', `/api/tasks/${task.id}`);
+
+  off();
+  assert.equal((await call('GET', '/api/quests/plans?from=2026-12-01&to=2026-12-07')).code, 404, 'off: no plans API');
+  on();
+});
+
+await t('ending a quest with "delete" keeps entries that are also in the calendar', async () => {
+  const q = (await call('POST', '/api/quests', { title: 'Short quest' })).body;
+  const plain = (await call('POST', '/api/tasks', { title: 'Plain', quest_id: q.id })).body;
+  const cal = (await call('POST', '/api/tasks', { title: 'In the calendar', quest_id: q.id })).body;
+  db.prepare("UPDATE tasks SET caldav_href = '/cal/x.ics' WHERE id = ?").run(cal.id);
+  const r = await call('POST', `/api/quests/${q.id}/end`, { status: 'completed', open_tasks: 'delete' });
+  assert.equal(r.body.kept_in_calendar, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE id = ?').get(plain.id).n, 0, 'plain task deleted');
+  const kept = db.prepare('SELECT * FROM tasks WHERE id = ?').get(cal.id);
+  assert.ok(kept, 'calendar task kept');
+  assert.equal(kept.quest_id, null, 'but unlinked');
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(cal.id);
+});
+
 summary();

@@ -1,6 +1,8 @@
 <script>
   // Calendar tab: the time log. Every timer run (and time logged by hand) is a
   // block in its quest's colour. It records time spent — it's not a planner.
+  // Your calendar's events show underneath (grey, read-only) so you can see
+  // what got done when; nothing here changes the calendar.
   // Click a block to edit or delete it, drag it to move it, drag its lower edge
   // to change its end, click an empty slot to log time you forgot to track.
   // The list under the grid has every entry of the week with Edit / Delete.
@@ -18,6 +20,7 @@
 
   let monday = $state(startOfWeek(new Date()));
   let entries = $state([]);
+  let events = $state([]);
   let tasks = $state([]);
   let dialogOpen = $state(false);
   let dialogEntry = $state(null);
@@ -31,13 +34,15 @@
 
   async function load() {
     try {
-      const [e, t] = await Promise.all([
+      const [e, t, ev] = await Promise.all([
         api.get(`/api/quests/entries?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`),
         api.get('/api/tasks'),
+        api.get(`/api/events?from=${isoDate(monday)}&to=${isoDate(addDays(monday, 6))}`).catch(() => []),
         loadQuests(),
       ]);
       entries = e;
       tasks = t;
+      events = ev.filter((x) => !x.all_day && !String(x.id).startsWith('task-'));
     } catch {
       /* offline */
     }
@@ -54,8 +59,17 @@
     lastRunning = id;
   });
 
-  const items = $derived(
-    entries.map((e) => ({
+  const items = $derived([
+    ...events.map((ev) => ({
+      key: `ev-${ev.id}`,
+      ref: { calendarEvent: ev },
+      start: Date.parse(ev.start),
+      end: Date.parse(ev.end || ev.start),
+      color: ev.calendar_color || '#71717a',
+      title: ev.title,
+      dim: true,
+    })),
+    ...entries.map((e) => ({
       key: e.id,
       ref: e,
       start: Date.parse(e.started_at),
@@ -65,8 +79,8 @@
       running: !e.ended_at,
       movable: !!e.ended_at,
       resizable: !!e.ended_at,
-    }))
-  );
+    })),
+  ]);
 
   // Only the hours from the earliest to the latest entry (a running timer
   // counts up to now), unless "Full day" is on.
@@ -112,6 +126,10 @@
     dialogOpen = true;
   }
   function edit(e) {
+    if (e.calendarEvent) {
+      window.location.hash = `#/calendar?date=${e.calendarEvent.start.slice(0, 10)}&view=day`;
+      return;
+    }
     dialogEntry = e;
     dialogOpen = true;
   }

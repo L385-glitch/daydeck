@@ -17,6 +17,7 @@
     onQuest, // (questId | null) => void
     onPlay, // () => void — start the timer (or stop it when running)
     onDelete, // () => void
+    deleteLabel = 'Delete', // e.g. "Remove from plan"
   } = $props();
 
   const DEFAULT_COLOR = '#6366f1';
@@ -184,7 +185,7 @@
         <Icon name="edit" cls="w-3.5 h-3.5 text-zinc-400" /> Edit…
       </button>
       <button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-rose-300 hover:bg-rose-500/10" onclick={remove}>
-        <Icon name="trash" cls="w-3.5 h-3.5" /> Delete
+        <Icon name="trash" cls="w-3.5 h-3.5" /> {deleteLabel}
       </button>
     {/if}
   </div>
