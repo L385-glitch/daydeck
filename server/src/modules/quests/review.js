@@ -40,11 +40,16 @@ export function weekReview({ from, to, week, today }) {
   const byQuest = new Map();
   let other = 0;
   const daily = Array.from({ length: 7 }, () => 0);
+  const dailyQuest = Array.from({ length: 7 }, () => 0); // only time on quests
   for (const e of entriesBetween(from, to)) {
     const s = overlapSeconds(e, fromMs, toMs, now);
     if (e.quest_id) byQuest.set(e.quest_id, (byQuest.get(e.quest_id) || 0) + s);
     else other += s;
-    for (let i = 0; i < 7; i++) daily[i] += overlapSeconds(e, fromMs + i * DAY, fromMs + (i + 1) * DAY, now);
+    for (let i = 0; i < 7; i++) {
+      const d = overlapSeconds(e, fromMs + i * DAY, fromMs + (i + 1) * DAY, now);
+      daily[i] += d;
+      if (e.quest_id) dailyQuest[i] += d;
+    }
   }
   const questRows = quests
     .filter((q) => q.status === 'active' || byQuest.has(q.id))
@@ -131,6 +136,7 @@ export function weekReview({ from, to, week, today }) {
     total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
     target_seconds: questRows.filter((q) => q.status === 'active' && q.target_seconds).reduce((n, q) => n + q.target_seconds, 0),
     daily,
+    daily_quest: dailyQuest,
     trend,
     tasks_done: done,
     pushed_back: pushed,

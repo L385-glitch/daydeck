@@ -3,7 +3,6 @@
 // switches it on; the user picks it in Settings or on the first-launch screen.
 import { isModuleEnabled } from '../index.js';
 import { timerReminders, autoStopForgotten } from './timer.js';
-import { reviewReminder } from './review.js';
 
 const CHECK_MS = 5 * 60 * 1000;
 
@@ -28,5 +27,7 @@ export default {
   optIn: true,
   routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js')],
   jobs: [forgottenTimerJob],
-  notifications: (ctx) => [...timerReminders(ctx), ...reviewReminder(ctx)],
+  // The Review tab has no reflection form any more, so there's no "write your
+  // weekly review" reminder (reviewReminder stays for a later return).
+  notifications: (ctx) => [...timerReminders(ctx)],
 };

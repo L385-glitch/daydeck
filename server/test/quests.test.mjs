@@ -300,6 +300,7 @@ await t('the week in numbers', async () => {
   assert.equal(r.daily[0], 2 * 3600);
   assert.equal(r.daily[2], 3600);
   assert.equal(r.daily[3], 1800);
+  assert.deepEqual([r.daily_quest[0], r.daily_quest[2], r.daily_quest[3]], [2 * 3600, 3600, 0], 'per day, quests only');
   assert.equal(r.trend.length, 12);
   assert.equal(r.trend[11].quest_seconds >= 3 * 3600, true);
   assert.equal(r.trend[9].quest_seconds >= 4 * 3600, true, 'two weeks back');
