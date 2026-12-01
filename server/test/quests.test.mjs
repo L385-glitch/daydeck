@@ -98,6 +98,9 @@ await t('stats: open/done counts and time in a range', async () => {
   assert.equal(q.total_seconds, 4.5 * 3600);
   assert.equal(list.find((x) => x.id === sport.id).range_seconds, 0);
   assert.equal((await call('GET', '/api/quests')).body[0].range_seconds, null, 'no range → null');
+  const wk = (await call('GET', '/api/quests?from=2026-11-30T00:00:00Z&to=2026-12-07T00:00:00Z&weeks=3')).body.find((x) => x.id === thesis.id);
+  assert.deepEqual(wk.weekly_seconds, [3600, 3600, 2.5 * 3600], 'three weeks, oldest first');
+  assert.equal(q.weekly_seconds, undefined, 'only when asked for');
 });
 
 console.log('ending a quest');

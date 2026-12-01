@@ -70,7 +70,9 @@ export function entriesBetween(fromIso, toIso) {
  * Quests with their task counts and tracked time: all time, and (when a range
  * is given) inside [from, to) — the client sends its local week.
  */
-export function questsWithStats({ from = null, to = null } = {}) {
+// weeks: with from/to (one week), also `weekly_seconds` — that week and the
+// `weeks - 1` before it, oldest first (the Quests tab's small trend lines).
+export function questsWithStats({ from = null, to = null, weeks = 0 } = {}) {
   const quests = db
     .prepare("SELECT q.*, c.name AS course_name FROM quests q LEFT JOIN courses c ON c.id = q.course_id ORDER BY (q.status != 'active') ASC, q.sort_order ASC, q.id ASC")
     .all();
@@ -89,11 +91,24 @@ export function questsWithStats({ from = null, to = null } = {}) {
       if (e.quest_id) inRange.set(e.quest_id, (inRange.get(e.quest_id) || 0) + overlapSeconds(e, ms(from), ms(to), now));
     }
   }
+  const weekly = new Map();
+  const n = from && to ? Math.max(0, Math.min(26, Math.floor(Number(weeks) || 0))) : 0;
+  if (n) {
+    const WEEK = 7 * 86400000;
+    const start = ms(from) - (n - 1) * WEEK;
+    for (const e of entriesBetween(new Date(start).toISOString(), to)) {
+      if (!e.quest_id) continue;
+      const row = weekly.get(e.quest_id) || Array.from({ length: n }, () => 0);
+      for (let i = 0; i < n; i++) row[i] += overlapSeconds(e, start + i * WEEK, start + (i + 1) * WEEK, now);
+      weekly.set(e.quest_id, row);
+    }
+  }
   return quests.map((q) => ({
     ...q,
     open_tasks: byQuest.get(q.id)?.open || 0,
     done_tasks: byQuest.get(q.id)?.done || 0,
     total_seconds: total.get(q.id) || 0,
     range_seconds: from && to ? inRange.get(q.id) || 0 : null,
+    ...(n ? { weekly_seconds: weekly.get(q.id) || Array.from({ length: n }, () => 0) } : {}),
   }));
 }
