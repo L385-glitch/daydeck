@@ -12,6 +12,9 @@ function cleanQuest(body, { partial }) {
     if (partial && !(col in (body || {}))) continue;
     out[col] = cast(body?.[col]);
   }
+  // A quest under a goal is in the goal's area; its own area is only for
+  // quests without a goal.
+  if (out.goal_id) out.area_id = null;
   return out;
 }
 

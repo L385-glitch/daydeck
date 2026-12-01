@@ -5,6 +5,8 @@
   // kept on this device.
   import Icon from '../Icon.svelte';
   import QuestChip from './QuestChip.svelte';
+  import WhyLine from './WhyLine.svelte';
+  import { loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
   import { fmtDuration, todayIso, taskTitle } from '../../lib/util.js';
   import {
@@ -67,6 +69,7 @@
   let firstLoad = true;
 
   async function load() {
+    loadDirection();
     const { from, to } = dayRange();
     try {
       const [t, e] = await Promise.all([
@@ -322,7 +325,7 @@
         </optgroup>
       {/if}
     </select>
-    {#if quest}<div class="mt-2"><QuestChip {quest} /></div>{/if}
+    {#if quest}<div class="mt-2 flex flex-col items-center gap-1"><QuestChip {quest} /><WhyLine questId={quest.id} /></div>{/if}
     {#if freeQuest && !running}<p class="mt-2 text-[11px] text-zinc-500">No task — when you stop, you can say what you did.</p>{/if}
   </div>
   {/if}

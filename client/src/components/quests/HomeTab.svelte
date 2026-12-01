@@ -13,6 +13,8 @@
   import QuestChip from './QuestChip.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import WeekGrid from './WeekGrid.svelte';
+  import WhyLine from './WhyLine.svelte';
+  import { loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { fitBlocks } from '../../lib/calLayout.js';
@@ -52,6 +54,7 @@
         api.get(`/api/quests/entries?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
         api.get(`/api/quests/plans?from=${today}&to=${today}`),
         loadQuests(),
+        loadDirection(),
       ]);
       tasks = t;
       entries = e;
@@ -321,7 +324,10 @@
   <li class="card group relative overflow-hidden py-3 pl-5 pr-3 {running ? 'dd-running-ring' : ''}">
     <span class="absolute inset-y-2 left-0 w-1 rounded-r" style="background: {q?.color || '#52525b'}"></span>
     <div class="flex items-start gap-2">
-      <a href="#/quests/focus?task={t.id}" class="min-w-0 flex-1 text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" title="Focus on it">{taskTitle(t)}</a>
+      <div class="min-w-0 flex-1">
+        <a href="#/quests/focus?task={t.id}" class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" title="Focus on it">{taskTitle(t)}</a>
+        {#if !t.done}<WhyLine questId={t.quest_id} cls="mt-0.5 max-w-full" />{/if}
+      </div>
       {#if r.plan}
         <button type="button" class="btn btn-ghost !p-1 text-zinc-600 opacity-0 transition-opacity hover:text-zinc-300 focus:opacity-100 group-hover:opacity-100" aria-label="Remove “{taskTitle(t)}” from today" title="Remove from today (the task stays)" onclick={() => unplan(r.plan)}>
           <Icon name="x" cls="w-3.5 h-3.5" />

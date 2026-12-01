@@ -1,10 +1,11 @@
 <script>
-  // Create or edit a quest: title, icon, colour, description, dates and an
-  // optional hours-per-week target.
+  // Create or edit a quest: title, icon, colour, description, dates, an
+  // optional hours-per-week target, and the goal (or area) it serves.
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
   import { QUEST_COLORS } from '../../lib/quests.svelte.js';
+  import { direction, loadDirection } from '../../lib/direction.svelte.js';
 
   let { open = $bindable(false), quest = null, onsaved = () => {} } = $props();
 
@@ -23,7 +24,10 @@
       starts_on: quest?.starts_on ?? '',
       ends_on: quest?.ends_on ?? '',
       weekly_hours: quest?.weekly_hours ?? '',
+      // "g:ID" (a goal), "a:ID" (an area without a goal) or "" (nothing)
+      serves: quest?.goal_id ? `g:${quest.goal_id}` : quest?.area_id ? `a:${quest.area_id}` : '',
     };
+    if (!direction.loaded) loadDirection();
   });
 
   async function save(e) {
@@ -34,8 +38,12 @@
     }
     saving = true;
     error = '';
+    const [k, sid] = (form.serves || '').split(':');
+    const { serves, ...rest } = form;
     const body = {
-      ...form,
+      ...rest,
+      goal_id: k === 'g' ? Number(sid) : null,
+      area_id: k === 'a' ? Number(sid) : null,
       starts_on: form.starts_on || null,
       ends_on: form.ends_on || null,
       weekly_hours: form.weekly_hours === '' ? null : Number(form.weekly_hours),
@@ -95,6 +103,24 @@
         <input class="input mt-1 w-full" type="date" bind:value={form.ends_on} />
       </label>
     </div>
+    {#if direction.areas.length || direction.goals.length}
+      <label class="text-xs text-zinc-500">Serves (Direction)
+        <select class="input mt-1 w-full" bind:value={form.serves}>
+          <option value="">Nothing yet</option>
+          {#each direction.areas as a (a.id)}
+            <optgroup label="{a.icon ? `${a.icon} ` : ''}{a.title}">
+              {#each direction.goals.filter((g) => g.area_id === a.id && (g.status === 'active' || g.id === quest?.goal_id)) as g (g.id)}<option value="g:{g.id}">{g.title}</option>{/each}
+              <option value="a:{a.id}">{a.title} — no particular goal</option>
+            </optgroup>
+          {/each}
+          {#if direction.goals.some((g) => !g.area_id && g.status === 'active')}
+            <optgroup label="Goals without an area">
+              {#each direction.goals.filter((g) => !g.area_id && (g.status === 'active' || g.id === quest?.goal_id)) as g (g.id)}<option value="g:{g.id}">{g.title}</option>{/each}
+            </optgroup>
+          {/if}
+        </select>
+      </label>
+    {/if}
     <label class="text-xs text-zinc-500">Hours per week (optional target)
       <input class="input mt-1 w-full" type="number" min="0" max="168" step="0.5" placeholder="e.g. 10" bind:value={form.weekly_hours} />
     </label>

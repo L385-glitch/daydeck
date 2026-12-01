@@ -25,7 +25,7 @@ export default {
   id: 'quests',
   core: false,
   optIn: true,
-  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js')],
+  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./direction.js')],
   jobs: [forgottenTimerJob],
   // The Review tab has no reflection form any more, so there's no "write your
   // weekly review" reminder (reviewReminder stays for a later return).
