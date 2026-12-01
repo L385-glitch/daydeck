@@ -1,6 +1,9 @@
 <script>
-  // Quests tab: the active quests with their progress (tasks done, hours this
-  // week against the target), their open tasks, and the ended ones.
+  // Quests tab: totals on top (hours all time, in progress, completed), then
+  // the quests as big cards — this week's hours, a small trend line of the
+  // last 8 weeks and the total; tap the title to edit, "open tasks" to see and
+  // add tasks. Active / Completed switch between the two lists. Suggestions
+  // from exams sit in a small dropdown.
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import QuestDialog from './QuestDialog.svelte';
@@ -9,12 +12,15 @@
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
-  import { quests, loadQuests, fmtHours, daysUntil } from '../../lib/quests.svelte.js';
+  import { quests, loadQuests, fmtHours, daysUntil, weekRange } from '../../lib/quests.svelte.js';
   import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
 
   let tasks = $state([]);
   let expanded = $state(new Set());
-  let showEnded = $state(false);
+  let view = $state('active'); // 'active' | 'ended'
+  let sugOpen = $state(false);
+  let weekly = $state({}); // quest id -> seconds per week, last SPARK_WEEKS (oldest first)
+  const SPARK_WEEKS = 8;
   let dialogOpen = $state(false);
   let editing = $state(null);
   let endOpen = $state(false);
@@ -39,9 +45,15 @@
   async function load() {
     await loadQuests();
     try {
-      const [t, sug] = await Promise.all([api.get('/api/tasks?all=1'), api.get('/api/quests/suggestions')]);
+      const { from, to } = weekRange();
+      const [t, sug, wk] = await Promise.all([
+        api.get('/api/tasks?all=1'),
+        api.get('/api/quests/suggestions'),
+        api.get(`/api/quests?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&weeks=${SPARK_WEEKS}`),
+      ]);
       tasks = t;
       suggestions = sug;
+      weekly = Object.fromEntries(wk.map((q) => [q.id, q.weekly_seconds || []]));
     } catch {
       /* keep what we have */
     }
@@ -148,35 +160,88 @@
   }
 
   $effect(() => registerShortcut('new', openNew));
+
+  const allTime = $derived(quests.list.reduce((n, q) => n + (q.total_seconds || 0), 0));
+  const completedCount = $derived(quests.list.filter((q) => q.status === 'completed').length);
+  const shownQuests = $derived(view === 'active' ? active : ended);
+
+  // Trend line: points in a 100×36 box (y grows down), and where it ends.
+  function spark(id) {
+    const w = weekly[id] || [];
+    if (w.length < 2) return null;
+    const max = Math.max(...w, 1);
+    const pts = w.map((v, i) => ({ x: (i / (w.length - 1)) * 100, y: 34 - (v / max) * 30 }));
+    return { line: pts.map((p) => `${p.x},${p.y}`).join(' '), end: pts[pts.length - 1] };
+  }
+
+  // Close the suggestions dropdown on an outside click or Escape.
+  $effect(() => {
+    if (!sugOpen) return;
+    const onDown = (e) => !e.target.closest?.('[data-sug]') && (sugOpen = false);
+    const onKey = (e) => e.key === 'Escape' && (sugOpen = false);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  });
 </script>
 
-<div class="flex items-center justify-between gap-3">
-  <p class="text-sm text-zinc-500">{active.length} active quest{active.length === 1 ? '' : 's'}</p>
-  <button type="button" class="btn btn-primary text-sm" onclick={openNew}><Icon name="plus" cls="w-4 h-4" /> New quest</button>
+<!-- totals -->
+<div class="card grid grid-cols-3 divide-x divide-zinc-800/70">
+  <div class="p-4">
+    <p class="text-[11px] text-zinc-500 sm:text-xs">Quest hours · all time</p>
+    <p class="mt-1 text-xl font-semibold tabular-nums text-zinc-100 sm:text-2xl">{fmtHours(allTime)}</p>
+  </div>
+  <div class="p-4">
+    <p class="text-[11px] text-zinc-500 sm:text-xs">In progress</p>
+    <p class="mt-1 text-xl font-semibold tabular-nums text-zinc-100 sm:text-2xl">{active.length}</p>
+  </div>
+  <div class="p-4">
+    <p class="flex items-center gap-1.5 text-[11px] text-zinc-500 sm:text-xs"><Icon name="trophy" cls="w-3.5 h-3.5 text-amber-300" />Completed</p>
+    <p class="mt-1 text-xl font-semibold tabular-nums text-zinc-100 sm:text-2xl">{completedCount}</p>
+  </div>
 </div>
 
-{#if examSuggestions.length}
-  <section class="card mt-4 p-4" aria-label="Suggested quests">
-    <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-      <Icon name="sparkles" cls="w-3.5 h-3.5 text-indigo-400" /> Suggested from your exams
-    </h2>
-    <ul class="mt-2 flex flex-col gap-1.5">
-      {#each examSuggestions as e (e.id)}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-zinc-800/40 px-3 py-2 ring-1 ring-zinc-800">
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm text-zinc-200">{taskTitle(e)}</span>
-            <span class="block text-[11px] text-zinc-500">
-              {#if e.due}Exam {relDay(e.due.slice(0, 10))}{:else}Exam, no date yet{/if}
-              {#if e.course_tasks.length} · {e.course_tasks.length} open task{e.course_tasks.length === 1 ? '' : 's'} in the course{/if}
-            </span>
-          </span>
-          <button type="button" class="btn btn-primary !py-1 text-xs" onclick={() => makeQuest(e)}><Icon name="quests" cls="w-3.5 h-3.5" /> Make it a quest</button>
-          <button type="button" class="btn btn-ghost !p-1.5 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/if}
+<!-- Active / Completed, suggestions, new -->
+<div class="mt-4 flex flex-wrap items-center gap-2">
+  <div class="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800" role="tablist" aria-label="Which quests">
+    <button type="button" role="tab" aria-selected={view === 'active'} class="rounded-md px-3 py-1.5 text-[13px] {view === 'active' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" onclick={() => (view = 'active')}>Active · {active.length}</button>
+    <button type="button" role="tab" aria-selected={view === 'ended'} class="rounded-md px-3 py-1.5 text-[13px] {view === 'ended' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" onclick={() => (view = 'ended')}>Completed · {ended.length}</button>
+  </div>
+
+  {#if examSuggestions.length}
+    <div class="relative" data-sug>
+      <button type="button" class="btn btn-ghost !px-2.5 !py-1.5 text-xs ring-1 ring-zinc-800" aria-expanded={sugOpen} aria-haspopup="true" onclick={() => (sugOpen = !sugOpen)}>
+        <Icon name="sparkles" cls="w-3.5 h-3.5 text-indigo-400" />
+        {examSuggestions.length} from exams
+        <Icon name="chevronDown" cls="w-3.5 h-3.5 transition-transform {sugOpen ? 'rotate-180' : ''}" />
+      </button>
+      {#if sugOpen}
+        <div class="absolute left-0 top-full z-30 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-xl bg-zinc-900 p-1.5 shadow-2xl ring-1 ring-zinc-700" role="menu">
+          <p class="px-2 pb-1 pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Exams that could be quests</p>
+          <ul class="flex flex-col">
+            {#each examSuggestions as e (e.id)}
+              <li class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-800/60">
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] text-zinc-200">{taskTitle(e)}</span>
+                  <span class="block text-[11px] text-zinc-500">
+                    {#if e.due}{relDay(e.due.slice(0, 10))}{:else}No date yet{/if}{#if e.course_tasks.length} · {e.course_tasks.length} course task{e.course_tasks.length === 1 ? '' : 's'}{/if}
+                  </span>
+                </span>
+                <button type="button" class="btn btn-ghost !px-2 !py-1 text-[11px] text-indigo-300" onclick={() => ((sugOpen = false), makeQuest(e))}>Make quest</button>
+                <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  <button type="button" class="btn btn-primary ml-auto text-sm" onclick={openNew}><Icon name="plus" cls="w-4 h-4" /> New quest</button>
+</div>
 
 {#if quests.loaded && !quests.list.length}
   <div class="card mt-4">
@@ -187,69 +252,76 @@
       action={{ label: 'Create your first quest', onclick: openNew }}
     />
   </div>
-{/if}
+{:else}
+  <p class="mt-4 text-xs text-zinc-500">{view === 'active' ? 'Tap a quest to edit it; ✓ ends it.' : 'Ended quests keep their tasks and logged time.'}</p>
 
-<div class="mt-4 flex flex-col gap-3">
-  {#each active as q, i (q.id)}
-    {@const total = q.open_tasks + q.done_tasks}
-    {@const week = q.range_seconds || 0}
-    {@const target = q.weekly_hours ? q.weekly_hours * 3600 : 0}
-    {@const open = expanded.has(q.id)}
-    <section class="card group relative overflow-hidden">
-      <div class="absolute inset-y-0 left-0 w-1" style="background: {q.color}"></div>
-      <div class="flex items-start gap-3 p-4 pl-5">
-        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg" style="background: {q.color}22; color: {q.color}">
-          {#if q.icon}{q.icon}{:else}<Icon name="quests" cls="w-5 h-5" />{/if}
-        </div>
-        <div class="min-w-0 flex-1">
-          <button type="button" class="block w-full text-left" onclick={() => toggleExpanded(q.id)} aria-expanded={open}>
-            <h2 class="truncate text-[15px] font-semibold text-zinc-100">{q.title}</h2>
-            {#if q.description}<p class="mt-0.5 line-clamp-2 text-xs text-zinc-500">{q.description}</p>{/if}
-          </button>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div>
-              <div class="flex justify-between text-[11px] text-zinc-500"><span>Tasks</span><span class="tabular-nums">{q.done_tasks} / {total} done</span></div>
-              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div class="h-full rounded-full" style="width: {total ? (q.done_tasks / total) * 100 : 0}%; background: {q.color}"></div>
-              </div>
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] text-zinc-500">
-                <span>This week</span>
-                <span class="tabular-nums">{fmtHours(week)}{target ? ` / ${fmtHours(target)}` : ''}</span>
-              </div>
-              {#if target}
-                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                  <div class="h-full rounded-full" style="width: {Math.min(100, (week / target) * 100)}%; background: {q.color}"></div>
-                </div>
-              {:else}
-                <p class="mt-0.5 text-[11px] text-zinc-600">No weekly target · {fmtHours(q.total_seconds)} in total</p>
-              {/if}
-            </div>
+  <div class="mt-3 grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    {#each shownQuests as q, i (q.id)}
+      {@const week = q.range_seconds || 0}
+      {@const target = q.weekly_hours ? q.weekly_hours * 3600 : 0}
+      {@const sp = spark(q.id)}
+      {@const open = expanded.has(q.id)}
+      {@const sub = [q.course_name, view === 'active' ? dateLine(q) : `${q.status === 'completed' ? 'Completed' : 'Archived'}${q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''}`].filter(Boolean).join(' · ')}
+      <section class="card group relative flex flex-col overflow-hidden {view === 'ended' ? 'opacity-80' : ''}">
+        <div class="absolute inset-x-0 top-0 h-0.5" style="background: linear-gradient(90deg, {q.color}, transparent)"></div>
+        <div class="flex items-start gap-3 p-5 pb-3">
+          <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-zinc-800/70 text-lg" style="color: {q.color}">
+            {#if q.icon}{q.icon}{:else}<Icon name="quests" cls="w-5 h-5" />{/if}
           </div>
-          {#if dateLine(q) || q.course_name}
-            <p class="mt-2 text-[11px] text-zinc-500">{[q.course_name, dateLine(q)].filter(Boolean).join(' · ')}</p>
+          <button type="button" class="min-w-0 flex-1 text-left" onclick={() => openEdit(q)} title="Edit">
+            <h2 class="line-clamp-2 text-[16px] font-semibold leading-snug text-zinc-100">{q.title}</h2>
+            {#if sub}<p class="mt-0.5 truncate text-[11px] text-zinc-500">{sub}</p>{/if}
+          </button>
+          {#if view === 'active'}
+            <div class="flex shrink-0 items-center opacity-60 transition-opacity group-hover:opacity-100">
+              <button type="button" class="btn btn-ghost !p-1.5 disabled:!opacity-20" aria-label="Move earlier" title="Move earlier" disabled={i === 0} onclick={() => move(q, -1)}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn btn-ghost !p-1.5 disabled:!opacity-20" aria-label="Move later" title="Move later" disabled={i === active.length - 1} onclick={() => move(q, 1)}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn btn-ghost !p-1.5" aria-label="End {q.title}" title="End quest" onclick={() => openEnd(q)}><Icon name="check" cls="w-4 h-4" /></button>
+            </div>
           {/if}
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
-          <button type="button" class="btn btn-ghost !p-1.5 opacity-60 group-hover:opacity-100 disabled:!opacity-20" aria-label="Move up" disabled={i === 0} onclick={() => move(q, -1)}><Icon name="chevronUp" cls="w-4 h-4" /></button>
-          <button type="button" class="btn btn-ghost !p-1.5 opacity-60 group-hover:opacity-100 disabled:!opacity-20" aria-label="Move down" disabled={i === active.length - 1} onclick={() => move(q, 1)}><Icon name="chevronDown" cls="w-4 h-4" /></button>
-          <button type="button" class="btn btn-ghost !p-1.5" aria-label="Edit {q.title}" title="Edit" onclick={() => openEdit(q)}><Icon name="edit" cls="w-4 h-4" /></button>
-          <button type="button" class="btn btn-ghost !p-1.5" aria-label="End {q.title}" title="End quest" onclick={() => openEnd(q)}><Icon name="check" cls="w-4 h-4" /></button>
-        </div>
-      </div>
 
-      <button
-        type="button"
-        class="flex w-full items-center gap-1.5 border-t border-zinc-800/70 px-5 py-2 text-left text-xs text-zinc-400 hover:bg-zinc-800/30"
-        onclick={() => toggleExpanded(q.id)}
-        aria-expanded={open}
-      >
-        <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {open ? 'rotate-90' : ''}" />
-        {q.open_tasks} open task{q.open_tasks === 1 ? '' : 's'}
-        {#if toAdd(q.id).length}<span class="text-indigo-300">· {toAdd(q.id).length} from {q.course_name} could join</span>{/if}
-      </button>
-      {#if open}
+        <div class="mt-auto flex items-end gap-4 px-5 pb-4">
+          <div class="shrink-0">
+            <p class="text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{fmtHours(week)}</p>
+            <p class="mt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">This week{target ? ` · of ${fmtHours(target)}` : ''}</p>
+          </div>
+          <div class="min-w-0 flex-1">
+            {#if sp}
+              <div class="relative h-9">
+                <svg class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
+                  <polyline points={sp.line} fill="none" stroke={q.color} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {sp.end.x}%; top: {(sp.end.y / 36) * 100}%; background: {q.color}"></span>
+              </div>
+            {/if}
+            <p class="mt-1 text-right text-[11px] tabular-nums text-zinc-500" title="Last {SPARK_WEEKS} weeks in the line">{fmtHours(q.total_seconds)} total</p>
+          </div>
+        </div>
+        {#if target}
+          <div class="mx-5 -mt-1 mb-3 h-1 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+            <div class="h-full rounded-full" style="width: {Math.min(100, (week / target) * 100)}%; background: {q.color}"></div>
+          </div>
+        {/if}
+
+        {#if view === 'active'}
+          <button
+            type="button"
+            class="flex w-full items-center gap-1.5 border-t border-zinc-800/70 px-5 py-2 text-left text-xs text-zinc-400 hover:bg-zinc-800/30"
+            onclick={() => toggleExpanded(q.id)}
+            aria-expanded={open}
+          >
+            <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {open ? 'rotate-90' : ''}" />
+            {q.open_tasks} open task{q.open_tasks === 1 ? '' : 's'} · {q.done_tasks} done
+            {#if toAdd(q.id).length}<span class="text-indigo-300">· {toAdd(q.id).length} could join</span>{/if}
+          </button>
+        {:else}
+          <div class="flex items-center justify-end gap-1 border-t border-zinc-800/70 px-4 py-2">
+            <button type="button" class="btn btn-ghost text-xs" onclick={() => reopen(q)}>Reopen</button>
+            <button type="button" class="btn btn-danger !p-1.5" aria-label="Delete {q.title}" onclick={() => remove(q)}><Icon name="trash" cls="w-3.5 h-3.5" /></button>
+          </div>
+        {/if}
+        {#if open && view === 'active'}
         <div class="border-t border-zinc-800/70 px-5 pb-3 pt-2">
           <ul class="flex flex-col">
             {#each openTasksOf(q.id) as t (t.id)}
@@ -292,32 +364,16 @@
           </form>
         </div>
       {/if}
-    </section>
-  {/each}
-</div>
-
-{#if ended.length}
-  <button type="button" class="mt-6 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300" onclick={() => (showEnded = !showEnded)} aria-expanded={showEnded}>
-    <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {showEnded ? 'rotate-90' : ''}" />
-    Ended · {ended.length}
-  </button>
-  {#if showEnded}
-    <ul class="card mt-2 divide-y divide-zinc-800/70">
-      {#each ended as q (q.id)}
-        <li class="flex items-center gap-3 px-4 py-2.5">
-          <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {q.color}"></span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm text-zinc-300">{q.icon ? `${q.icon} ` : ''}{q.title}</span>
-            <span class="block text-[11px] text-zinc-500">
-              {q.status === 'completed' ? 'Completed' : 'Archived'}{q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''} · {q.done_tasks} tasks done · {fmtHours(q.total_seconds)}
-            </span>
-          </span>
-          <button type="button" class="btn btn-ghost text-xs" onclick={() => reopen(q)}>Reopen</button>
-          <button type="button" class="btn btn-danger !p-1.5" aria-label="Delete {q.title}" onclick={() => remove(q)}><Icon name="trash" cls="w-3.5 h-3.5" /></button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+      </section>
+    {/each}
+    {#if view === 'active'}
+      <button type="button" class="flex min-h-48 self-stretch flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800 text-sm text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-300" onclick={openNew}>
+        <Icon name="plus" cls="w-6 h-6" /> New quest
+      </button>
+    {:else if !ended.length}
+      <p class="py-6 text-sm text-zinc-600">No ended quests yet.</p>
+    {/if}
+  </div>
 {/if}
 
 <QuestDialog bind:open={dialogOpen} quest={editing} onsaved={load} />

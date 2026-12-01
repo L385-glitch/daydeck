@@ -22,7 +22,7 @@ export default async function (app) {
   app.get('/api/quests', (req) => {
     const from = instantOrNull(req.query.from);
     const to = instantOrNull(req.query.to);
-    return questsWithStats({ from, to });
+    return questsWithStats({ from, to, weeks: req.query.weeks });
   });
 
   app.post('/api/quests', (req, reply) => {
