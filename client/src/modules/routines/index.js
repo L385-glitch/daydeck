@@ -13,7 +13,7 @@ export default {
       icon: 'routines',
       component: RoutinesWidget,
       default: { w: 4, h: 5 },
-      action: { href: '#/routines', label: 'Manage →' },
+      action: { href: '#/routines?manage=1', label: 'Manage →' },
     },
   },
 };
