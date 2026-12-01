@@ -132,6 +132,38 @@
     </section>
 
     <div class="flex flex-col gap-3 lg:col-span-2">
+      <!-- by area (Direction): only once there are areas -->
+      {#if data.areas?.length}
+        {@const maxArea = Math.max(1, ...data.areas.map((a) => a.seconds), data.unlinked_seconds || 0)}
+        <section class="card p-4">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Time by area</h2>
+          <ul class="mt-3 flex flex-col gap-2.5">
+            {#each data.areas as a (a.id)}
+              {@const goals = data.goals.filter((g) => g.area_id === a.id && g.seconds > 0)}
+              <li>
+                <div class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
+                  <span class="flex min-w-0 items-center gap-1.5 text-zinc-200"><span class="h-2 w-2 shrink-0 rounded-full" style="background: {a.color}"></span><span class="truncate">{a.icon ? `${a.icon} ` : ''}{a.title}</span></span>
+                  <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="h-full rounded-full" style="width: {(a.seconds / maxArea) * 100}%; background: {a.color}"></div></div>
+                  <span class="tabular-nums {a.seconds ? 'text-zinc-300' : 'text-zinc-600'}">{fmtHours(a.seconds)}</span>
+                </div>
+                {#each goals as g (g.id)}
+                  <div class="mt-1 flex items-center justify-between gap-3 pl-3.5 text-[11px] text-zinc-500">
+                    <span class="truncate">↳ {g.title}</span><span class="tabular-nums">{fmtHours(g.seconds)}</span>
+                  </div>
+                {/each}
+              </li>
+            {/each}
+            {#if data.unlinked_seconds}
+              <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
+                <span class="truncate text-zinc-500">Not in an area</span>
+                <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="h-full rounded-full bg-zinc-600" style="width: {(data.unlinked_seconds / maxArea) * 100}%"></div></div>
+                <span class="tabular-nums text-zinc-500">{fmtHours(data.unlinked_seconds)}</span>
+              </li>
+            {/if}
+          </ul>
+        </section>
+      {/if}
+
       <!-- hours by quest -->
       <section class="card p-4">
         <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Hours by quest</h2>
