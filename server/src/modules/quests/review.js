@@ -7,6 +7,53 @@ import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
 
+const QUIET_WEEKS = 3;
+
+/**
+ * Does the week line up with the direction? (Review → "On course")
+ *  - goal/area/unlinked seconds: quest time that served a goal, an area only,
+ *    or nothing;
+ *  - no_path: active goals without an active quest;
+ *  - quiet: active goals whose quests got no time in the last QUIET_WEEKS weeks;
+ *  - unlinked_quests: active quests in no goal and no area.
+ * null while there are no areas and no goals (nothing to check against).
+ */
+function coherence({ questRows, quests, toMs, now }) {
+  const goals = db.prepare("SELECT id, title FROM quest_goals WHERE status = 'active' ORDER BY sort_order, id").all();
+  const hasAreas = db.prepare('SELECT COUNT(*) AS n FROM quest_areas').get().n > 0;
+  if (!goals.length && !hasAreas) return null;
+  let goalS = 0;
+  let areaS = 0;
+  let noneS = 0;
+  for (const q of questRows) {
+    if (q.goal_id) goalS += q.seconds;
+    else if (q.in_area_id) areaS += q.seconds;
+    else noneS += q.seconds;
+  }
+  const active = quests.filter((q) => q.status === 'active');
+  const quietFrom = toMs - QUIET_WEEKS * 7 * DAY;
+  const recent = new Map();
+  for (const e of entriesBetween(new Date(quietFrom).toISOString(), new Date(toMs).toISOString())) {
+    if (e.quest_id) recent.set(e.quest_id, (recent.get(e.quest_id) || 0) + overlapSeconds(e, quietFrom, toMs, now));
+  }
+  const noPath = [];
+  const quiet = [];
+  for (const g of goals) {
+    const qs = active.filter((q) => q.goal_id === g.id);
+    if (!qs.length) noPath.push(g);
+    else if (!qs.some((q) => (recent.get(q.id) || 0) > 0)) quiet.push(g);
+  }
+  return {
+    goal_seconds: goalS,
+    area_seconds: areaS,
+    unlinked_seconds: noneS,
+    no_path: noPath,
+    quiet,
+    quiet_weeks: QUIET_WEEKS,
+    unlinked_quests: active.filter((q) => !q.goal_id && !q.in_area_id).length,
+  };
+}
+
 /**
  * Time per area and per goal (Direction), from the per-quest seconds:
  * { areas: [{ id, title, color, icon, seconds }], goals: [{ id, title, area_id, status, seconds }],
@@ -160,6 +207,7 @@ export function weekReview({ from, to, week, today }) {
     week,
     quests: questRows.map((q) => ({ ...q, routines: routinesByQuest.get(q.id) || null })),
     ...directionRollup(questRows),
+    coherence: coherence({ questRows, quests, toMs, now }),
     other_seconds: other,
     total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
     target_seconds: questRows.filter((q) => q.status === 'active' && q.target_seconds).reduce((n, q) => n + q.target_seconds, 0),

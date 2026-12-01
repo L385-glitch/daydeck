@@ -540,6 +540,8 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   assert.equal(rv.areas.find((x) => x.id === area2.id).seconds, 7200, 'area');
   assert.equal(rv.goals.find((x) => x.id === goal2.id).seconds, 7200, 'goal');
   assert.equal(rv.areas.find((x) => x.id === study.id).seconds, 0, 'other areas show 0');
+  assert.equal(rv.coherence.goal_seconds, 7200, 'all quest time that week served a goal');
+  assert.ok(rv.coherence.no_path.some((g) => g.title === 'Finish the bachelor') === false, 'deleted goals are not listed');
   await call('DELETE', `/api/quests/areas/${area2.id}`);
   await call('DELETE', `/api/quests/goals/${goal2.id}`);
 
@@ -564,6 +566,14 @@ await t('next up: deadlines first, then one step per quest in the order of the t
   const t5 = await mk('Buy milk', {});
   const t6 = await mk('Physio', { quest_id: qB.id, due: '2030-01-02' });
   const mine = [t1, t2, t3, t4, t5, t6].map((x) => x.id);
+
+  // Review → coherence: a goal without quests has no path
+  const lonely = (await call('POST', '/api/quests/goals', { title: 'Learn Italian', area_id: A.id })).body;
+  const coh = (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body.coherence;
+  assert.ok(coh.no_path.some((g) => g.id === lonely.id), 'no path');
+  assert.ok(coh.quiet.some((g) => g.id === gA.id), 'a goal whose quests got no time is quiet');
+  assert.ok(coh.unlinked_quests >= 1, 'the loose quest');
+  await call('DELETE', `/api/quests/goals/${lonely.id}`);
 
   const r = await call('GET', '/api/quests/next?today=2030-01-01&limit=50');
   assert.equal(r.code, 200);

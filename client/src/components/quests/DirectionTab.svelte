@@ -8,6 +8,7 @@
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import DirectionDialog from './DirectionDialog.svelte';
+  import SetupFromTop from './SetupFromTop.svelte';
   import QuestDialog from './QuestDialog.svelte';
   import { api } from '../../lib/api.js';
   import { quests, loadQuests, fmtHours, daysUntil } from '../../lib/quests.svelte.js';
@@ -22,6 +23,7 @@
   let newGoalTitle = $state('');
   let showDone = $state(new Set()); // area ids showing their achieved/dropped goals
   let error = $state('');
+  let setupOpen = $state(false);
 
   async function load() {
     await Promise.all([loadDirection(), loadQuests()]);
@@ -121,7 +123,10 @@
     <h2 class="text-xl font-semibold tracking-tight text-zinc-100">Direction</h2>
     <p class="mt-0.5 text-sm text-zinc-500">Where you want to be in five years → this year's goals → the quests that get you there → today's tasks.</p>
   </div>
-  <button type="button" class="btn btn-primary text-sm" onclick={() => openArea()}><Icon name="plus" cls="w-4 h-4" /> Area</button>
+  <div class="flex gap-2">
+    <button type="button" class="btn btn-ghost text-sm ring-1 ring-zinc-800" onclick={() => (setupOpen = true)} title="Walk from your 5-year vision down to first tasks — e.g. at the start of a semester"><Icon name="compass" cls="w-4 h-4" /> Start from the top</button>
+    <button type="button" class="btn btn-primary text-sm" onclick={() => openArea()}><Icon name="plus" cls="w-4 h-4" /> Area</button>
+  </div>
 </div>
 {#if error}<p class="mt-2 text-sm text-rose-400" role="alert">{error}</p>{/if}
 
@@ -131,7 +136,8 @@
       icon="compass"
       title="Start from the top"
       text="Pick the few areas of life that matter most — study, health, career… — and write where you want to be in each in five years. Then break each one down into goals and quests."
-      action={{ label: 'Add your first area', onclick: () => openArea() }}
+      action={{ label: 'Start from the top', onclick: () => (setupOpen = true) }}
+      secondary={{ label: 'Just add an area', onclick: () => openArea() }}
     />
   </div>
 {/if}
@@ -296,5 +302,6 @@
   </form>
 {/snippet}
 
+<SetupFromTop bind:open={setupOpen} ondone={load} />
 <DirectionDialog bind:open={dialog.open} kind={dialog.kind} item={dialog.item} onsaved={load} />
 <QuestDialog bind:open={questDialogOpen} quest={questDialogQuest} onsaved={load} />
