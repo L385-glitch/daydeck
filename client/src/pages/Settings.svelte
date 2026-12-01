@@ -161,7 +161,10 @@
   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <h1 class="text-xl font-semibold text-zinc-100">Settings</h1>
-      <p class="mt-1 text-sm text-zinc-500">Calendars are managed on the Calendar page, under Calendar accounts.</p>
+      <p class="mt-1 text-sm text-zinc-500">
+        Calendars are managed on the Calendar page —
+        <a href="#/calendar?accounts=1" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">Calendar accounts</a>.
+      </p>
     </div>
     <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
       <button type="button" class="btn btn-ghost hidden text-xs ring-1 ring-zinc-700 md:inline-flex" onclick={() => runShortcut('help')} title="Or press ?">
@@ -191,8 +194,14 @@
       Choose which parts of Daydeck you use. A switched-off section disappears from the tabs and the Today page,
       but nothing is deleted: switch it back on and everything is still there.
     </p>
+    <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+      <span class="text-zinc-500">Always on:</span>
+      {#each MODULES.filter((m) => m.core) as m (m.id)}
+        <span class="inline-flex items-center gap-1"><Icon name={m.nav.icon} cls="w-3.5 h-3.5 text-zinc-500" />{m.nav.label}</span>
+      {/each}
+    </p>
     <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      {#each MODULES as m (m.id)}
+      {#each MODULES.filter((m) => !m.core) as m (m.id)}
         {@const on = isEnabled(m.id)}
         <button
           type="button"
