@@ -277,10 +277,10 @@
           <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'study'}
           <M courses={activeCourses} onAdd={addStudyTask} />
-        {:else if item.id === 'quests'}
-          <M />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
+        {:else if item.id === 'quests'}
+          <M />
         {:else if item.id === 'notewidget'}
           <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />
         {/if}
