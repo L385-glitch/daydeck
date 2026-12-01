@@ -535,8 +535,8 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   const area2 = (await call('POST', '/api/quests/areas', { title: 'Career' })).body;
   const goal2 = (await call('POST', '/api/quests/goals', { title: 'Get an internship', area_id: area2.id })).body;
   await call('PATCH', `/api/quests/${q2.id}`, { goal_id: goal2.id });
-  await call('POST', '/api/quests/entries', { title: 'Applications', quest_id: q2.id, started_at: '2027-03-02T09:00:00Z', ended_at: '2027-03-02T11:00:00Z' });
-  const rv = (await call('GET', '/api/quests/review?from=2027-03-01T00:00:00Z&to=2027-03-08T00:00:00Z&week=2027-03-01')).body;
+  await call('POST', '/api/quests/entries', { title: 'Applications', quest_id: q2.id, started_at: '2026-03-03T09:00:00Z', ended_at: '2026-03-03T11:00:00Z' });
+  const rv = (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body;
   assert.equal(rv.areas.find((x) => x.id === area2.id).seconds, 7200, 'area');
   assert.equal(rv.goals.find((x) => x.id === goal2.id).seconds, 7200, 'goal');
   assert.equal(rv.areas.find((x) => x.id === study.id).seconds, 0, 'other areas show 0');
