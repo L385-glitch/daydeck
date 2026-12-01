@@ -292,6 +292,8 @@
           <M {events} {weather} noCalendars={calendarCount === 0} />
         {:else if item.id === 'routines'}
           <M {routines} onToggle={toggleRoutine} />
+        {:else if item.id === 'work'}
+          <M />
         {:else if item.id === 'tasks'}
           <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'study'}
