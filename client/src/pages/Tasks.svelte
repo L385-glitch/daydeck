@@ -1,4 +1,5 @@
 <script>
+  import { tick } from 'svelte';
   import { registerShortcut } from '../lib/shortcuts.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
@@ -53,6 +54,12 @@
     { v: 'monthly', label: 'monthly' },
   ];
 
+  // Completed tasks pile up forever; show them only on request.
+  let showDone = $state(false);
+
+  // #/tasks?id=12 (e.g. a task clicked on Today) opens that task for editing.
+  const linkedId = Number((window.location.hash.match(/[?&]id=(\d+)/) || [])[1]) || null;
+
   async function load() {
     loading = true;
     try {
@@ -61,7 +68,15 @@
       loading = false;
     }
   }
-  load();
+  load().then(async () => {
+    const t = linkedId && tasks.find((x) => x.id === linkedId);
+    if (!t) return;
+    if (t.done) showDone = true;
+    openEdit(t);
+    await tick();
+    document.getElementById(`task-${t.id}`)?.scrollIntoView({ block: 'center' });
+    history.replaceState(null, '', '#/tasks');
+  });
 
   const groups = $derived.by(() => {
     const open = tasks.filter((t) => !t.done);
@@ -114,6 +129,18 @@
     expanded = expanded === t.id ? null : t.id;
   }
 
+  // Enter in the title saves, Escape anywhere in the editor cancels.
+  function editKey(e, t) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      expanded = null;
+    } else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'date') {
+      e.preventDefault();
+      saveEdit(t);
+    }
+  }
+
   async function saveEdit(t) {
     await api.patch(`/api/tasks/${t.id}`, {
       title: draft.title.trim() || t.title,
@@ -159,10 +186,23 @@
       {#each groups as g (g.key)}
         {#if g.items.length}
           <section>
-            <h2 class="text-[11px] font-semibold uppercase tracking-wider {g.tone} mb-2">{g.label} · {g.items.length}</h2>
+            {#if g.key === 'done'}
+              <button
+                type="button"
+                class="mb-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider {g.tone} hover:text-zinc-300 cursor-pointer"
+                aria-expanded={showDone}
+                onclick={() => (showDone = !showDone)}
+              >
+                <Icon name="chevronRight" cls="w-3 h-3 transition-transform {showDone ? 'rotate-90' : ''}" />
+                {g.label} · {g.items.length}
+              </button>
+            {:else}
+              <h2 class="text-[11px] font-semibold uppercase tracking-wider {g.tone} mb-2">{g.label} · {g.items.length}</h2>
+            {/if}
+            {#if g.key !== 'done' || showDone}
             <div class="space-y-1">
               {#each g.items as t (t.id)}
-                <div class="card px-3 py-2.5 {expanded === t.id ? 'ring-indigo-500/40' : ''}">
+                <div id="task-{t.id}" class="card px-3 py-2.5 {expanded === t.id ? 'ring-indigo-500/40' : ''}">
                   <div class="flex items-center gap-3">
                     <button
                       type="button"
@@ -222,7 +262,8 @@
                     </button>
                   </div>
                   {#if expanded === t.id}
-                    <div class="mt-3 sm:pl-8 flex flex-col gap-2">
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div class="mt-3 sm:pl-8 flex flex-col gap-2" onkeydown={(e) => editKey(e, t)}>
                       <input class="input" bind:value={draft.title} aria-label="Title" />
                       <textarea class="input min-h-20 resize-y" bind:value={draft.notes} placeholder="Notes…"></textarea>
                       <div class="flex flex-wrap gap-2">
@@ -246,6 +287,7 @@
                           <QuestSelect bind:value={draft.quest_id} />
                         {/if}
                         <button class="btn btn-primary" onclick={() => saveEdit(t)}>Save</button>
+                        <button class="btn btn-ghost" onclick={() => (expanded = null)}>Cancel</button>
                         <button class="btn btn-danger" onclick={() => remove(t)}>Delete</button>
                       </div>
                     </div>
@@ -253,6 +295,7 @@
                 </div>
               {/each}
             </div>
+            {/if}
           </section>
         {/if}
       {/each}
