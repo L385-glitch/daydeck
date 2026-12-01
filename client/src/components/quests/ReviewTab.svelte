@@ -109,6 +109,49 @@
     </section>
   </div>
 
+  <!-- On course (Direction): did the week serve your goals? -->
+  {#if data.coherence}
+    {@const c = data.coherence}
+    {@const all = c.goal_seconds + c.area_seconds + c.unlinked_seconds}
+    {@const share = all ? Math.round((c.goal_seconds / all) * 100) : null}
+    <section class="card mt-3 p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">On course</h2>
+        <a href="#/quests/direction" class="text-xs text-zinc-500 hover:text-zinc-300">Direction →</a>
+      </div>
+      {#if all}
+        <p class="mt-2 text-sm text-zinc-300"><span class="text-2xl font-semibold tabular-nums text-indigo-300">{share}%</span> of your quest time served a goal</p>
+        <div class="mt-2 flex h-2 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+          <div class="h-full bg-indigo-400" style="width: {(c.goal_seconds / all) * 100}%"></div>
+          <div class="h-full bg-indigo-400/35" style="width: {(c.area_seconds / all) * 100}%"></div>
+          <div class="h-full bg-zinc-600" style="width: {(c.unlinked_seconds / all) * 100}%"></div>
+        </div>
+        <p class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-indigo-400"></span>A goal · {fmtHours(c.goal_seconds)}</span>
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-indigo-400/35"></span>An area only · {fmtHours(c.area_seconds)}</span>
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-zinc-600"></span>Not linked · {fmtHours(c.unlinked_seconds)}</span>
+        </p>
+      {:else}
+        <p class="mt-2 text-sm text-zinc-500">No quest time this week yet.</p>
+      {/if}
+      {#if c.no_path.length || c.quiet.length || c.unlinked_quests}
+        <ul class="mt-3 flex flex-col gap-1.5 border-t border-zinc-800/70 pt-3 text-[13px]">
+          {#if c.no_path.length}
+            <li class="text-zinc-300"><span class="text-amber-300">No path yet:</span> {c.no_path.map((g) => g.title).join(', ')} <span class="text-zinc-500">— break {c.no_path.length === 1 ? 'it' : 'them'} down into a quest.</span></li>
+          {/if}
+          {#if c.quiet.length}
+            <li class="text-zinc-300"><span class="text-amber-300">Quiet for {c.quiet_weeks} weeks:</span> {c.quiet.map((g) => g.title).join(', ')}</li>
+          {/if}
+          {#if c.unlinked_quests}
+            <li class="text-zinc-400">{c.unlinked_quests} quest{c.unlinked_quests === 1 ? '' : 's'} not linked to a goal or area.</li>
+          {/if}
+        </ul>
+      {:else if all}
+        <p class="mt-3 border-t border-zinc-800/70 pt-3 text-[13px] text-emerald-300/90">Every goal has a path and got time recently.</p>
+      {/if}
+    </section>
+  {/if}
+
   <div class="mt-3 grid gap-3 lg:grid-cols-5">
     <!-- per day -->
     <section class="card p-4 lg:col-span-3">
