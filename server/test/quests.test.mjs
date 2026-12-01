@@ -548,4 +548,39 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   db.prepare('DELETE FROM courses WHERE id = ?').run(course);
 });
 
+await t('next up: deadlines first, then one step per quest in the order of the tree', async () => {
+  on();
+  const A = (await call('POST', '/api/quests/areas', { title: 'Study' })).body;
+  const B = (await call('POST', '/api/quests/areas', { title: 'Health' })).body;
+  const gA = (await call('POST', '/api/quests/goals', { title: 'Bachelor', area_id: A.id })).body;
+  const qA = (await call('POST', '/api/quests', { title: 'Thesis', goal_id: gA.id })).body;
+  const qB = (await call('POST', '/api/quests', { title: 'Running', area_id: B.id })).body;
+  const qN = (await call('POST', '/api/quests', { title: 'Loose quest' })).body;
+  const mk = async (title, extra) => (await call('POST', '/api/tasks', { title, ...extra })).body;
+  const t1 = await mk('Run 5k', { quest_id: qB.id });
+  const t2 = await mk('Outline', { quest_id: qA.id, due: '2030-01-10' });
+  const t3 = await mk('Write intro', { quest_id: qA.id });
+  const t4 = await mk('Loose step', { quest_id: qN.id });
+  const t5 = await mk('Buy milk', {});
+  const t6 = await mk('Physio', { quest_id: qB.id, due: '2030-01-02' });
+  const mine = [t1, t2, t3, t4, t5, t6].map((x) => x.id);
+
+  const r = await call('GET', '/api/quests/next?today=2030-01-01&limit=50');
+  assert.equal(r.code, 200);
+  const order = r.body.filter((x) => mine.includes(x.id)).map((x) => x.title);
+  assert.deepEqual(order, ['Physio', 'Outline', 'Run 5k', 'Loose step', 'Write intro', 'Buy milk']);
+  const physio = r.body.find((x) => x.id === t6.id);
+  assert.equal(physio.reason, 'due');
+  const outline = r.body.find((x) => x.id === t2.id);
+  assert.equal(outline.reason, 'goal');
+  assert.equal(outline.why.goal.title, 'Bachelor');
+  assert.equal(outline.why.area.title, 'Study');
+  assert.equal((await call('GET', '/api/quests/next')).code, 400, 'today is required');
+
+  for (const id of mine) await call('DELETE', `/api/tasks/${id}`);
+  for (const q of [qA, qB, qN]) await call('DELETE', `/api/quests/${q.id}`);
+  await call('DELETE', `/api/quests/goals/${gA.id}`);
+  for (const a of [A, B]) await call('DELETE', `/api/quests/areas/${a.id}`);
+});
+
 summary();

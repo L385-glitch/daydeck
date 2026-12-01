@@ -14,7 +14,8 @@
   import QuestSelect from './QuestSelect.svelte';
   import WeekGrid from './WeekGrid.svelte';
   import WhyLine from './WhyLine.svelte';
-  import { loadDirection } from '../../lib/direction.svelte.js';
+  import NextUpList from './NextUpList.svelte';
+  import { direction, loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { fitBlocks } from '../../lib/calLayout.js';
@@ -36,6 +37,16 @@
   let newQuest = $state(null);
   let newOtherTitle = $state('');
   let error = $state('');
+  let nextSeq = $state(0); // reloads Next up after changes here
+  const NEXT_KEY = 'daydeck-quest-home-next';
+  let showNext = $state(localStorage.getItem(NEXT_KEY) !== '0');
+  $effect(() => {
+    try {
+      localStorage.setItem(NEXT_KEY, showNext ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  });
 
   $effect(() => watchTimer());
   $effect(() => {
@@ -59,6 +70,7 @@
       tasks = t;
       entries = e;
       plans = p;
+      nextSeq++;
     } catch {
       /* offline: keep what we have */
     } finally {
@@ -240,6 +252,28 @@
 
 <div class="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
   <div class="min-w-0">
+    <!-- NEXT UP: ranked from Direction (only once you use it) -->
+    {#if direction.areas.length || direction.goals.length}
+      <section class="card mb-6 p-3">
+        <div class="flex items-center justify-between gap-2 px-1.5">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Next up</h3>
+          <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-expanded={showNext} aria-label={showNext ? 'Fold Next up' : 'Show Next up'} onclick={() => (showNext = !showNext)}>
+            <Icon name={showNext ? 'chevronUp' : 'chevronDown'} cls="w-4 h-4" />
+          </button>
+        </div>
+        {#if showNext}
+          <div class="mt-1.5">
+            <NextUpList
+              limit={5}
+              reload={nextSeq}
+              plannedIds={new Set(rows.map((r) => r.t.id))}
+              onPlan={(t) => run(() => api.post('/api/quests/plans', { task_id: t.id, day: today }))}
+            />
+          </div>
+        {/if}
+      </section>
+    {/if}
+
     <!-- QUEST WORK -->
     <div class="flex items-center justify-between gap-2">
       <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
