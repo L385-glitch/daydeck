@@ -32,6 +32,19 @@
     }
   }
 
+  // Server mode: the Docker command to update the server (the desktop app
+  // checks GitHub; older desktop apps don't have desktop.serverUpdate).
+  let checking = $state(false);
+  async function serverUpdate() {
+    checking = true;
+    try {
+      desktopInfo.state = await desktop.serverUpdate();
+    } finally {
+      checking = false;
+    }
+  }
+  const upd = $derived(state?.backend?.update || null);
+
   if (desktop && !desktopInfo.state) loadDesktop();
 </script>
 
@@ -45,6 +58,20 @@
     <div>
       <p class="text-[13px] text-zinc-300">Mode</p>
       <div class="mt-2"><ModePicker /></div>
+      {#if state.backend.mode === 'server' && desktop.serverUpdate}
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-900/60 px-3 py-2 ring-1 {upd?.available ? 'ring-indigo-500/40' : 'ring-zinc-800'}">
+          <p class="text-xs text-zinc-400">
+            {#if upd?.available}
+              <span class="text-indigo-200">Server update available:</span> {upd.server} → {upd.latest}{upd.appNewer ? ' · this app is newer than the server' : ''}
+            {:else if upd}
+              Server runs {upd.server}{upd.latest ? ' — up to date' : ''}
+            {:else}
+              Server updates: the app checks GitHub and gives you the Docker command.
+            {/if}
+          </p>
+          <button class="btn btn-ghost !py-1 text-xs ring-1 ring-zinc-700" onclick={serverUpdate} disabled={checking}>{checking ? 'Checking…' : upd?.available ? 'Update server…' : 'Check server'}</button>
+        </div>
+      {/if}
       {#if state.backend.mode !== 'server'}
         <p class="mt-2 text-[11px] text-zinc-600 leading-4">
           To move this computer's data to a server: Data → Download backup here, then Restore it in the server's Settings.

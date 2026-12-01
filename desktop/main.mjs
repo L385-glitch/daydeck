@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initUpdater, checkForUpdates } from './updater.mjs';
+import { initServerUpdate, checkServerUpdate, serverUpdateStatus } from './serverUpdate.mjs';
 import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
 import { startTrayTimer, stopTrayTimer } from './tray.mjs';
 
@@ -265,6 +266,7 @@ function desktopState() {
       server: readConfig().server || null,
       origin,
       fallbackFrom, // configured server that was unreachable at launch
+      update: serverUpdateStatus(), // { server, latest, available, appNewer } once checked
     },
   };
 }
@@ -282,6 +284,7 @@ function registerIpc() {
     return desktopState();
   });
   handle('desktop:test-server', (url) => probeServer(url));
+  handle('desktop:server-update', () => checkServerUpdate({ manual: true }).then(() => desktopState()));
   // url → connect to that server; null → use this computer's data. Restarts the app.
   handle('desktop:use-server', async (url) => {
     if (url) {
@@ -308,6 +311,8 @@ function openFromNotification(hash) {
 function buildMenu() {
   const updates = { label: 'Check for Updates…', click: () => checkForUpdates({ manual: true }) };
   const dataFolder = { label: 'Open Data Folder', click: () => shell.openPath(DATA_DIR) };
+  // The Docker command to update the server, any time (server mode only).
+  const serverUpdate = { label: 'Update Server…', visible: remote, click: () => checkServerUpdate({ manual: true }) };
   // Works even if the connected server runs an older Daydeck without the
   // "This computer" card in Settings.
   const disconnect = {
@@ -336,6 +341,7 @@ function buildMenu() {
             submenu: [
               { role: 'about' },
               updates,
+              serverUpdate,
               { type: 'separator' },
               { role: 'services' },
               { type: 'separator' },
@@ -367,7 +373,7 @@ function buildMenu() {
     {
       role: 'help',
       submenu: [
-        ...(isMac ? [dataFolder, disconnect] : [updates]),
+        ...(isMac ? [dataFolder, disconnect] : [updates, serverUpdate]),
         { label: 'Daydeck on GitHub', click: () => shell.openExternal('https://github.com/L385-glitch/daydeck') },
       ],
     },
@@ -506,6 +512,14 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     buildMenu();
     showWindow();
     initUpdater({ getWindow: () => mainWindow });
+    initServerUpdate({
+      getWindow: () => mainWindow,
+      getOrigin: () => origin,
+      isRemote: () => remote,
+      readConfig,
+      writeConfig,
+      notify: (title, body) => notificationsOn() && showNotification(title, body),
+    });
     startNotifier({
       dataDir: DATA_DIR,
       getBackend: () => origin,

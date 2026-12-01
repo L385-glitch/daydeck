@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   testNotification: () => ipcRenderer.invoke('desktop:test-notification'),
   testServer: (url) => ipcRenderer.invoke('desktop:test-server', String(url || '')),
   useServer: (url) => ipcRenderer.invoke('desktop:use-server', url ? String(url) : null),
+  // Opens the "update your server" dialog (Docker command); resolves to the new state.
+  serverUpdate: () => ipcRenderer.invoke('desktop:server-update'),
 });
