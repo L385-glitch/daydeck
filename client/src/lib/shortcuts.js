@@ -37,6 +37,7 @@ export const GLOBAL_SHORTCUTS = [
   { keys: ['1', '…', '9'], text: 'Open a tab (in your tab order)' },
   { keys: [','], text: 'Settings' },
   { keys: ['N'], text: 'New item on this page (task, routine, note, course, event)' },
+  { keys: ['Ctrl', 'K'], text: 'Quick add a task from anywhere (⌘K on a Mac) — end with a date: “tomorrow”, “fri”, “12.1.”' },
   { keys: ['?'], text: 'This overview' },
   { keys: ['Esc'], text: 'Close a dialog' },
 ];

@@ -9,10 +9,12 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
+  import QuickAdd from '../components/QuickAdd.svelte';
   import Tour from '../components/Tour.svelte';
   import TimerPill from '../components/quests/TimerPill.svelte';
   import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
+  import { anyModalOpen } from '../lib/dialog.svelte.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
@@ -174,7 +176,19 @@
   // Calendar page handles its own N) · / search (Notes).
   let helpOpen = $state(false);
   $effect(() => registerShortcut('help', () => (helpOpen = true)));
+  // Quick add (⌘K / Ctrl+K, also while typing): a task from any page. Pages
+  // that list tasks reload when the dialog closes after something was added.
+  let quickOpen = $state(false);
+  function quickClosed() {
+    loadCounts();
+    if (page === 'today' || page === 'tasks') syncSeq++;
+  }
   function onGlobalKey(e) {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && !anyModalOpen()) {
+      e.preventDefault();
+      quickOpen = true;
+      return;
+    }
     if (!shortcutAllowed(e)) return;
     let handled = true;
     if (e.key === '?') helpOpen = true;
@@ -262,7 +276,7 @@
           ? 'w-56 shadow-2xl shadow-black/60'
           : 'w-16'}"
       >
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onQuickAdd={() => (quickOpen = true)} />
       </div>
     </aside>
   {:else}
@@ -289,7 +303,7 @@
           <Icon name={sideOpen ? 'panelLeft' : 'menu'} cls="w-[18px] h-[18px] shrink-0" />
           <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">Close</span>
         </button>
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} />
       </div>
     </aside>
   {/if}
@@ -424,6 +438,9 @@
                 </a>
               </div>
               <div class="mt-3 overflow-hidden rounded-xl bg-zinc-800/50">
+                <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), (quickOpen = true))}>
+                  <Icon name="plus" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Quick add task</span>
+                </button>
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => (editingTabs = true)}>
                   <Icon name="edit" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Edit tabs</span><Icon name="chevronRight" cls="w-4 h-4 text-zinc-600" />
                 </button>
@@ -467,6 +484,7 @@
           navMode={navMode}
           onNavModeToggle={toggleNavMode}
           onNavigate={() => (drawerOpen = false)}
+          onQuickAdd={() => ((drawerOpen = false), (quickOpen = true))}
           order={navItems}
           onReorder={reorderNav}
         />
@@ -475,6 +493,7 @@
   {/if}
 </div>
 
+<QuickAdd bind:open={quickOpen} onclosed={quickClosed} />
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}

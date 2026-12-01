@@ -13,6 +13,7 @@
     navMode = null,
     onNavModeToggle = null,
     onNavigate = null,
+    onQuickAdd = null,
     order = [],
     onReorder = null,
     rail = false,
@@ -20,6 +21,7 @@
   } = $props();
 
   const showLabels = $derived(!rail || expanded);
+  const quickKey = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K';
   // In rail mode icons sit at a fixed x (centered in the 4rem strip); labels
   // are always rendered and only fade, so the row never re-flows.
   const itemPad = $derived(rail ? 'px-[15px]' : 'px-3');
@@ -45,6 +47,19 @@
   <div class="w-9 h-9 rounded-xl bg-indigo-500/20 ring-1 ring-indigo-500/40 grid place-items-center text-indigo-400 font-bold shrink-0">D</div>
   <span class="font-semibold text-zinc-100 tracking-tight {labelCls}">Daydeck</span>
 </a>
+
+{#if onQuickAdd}
+  <button
+    type="button"
+    onclick={onQuickAdd}
+    title="Quick add task ({quickKey})"
+    class="mb-3 flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-300 ring-1 ring-zinc-800 hover:bg-zinc-900 hover:text-zinc-100"
+  >
+    <Icon name="plus" cls="w-[18px] h-[18px] shrink-0 text-indigo-400" />
+    <span class="flex-1 text-left {labelCls}">Quick add</span>
+    {#if showLabels}<kbd class="hidden rounded bg-zinc-800 px-1 font-mono text-[10px] text-zinc-500 md:inline {labelCls}">{quickKey}</kbd>{/if}
+  </button>
+{/if}
 
 <nav bind:this={navEl} class="flex flex-col gap-0.5 flex-1" data-tour="nav">
   {#each order as item (item.id)}
