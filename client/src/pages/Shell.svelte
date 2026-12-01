@@ -8,6 +8,7 @@
   import { todayIso } from '../lib/util.js';
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
+  import LogWorkDialog from '../components/quests/LogWorkDialog.svelte';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
   import Tour from '../components/Tour.svelte';
@@ -256,6 +257,9 @@
     };
   });
 </script>
+
+<!-- "What did you work on?" after a timer on a quest alone is stopped. -->
+{#if isEnabled('quests')}<LogWorkDialog />{/if}
 
 <div class="min-h-screen flex">
   {#if canHover}

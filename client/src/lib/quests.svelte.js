@@ -121,11 +121,35 @@ export async function startTimer(body) {
   return timer.running;
 }
 
+/**
+ * Time logged on a quest without a task, just stopped by hand: the shell's
+ * LogWorkDialog asks what it was and can turn it into a done task. Set by
+ * stopTimer; null when nothing is waiting.
+ */
+export const afterStop = $state({ entry: null });
+const ASK_AFTER_SECONDS = 60; // shorter runs were probably started by mistake
+
 /** Stop the running timer (optionally at an earlier moment, e.g. a Pomodoro's end). */
 export async function stopTimer(endedAt = null) {
   const r = await api.post('/api/quests/timer/stop', endedAt ? { ended_at: endedAt } : {});
   timer.running = null;
-  return r?.stopped || null;
+  const e = r?.stopped || null;
+  if (!endedAt && e && e.quest_id && !e.task_id && e.ended_at && (Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000 >= ASK_AFTER_SECONDS) {
+    afterStop.entry = e;
+  }
+  return e;
+}
+
+/**
+ * "What did you work on?" → a done task in the entry's quest, and the entry
+ * linked to it (so the time counts for that task too).
+ */
+export async function logEntryAsTask(entry, title) {
+  const task = await api.post('/api/tasks', { title, quest_id: entry.quest_id });
+  if (!task?.id) return null; // offline: queued, can't link yet
+  await api.patch(`/api/tasks/${task.id}`, { done: true });
+  await api.patch(`/api/quests/entries/${entry.id}`, { task_id: task.id, title });
+  return task;
 }
 
 /** Seconds the running timer has been going (0 when none). */
