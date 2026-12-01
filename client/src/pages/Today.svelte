@@ -3,6 +3,7 @@
   import Dashboard from '../components/Dashboard.svelte';
   import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
+  import { toast } from '../lib/toast.svelte.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
 
@@ -167,10 +168,21 @@
 
   async function completeTask(t) {
     try {
-      await api.patch(`/api/tasks/${t.id}`, { done: true });
-      allTasks = allTasks.filter((x) => x.id !== t.id);
-    } catch {
-      /* ignore */
+      const r = await api.patch(`/api/tasks/${t.id}`, { done: true });
+      // A recurring task rolls over to its next date instead of disappearing.
+      allTasks = t.repeat && r?.due ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
+      toast({
+        text: `“${t.title}” done`,
+        action: {
+          label: 'Undo',
+          run: async () => {
+            await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due } : { done: false });
+            allTasks = await api.get('/api/tasks').catch(() => allTasks);
+          },
+        },
+      });
+    } catch (e) {
+      toast({ text: `Couldn’t complete “${t.title}”: ${e.message}`, error: true });
     }
   }
 

@@ -3,6 +3,7 @@
   import Shell from './pages/Shell.svelte';
   import Welcome from './pages/Welcome.svelte';
   import DialogHost from './components/DialogHost.svelte';
+  import ToastHost from './components/ToastHost.svelte';
   import { moduleState, loadModules } from './modules/state.svelte.js';
 
   // "#/calendar?date=2026-11-16&view=day" → "calendar"
@@ -30,3 +31,4 @@
 {/if}
 
 <DialogHost />
+<ToastHost />

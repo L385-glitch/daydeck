@@ -34,11 +34,11 @@ async function req(path, opts = {}) {
     // Queue writes and replay them when the connection returns.
     if (!NO_QUEUE.test(path) && queueMutation(method, path, hasBody ? opts.body : undefined))
       return { queued: true };
-    throw new Error('Offline');
+    throw writeError(method, new Error('Offline'));
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw writeError(method, new Error(data.error || `HTTP ${res.status}`));
   }
   if (method !== 'GET') changed(method, path);
   if (res.status === 204) return null;
@@ -54,3 +54,10 @@ export const api = {
   patch: (p, body) => req(p, { method: 'PATCH', body: body ?? {} }),
   del: (p) => req(p, { method: 'DELETE' }),
 };
+
+// A failed write that no page handles is shown as a notice by
+// components/ToastHost.svelte (it looks for this flag).
+function writeError(method, err) {
+  if (method !== 'GET') err.apiWrite = true;
+  return err;
+}

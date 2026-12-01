@@ -3,6 +3,7 @@
   import { registerShortcut } from '../lib/shortcuts.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { toast, deferred } from '../lib/toast.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
   import { todayIso, relDay, taskTitle } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
@@ -108,20 +109,42 @@
   }
 
   async function toggle(t) {
+    const before = { done: t.done, due: t.due };
     t.done = t.done ? 0 : 1;
     try {
-      await api.patch(`/api/tasks/${t.id}`, { done: !!t.done });
-    } catch {
-      t.done = t.done ? 0 : 1;
+      const r = await api.patch(`/api/tasks/${t.id}`, { done: !!t.done });
+      if (t.done) {
+        // Undo: a recurring task rolled over to its next date, so put the
+        // date back; a normal one is simply reopened.
+        const title = taskTitle(t);
+        toast({
+          text: t.repeat && r?.due ? `“${title}” done — next one ${relDay(r.due)}` : `“${title}” done`,
+          action: {
+            label: 'Undo',
+            run: async () => {
+              await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: before.due } : { done: false });
+              load();
+            },
+          },
+        });
+      }
+    } catch (e) {
+      t.done = before.done;
+      toast({ text: `Couldn’t update “${taskTitle(t)}”: ${e.message}`, error: true });
     }
     // Recurring tasks roll over to the next due date — refresh to pick that up
     load();
   }
 
-  async function remove(t) {
-    await api.del(`/api/tasks/${t.id}`);
+  // Deleting waits for the notice to go away, so it can be undone.
+  function remove(t) {
     expanded = null;
-    load();
+    tasks = tasks.filter((x) => x.id !== t.id);
+    deferred({
+      text: `Deleted “${taskTitle(t)}”`,
+      commit: () => api.del(`/api/tasks/${t.id}`),
+      undo: () => load(),
+    });
   }
 
   function openEdit(t) {
