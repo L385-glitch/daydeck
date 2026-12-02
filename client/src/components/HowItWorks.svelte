@@ -31,7 +31,7 @@
     },
     {
       title: 'Optional: Quests for your bigger goals',
-      text: 'Quests group your tasks under goals like a thesis or getting fit. Plan the next 7 days, time what you work on (stopwatch or Pomodoro), see every block in a time log, and review the week on Sunday. Its own tour explains the six tabs.',
+      text: 'Quests turn where you want to be into today’s to-do list: areas with a five-year vision, goals, quests, tasks — ranked by what matters. Plan focus time on top of your calendar (it never changes your calendar), time what you work on, and review the week. Its own tour explains the tabs.',
     },
   ];
   let detail = $state(false); // showing the Quests slides instead

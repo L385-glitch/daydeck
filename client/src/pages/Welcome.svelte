@@ -217,7 +217,7 @@
       </div>
     {:else if stepId === 'quests'}
       <p class="mt-4 text-sm text-zinc-400 leading-6">
-        You picked Quests. Here's how its six tabs fit together — it takes a minute.
+        You picked Quests. Here's how it fits together — from where you want to be down to today's tasks. It takes a minute.
       </p>
       <div class="card mt-5 p-4 sm:p-5">
         <QuestsIntro onDone={() => go(1)} doneLabel="Continue" />
