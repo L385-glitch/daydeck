@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import SettingsSection from './SettingsSection.svelte';
   // Settings → "This computer": only shown inside the desktop app.
   //  - Mode: Standalone (this computer's own data, built-in server) or
@@ -45,6 +46,17 @@
   }
   const upd = $derived(state?.backend?.update || null);
 
+  // "Check for updates" for the app itself (older desktop apps don't have it).
+  let checkingApp = $state(false);
+  async function checkApp() {
+    checkingApp = true;
+    try {
+      desktopInfo.state = await desktop.checkForUpdates();
+    } finally {
+      checkingApp = false;
+    }
+  }
+
   if (desktop && !desktopInfo.state) loadDesktop();
 </script>
 
@@ -55,6 +67,17 @@
     icon="laptop"
     summary="Daydeck desktop {state.version} · {state.backend.mode === 'server' ? 'shows a Daydeck server' : 'data on this computer'} · reminders {state.notifications.enabled ? 'on' : 'off'}"
   >
+    {#if desktop.checkForUpdates}
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p class="text-[13px] text-zinc-300">Daydeck {state.version}</p>
+          <p class="text-xs text-zinc-500">Updates download by themselves and install on restart.</p>
+        </div>
+        <button class="btn btn-ghost !py-1 text-xs ring-1 ring-zinc-700" onclick={checkApp} disabled={checkingApp}>
+          <Icon name="refresh" cls="w-3.5 h-3.5 {checkingApp ? 'animate-spin' : ''}" />{checkingApp ? 'Checking…' : 'Check for updates'}
+        </button>
+      </div>
+    {/if}
     <div>
       <p class="text-[13px] text-zinc-300">Mode</p>
       <div class="mt-2"><ModePicker /></div>
