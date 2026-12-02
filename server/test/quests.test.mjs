@@ -508,6 +508,9 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   const course = db.prepare("INSERT INTO courses (name) VALUES ('Linear Algebra')").run().lastInsertRowid;
   const q3 = (await call('POST', '/api/quests', { title: 'LA exam' })).body;
   db.prepare('UPDATE quests SET course_id = ? WHERE id = ?').run(course, q3.id);
+  // An exam without a course, made a quest, is study too
+  const loneExam = db.prepare("INSERT INTO tasks (title, kind, due) VALUES ('Language test', 'exam', '2027-01-20')").run().lastInsertRowid;
+  const q4 = (await call('POST', `/api/quests/from-exam/${loneExam}`)).body.quest;
 
   const list = (await call('GET', '/api/quests')).body;
   const byId = (id) => list.find((x) => x.id === id);
@@ -515,6 +518,7 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   assert.equal(byId(q1.id).goal_title, 'Finish the bachelor');
   assert.equal(byId(q2.id).in_area_id, health.id, 'its own area');
   assert.equal(byId(q3.id).in_area_id, study.id, 'a course quest lands in the study area');
+  assert.equal(byId(q4.id).in_area_id, study.id, 'an exam quest without a course lands there too');
 
   const dir = (await call('GET', '/api/quests/direction')).body;
   assert.deepEqual(dir.areas.map((a) => a.title), ['Study', 'Health']);
@@ -545,7 +549,8 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
   await call('DELETE', `/api/quests/areas/${area2.id}`);
   await call('DELETE', `/api/quests/goals/${goal2.id}`);
 
-  for (const q of [q1, q2, q3]) await call('DELETE', `/api/quests/${q.id}`);
+  for (const q of [q1, q2, q3, q4]) await call('DELETE', `/api/quests/${q.id}`);
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(loneExam);
   await call('DELETE', `/api/quests/areas/${study.id}`);
   db.prepare('DELETE FROM courses WHERE id = ?').run(course);
 });

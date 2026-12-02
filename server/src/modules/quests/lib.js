@@ -42,12 +42,13 @@ export function rowIdOrNull(table, v) {
 
 /**
  * The area a quest is in: its own, else its goal's, else — for a quest linked
- * to a course — the first area of kind 'study'. null when it's in none.
+ * to a course or made from an exam — the first area of kind 'study'. null
+ * when it's in none.
  */
 export function effectiveAreaSql(q = 'q') {
   return `COALESCE(${q}.area_id,
     (SELECT g.area_id FROM quest_goals g WHERE g.id = ${q}.goal_id),
-    CASE WHEN ${q}.course_id IS NOT NULL THEN (SELECT a.id FROM quest_areas a WHERE a.kind = 'study' ORDER BY a.sort_order, a.id LIMIT 1) END)`;
+    CASE WHEN ${q}.course_id IS NOT NULL OR ${q}.exam_task_id IS NOT NULL THEN (SELECT a.id FROM quest_areas a WHERE a.kind = 'study' ORDER BY a.sort_order, a.id LIMIT 1) END)`;
 }
 
 /** A valid quest id (number) or null. */

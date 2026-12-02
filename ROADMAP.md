@@ -342,6 +342,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       named after the course, ends on the exam day, keeps the course (`quests.course_id`,
       `quests.exam_task_id`), the exam joins it; the course's open tasks/deadlines are offered as tasks
       to add — never as quests.
+- [x] Exams in the Study area: exams that aren't quests yet show in the first area of kind `study`, as
+      dashed cards in its group on the Quests tab and as "Upcoming exams" in its card on Direction, each with
+      "Make it a quest" / don't suggest (the "N from exams" dropdown stays). An exam quest without a course
+      counts as study too (`exam_task_id`, same rule as `course_id`).
 - [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
       the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both
       tabs, `daydeck.quests.fullDay` in the browser).
