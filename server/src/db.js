@@ -467,6 +467,15 @@ CREATE TABLE IF NOT EXISTS quest_goals (
   if (!cols.has('area_id')) db.exec('ALTER TABLE quests ADD COLUMN area_id INTEGER REFERENCES quest_areas(id) ON DELETE SET NULL');
 }
 
+// Migration: a goal can have a kind. 'exams' marks the "Pass all exams this
+// semester" goal that quests made from exams join by themselves (one per
+// semester: a new one once the last one's date has passed). Additive and
+// idempotent.
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(quest_goals)').all().map((c) => c.name));
+  if (!cols.has('kind')) db.exec('ALTER TABLE quest_goals ADD COLUMN kind TEXT');
+}
+
 // Migration: planned focus sessions (Quests → Plan). The Plan tab is a layer
 // over the calendar: it plans when to work on a task (or a quest) without
 // changing the task's date or any calendar event. start_min/end_min are

@@ -13,7 +13,7 @@
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
-  import { quests, loadQuests, fmtHours, daysUntil, weekRange } from '../../lib/quests.svelte.js';
+  import { quests, loadQuests, fmtHours, daysUntil, weekRange, timer, watchTimer } from '../../lib/quests.svelte.js';
   import { direction, loadDirection, areaOfQuest } from '../../lib/direction.svelte.js';
   import { examSuggestions, loadExamSuggestions, visibleExams, dismissExam, studyArea } from '../../lib/examSuggestions.svelte.js';
   import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
@@ -34,6 +34,9 @@
   // Suggestions (lib/examSuggestions): upcoming exams that could be quests,
   // and course tasks that could join a course's quest (tasks and deadlines
   // are never quests).
+  // While one of a quest's tasks is being timed, its card gets the running light.
+  $effect(() => watchTimer());
+  const isRunning = (q) => !!timer.running && timer.running.quest_id === q.id;
   let examOpen = $state(false);
   let examFor = $state(null);
 
@@ -309,7 +312,8 @@
     {@const sp = spark(q.id)}
     {@const open = expanded.has(q.id)}
     {@const sub = [q.goal_title ? `↑ ${q.goal_title}` : null, q.course_name, view === 'active' ? dateLine(q) : `${q.status === 'completed' ? 'Completed' : 'Archived'}${q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''}`].filter(Boolean).join(' · ')}
-    <section class="card group relative flex flex-col overflow-hidden {view === 'ended' ? 'opacity-80' : ''}">
+    {@const running = isRunning(q)}
+    <section class="card group relative flex flex-col overflow-hidden {view === 'ended' ? 'opacity-80' : ''} {running ? 'dd-running-ring' : ''}" style="--dd-ring: {q.color}" data-quest-card={q.id} data-running={running || undefined} title={running ? `Timing “${timer.running.title}”` : undefined}>
       <div class="absolute inset-x-0 top-0 h-0.5" style="background: linear-gradient(90deg, {q.color}, transparent)"></div>
       <div class="flex items-start gap-3 p-5 pb-3">
         <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-zinc-800/70 text-lg" style="color: {q.color}">

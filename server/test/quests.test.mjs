@@ -437,6 +437,49 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   assert.ok(!(await call('GET', '/api/quests/suggestions')).body.add_tasks.some((x) => x.quest_id === q.id));
   const listed = (await call('GET', '/api/quests')).body.find((x) => x.id === q.id);
   assert.equal(listed.course_name, 'Statistics I');
+
+  // It joined the semester's exams goal and got a "Learn the course" task to focus on.
+  const goal = db.prepare('SELECT * FROM quest_goals WHERE id = ?').get(q.goal_id);
+  assert.equal(goal.title, 'Pass all exams this semester');
+  assert.equal(goal.kind, 'exams');
+  assert.equal(goal.target_date, future);
+  const learn = db.prepare("SELECT * FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(q.id);
+  assert.ok(learn, 'learn task');
+  assert.equal(learn.course_id, Number(course));
+  assert.equal(learn.due, null, 'no date of its own');
+  const shown = (await call('GET', '/api/tasks?all=1')).body.find((x) => x.id === learn.id);
+  assert.equal(shown.display_title, 'Learn the course (Statistics I)');
+  assert.equal((await call('POST', '/api/quests/timer/start', { task_id: learn.id })).code, 200, 'ready to focus on');
+  await call('POST', '/api/quests/timer/stop');
+
+  // A later exam (no course) joins the same goal and moves its date.
+  const later = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+  const exam2 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Language test', ?, 'exam')").run(later).lastInsertRowid;
+  const q2 = (await call('POST', `/api/quests/from-exam/${exam2}`)).body.quest;
+  assert.equal(q2.goal_id, goal.id, 'one goal per semester');
+  assert.equal(db.prepare('SELECT target_date FROM quest_goals WHERE id = ?').get(goal.id).target_date, later);
+  assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(q2.id), 'no course → "Learn for the exam"');
+
+  // Once that semester's date has passed, the next exam starts a new goal.
+  db.prepare("UPDATE quest_goals SET target_date = '2000-01-01' WHERE id = ?").run(goal.id);
+  const exam3 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Next term exam', ?, 'exam')").run(later).lastInsertRowid;
+  const q3 = (await call('POST', `/api/quests/from-exam/${exam3}`)).body.quest;
+  assert.notEqual(q3.goal_id, goal.id, 'a new semester, a new goal');
+
+  // Exam quests made before this existed: joined once, by the backfill.
+  const { backfillExamQuests } = await imp('modules/quests/exams.js');
+  const exam4 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Old exam quest', ?, 'exam')").run(later).lastInsertRowid;
+  const old = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id) VALUES ('Old', ?, ?)").run(later, exam4).lastInsertRowid;
+  db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(old, exam4);
+  db.prepare("DELETE FROM settings WHERE key = 'quests_exam_goal_backfill'").run();
+  assert.equal(backfillExamQuests(), 1);
+  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(old).goal_id, q3.goal_id);
+  assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(old));
+  assert.equal(backfillExamQuests(), 0, 'only once');
+
+  for (const x of [q2, q3]) await call('DELETE', `/api/quests/${x.id}`);
+  db.prepare('DELETE FROM quests WHERE id = ?').run(old);
+  db.prepare("DELETE FROM quest_goals WHERE kind = 'exams'").run();
 });
 
 await t('plans are a layer: planning never changes a task or the calendar', async () => {
@@ -556,6 +599,8 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
 
   for (const q of [q1, q2, q3, q4]) await call('DELETE', `/api/quests/${q.id}`);
   db.prepare('DELETE FROM tasks WHERE id = ?').run(loneExam);
+  db.prepare("DELETE FROM tasks WHERE title = 'Learn for the exam'").run();
+  db.prepare("DELETE FROM quest_goals WHERE kind = 'exams'").run();
   await call('DELETE', `/api/quests/areas/${study.id}`);
   db.prepare('DELETE FROM courses WHERE id = ?').run(course);
 });

@@ -30,7 +30,7 @@
     range = null, // [startHour, endHour] to show only part of the day
     onAddTask = null, // ({ iso, title }) => void — shows an "Add a task" field at the top of each day
     addPlaceholder = '+ Add a task',
-    dayTask = null, // snippet (chip) — draws a task chip of the all-day row (e.g. as a DayTaskBox)
+    dayTask = null, // snippet (chip) — draws a task chip of the all-day row
   } = $props();
 
   const HOUR = 44; // px per hour (full day)

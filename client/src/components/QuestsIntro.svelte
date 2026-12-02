@@ -5,7 +5,7 @@
   // clock), all stopped by "reduce motion".
   //   1. From the top       — area & vision → goal → quest → task; Next up
   //   2. Quests              — tasks join a quest, its progress fills
-  //   3. Plan, then focus    — plan focus time over your (untouched) calendar
+  //   3. Focus on a task     — ▶ on a task in Home, the big clock in Focus
   //   4. Time gets logged    — blocks in the log, calendar underneath
   //   5. Look back weekly    — hours per day, and whether the week was on course
   import Icon from './Icon.svelte';
@@ -16,7 +16,6 @@
 
   const TABS = [
     ['home', 'Home', 'sun'],
-    ['plan', 'Plan', 'grid'],
     ['calendar', 'Calendar', 'calendar'],
     ['focus', 'Focus', 'target'],
     ['quests', 'Quests', 'quests'],
@@ -36,9 +35,9 @@
       text: 'A thesis draft, a training block, a language course. It serves a goal, gets a colour and — if you like — hours per week. Your normal tasks join it, and its card shows this week’s hours, the trend and what’s left.',
     },
     {
-      tabs: ['home', 'plan', 'focus'],
-      title: 'Plan focus time, then focus',
-      text: 'Plan lies on top of your calendar: drag tasks onto a time to plan when you work on them. Your calendar and the tasks’ own dates stay exactly as they are. Home lists today with a ▶ on each, and Focus is a big clock — a stopwatch, or Pomodoro rounds.',
+      tabs: ['home', 'focus'],
+      title: 'Pick a task, then focus',
+      text: 'Home lists what’s on today — tasks due and the ones you added for today — with a ▶ on each. You always time a task, never a whole quest; its quest lights up while you work. Focus is the big clock: a stopwatch, or Pomodoro rounds.',
     },
     {
       tabs: ['calendar'],
@@ -160,32 +159,25 @@
           </div>
         </div>
       {:else if slide === 2}
-        <!-- the plan grid over the (grey, untouched) calendar: a task slides from the list into a slot; then the focus clock runs -->
+        <!-- Home's list for today: one task gets ▶, the light runs around it and around its quest; then the focus clock runs -->
         <div class="absolute inset-0 flex gap-[3%] p-[4%] fade-in">
-          <div class="relative grid flex-1 grid-cols-5 gap-px overflow-hidden rounded-lg bg-zinc-800/60 ring-1 ring-zinc-800">
-            {#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as d, i (d)}
-              <div class="relative bg-zinc-950/80">
-                <div class="py-0.5 text-center text-[8px] {i === 0 ? 'text-today font-semibold' : 'text-zinc-500'}">{d}</div>
-                {#if i === 1}<div class="absolute inset-x-0.5 top-[22%] h-[16%] rounded bg-zinc-600/30 text-[7.5px] text-zinc-400 px-0.5">Lecture</div>{/if}
-                {#if i === 3}<div class="absolute inset-x-0.5 top-[55%] h-[20%] rounded bg-zinc-600/30 text-[7.5px] text-zinc-400 px-0.5">Work</div>{/if}
-                {#if i === 2}<div class="absolute inset-x-0.5 top-[40%] h-[22%] rounded bg-emerald-500/30 text-[7.5px] text-emerald-100 px-0.5 ring-1 ring-emerald-500/50 pop" style="animation-delay: 500ms">Gym</div>{/if}
+          <div class="flex flex-1 flex-col gap-[3%] rounded-lg bg-zinc-900 p-[3%] ring-1 ring-zinc-800">
+            <div class="text-[7.5px] font-semibold uppercase tracking-wider text-zinc-500">Today</div>
+            {#each [['Write methods', '#6366f1', 'Thesis'], ['Read two papers', '#6366f1', 'Thesis'], ['Run 5 km', '#10b981', 'Fitness']] as [t, c, q], i (t)}
+              <div class="task-fly flex items-center gap-1.5 rounded bg-zinc-800/80 px-1.5 py-1 text-[8.5px] text-zinc-200 {i === 0 ? 'run-ring' : ''}" style="animation-delay: {200 + i * 200}ms; --c: {c}">
+                <span class="h-2 w-2 shrink-0 rounded-sm ring-1 ring-zinc-500"></span>
+                <span class="min-w-0 flex-1 truncate">{t}</span>
+                <span class="text-[7px] text-zinc-500">{q}</span>
+                <span class="{i === 0 ? 'text-indigo-200' : 'text-zinc-500'}">{i === 0 ? '■' : '▶'}</span>
               </div>
             {/each}
-            <!-- the dragged task lands in Monday morning, as planned focus time -->
-            <div class="drag-in absolute left-[0.5%] top-[30%] w-[19%] rounded bg-indigo-500/35 px-1 py-0.5 text-[7.5px] font-medium text-indigo-50 ring-1 ring-indigo-400/70">Write methods</div>
-            <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-zinc-950/80 py-0.5 text-center text-[7px] text-zinc-500">🔒 your calendar stays untouched</div>
+            <div class="mt-auto text-[7px] text-zinc-500">You focus on a task — never on a whole quest.</div>
           </div>
-          <div class="flex w-[34%] flex-col gap-[6%]">
-            <div class="rounded-lg bg-zinc-900 p-1.5 ring-1 ring-zinc-800">
-              <div class="text-[7.5px] font-semibold uppercase tracking-wider text-zinc-500">Next 7 days</div>
-              <div class="leave mt-1 rounded bg-zinc-800 px-1 py-0.5 text-[8px] text-zinc-300">Write methods</div>
-              <div class="mt-0.5 rounded bg-zinc-800 px-1 py-0.5 text-[8px] text-zinc-400">Read two papers</div>
-            </div>
-            <div class="focus flex flex-1 flex-col items-center justify-center rounded-lg bg-zinc-900 ring-1 ring-zinc-800">
-              <div class="text-[7.5px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Focusing</div>
-              <div class="font-mono text-[18px] font-light tabular-nums text-zinc-100">{clock}</div>
-              <div class="mt-0.5 flex items-center gap-1 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[8px] text-rose-200"><Icon name="stop" cls="w-2.5 h-2.5" /> Stop</div>
-            </div>
+          <div class="focus flex w-[34%] flex-col items-center justify-center rounded-lg bg-zinc-900 ring-1 ring-zinc-800">
+            <div class="text-[7.5px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Focusing</div>
+            <div class="font-mono text-[18px] font-light tabular-nums text-zinc-100">{clock}</div>
+            <div class="mt-0.5 text-[7.5px] text-zinc-400">Write methods</div>
+            <div class="mt-1 flex items-center gap-1 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[8px] text-rose-200"><Icon name="stop" cls="w-2.5 h-2.5" /> Stop</div>
           </div>
         </div>
       {:else if slide === 3}
@@ -300,19 +292,11 @@
   }
   @keyframes dash { to { stroke-dashoffset: -14; } }
 
-  /* 2: the task leaves the list and lands in the grid; the focus card lights up */
-  .leave { animation: leave 3.6s ease-in-out 0.6s infinite both; }
-  @keyframes leave {
-    0%, 8% { opacity: 1; }
-    20%, 80% { opacity: 0.25; }
-    100% { opacity: 1; }
-  }
-  .drag-in { animation: drag-in 3.6s ease-in-out 0.6s infinite both; }
-  @keyframes drag-in {
-    0%, 8% { opacity: 0; transform: translate(420%, -60%) rotate(4deg); }
-    14% { opacity: 1; }
-    34%, 82% { opacity: 1; transform: translate(0, 0) rotate(0); }
-    100% { opacity: 0; transform: translate(0, 0); }
+  /* 2: the running task's ring pulses in its quest's colour; the focus card lights up */
+  .run-ring { box-shadow: 0 0 0 1px var(--c); animation: task-fly 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both, run-ring 1.6s ease-in-out 0.9s infinite; }
+  @keyframes run-ring {
+    0%, 100% { box-shadow: 0 0 0 1px var(--c), 0 0 0 0 rgb(99 102 241 / 0.5); }
+    50% { box-shadow: 0 0 0 1px var(--c), 0 0 10px 1px rgb(99 102 241 / 0.55); }
   }
   .focus { animation: focus-on 3.6s ease-in-out 0.6s infinite both; }
   @keyframes focus-on {
@@ -338,11 +322,9 @@
   .still :global(*) { animation: none !important; }
   .still .fill { width: var(--to); }
   .still .bar { height: var(--h); }
-  .still .drag-in { opacity: 1; }
   @media (prefers-reduced-motion: reduce) {
     .qi :global(*) { animation: none !important; }
     .qi .fill { width: var(--to); }
     .qi .bar { height: var(--h); }
-    .qi .drag-in { opacity: 1; }
   }
 </style>
