@@ -259,6 +259,47 @@ if (DEVICES_MODE) {
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
+    // Today: no task twice across Tasks / Quests / Next up; ▶ starts the timer
+    // right there; the Now card appears and the other widgets fade.
+    let todayResult = '';
+    try {
+      await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
+      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
+      await sleep(1200);
+      const labels = await page.$$eval('[data-widget] button[aria-label^="Start the timer on"]', (els) =>
+        els.map((e) => [e.closest('[data-widget]').dataset.widget, e.getAttribute('aria-label').replace(/^Start the timer on /, '')])
+      );
+      const seen = new Map();
+      const dupes = [];
+      for (const [w, l] of labels) {
+        if (seen.has(l)) dupes.push(`${l} in ${seen.get(l)}+${w}`);
+        else seen.set(l, w);
+      }
+      const perWidget = labels.reduce((m, [w]) => ((m[w] = (m[w] || 0) + 1), m), {});
+      const play = page.locator('[data-widget="tasks"] button[aria-label^="Start the timer on"]').first();
+      const name = await play.getAttribute('aria-label');
+      await (dev.touch ? play.tap() : play.click());
+      await page.locator('section[aria-label="Now: focusing"]').waitFor({ timeout: 6000 });
+      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
+      await sleep(600);
+      const calm = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.dd-item')];
+        const dim = items.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.6).length;
+        const bright = items.filter((el) => el.querySelector('.dd-running-ring')).map((el) => el.dataset.widget);
+        return { items: items.length, dim, bright, pill: !!document.querySelector('[role=status] a[href="#/quests/focus"][title="Open Focus"]') && !document.querySelector('section[aria-label="Now: focusing"]') };
+      });
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__today-focusing.png`), fullPage: true });
+      await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
+      await page.locator('section[aria-label="Now: focusing"]').waitFor({ state: 'detached', timeout: 6000 });
+      const ok = !dupes.length && calm.dim > 0 && calm.bright.length >= 1 && calm.dim === calm.items - calm.bright.length;
+      todayResult = `${ok ? 'ok' : 'PROBLEM'} — ▶ per widget ${JSON.stringify(perWidget)}, duplicates [${dupes.join('; ')}], started ${name}, dimmed ${calm.dim}/${calm.items}, bright ${calm.bright.join(',')}`;
+    } catch (e) {
+      todayResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`;
+      await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
+    }
+    console.log(`::notice title=today focus (${dev.id})::${todayResult}`);
+    report.push({ device: dev.id, page: `today focus → ${todayResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
+
     // Quests tab: while a task is timed, its quest's card gets the running ring.
     let ringResult = '';
     try {

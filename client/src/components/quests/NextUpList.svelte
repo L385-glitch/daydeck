@@ -3,20 +3,33 @@
   // close deadline first, then one next step per quest in the order of your
   // Direction (area → goal → quest), then the second steps, then the rest.
   // Each row: why it's here, ▶ to start the timer, and (with onPlan) "+ Today"
-  // to plan it for today without changing its date.
+  // to plan it for today without changing its date. With `claimAs` (on Today)
+  // tasks already shown by a widget above are skipped and the list fills up
+  // with the next ones (lib/todayClaims).
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, relDay, taskTitle } from '../../lib/util.js';
   import { timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
+  import { claimedBefore, claimTasks, releaseTasks } from '../../lib/todayClaims.svelte.js';
 
-  let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0, compact = false } = $props();
+  let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0, compact = false, claimAs = null } = $props();
 
-  let items = $state([]);
+  let all = $state([]);
+  const items = $derived.by(() => {
+    if (!claimAs) return all.slice(0, limit);
+    const taken = claimedBefore(claimAs);
+    return all.filter((t) => !taken.has(t.id)).slice(0, limit);
+  });
+  $effect(() => {
+    if (claimAs) claimTasks(claimAs, items.map((t) => t.id));
+  });
+  $effect(() => () => claimAs && releaseTasks(claimAs));
   let loaded = $state(false);
 
   async function load() {
     try {
-      items = await api.get(`/api/quests/next?today=${todayIso()}&limit=${limit}`);
+      // Ask for more than we show: some may be shown by a widget above.
+      all = await api.get(`/api/quests/next?today=${todayIso()}&limit=${claimAs ? limit * 4 : limit}`);
     } catch {
       /* offline */
     } finally {
@@ -47,7 +60,7 @@
     {#each items as t, i (t.id)}
       {@const running = timer.running?.task_id === t.id}
       {@const r = REASON[t.reason]}
-      <li class="flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-zinc-800/40">
+      <li class="flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-zinc-800/40 {running ? 'dd-running-ring' : ''}" style="--dd-ring: {t.why.quest?.color || '#6366f1'}">
         <span class="w-4 shrink-0 text-right text-[11px] tabular-nums text-zinc-600">{i + 1}</span>
         <span class="h-6 w-1 shrink-0 rounded-full" style="background: {t.why.quest?.color || '#3f3f46'}"></span>
         <a href="#/quests/focus?task={t.id}" class="min-w-0 flex-1" title="Focus on it">

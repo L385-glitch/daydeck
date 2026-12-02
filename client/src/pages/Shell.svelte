@@ -505,5 +505,5 @@
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}
-<!-- A running Quests timer, on every page but Quests (which shows its own bar). -->
-{#if isEnabled('quests') && page !== 'quests'}<TimerPill />{/if}
+<!-- A running Quests timer, on every page but Quests (its own bar) and Today (the Now card). -->
+{#if isEnabled('quests') && page !== 'quests' && page !== 'today'}<TimerPill />{/if}
