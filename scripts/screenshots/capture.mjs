@@ -153,7 +153,7 @@ if (DEVICES_MODE) {
     { id: 'laptop', width: 1280, height: 800, touch: false },
   ];
   const PAGES = ['today', 'calendar?view=day', 'calendar?view=week', 'calendar?view=month', 'tasks', 'routines', 'study', 'work', 'notes',
-    'quests/home', 'quests/plan', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/direction', 'quests/review', 'settings'];
+    'quests/home', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/direction', 'quests/review', 'settings'];
   const report = [];
   for (const dev of DEVICES) {
     const ctx = await browser.newContext({
@@ -238,7 +238,7 @@ if (DEVICES_MODE) {
         await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
         await page.getByRole('button', { name: 'Close menu' }).tap().catch(() => {});
       }
-      if (hash === 'quests/plan' || hash === 'quests/calendar') {
+      if (hash === 'quests/calendar') {
         // The grid fits its hours to the entries; "Full day" shows all 24.
         const hours = () => page.evaluate(() => {
           const g = document.querySelector('[data-hours]');
@@ -259,70 +259,32 @@ if (DEVICES_MODE) {
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
-    // Plan tab: add a task in a day's top row, time it, then delete it again.
-    let step = 'open';
-    let dayTaskResult = '';
+    // Quests tab: while a task is timed, its quest's card gets the running ring.
+    let ringResult = '';
     try {
-      const tap = (loc, what) => ((step = what), dev.touch ? loc.tap({ timeout: 8000 }) : loc.click({ timeout: 8000 }));
-      const title = `Box test ${dev.id}`;
-      await page.goto(`${demo}/#/quests/plan`, { waitUntil: 'networkidle' });
-      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4); // keep the hover sidebar closed
-      await sleep(800);
-      const field = page.locator(`input[data-add-day="${day(today)}"]`);
-      await tap(field, 'add field');
-      await field.fill(title);
-      await field.press('Enter');
-      const box = page.locator('[data-day-task]', { hasText: title });
-      await box.waitFor({ timeout: 5000 });
-      const bw = Math.round((await box.boundingBox()).width);
-      await tap(box.getByRole('button', { name: `Start timer on “${title}”` }), 'start timer');
-      await page.locator('[data-day-task][data-running]', { hasText: title }).waitFor({ timeout: 5000 });
-      const ring = await box.evaluate((el) => {
-        const b = getComputedStyle(el, '::before');
-        const r = el.getBoundingClientRect();
-        const inBox = [...el.querySelectorAll('button')].map((x) => {
-          const a = getComputedStyle(x, '::after');
-          const xr = x.getBoundingClientRect();
-          return Math.min(Math.max(xr.width, parseFloat(a.width) || 0), Math.max(xr.height, parseFloat(a.height) || 0));
-        });
-        return {
-          cls: el.classList.contains('dd-running-ring'),
-          mask: b.maskComposite || b.webkitMaskComposite,
-          anim: b.animationName,
-          inside: r.right <= document.documentElement.clientWidth + 1,
-          fits: [...el.querySelectorAll('button')].every((x) => x.getBoundingClientRect().right <= r.right + 1),
-          minTarget: Math.round(Math.min(...inBox)),
-        };
-      });
-      // The CI context asks for reduced motion (still ring); check the moving one too.
-      await page.emulateMedia({ reducedMotion: 'no-preference' });
-      ring.animMoving = await box.evaluate((el) => getComputedStyle(el, '::before').animationName);
-      await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-running.png`) });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await tap(box.getByRole('button', { name: `Stop timer on “${title}”` }), 'stop timer');
-      await page.locator('[data-day-task][data-running]').waitFor({ state: 'detached', timeout: 5000 });
-      // Quest picker: give it the demo quest.
-      await tap(box.getByRole('button', { name: 'Assign to a quest' }), 'quest button');
-      await tap(page.getByRole('menuitemradio', { name: /Bachelor thesis/ }), 'quest menu item');
-      await box.getByRole('button', { name: /Quest: Bachelor thesis/ }).waitFor({ timeout: 5000 });
-      // ⋯ → Delete → confirm.
-      await tap(box.getByRole('button', { name: `More for “${title}”` }), 'more button');
-      await tap(page.getByRole('menuitem', { name: 'Delete' }), 'menu delete');
-      await tap(page.getByRole('button', { name: 'Delete', exact: true }), 'confirm delete');
-      await box.waitFor({ state: 'detached', timeout: 5000 });
-      const ok = ring.cls && ring.inside && ring.fits && /exclude|xor/.test(String(ring.mask)) && (!dev.touch || ring.minTarget >= 32);
-      dayTaskResult = `${ok ? 'ok' : 'PROBLEM'} — added, box ${bw}px wide, controls fit ${ring.fits}, ring ${ring.cls}, mask ${ring.mask}, anim ${ring.anim}/${ring.animMoving}, min target ${ring.minTarget}px, stop/quest/delete done`;
-      console.log(`::notice title=plan day task ${ok ? 'ok' : 'PROBLEM'} (${dev.id})::added, box ${bw}px wide, inside screen ${ring.inside}, controls fit ${ring.fits}; timer running → ring class ${ring.cls}, mask ${ring.mask}, animation ${ring.anim} (reduced motion) / ${ring.animMoving}; smallest control target ${ring.minTarget}px; stopped, quest set, deleted`);
+      const qs = await api('GET', '/api/quests');
+      const thesis = qs.find((x) => x.title === 'Bachelor thesis');
+      const task = (await api('GET', '/api/tasks?all=1')).find((t) => t.quest_id === thesis?.id && !t.done);
+      if (!task) throw new Error('no open task in the demo quest');
+      await api('POST', '/api/quests/timer/start', { task_id: task.id });
+      await page.goto(`${demo}/#/quests/quests`, { waitUntil: 'networkidle' });
+      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
+      const card = page.locator(`[data-quest-card="${thesis.id}"][data-running]`);
+      await card.waitFor({ timeout: 6000 });
+      const ring = await card.evaluate((el) => ({ cls: el.classList.contains('dd-running-ring'), others: document.querySelectorAll('[data-quest-card][data-running]').length }));
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__quests-card-running.png`) });
+      await api('POST', '/api/quests/timer/stop', {});
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('[data-quest-card][data-running]').waitFor({ state: 'detached', timeout: 6000 });
+      const ok = ring.cls && ring.others === 1;
+      ringResult = `${ok ? 'ok' : 'PROBLEM'} — ring ${ring.cls}, running cards ${ring.others}, gone after stop`;
     } catch (e) {
-      const why = String(e.message).split('\n').filter((l) => /Timeout|intercept|not visible|not stable|outside|waiting for/.test(l)).slice(0, 6).join(' | ');
-      dayTaskResult = `FAILED at ${step}: ${why.slice(0, 300)}`;
-      console.log(`::notice title=plan day task FAILED at ${step} (${dev.id})::${why}`);
-      await page.screenshot({ path: path.join(OUT, `${dev.id}__plan-day-task-failed.png`) }).catch(() => {});
+      ringResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`;
       await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
-      for (const t of await api('GET', '/api/tasks?all=1').catch(() => [])) if (/^Box test/.test(t.title)) await api('DELETE', `/api/tasks/${t.id}`).catch(() => {});
     }
+    console.log(`::notice title=quest card ring (${dev.id})::${ringResult}`);
     // Also in report.json, so it shows in the per-device annotation (one step may only post 10 notices).
-    report.push({ device: dev.id, page: `plan day task → ${dayTaskResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
+    report.push({ device: dev.id, page: `quest card ring → ${ringResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
     await ctx.close();
   }
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));

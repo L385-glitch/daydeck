@@ -338,7 +338,7 @@
 
     {#if loaded && !rows.length}
       <div class="card mt-4">
-        <EmptyState icon="sun" title="Nothing on for today" text="Add quest work above, or plan your week in Plan." secondary={{ label: 'Open Plan', href: '#/quests/plan' }} />
+        <EmptyState icon="sun" title="Nothing on for today" text="Add quest work above, or pick tasks from your quests." secondary={{ label: 'Open Direction', href: '#/quests/direction' }} />
       </div>
     {/if}
   </div>

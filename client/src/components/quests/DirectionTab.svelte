@@ -346,7 +346,8 @@
   {@const open = openTasksOf(q.id)}
   {@const target = q.weekly_hours ? q.weekly_hours * 3600 : 0}
   {@const week = q.range_seconds || 0}
-  <article class="overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-zinc-800" style="box-shadow: inset 3px 0 0 {q.color}" aria-label="Quest: {q.title}">
+  {@const questRunning = !!timer.running && timer.running.quest_id === q.id}
+  <article class="overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-zinc-800 {questRunning ? 'dd-running-ring' : ''}" style="box-shadow: inset 3px 0 0 {q.color}; --dd-ring: {q.color}" aria-label="Quest: {q.title}">
     <div class="px-3 pb-2 pl-4 pt-2.5">
       <p class="layer">Quest</p>
       <button type="button" class="tap w-full text-left text-[14px] font-semibold leading-snug text-zinc-100 hover:text-white" onclick={() => openQuest(q)}>{q.icon ? `${q.icon} ` : ''}{q.title}</button>
