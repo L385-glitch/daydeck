@@ -8,6 +8,7 @@
   import { todayIso } from '../lib/util.js';
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
+  import { announceUpdates } from '../lib/updateNotice.js';
   import LogWorkDialog from '../components/quests/LogWorkDialog.svelte';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
@@ -148,6 +149,9 @@
       /* ignore */
     }
   }
+
+  // "Daydeck updated to X ✓", once, after an update (lib/updateNotice.js).
+  announceUpdates();
 
   loadCounts();
   $effect(() => {
