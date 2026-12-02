@@ -222,7 +222,7 @@
               onblur={(e) => saveVision(a, e.currentTarget.value)}
             ></textarea>
             {#if doneGoals.length}
-              <button type="button" class="mt-0.5 text-[11px] text-zinc-500 hover:text-zinc-300" onclick={() => toggleDone(a.id)}>{showDone.has(a.id) ? 'Hide' : 'Show'} {doneGoals.length} achieved / dropped goal{doneGoals.length === 1 ? '' : 's'}</button>
+              <button type="button" class="tap mt-0.5 text-[11px] text-zinc-500 hover:text-zinc-300" onclick={() => toggleDone(a.id)}>{showDone.has(a.id) ? 'Hide' : 'Show'} {doneGoals.length} achieved / dropped goal{doneGoals.length === 1 ? '' : 's'}</button>
               {#if showDone.has(a.id)}{@render doneList(doneGoals)}{/if}
             {/if}
           </div>
@@ -274,7 +274,7 @@
                 <button type="button" class="add-col" onclick={() => ((addingGoal = a.id), (newGoalTitle = ''))}><Icon name="plus" cls="w-4 h-4" /> Goal</button>
               {/if}
               {#if breaking !== `a${a.id}`}
-                <button type="button" class="px-2 text-left text-[11.5px] text-zinc-500 hover:text-zinc-300" onclick={() => openBreak(`a${a.id}`)}>+ Quest without a goal</button>
+                <button type="button" class="tap px-2 py-1 text-left text-[11.5px] text-zinc-500 hover:text-zinc-300" onclick={() => openBreak(`a${a.id}`)}>+ Quest without a goal</button>
               {/if}
             </div>
           </div>
@@ -323,7 +323,7 @@
         <button type="button" class="btn btn-ghost !p-1 disabled:!opacity-20" aria-label="Move goal left" disabled={gi === 0} onclick={() => moveGoal(g, -1)}><Icon name="chevronLeft" cls="w-3 h-3" /></button>
         <button type="button" class="btn btn-ghost !p-1 disabled:!opacity-20" aria-label="Move goal right" disabled={gi === count - 1} onclick={() => moveGoal(g, 1)}><Icon name="chevronRight" cls="w-3 h-3" /></button>
       </div>
-      <button type="button" class="flex w-full items-start gap-1.5 text-left" onclick={() => openGoal(g)}>
+      <button type="button" class="tap flex w-full items-start gap-1.5 text-left" onclick={() => openGoal(g)}>
         <Icon name="target" cls="mt-0.5 w-3.5 h-3.5 shrink-0 text-zinc-500" />
         <span class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-zinc-100 hover:text-white">{g.title}</span>
       </button>
@@ -335,7 +335,7 @@
     {#if breaking === g.id}
       {@render newQuestForm({ goal: g, area })}
     {:else}
-      <button type="button" class="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] {qs.length ? 'text-zinc-500' : 'text-indigo-300'} hover:bg-zinc-900 hover:text-indigo-200" onclick={() => openBreak(g.id)}>
+      <button type="button" class="tap flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] {qs.length ? 'text-zinc-500' : 'text-indigo-300'} hover:bg-zinc-900 hover:text-indigo-200" onclick={() => openBreak(g.id)}>
         <Icon name="plus" cls="w-3.5 h-3.5" /> {qs.length ? 'Quest' : 'Break it down into a quest'}
       </button>
     {/if}
@@ -349,7 +349,7 @@
   <article class="overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-zinc-800" style="box-shadow: inset 3px 0 0 {q.color}" aria-label="Quest: {q.title}">
     <div class="px-3 pb-2 pl-4 pt-2.5">
       <p class="layer">Quest</p>
-      <button type="button" class="w-full text-left text-[14px] font-semibold leading-snug text-zinc-100 hover:text-white" onclick={() => openQuest(q)}>{q.icon ? `${q.icon} ` : ''}{q.title}</button>
+      <button type="button" class="tap w-full text-left text-[14px] font-semibold leading-snug text-zinc-100 hover:text-white" onclick={() => openQuest(q)}>{q.icon ? `${q.icon} ` : ''}{q.title}</button>
       <p class="mt-0.5 flex flex-wrap gap-x-2 text-[11px] tabular-nums text-zinc-500">
         <span title="This week">{fmtHours(week)}{target ? ` / ${fmtHours(target)}` : ''} this week</span>
         {#if q.ends_on}<span title={q.ends_on}>· ends {relDay(q.ends_on)}</span>{/if}
@@ -364,7 +364,7 @@
         {@const running = timer.running?.task_id === t.id}
         {@const overdue = t.due && t.due.slice(0, 10) < today}
         <li class="group flex items-center gap-2 rounded-lg bg-zinc-800/50 px-2 py-1.5 ring-1 ring-zinc-800 {running ? 'dd-running-ring' : ''}" style="--dd-ring: {q.color}">
-          <button type="button" class="grid h-4 w-4 shrink-0 place-items-center rounded ring-1 ring-zinc-600 hover:ring-zinc-400" aria-label="Mark “{taskTitle(t)}” done" onclick={() => toggleTask(t)}></button>
+          <button type="button" class="tap grid h-4 w-4 shrink-0 place-items-center rounded ring-1 ring-zinc-600 hover:ring-zinc-400" aria-label="Mark “{taskTitle(t)}” done" onclick={() => toggleTask(t)}></button>
           <span class="min-w-0 flex-1 truncate text-[12.5px] text-zinc-200" title={taskTitle(t)}>{taskTitle(t)}</span>
           {#if t.due}<span class="shrink-0 text-[10.5px] {overdue ? 'text-rose-300' : 'text-zinc-500'}">{relDay(t.due.slice(0, 10))}</span>{/if}
           <button
@@ -386,7 +386,7 @@
         </li>
       {:else}
         <li>
-          <button type="button" class="flex w-full items-center gap-1 rounded-lg px-2 py-1 text-[12px] {open.length ? 'text-zinc-500' : 'text-indigo-300'} hover:bg-zinc-800/50 hover:text-zinc-200" onclick={() => openAddTask(q)}>
+          <button type="button" class="tap flex w-full items-center gap-1 rounded-lg px-2 py-1 text-[12px] {open.length ? 'text-zinc-500' : 'text-indigo-300'} hover:bg-zinc-800/50 hover:text-zinc-200" onclick={() => openAddTask(q)}>
             <Icon name="plus" cls="w-3 h-3" /> {open.length ? 'Task' : 'Add the first task'}
           </button>
         </li>
@@ -435,7 +435,7 @@
 {#snippet doneList(list)}
   <div class="mt-1 flex flex-col">
     {#each list as g (g.id)}
-      <button type="button" class="flex items-center gap-2 rounded-md px-1 py-0.5 text-left text-[12.5px] text-zinc-500 hover:bg-zinc-800/40" onclick={() => openGoal(g)}>
+      <button type="button" class="tap flex items-center gap-2 rounded-md px-1 py-0.5 text-left text-[12.5px] text-zinc-500 hover:bg-zinc-800/40" onclick={() => openGoal(g)}>
         <Icon name={g.status === 'achieved' ? 'check' : 'x'} cls="w-3.5 h-3.5 {g.status === 'achieved' ? 'text-emerald-400' : ''}" />
         <span class="truncate {g.status === 'dropped' ? 'line-through' : ''}">{g.title}</span>
       </button>
