@@ -361,6 +361,18 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       active exam quests: once (`quests_exam_goal_backfill`), the exam leaves the task list, unplaced ones join the goal,
       empty ones get the learn task.
 - [x] While a task is timed, its quest's card (Quests tab, Direction) gets the running light.
+- [x] Today widgets, less distracting:
+  - ▶ in the Tasks, Quests and Next up widgets starts the timer right there (no jump to Focus); the running task
+    (and in the Quests widget its quest) gets the running light.
+  - A task shows in one widget only: the first of Tasks / Quests / Next up in the Today layout keeps it
+    (`lib/todayClaims.svelte.js`); Next up fills up with the next ones, the Quests widget shows a quest's next task
+    that isn't shown yet ("next one is in Tasks" otherwise).
+  - While a task is timed, a "Now" card tops Today (task, quest › goal › area, clock, Stop, Focus) and the other
+    widgets fade until pointed at ("Show everything" / "Dim the rest", remembered per device); it replaces the timer
+    pill on Today.
+- Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
+  routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
+  days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.
 - [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
       the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both
       tabs, `daydeck.quests.fullDay` in the browser).

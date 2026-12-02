@@ -6,6 +6,10 @@
   import { toast } from '../lib/toast.svelte.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
+  import NowCard from '../components/NowCard.svelte';
+  import { isEnabled } from '../modules/state.svelte.js';
+  import { timer, watchTimer } from '../lib/quests.svelte.js';
+  import { setTodayOrder } from '../lib/todayClaims.svelte.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -76,6 +80,30 @@
   $effect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
   });
+
+  // A task is shown in one widget only: the first in this order keeps it.
+  $effect(() => setTodayOrder(items.map((i) => ({ id: i.id, title: i.title }))));
+
+  // While a task is being timed: the Now card on top, and (unless switched
+  // off) the other widgets fade until you point at one.
+  const questsOn = $derived(isEnabled('quests'));
+  $effect(() => (questsOn ? watchTimer() : undefined));
+  const CALM_KEY = 'daydeck.today.calm';
+  let calm = $state((() => {
+    try {
+      return localStorage.getItem(CALM_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  })());
+  $effect(() => {
+    try {
+      localStorage.setItem(CALM_KEY, calm ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  });
+  const focusing = $derived(questsOn && !!timer.running && !editing);
 
   function reorder(ids) {
     const byId = new Map(layout.map((l) => [l.id, l]));
@@ -285,6 +313,8 @@
       </button>
     </div>
   {:else}
+    {#if focusing}<NowCard bind:calm />{/if}
+    <div class="today-grid" class:calm={focusing && calm}>
     <Dashboard items={items} onReorder={reorder} onResize={resize}>
       {#snippet body(item)}
         {@const M = WIDGETS[item.id].component}
@@ -307,5 +337,28 @@
         {/if}
       {/snippet}
     </Dashboard>
+    </div>
   {/if}
 </div>
+
+<style>
+  /* Calm while focusing: the other widgets fade until pointed at; the one
+     with the running task stays bright. Reduced motion: no fade animation. */
+  .today-grid :global(.dd-item) {
+    transition: opacity 0.35s ease, filter 0.35s ease;
+  }
+  .today-grid.calm :global(.dd-item:not(:has(.dd-running-ring))) {
+    opacity: 0.35;
+    filter: saturate(0.5);
+  }
+  .today-grid.calm :global(.dd-item:hover),
+  .today-grid.calm :global(.dd-item:focus-within) {
+    opacity: 1;
+    filter: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .today-grid :global(.dd-item) {
+      transition: none;
+    }
+  }
+</style>
