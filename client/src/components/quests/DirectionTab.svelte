@@ -4,15 +4,19 @@
   // its vision, its goals (this year / semester) and under each goal the
   // quests that move it forward. "Break it down" adds a quest under a goal;
   // "+ Goal" adds a goal to the area. Quests not linked to anything yet are
-  // listed at the end, with a picker to link them.
+  // listed at the end, with a picker to link them. The Study area also lists
+  // upcoming exams that aren't quests yet, with "Make it a quest".
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import DirectionDialog from './DirectionDialog.svelte';
   import SetupFromTop from './SetupFromTop.svelte';
   import QuestDialog from './QuestDialog.svelte';
+  import ExamQuestDialog from './ExamQuestDialog.svelte';
   import { api } from '../../lib/api.js';
   import { quests, loadQuests, fmtHours, daysUntil } from '../../lib/quests.svelte.js';
   import { direction, loadDirection, areaOfQuest, unlinkedQuests } from '../../lib/direction.svelte.js';
+  import { loadExamSuggestions, visibleExams, dismissExam, studyArea } from '../../lib/examSuggestions.svelte.js';
+  import { relDay, taskTitle } from '../../lib/util.js';
 
   let dialog = $state({ open: false, kind: 'area', item: null });
   let questDialogOpen = $state(false);
@@ -24,10 +28,15 @@
   let showDone = $state(new Set()); // area ids showing their achieved/dropped goals
   let error = $state('');
   let setupOpen = $state(false);
+  let examOpen = $state(false);
+  let examFor = $state(null);
 
   async function load() {
-    await Promise.all([loadDirection(), loadQuests()]);
+    await Promise.all([loadDirection(), loadQuests(), loadExamSuggestions()]);
   }
+  // Exams that could be quests: shown in the (first) Study area only.
+  const examsFor = (area) => (area.id === studyArea()?.id ? visibleExams() : []);
+  const makeQuest = (exam) => ((examFor = exam), (examOpen = true));
   load();
 
   const activeQuests = $derived(quests.list.filter((q) => q.status === 'active'));
@@ -148,6 +157,7 @@
     {@const activeGoals = goals.filter((g) => g.status === 'active')}
     {@const doneGoals = goals.filter((g) => g.status !== 'active')}
     {@const direct = directQuests(a)}
+    {@const exams = examsFor(a)}
     <section class="card relative overflow-hidden">
       <span class="absolute inset-y-0 left-0 w-1" style="background: {a.color}"></span>
       <div class="flex items-start gap-3 p-4 pl-5">
@@ -186,6 +196,23 @@
             <p class="text-[11px] text-zinc-500">Directly in {a.title}</p>
             {@render questList(direct)}
             {#if breaking === `a${a.id}`}{@render newQuestForm({ area: a })}{/if}
+          </div>
+        {/if}
+
+        {#if exams.length}
+          <div class="rounded-lg border border-dashed border-zinc-700/80 px-2 py-1.5">
+            <p class="text-[11px] text-zinc-500">Upcoming exams — not quests yet</p>
+            <ul class="mt-1.5 flex flex-col gap-1 pl-5">
+              {#each exams as e (e.id)}
+                <li class="flex items-center gap-2 text-[13px]">
+                  <span class="shrink-0 leading-none">🎓</span>
+                  <span class="min-w-0 flex-1 truncate text-zinc-300">{taskTitle(e)}</span>
+                  <span class="shrink-0 text-[11px] text-zinc-500">{e.due ? relDay(e.due.slice(0, 10)) : 'no date yet'}</span>
+                  <button type="button" class="btn btn-ghost !px-2 !py-0.5 text-[11px] text-indigo-300" onclick={() => makeQuest(e)}>Make it a quest</button>
+                  <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3 h-3" /></button>
+                </li>
+              {/each}
+            </ul>
           </div>
         {/if}
 
@@ -305,3 +332,4 @@
 <SetupFromTop bind:open={setupOpen} ondone={load} />
 <DirectionDialog bind:open={dialog.open} kind={dialog.kind} item={dialog.item} onsaved={load} />
 <QuestDialog bind:open={questDialogOpen} quest={questDialogQuest} onsaved={load} />
+<ExamQuestDialog bind:open={examOpen} exam={examFor} onsaved={load} />

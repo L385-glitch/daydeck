@@ -2,8 +2,9 @@
   // Quests tab: totals on top (hours all time, in progress, completed), then
   // the quests as big cards — this week's hours, a small trend line of the
   // last 8 weeks and the total; tap the title to edit, "open tasks" to see and
-  // add tasks. Active / Completed switch between the two lists. Suggestions
-  // from exams sit in a small dropdown.
+  // add tasks. Active / Completed switch between the two lists. Exams that
+  // could be quests sit in a small dropdown and, when there's a Study area,
+  // as cards in that area's group.
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import QuestDialog from './QuestDialog.svelte';
@@ -14,6 +15,7 @@
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { quests, loadQuests, fmtHours, daysUntil, weekRange } from '../../lib/quests.svelte.js';
   import { direction, loadDirection, areaOfQuest } from '../../lib/direction.svelte.js';
+  import { examSuggestions, loadExamSuggestions, visibleExams, dismissExam, studyArea } from '../../lib/examSuggestions.svelte.js';
   import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
 
   let tasks = $state([]);
@@ -29,31 +31,21 @@
   let newTask = $state({});
   const today = todayIso();
 
-  // Suggestions: upcoming exams that could be quests, and course tasks that
-  // could join a course's quest (tasks and deadlines are never quests).
-  let suggestions = $state({ exams: [], add_tasks: [] });
-  const DISMISS_KEY = 'daydeck-exam-suggestions-dismissed';
-  let dismissed = $state(new Set((() => {
-    try {
-      return JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]');
-    } catch {
-      return [];
-    }
-  })()));
+  // Suggestions (lib/examSuggestions): upcoming exams that could be quests,
+  // and course tasks that could join a course's quest (tasks and deadlines
+  // are never quests).
   let examOpen = $state(false);
   let examFor = $state(null);
 
   async function load() {
-    await Promise.all([loadQuests(), loadDirection()]);
+    await Promise.all([loadQuests(), loadDirection(), loadExamSuggestions()]);
     try {
       const { from, to } = weekRange();
-      const [t, sug, wk] = await Promise.all([
+      const [t, wk] = await Promise.all([
         api.get('/api/tasks?all=1'),
-        api.get('/api/quests/suggestions'),
         api.get(`/api/quests?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&weeks=${SPARK_WEEKS}`),
       ]);
       tasks = t;
-      suggestions = sug;
       weekly = Object.fromEntries(wk.map((q) => [q.id, q.weekly_seconds || []]));
     } catch {
       /* keep what we have */
@@ -61,17 +53,8 @@
   }
   load();
 
-  const examSuggestions = $derived(suggestions.exams.filter((e) => !dismissed.has(e.id)));
-  const toAdd = (questId) => suggestions.add_tasks.find((x) => x.quest_id === questId)?.tasks || [];
-
-  function dismissExam(id) {
-    dismissed = new Set([...dismissed, id]);
-    try {
-      localStorage.setItem(DISMISS_KEY, JSON.stringify([...dismissed]));
-    } catch {
-      /* ignore */
-    }
-  }
+  const suggestedExams = $derived(visibleExams());
+  const toAdd = (questId) => examSuggestions.add_tasks.find((x) => x.quest_id === questId)?.tasks || [];
   function makeQuest(exam) {
     examFor = exam;
     examOpen = true;
@@ -167,14 +150,21 @@
   const shownQuests = $derived(view === 'active' ? active : ended);
 
   // Grouped by area (Direction), in the areas' order; quests in no area last.
-  // Without any areas it's one group with no heading, as before.
+  // Without any areas it's one group with no heading, as before. Exams that
+  // could be quests show up in the Study area (active view only).
   const groups = $derived.by(() => {
     const list = shownQuests;
+    const study = view === 'active' ? studyArea() : null;
     const out = direction.areas
-      .map((a) => ({ key: `a${a.id}`, area: a, items: list.filter((q) => areaOfQuest(q)?.id === a.id) }))
-      .filter((g) => g.items.length);
+      .map((a) => ({
+        key: `a${a.id}`,
+        area: a,
+        items: list.filter((q) => areaOfQuest(q)?.id === a.id),
+        exams: a.id === study?.id ? suggestedExams : [],
+      }))
+      .filter((g) => g.items.length || g.exams.length);
     const rest = list.filter((q) => !areaOfQuest(q));
-    if (rest.length || !out.length) out.push({ key: 'none', area: null, items: rest });
+    if (rest.length || !out.length) out.push({ key: 'none', area: null, items: rest, exams: [] });
     out[out.length - 1].last = true;
     return out;
   });
@@ -225,18 +215,18 @@
     <button type="button" role="tab" aria-selected={view === 'ended'} class="rounded-md px-3 py-1.5 text-[13px] {view === 'ended' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" onclick={() => (view = 'ended')}>Completed · {ended.length}</button>
   </div>
 
-  {#if examSuggestions.length}
+  {#if suggestedExams.length}
     <div class="relative" data-sug>
       <button type="button" class="btn btn-ghost !px-2.5 !py-1.5 text-xs ring-1 ring-zinc-800" aria-expanded={sugOpen} aria-haspopup="true" onclick={() => (sugOpen = !sugOpen)}>
         <Icon name="sparkles" cls="w-3.5 h-3.5 text-indigo-400" />
-        {examSuggestions.length} from exams
+        {suggestedExams.length} from exams
         <Icon name="chevronDown" cls="w-3.5 h-3.5 transition-transform {sugOpen ? 'rotate-180' : ''}" />
       </button>
       {#if sugOpen}
         <div class="absolute left-0 top-full z-30 mt-1 w-[min(22rem,calc(100vw-2rem))] rounded-xl bg-zinc-900 p-1.5 shadow-2xl ring-1 ring-zinc-700" role="menu">
           <p class="px-2 pb-1 pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Exams that could be quests</p>
           <ul class="flex flex-col">
-            {#each examSuggestions as e (e.id)}
+            {#each suggestedExams as e (e.id)}
               <li class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-800/60">
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-[13px] text-zinc-200">{taskTitle(e)}</span>
@@ -273,13 +263,16 @@
     {#if groups.length > 1 || grp.area}
       <h3 class="mb-2 mt-5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 first:mt-3">
         {#if grp.area}<span class="h-2 w-2 rounded-full" style="background: {grp.area.color}"></span>{grp.area.icon ? `${grp.area.icon} ` : ''}{grp.area.title}{:else}Not in an area{/if}
-        <span class="font-normal normal-case tracking-normal text-zinc-600">· {grp.items.length}</span>
+        <span class="font-normal normal-case tracking-normal text-zinc-600">· {grp.items.length}{#if grp.exams.length} · {grp.exams.length} exam{grp.exams.length === 1 ? '' : 's'} to plan{/if}</span>
         {#if grp.area?.vision}<span class="hidden min-w-0 truncate font-normal normal-case tracking-normal text-zinc-500 md:inline" title={grp.area.vision}>— {grp.area.vision}</span>{/if}
       </h3>
     {/if}
     <div class="{groups.length > 1 || grp.area ? '' : 'mt-3'} grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {#each grp.items as q (q.id)}
         {@render card(q, active.indexOf(q))}
+      {/each}
+      {#each grp.exams as e (e.id)}
+        {@render examCard(e)}
       {/each}
       {#if view === 'active' && grp.last}
         <button type="button" class="flex min-h-48 self-stretch flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800 text-sm text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-300" onclick={openNew}>
@@ -292,6 +285,23 @@
     <p class="py-6 text-sm text-zinc-600">No ended quests yet.</p>
   {/if}
 {/if}
+
+<!-- An exam that isn't a quest yet, in the Study area: a dashed card. -->
+{#snippet examCard(e)}
+  <div class="flex flex-col gap-2 rounded-2xl border border-dashed border-zinc-700 p-4">
+    <div class="flex items-start gap-2">
+      <span class="text-lg leading-none">🎓</span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-[14px] font-medium text-zinc-200">{taskTitle(e)}</p>
+        <p class="mt-0.5 text-[11px] text-zinc-500">
+          Exam · {#if e.due}{relDay(e.due.slice(0, 10))}{:else}no date yet{/if}{#if e.course_tasks.length} · {e.course_tasks.length} course task{e.course_tasks.length === 1 ? '' : 's'}{/if}
+        </p>
+      </div>
+      <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
+    </div>
+    <button type="button" class="btn btn-ghost self-start !px-2.5 !py-1 text-xs text-indigo-300 ring-1 ring-zinc-700" onclick={() => makeQuest(e)}><Icon name="sparkles" cls="w-3.5 h-3.5" /> Make it a quest</button>
+  </div>
+{/snippet}
 
 {#snippet card(q, i)}
     {@const week = q.range_seconds || 0}
