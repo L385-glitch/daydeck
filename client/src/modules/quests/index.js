@@ -6,7 +6,7 @@ import NextUpWidget from '../../components/widgets/NextUpWidget.svelte';
 export default {
   id: 'quests',
   core: false,
-  description: 'Goals that group your tasks, with a timer, a week plan, a time log and a weekly review.',
+  description: 'From your 5-year vision down to today: areas, goals and quests, with a focus timer, planned focus time, a time log and a weekly review.',
   nav: { label: 'Quests', icon: 'quests' },
   page: Quests,
   widgets: {
