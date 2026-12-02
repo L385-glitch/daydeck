@@ -5,6 +5,7 @@
   // the recent weeks as columns with a 3-week average, and below: tasks done,
   // tasks that kept moving, routines. Read-only — the reflection form and
   // the "coming up" list were taken out (saved reviews stay in the database).
+  import { reviewOpened } from '../../lib/reviewNudge.svelte.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { addDays, isoDate, isoWeek, todayIso, WEEKDAYS, taskTitle } from '../../lib/util.js';
@@ -12,6 +13,9 @@
 
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const RECENT_WEEKS = 8;
+  // Opening Review settles this week's Sunday nudge (lib/reviewNudge).
+  reviewOpened();
+
   let monday = $state(startOfWeek(new Date()));
   let data = $state(null);
 
