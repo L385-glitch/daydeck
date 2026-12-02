@@ -163,9 +163,14 @@ await t('start: snapshots the task’s quest and title; one timer at a time', as
   assert.equal(r.body.running.quest_id, qa.id);
   assert.equal(r.body.running.title, 'Timed task');
   assert.equal(r.body.running.quest_title, 'Timer quest');
-  const r2 = await call('POST', '/api/quests/timer/start', { title: 'Emails' });
-  assert.equal(r2.body.running.task_id, null);
-  assert.equal(r2.body.running.quest_id, null);
+  // Only tasks are timed: a title or a quest on its own is refused.
+  assert.equal((await call('POST', '/api/quests/timer/start', { title: 'Emails' })).code, 400);
+  assert.equal((await call('POST', '/api/quests/timer/start', { title: 'Thesis', quest_id: qa.id })).code, 400);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries WHERE ended_at IS NULL AND task_id IS NULL').get().n, 0);
+  const tb = (await call('POST', '/api/tasks', { title: 'Emails' })).body;
+  const r2 = await call('POST', '/api/quests/timer/start', { task_id: tb.id });
+  assert.equal(r2.body.running.task_id, tb.id);
+  assert.equal(r2.body.running.quest_id, null, 'a task without a quest');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries WHERE ended_at IS NULL').get().n, 1);
   assert.ok(db.prepare('SELECT ended_at FROM time_entries WHERE task_id = ? ORDER BY id DESC').get(ta.id).ended_at, 'first one stopped');
   assert.equal((await call('POST', '/api/quests/timer/start', {})).code, 400);

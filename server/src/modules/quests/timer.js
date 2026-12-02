@@ -94,8 +94,11 @@ export default async function (app) {
     now: new Date().toISOString(),
   }));
 
-  // { task_id } or { title, quest_id }; optional source 'focus'.
+  // { task_id }; optional source 'focus'. Only tasks are timed — never a
+  // quest (or a goal/area) on its own. Time without a task can still be
+  // logged by hand (POST /api/quests/entries); old quest-only entries stay.
   app.post('/api/quests/timer/start', (req, reply) => {
+    if (!req.body?.task_id) return reply.code(400).send({ error: 'pick a task to time — only tasks can be timed' });
     const s = subject(req.body);
     if (s.error) return reply.code(400).send({ error: s.error });
     const source = req.body?.source === 'focus' ? 'focus' : 'timer';

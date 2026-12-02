@@ -70,7 +70,8 @@
     onsaved();
   }
   async function timeIt() {
-    await startTimer(plan.task_id ? { task_id: plan.task_id } : { title: plan.title, quest_id: plan.quest_id });
+    if (!plan.task_id) return; // only tasks are timed
+    await startTimer({ task_id: plan.task_id });
     open = false;
   }
 </script>
@@ -121,9 +122,9 @@
     {#if !isNew}
       <div class="mr-auto flex gap-1">
         <button type="button" class="btn btn-ghost text-sm text-zinc-400" onclick={remove}>Remove from plan</button>
-        {#if !plan.done}
+        {#if !plan.done && plan.task_id}
           <button type="button" class="btn btn-ghost !p-2" aria-label="Start timer" title="Start timer" onclick={timeIt}><Icon name="play" cls="w-4 h-4" /></button>
-          {#if plan.task_id}<a class="btn btn-ghost !p-2" href="#/quests/focus?task={plan.task_id}" aria-label="Focus" title="Focus" onclick={() => (open = false)}><Icon name="target" cls="w-4 h-4" /></a>{/if}
+          <a class="btn btn-ghost !p-2" href="#/quests/focus?task={plan.task_id}" aria-label="Focus" title="Focus" onclick={() => (open = false)}><Icon name="target" cls="w-4 h-4" /></a>
         {/if}
       </div>
     {/if}

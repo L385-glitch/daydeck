@@ -346,6 +346,12 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       dashed cards in its group on the Quests tab and as "Upcoming exams" in its card on Direction, each with
       "Make it a quest" / don't suggest (the "N from exams" dropdown stays). An exam quest without a course
       counts as study too (`exam_task_id`, same rule as `course_id`).
+- [x] The four layers made visible: Direction is a board — areas side by side (vertical line in the area's colour,
+      scrolls sideways), goals as columns, quests as cards that grow with their tasks, tasks as small cards with ✓/▶.
+      "How the layers work" (right of the Quests tabs) replays an animated briefing with one example
+      (`components/quests/LayersBriefing.svelte`); it opens by itself once while there are no areas, goals or quests.
+- [x] Only tasks are timed: no "just time the quest" in Focus, no ▶ on old quest-only plans, the tray restarts only
+      an open task; `POST /api/quests/timer/start` needs a `task_id` (time without a task can still be logged by hand).
 - [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
       the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both
       tabs, `daydeck.quests.fullDay` in the browser).
