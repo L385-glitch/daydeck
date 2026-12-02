@@ -76,11 +76,12 @@ async function toggle() {
       const r = await api('POST', '/api/quests/timer/stop', {});
       const e = r?.stopped;
       if (e) opts.notify('Timer stopped', `${e.title || 'Untitled'} · ${clock((Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000)} h`);
-    } else if (state.last) {
-      const l = state.last;
-      const body = l.task_id && l.task_done === false ? { task_id: l.task_id } : { title: l.title, quest_id: l.quest_id };
-      const r = await api('POST', '/api/quests/timer/start', body);
+    } else if (state.last?.task_id && state.last.task_done === false) {
+      // Only tasks are timed: restart the last task while it's still open.
+      const r = await api('POST', '/api/quests/timer/start', { task_id: state.last.task_id });
       if (r?.running) opts.notify('Timer started', r.running.title || 'Untitled');
+    } else if (state.last) {
+      opts.open('#/quests/focus');
     } else {
       opts.open('#/quests/home');
     }
@@ -97,7 +98,7 @@ function menu() {
     items.push({ label: `${r.title || 'Untitled'} — ${clock(elapsed())}`, enabled: false });
     if (r.quest_title) items.push({ label: r.quest_title, enabled: false });
     items.push({ label: 'Stop timer', accelerator: SHORTCUT, click: toggle });
-  } else if (state.last) {
+  } else if (state.last?.task_id && state.last.task_done === false) {
     items.push({ label: 'No timer running', enabled: false });
     items.push({ label: `Start “${state.last.title || 'Untitled'}” again`, accelerator: SHORTCUT, click: toggle });
   } else {

@@ -113,7 +113,7 @@ export function watchTimer() {
   };
 }
 
-/** Start timing a task ({ task_id }) or free time ({ title, quest_id }). Stops the running one. */
+/** Start timing a task ({ task_id }) — only tasks are timed. Stops the running one. */
 export async function startTimer(body) {
   const r = await api.post('/api/quests/timer/start', body);
   if (r?.running) timer.running = r.running;

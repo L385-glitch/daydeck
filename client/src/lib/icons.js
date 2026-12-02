@@ -67,4 +67,5 @@ export const ICONS = {
   toTop: '<path d="M6 4h12M12 20V9M7.5 13.5 12 9l4.5 4.5"/>',
   toBottom: '<path d="M6 20h12M12 4v11M7.5 10.5 12 15l4.5-4.5"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".55"/>',
 };

@@ -253,7 +253,8 @@
   async function play(p) {
     try {
       if (planRunning(p)) await stopTimer();
-      else await startTimer(p.task_id ? { task_id: p.task_id } : { title: p.title, quest_id: p.quest_id });
+      else if (!p.task_id) flash('Only tasks can be timed — this older plan has no task.');
+      else await startTimer({ task_id: p.task_id });
     } catch (e) {
       flash(e.message);
     }

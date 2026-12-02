@@ -1,5 +1,7 @@
 <script>
-  // Focus tab: one task, a big clock. Stopwatch by default; optional Pomodoro
+  // Focus tab: one task, a big clock. Only tasks can be focused on — a quest
+  // (or a goal or area) is never timed directly; starting from a quest means
+  // picking or adding one of its tasks. Stopwatch by default; optional Pomodoro
   // (focus rounds with short breaks). The time itself is the server-side timer,
   // so it survives reloads and shows on other devices; the Pomodoro phase is
   // kept on this device.
@@ -11,7 +13,6 @@
   import { fmtDuration, todayIso, taskTitle } from '../../lib/util.js';
   import {
     loadQuests,
-    quests,
     questById,
     timer,
     watchTimer,
@@ -51,7 +52,8 @@
   let tasks = $state([]);
   let entries = $state([]);
   let selected = $state(null); // task id
-  // Time on a quest without a task ("Just time the quest"): its id.
+  // A quest-only timer from before tasks-only focus, still running: its quest id
+  // (shown so it can be stopped; new ones can't be started).
   let freeQuest = $state(null);
   // #/quests/focus?quest=ID: first offer that quest's open tasks.
   let choosing = $state(null);
@@ -123,11 +125,6 @@
     freeQuest = null;
     choosing = null;
   }
-  function pickQuestOnly(id) {
-    freeQuest = id;
-    selected = null;
-    choosing = null;
-  }
   async function addStep(e) {
     e.preventDefault();
     const title = stepText.trim();
@@ -142,12 +139,9 @@
       busy = false;
     }
   }
-  // The <select>: a task id, or "q:ID" for time on a quest alone.
-  const pickValue = $derived(freeQuest ? `q:${freeQuest}` : selected == null ? '' : String(selected));
-  function onPick(v) {
-    if (v.startsWith('q:')) pickQuestOnly(Number(v.slice(2)));
-    else pickTask(Number(v) || null);
-  }
+  // The <select>: a task id.
+  const pickValue = $derived(selected == null ? '' : String(selected));
+  const onPick = (v) => pickTask(Number(v) || null);
 
   // ---- Pomodoro ----
   const remaining = $derived(pomo ? Math.max(0, Math.round((pomo.endsAt - timer.now) / 1000)) : 0);
@@ -194,12 +188,11 @@
   });
 
   async function start() {
-    if (!task && !freeQuest) return;
+    if (!task) return;
     busy = true;
     notice = '';
     try {
-      const fq = freeQuest ? questById(freeQuest) : null;
-      const r = await startTimer(fq ? { title: fq.title, quest_id: fq.id, source: 'focus' } : { task_id: task.id, source: 'focus' });
+      const r = await startTimer({ task_id: task.id, source: 'focus' });
       if (mode === 'pomodoro') {
         if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
         pomo = { entryId: r.id, phase: 'focus', endsAt: Date.now() + lengths.focus * 60000, focusMin: lengths.focus, breakMin: lengths.break };
@@ -255,7 +248,6 @@
     pomo?.phase === 'break' ? fmtClock(remaining) : mode === 'pomodoro' && pomo ? fmtClock(remaining) : fmtClock(running ? runningSeconds() : 0)
   );
   const quest = $derived(freeQuest ? questById(freeQuest) : task ? questById(task.quest_id) : null);
-  const activeQuestList = $derived(quests.list.filter((q) => q.status === 'active'));
 </script>
 
 <div class="mx-auto flex max-w-xl flex-col items-center py-4 text-center">
@@ -279,7 +271,7 @@
   {/if}
 
   {#if chooseQuest}
-    <!-- Starting on a quest: pick one of its tasks; timing the quest alone is the fallback. -->
+    <!-- Starting on a quest: pick one of its tasks, or add the next one. -->
     <div class="mt-8 w-full rounded-xl bg-zinc-900/60 p-4 text-left ring-1 ring-zinc-800">
       <p class="flex items-center gap-2 text-sm font-medium text-zinc-200">
         <span class="h-2.5 w-2.5 rounded-full" style="background: {chooseQuest.color}"></span>
@@ -300,15 +292,13 @@
         </ul>
         {#if chooseTasks.length > 6}<p class="mt-1 text-[11px] text-zinc-600">+{chooseTasks.length - 6} more in the task list below</p>{/if}
       {:else}
-        <p class="mt-1 text-xs text-zinc-500">No open tasks yet. What's the next step?</p>
+        <p class="mt-1 text-xs text-zinc-500">You focus on a task, not on the whole quest. What's the next step?</p>
+      {/if}
+      {#if chooseTasks.length}<p class="mt-3 text-[11px] text-zinc-500">Or a new task:</p>{/if}
         <form class="mt-3 flex gap-2" onsubmit={addStep}>
           <input class="input min-w-0 flex-1 text-sm" placeholder="e.g. Outline chapter 2" bind:value={stepText} aria-label="Next step" />
           <button class="btn btn-primary shrink-0 text-sm" type="submit" disabled={busy || !stepText.trim()}>Add</button>
         </form>
-      {/if}
-      <button type="button" class="mt-3 text-xs text-zinc-500 underline decoration-zinc-700 underline-offset-2 hover:text-zinc-300" onclick={() => pickQuestOnly(chooseQuest.id)}>
-        Just time the quest — say what you did when you stop
-      </button>
     </div>
   {:else}
   <div class="mt-8 w-full">
@@ -317,16 +307,8 @@
       {#each sorted() as t (t.id)}
         <option value={String(t.id)}>{taskTitle(t)}{t.due && t.due.slice(0, 10) <= today ? ' · today' : ''}</option>
       {/each}
-      {#if activeQuestList.length}
-        <optgroup label="Just time a quest (no task)">
-          {#each activeQuestList as q (q.id)}
-            <option value="q:{q.id}">{q.icon ? `${q.icon} ` : ''}{q.title}</option>
-          {/each}
-        </optgroup>
-      {/if}
     </select>
     {#if quest}<div class="mt-2 flex flex-col items-center gap-1"><QuestChip {quest} /><WhyLine questId={quest.id} /></div>{/if}
-    {#if freeQuest && !running}<p class="mt-2 text-[11px] text-zinc-500">No task — when you stop, you can say what you did.</p>{/if}
   </div>
   {/if}
 
@@ -341,7 +323,7 @@
     {:else if running}
       <button type="button" class="btn bg-rose-500 text-white hover:bg-rose-400 px-6" onclick={stop} disabled={busy}><Icon name="stop" cls="w-4 h-4" /> Stop</button>
     {:else}
-      <button type="button" class="btn btn-primary px-6" onclick={start} disabled={busy || (!task && !freeQuest) || !!chooseQuest}><Icon name="play" cls="w-4 h-4" /> Start</button>
+      <button type="button" class="btn btn-primary px-6" onclick={start} disabled={busy || !task || !!chooseQuest}><Icon name="play" cls="w-4 h-4" /> Start</button>
     {/if}
     {#if task}
       <button type="button" class="btn btn-ghost ring-1 ring-zinc-700" onclick={finishTask} disabled={busy}><Icon name="check" cls="w-4 h-4" /> Task done</button>

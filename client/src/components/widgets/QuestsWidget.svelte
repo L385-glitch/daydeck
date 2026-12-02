@@ -93,7 +93,7 @@
       <li class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="h-2 w-2 shrink-0 rounded-full" style="background: {q.color}"></span>
-          <a href="#/quests/focus?quest={q.id}" class="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 hover:text-white" title="Focus on {q.title}">
+          <a href="#/quests/focus?quest={q.id}" class="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 hover:text-white" title="Pick a task of {q.title} to focus on">
             {q.icon ? `${q.icon} ` : ''}{q.title}
           </a>
           <span class="shrink-0 text-[11px] tabular-nums text-zinc-500" title="This week">

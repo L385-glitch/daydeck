@@ -133,6 +133,16 @@ if (DEVICES_MODE) {
   for (const t of tasks.slice(0, 3)) await api('PATCH', `/api/tasks/${t.id}`, { quest_id: q.id });
   const at = (d, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).toISOString();
   await api('POST', '/api/quests/entries', { title: 'Literature review', quest_id: q.id, started_at: at(monday, 9), ended_at: at(monday, 11) }).catch((e) => console.warn(e.message));
+  // Direction: two areas with goals, quests and tasks, plus a quest linked to nothing.
+  const study = await api('POST', '/api/quests/areas', { title: 'Study', kind: 'study', color: '#22c55e', icon: '🎓', vision: 'In 5 years I do research in machine learning.' });
+  const health = await api('POST', '/api/quests/areas', { title: 'Health', color: '#f97316', icon: '💪', vision: 'Fit enough to run a marathon.' });
+  const gStudy = await api('POST', '/api/quests/goals', { title: 'Finish the bachelor', area_id: study.id, target_date: day(addDays(today, 240)) });
+  await api('POST', '/api/quests/goals', { title: 'Get into the ML lab', area_id: study.id });
+  const gRun = await api('POST', '/api/quests/goals', { title: 'Run a half marathon', area_id: health.id, target_date: day(addDays(today, 300)) });
+  await api('PATCH', `/api/quests/${q.id}`, { goal_id: gStudy.id });
+  const qRun = await api('POST', '/api/quests', { title: 'Base training', goal_id: gRun.id, color: '#f59e0b', weekly_hours: 3 });
+  for (const title of ['Run 5 km', 'Buy running shoes']) await api('POST', '/api/tasks', { title, quest_id: qRun.id });
+  await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444' });
 
   const DEVICES = [
     { id: 'iphone-se', width: 375, height: 667, touch: true },
@@ -143,7 +153,7 @@ if (DEVICES_MODE) {
     { id: 'laptop', width: 1280, height: 800, touch: false },
   ];
   const PAGES = ['today', 'calendar?view=day', 'calendar?view=week', 'calendar?view=month', 'tasks', 'routines', 'study', 'work', 'notes',
-    'quests/home', 'quests/plan', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/review', 'settings'];
+    'quests/home', 'quests/plan', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/direction', 'quests/review', 'settings'];
   const report = [];
   for (const dev of DEVICES) {
     const ctx = await browser.newContext({
@@ -188,6 +198,20 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'quests/direction' && ['iphone-15', 'laptop'].includes(dev.id)) {
+        // "How the layers work": every slide of the briefing.
+        try {
+          await page.getByRole('button', { name: 'How the layers work' }).click();
+          await sleep(600);
+          for (let i = 0; i < 6; i++) {
+            await page.screenshot({ path: path.join(OUT, `${dev.id}__layers-${i}.png`) });
+            await page.getByRole('button', { name: i < 5 ? 'Next' : 'Got it' }).click();
+            await sleep(500);
+          }
+        } catch (e) {
+          console.warn(`layers briefing: ${e.message}`);
+        }
+      }
       if (hash === 'settings' && dev.id !== 'laptop') {
         // Settings → Quick tour must show the tour card on screen.
         await page.getByRole('button', { name: 'Quick tour' }).tap().catch((e) => console.warn(e.message));
