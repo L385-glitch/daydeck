@@ -356,8 +356,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       what you added for today. Onboarding's Plan slide became "Pick a task, then focus".
 - [x] Exam quests join the semester's "Pass all exams this semester" goal (`quest_goals.kind = 'exams'`, additive;
       in the first Study area; a new one once the last one's date has passed; its date follows the latest exam) and get a
-      "Learn the course" task (with the course; "Learn for the exam" without). Existing active exam quests that aren't
-      linked by hand are moved in once (`quests_exam_goal_backfill` setting).
+      "Learn the course" task (with the course; "Learn for the exam" without) — the only task made automatically. The
+      exam itself is no longer one of the quest's tasks (still linked by `exam_task_id`; the quest is the exam). Existing
+      active exam quests: once (`quests_exam_goal_backfill`), the exam leaves the task list, unplaced ones join the goal,
+      empty ones get the learn task.
 - [x] While a task is timed, its quest's card (Quests tab, Direction) gets the running light.
 - [x] Quests Plan + Calendar grids fit their hours to the earliest/latest block (same rule and 8–18 default as
       the Calendar week view, `fitBlocks` in `lib/calLayout.js`) with a "Full day" button (one choice for both

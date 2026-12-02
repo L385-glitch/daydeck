@@ -423,7 +423,8 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   assert.equal(q.color, '#0ea5e9', 'the course colour');
   assert.equal(r.body.added_tasks, 1, 'only tasks of the same course are added');
   const qid = (id) => db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(id).quest_id;
-  assert.equal(qid(exam), q.id, 'the exam joins its quest');
+  assert.equal(qid(exam), null, 'the exam stays a task of its own — the quest is the exam');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND done = 0').get(q.id).n, 2, 'the learn task + the picked lab report');
   assert.equal(qid(lab), q.id);
   assert.equal(qid(other), null);
   assert.equal((await call('POST', `/api/quests/from-exam/${exam}`)).code, 409, 'only once');
@@ -472,13 +473,24 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   const old = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id) VALUES ('Old', ?, ?)").run(later, exam4).lastInsertRowid;
   db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(old, exam4);
   db.prepare("DELETE FROM settings WHERE key = 'quests_exam_goal_backfill'").run();
-  assert.equal(backfillExamQuests(), 1);
+  // ...and one placed by hand: keeps its place, still loses the exam as a task.
+  const exam5 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Placed exam', ?, 'exam')").run(later).lastInsertRowid;
+  const area5 = (await call('POST', '/api/quests/areas', { title: 'Elsewhere' })).body;
+  const placed = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id, area_id) VALUES ('Placed', ?, ?, ?)").run(later, exam5, area5.id).lastInsertRowid;
+  db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(placed, exam5);
+  assert.equal(backfillExamQuests(), 2);
   assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(old).goal_id, q3.goal_id);
+  assert.equal(db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(exam4).quest_id, null, 'exam left the quest');
   assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(old));
+  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(placed).goal_id, null, 'placed by hand: stays');
+  assert.equal(db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(exam5).quest_id, null);
+  db.prepare('DELETE FROM quests WHERE id = ?').run(placed);
+  await call('DELETE', `/api/quests/areas/${area5.id}`);
   assert.equal(backfillExamQuests(), 0, 'only once');
 
   for (const x of [q2, q3]) await call('DELETE', `/api/quests/${x.id}`);
   db.prepare('DELETE FROM quests WHERE id = ?').run(old);
+  for (const id of [exam2, exam3, exam4, exam5]) db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
   db.prepare("DELETE FROM quest_goals WHERE kind = 'exams'").run();
 });
 

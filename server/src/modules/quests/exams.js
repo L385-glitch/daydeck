@@ -1,13 +1,16 @@
 // Quests module: exams become quests (ROADMAP.md, Phase 4).
 //
 // An exam (a task of kind 'exam') can be turned into a quest: the quest is
-// named after the course, ends on the exam's day, keeps the course, and the
-// exam joins it. Other open tasks and deadlines of that course are offered as
-// tasks to add to it — never as quests of their own.
+// named after the course, ends on the exam's day and keeps the course. The
+// exam stays a task of its own (Tasks, Study, calendar), linked through
+// quests.exam_task_id, not one of the quest's tasks: the quest already is the
+// exam. Other open tasks and deadlines of that course are offered as tasks to
+// add to it — never as quests of their own.
 //
 // Every exam quest also joins the semester's "Pass all exams this semester"
-// goal (made on demand, in the Study area if there is one) and gets a default
-// "Learn the course" task, so you can start focusing straight away.
+// goal (made on demand, in the Study area if there is one) and gets one
+// default task, "Learn the course" — the only task made automatically — so
+// you can start focusing straight away.
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
 import { QUEST_COLORS } from './lib.js';
@@ -83,27 +86,31 @@ export function addLearnTask(questId, courseId) {
 }
 
 /**
- * Once per install: exam quests made before this existed join the exams goal
- * (only active ones that aren't linked to a goal or area by hand) and get the
- * "Learn the course" task if they have no open task besides the exam.
+ * Once per install, for active exam quests made before this existed: the
+ * exam leaves the quest's task list (it stays a task, linked by
+ * exam_task_id); quests not linked to a goal or area by hand join the exams
+ * goal; a quest with no other open task gets "Learn the course".
  */
 export function backfillExamQuests() {
   if (setting('quests_exam_goal_backfill') === '1') return 0;
   let n = 0;
   db.transaction(() => {
     const list = db
-      .prepare("SELECT id, course_id, exam_task_id, ends_on FROM quests WHERE status = 'active' AND exam_task_id IS NOT NULL AND goal_id IS NULL AND area_id IS NULL ORDER BY ends_on")
+      .prepare("SELECT id, course_id, exam_task_id, ends_on, goal_id, area_id FROM quests WHERE status = 'active' AND exam_task_id IS NOT NULL ORDER BY ends_on")
       .all();
     for (const q of list) {
       if (q.ends_on && q.ends_on < today()) continue; // that exam is over
-      db.prepare('UPDATE quests SET goal_id = ?, updated_at = ? WHERE id = ?').run(examsGoalFor(q.ends_on), nowIso(), q.id);
-      const open = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND done = 0 AND id IS NOT ?').get(q.id, q.exam_task_id).n;
+      db.prepare('UPDATE tasks SET quest_id = NULL WHERE id = ? AND quest_id = ?').run(q.exam_task_id, q.id);
+      if (q.goal_id == null && q.area_id == null) {
+        db.prepare('UPDATE quests SET goal_id = ?, updated_at = ? WHERE id = ?').run(examsGoalFor(q.ends_on), nowIso(), q.id);
+      }
+      const open = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND done = 0').get(q.id).n;
       if (!open) addLearnTask(q.id, q.course_id);
       n++;
     }
     setSetting('quests_exam_goal_backfill', '1');
   })();
-  if (n) console.log(`[quests] ${n} exam quest(s) joined "${EXAMS_GOAL_TITLE}"`);
+  if (n) console.log(`[quests] ${n} exam quest(s) updated (exam goal, learn task)`);
   return n;
 }
 
@@ -130,8 +137,8 @@ export default async function (app) {
 
   // Make an exam a quest: { title?, icon?, color?, weekly_hours?, task_ids?: [...] }.
   // The quest ends on the exam's day, keeps its course and joins the semester's
-  // exams goal; it gets a "Learn the course" task, and the exam and the picked
-  // tasks (of the same course) join it.
+  // exams goal; it gets a "Learn the course" task, and the picked tasks (of the
+  // same course) join it. The exam itself stays out of the quest's tasks.
   app.post('/api/quests/from-exam/:taskId', (req, reply) => {
     const exam = getTask(Number(req.params.taskId));
     if (!exam) return reply.code(404).send({ error: 'exam not found' });
@@ -161,7 +168,6 @@ export default async function (app) {
       );
       addLearnTask(id, exam.course_id);
       const join = db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?');
-      join.run(id, exam.id);
       for (const t of taskIds) join.run(id, t);
       return db.prepare('SELECT * FROM quests WHERE id = ?').get(id);
     })();
