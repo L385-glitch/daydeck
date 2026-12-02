@@ -662,4 +662,58 @@ await t('next up: deadlines first, then one step per quest in the order of the t
   for (const a of [A, B]) await call('DELETE', `/api/quests/areas/${a.id}`);
 });
 
+
+await t('review nudge: Sunday 16:00, until the Review tab is opened or it is ignored', async () => {
+  on();
+  const { reviewNudge, reviewNudgeNotifications, nudgeSunday } = await imp('modules/quests/review.js');
+  const set = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+  const del = (k) => db.prepare('DELETE FROM settings WHERE key = ?').run(k);
+  set('user_tz', 'Europe/Zurich');
+  set('quests_review_nudge_since', '2026-11-01');
+  del('quests_review_opened');
+  del('quests_review_ignored');
+  const q = (await call('POST', '/api/quests', { title: 'Nudge quest' })).body;
+  const at = (iso) => Date.parse(iso);
+
+  // Sunday 6 Dec, 15:00 in Zurich: not yet — last week's Sunday is the one that counts.
+  assert.equal(nudgeSunday(at('2026-12-06T14:00:00Z')), '2026-11-29');
+  assert.deepEqual(reviewNudgeNotifications({ now: at('2026-12-06T14:00:00Z') }), []);
+  // 16:30: due, once per Sunday (the key), pointing at Review.
+  const sun = at('2026-12-06T15:30:00Z');
+  assert.deepEqual(reviewNudge(sun), { pending: true, sunday: '2026-12-06' });
+  const [n] = reviewNudgeNotifications({ now: sun });
+  assert.equal(n.key, 'quests:review-nudge:2026-12-06');
+  assert.equal(n.href, '#/quests/review');
+  // Reviewed that Sunday: no notification, nothing pending.
+  set('quests_review_opened', '2026-12-06');
+  assert.equal(reviewNudge(sun).pending, false);
+  assert.deepEqual(reviewNudgeNotifications({ now: sun }), []);
+  // Not reviewed: still pending on Wednesday (shown when Daydeck opens), but no new notification.
+  set('quests_review_opened', '2026-12-05');
+  const wed = at('2026-12-09T08:00:00Z');
+  assert.deepEqual(reviewNudge(wed), { pending: true, sunday: '2026-12-06' });
+  assert.deepEqual(reviewNudgeNotifications({ now: wed }), []);
+  // Ignored: gone until the next Sunday.
+  set('quests_review_ignored', '2026-12-06');
+  assert.equal(reviewNudge(wed).pending, false);
+  assert.equal(reviewNudge(at('2026-12-13T15:30:00Z')).pending, true, 'the next Sunday starts over');
+  // Sundays before the feature existed don't count.
+  set('quests_review_nudge_since', '2026-12-10');
+  assert.equal(reviewNudge(wed).pending, false);
+  // Without active quests there's nothing to review.
+  set('quests_review_nudge_since', '2026-11-01');
+  del('quests_review_ignored');
+  await call('DELETE', `/api/quests/${q.id}`);
+  const active = db.prepare("SELECT COUNT(*) AS n FROM quests WHERE status = 'active'").get().n;
+  if (!active) assert.equal(reviewNudge(wed).pending, false);
+
+  // The API: state, "opened" (today, local) and "ignore".
+  const st = (await call('GET', '/api/quests/review/nudge')).body;
+  assert.ok('pending' in st && /^\d{4}-\d{2}-\d{2}$/.test(st.sunday));
+  assert.equal((await call('POST', '/api/quests/review/opened')).body.pending, false);
+  assert.match(db.prepare("SELECT value FROM settings WHERE key = 'quests_review_opened'").get().value, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal((await call('POST', '/api/quests/review/nudge/ignore')).body.pending, false);
+  for (const k of ['user_tz', 'quests_review_opened', 'quests_review_ignored']) del(k);
+});
+
 summary();

@@ -2,7 +2,7 @@
 //
 // The client sends its local week as instants (from = Monday 00:00, to = the
 // next Monday) plus the Monday's date, which keys the saved reflection.
-import { db, setting } from '../../db.js';
+import { db, setting, setSetting } from '../../db.js';
 import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
@@ -257,7 +257,72 @@ export function reviewReminder({ now }) {
   ];
 }
 
+// ---- Sunday review nudge ----
+// Every Sunday at 16:00 (the user's time zone) a notification asks to look
+// back on the week: natively in the desktop app and on the phone (ntfy), via
+// the usual notification hook. Opening the Review tab that Sunday counts as
+// done. If it wasn't opened, the app shows the nudge the next time it opens
+// ("Take me there" / "Ignore"), until the Review tab is opened or it's
+// ignored; the next Sunday starts over.
+export const NUDGE_HOUR = 16;
+const OPENED_KEY = 'quests_review_opened'; // local date the Review tab was last opened
+const IGNORED_KEY = 'quests_review_ignored'; // the Sunday whose nudge was ignored
+const SINCE_KEY = 'quests_review_nudge_since'; // first day the nudge existed: no nudge for Sundays before it
+
+const usesQuests = () => !!db.prepare("SELECT 1 AS x FROM quests WHERE status = 'active' LIMIT 1").get();
+const dayOfWeek = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+
+/** The latest Sunday whose 16:00 has passed (YYYY-MM-DD), in the user's time zone. */
+export function nudgeSunday(now = Date.now()) {
+  const local = localNow(new Date(now));
+  const back = dayOfWeek(local.date);
+  if (back === 0 && local.hour < NUDGE_HOUR) return addDaysIso(local.date, -7);
+  return addDaysIso(local.date, -back);
+}
+
+/** { pending, sunday }: should the app show the review nudge now? */
+export function reviewNudge(now = Date.now()) {
+  const local = localNow(new Date(now));
+  let since = setting(SINCE_KEY);
+  if (!since) {
+    since = local.date;
+    setSetting(SINCE_KEY, since);
+  }
+  const sunday = nudgeSunday(now);
+  const opened = setting(OPENED_KEY) || '';
+  const pending = sunday >= since && opened < sunday && setting(IGNORED_KEY) !== sunday && usesQuests();
+  return { pending, sunday };
+}
+
+/** Notification hook: Sunday from 16:00, once (the key is per Sunday), unless reviewed already. */
+export function reviewNudgeNotifications({ now }) {
+  const local = localNow(new Date(now));
+  if (dayOfWeek(local.date) !== 0 || local.hour < NUDGE_HOUR) return [];
+  const { pending, sunday } = reviewNudge(now);
+  if (!pending) return [];
+  return [
+    {
+      key: `quests:review-nudge:${sunday}`,
+      title: 'How did your week go?',
+      message: 'Take five minutes in Review: look back, then adjust your quests and tasks for the week ahead.',
+      tag: 'spiral_notepad',
+      href: '#/quests/review',
+    },
+  ];
+}
+
 export default async function (app) {
+  // The review nudge: is it due, and the two ways to settle it.
+  app.get('/api/quests/review/nudge', () => reviewNudge());
+  app.post('/api/quests/review/opened', () => {
+    setSetting(OPENED_KEY, localNow().date);
+    return reviewNudge();
+  });
+  app.post('/api/quests/review/nudge/ignore', () => {
+    setSetting(IGNORED_KEY, nudgeSunday());
+    return reviewNudge();
+  });
+
   app.get('/api/quests/review', (req, reply) => {
     const from = instantOrNull(req.query.from);
     const to = instantOrNull(req.query.to);

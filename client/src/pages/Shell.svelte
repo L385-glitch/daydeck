@@ -14,6 +14,7 @@
   import QuickAdd from '../components/QuickAdd.svelte';
   import Tour from '../components/Tour.svelte';
   import TimerPill from '../components/quests/TimerPill.svelte';
+  import ReviewNudge from '../components/quests/ReviewNudge.svelte';
   import { tour, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import { anyModalOpen } from '../lib/dialog.svelte.js';
@@ -507,3 +508,5 @@
 {#if tour.open}<Tour {page} />{/if}
 <!-- A running Quests timer, on every page but Quests (its own bar) and Today (the Now card). -->
 {#if isEnabled('quests') && page !== 'quests' && page !== 'today'}<TimerPill />{/if}
+<!-- Sunday 16:00 "How did your week go?", and the next time Daydeck opens if Review wasn't opened. -->
+{#if isEnabled('quests')}<ReviewNudge />{/if}

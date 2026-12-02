@@ -370,6 +370,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
   - While a task is timed, a "Now" card tops Today (task, quest › goal › area, clock, Stop, Focus) and the other
     widgets fade until pointed at ("Show everything" / "Dim the rest", remembered per device); it replaces the timer
     pill on Today.
+- [x] Sunday review nudge: every Sunday at 16:00 (user's time zone) "How did your week go?" as a native notification
+      (desktop app, phone via ntfy; click → Review). Opening the Review tab that Sunday settles it; otherwise the app asks
+      the next time it opens ("Take me there" / "Ignore") until Review is opened or it's ignored. Settings
+      `quests_review_opened` / `_ignored` / `_nudge_since` (no nudge for Sundays before the update).
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.
