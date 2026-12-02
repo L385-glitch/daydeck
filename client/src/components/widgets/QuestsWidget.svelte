@@ -1,7 +1,7 @@
 <script>
   // Quests on Today: one row per active quest — its hours this week (against
   // its weekly target, if it has one) and the next open task with ▶ to focus
-  // on it. Answers "I have an hour, what do I push forward?". A quest without
+  // on it (only tasks are focused on; the quest's name opens Quests). Answers "I have an hour, what do I push forward?". A quest without
   // open tasks offers "Add the next step" instead of a timer, so quests get
   // split into tasks. Loads its own data (quests + open tasks).
   import Icon from '../Icon.svelte';
@@ -93,7 +93,7 @@
       <li class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="h-2 w-2 shrink-0 rounded-full" style="background: {q.color}"></span>
-          <a href="#/quests/focus?quest={q.id}" class="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 hover:text-white" title="Pick a task of {q.title} to focus on">
+          <a href="#/quests/quests" class="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-200 hover:text-white" title="Open {q.title} in Quests">
             {q.icon ? `${q.icon} ` : ''}{q.title}
           </a>
           <span class="shrink-0 text-[11px] tabular-nums text-zinc-500" title="This week">
