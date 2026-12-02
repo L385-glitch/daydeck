@@ -478,7 +478,9 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   const area5 = (await call('POST', '/api/quests/areas', { title: 'Elsewhere' })).body;
   const placed = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id, area_id) VALUES ('Placed', ?, ?, ?)").run(later, exam5, area5.id).lastInsertRowid;
   db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(placed, exam5);
-  assert.equal(backfillExamQuests(), 2);
+  // Every active exam quest is looked at (the 3 made above, "Old" and "Placed").
+  assert.equal(backfillExamQuests(), 5);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(q.id).n, 1, 'no second learn task');
   assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(old).goal_id, q3.goal_id);
   assert.equal(db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(exam4).quest_id, null, 'exam left the quest');
   assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(old));
