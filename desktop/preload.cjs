@@ -12,4 +12,6 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   useServer: (url) => ipcRenderer.invoke('desktop:use-server', url ? String(url) : null),
   // Opens the "update your server" dialog (Docker command); resolves to the new state.
   serverUpdate: () => ipcRenderer.invoke('desktop:server-update'),
+  // Checks GitHub for a newer app now (dialogs tell the result); resolves to the state.
+  checkForUpdates: () => ipcRenderer.invoke('desktop:check-updates'),
 });

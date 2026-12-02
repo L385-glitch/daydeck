@@ -285,6 +285,8 @@ function registerIpc() {
   });
   handle('desktop:test-server', (url) => probeServer(url));
   handle('desktop:server-update', () => checkServerUpdate({ manual: true }).then(() => desktopState()));
+  // Settings → This computer → "Check for updates" (same as the menu item; it answers with its own dialogs).
+  handle('desktop:check-updates', () => checkForUpdates({ manual: true }).then(() => desktopState()));
   // url → connect to that server; null → use this computer's data. Restarts the app.
   handle('desktop:use-server', async (url) => {
     if (url) {
