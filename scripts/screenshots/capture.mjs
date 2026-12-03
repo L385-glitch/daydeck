@@ -205,7 +205,7 @@ if (DEVICES_MODE) {
           await sleep(600);
           for (let i = 0; i < 5; i++) {
             await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-briefing-${i}.png`) });
-            await page.getByRole('button', { name: i < 4 ? 'Next' : 'Got it' }).click();
+            await page.getByRole('group', { name: 'How to add a calendar' }).getByRole('button', { name: i < 4 ? 'Next' : 'Got it', exact: true }).click();
             await sleep(500);
           }
           console.log(`::notice title=calendar briefing (${dev.id})::ok — 5 slides`);
