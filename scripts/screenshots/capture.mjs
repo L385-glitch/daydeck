@@ -198,6 +198,22 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'calendar?view=week' && ['iphone-15', 'laptop'].includes(dev.id)) {
+        // "How to add a calendar": every slide of the briefing.
+        try {
+          await page.getByRole('button', { name: 'How to add a calendar' }).click();
+          await sleep(600);
+          for (let i = 0; i < 5; i++) {
+            await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-briefing-${i}.png`) });
+            await page.getByRole('button', { name: i < 4 ? 'Next' : 'Got it' }).click();
+            await sleep(500);
+          }
+          console.log(`::notice title=calendar briefing (${dev.id})::ok — 5 slides`);
+        } catch (e) {
+          console.warn(`calendar briefing: ${e.message}`);
+          console.log(`::notice title=calendar briefing (${dev.id})::FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
+        }
+      }
       if (hash === 'quests/direction' && ['iphone-15', 'laptop'].includes(dev.id)) {
         // "How the layers work": every slide of the briefing.
         try {

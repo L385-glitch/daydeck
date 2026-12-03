@@ -110,5 +110,15 @@ await t('a calendar with an unknown time zone still imports', () => {
   assert.equal(occ[0].start, '2026-12-07T09:15:00.000Z', 'read in the user’s time zone (Zurich)');
 });
 
+await t('webcal:// feed links (iCloud, Outlook) are stored as https://', async () => {
+  const { makeApp } = await import(new URL('./harness.mjs', import.meta.url).href);
+  const { app, call } = makeApp();
+  await (await imp('modules/calendar/calendars.js')).default(app);
+  const r = await call('POST', '/api/calendars', { name: 'iCloud', url: 'webcal://127.0.0.1:9/feed.ics' });
+  assert.equal(r.code, 201, JSON.stringify(r.body));
+  assert.equal(db.prepare("SELECT url FROM calendars WHERE name = 'iCloud'").get().url, 'https://127.0.0.1:9/feed.ics');
+  assert.equal((await call('POST', '/api/calendars', { name: 'Bad', url: 'ftp://x/y.ics' })).code, 400);
+});
+
 console.log(`${passed} passed${failed ? `, ${failed} failed` : ''}`);
 if (failed) process.exit(1);
