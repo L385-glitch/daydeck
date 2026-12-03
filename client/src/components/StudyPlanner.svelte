@@ -407,6 +407,7 @@
   </div>
   <p class="mt-2 text-[11px] text-zinc-600">
     Drag a module into a slot (works with touch too) — or tap a module, then tap a slot. Tap a placed module to remove it.
+    Modules you've passed and the courses in My Courses are filled in for their semester, so you only plan the semesters ahead.
   </p>
 </div>
 
