@@ -545,6 +545,7 @@
       ectsRequired={roadmap?.ectsRequired ?? 180}
       {scheme}
       onBack={() => (view = 'overview')}
+      onSemesters={(labels) => (roadmap = { ...roadmap, plannerSemesters: labels })}
     />
   {:else if view === 'grades'}
     <section class="card p-2">
