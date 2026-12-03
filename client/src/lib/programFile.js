@@ -18,10 +18,11 @@ export const EXAMPLE_PROGRAM = {
     { name: 'Programming', required: 30, requirement: 'at least 30 ECTS', color: '#10b981' },
     { name: 'Electives', required: 12, requirement: 'at least 12 ECTS', color: '#f59e0b' },
     { name: 'Seminars', required: 2, unit: 'modules', requirement: 'at least 2 seminars', color: '#ec4899' },
+    { name: 'Assessment', required: 2, unit: 'modules', requirement: 'assessment modules: pass all of them', color: '#b45309' },
   ],
   courses: [
-    { name: 'Analysis I', code: 'MA101', group: 'Mathematics', sem: 1, offer: 'HS', ects: 6 },
-    { name: 'Introduction to Programming', group: 'Programming', sem: 1, offer: 'HS', ects: 6 },
+    { name: 'Analysis I', code: 'MA101', group: 'Mathematics', sem: 1, offer: 'HS', ects: 6, tags: ['Assessment'] },
+    { name: 'Introduction to Programming', group: 'Programming', sem: 1, offer: 'HS', ects: 6, tags: ['Assessment'] },
     { name: 'Linear Algebra', group: 'Mathematics', sem: 2, offer: 'FS', ects: 6 },
     { name: 'Data Science Seminar', group: 'Electives', sem: 4, offer: 'BEIDE', tags: ['Seminars'] },
   ],
@@ -58,6 +59,7 @@ Rules:
 - offer: when the course is offered — "HS" = autumn/winter term, "FS" = spring/summer term, "BEIDE" = both. Leave it out if the plan doesn't say.
 - A group whose requirement counts courses instead of credits ("at least 5 modules"): set "required" to that number and add "unit": "modules".
 - A course that also counts toward a second requirement (minor, language, seminar, certificate): add "tags": ["<name of that other group>"].
+- Assessment courses: look for courses the plan marks as assessment / first-year or orientation exams (e.g. "Assessmentmodule", "Assessmentstufe", "Orientierungsprüfung", "Grundlagenprüfung", "Propädeutikum", often bold or with a legend). If there are any, add a group for them (named as in the plan, e.g. "Assessmentmodule"). Set "required" to what the plan asks for, or if it only lists the courses, to the number of listed courses with "unit": "modules". Tag each of those courses with that group's name. They keep their normal "group". If the plan has no assessment courses, don't add the group.
 - Every group gets a different color; if the plan color-codes the groups, use those colors.
 - Use the exact course names from the plan, include every course (also electives), and leave out "ects" only if the course has the default credits.
 - Don't invent anything: if something is missing in the plan, leave the field out.`;
