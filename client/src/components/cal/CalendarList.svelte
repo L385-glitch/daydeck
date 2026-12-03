@@ -152,7 +152,7 @@
         A read-only ICS link, e.g. Google Calendar → the calendar's settings → Integrate calendar → Secret address in iCal format.
       </p>
       <input class="input w-full !py-1.5 text-[13px]" placeholder="Name" bind:value={feed.name} required />
-      <input class="input w-full !py-1.5 font-mono text-xs" placeholder="https://…/basic.ics" bind:value={feed.url} required />
+      <input class="input w-full !py-1.5 font-mono text-xs" placeholder="https://…/calendar.ics (webcal:// works too)" bind:value={feed.url} required />
       <div class="flex items-center gap-1.5">
         {#each COLORS.slice(0, 8) as c (c)}
           <button type="button" class="h-5 w-5 rounded-full ring-2 {feed.color === c ? 'ring-zinc-300' : 'ring-transparent'}" style="background: {c}" aria-label="Colour {c}" onclick={() => (feed.color = c)}></button>

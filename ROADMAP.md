@@ -378,6 +378,12 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       and prefixed IANA names are translated to IANA (`server/src/tz.js`, CLDR windowsZones); unknown names fall back to
       the user's time zone instead of failing. Before, single events landed an hour off and recurring ones aborted the
       import on Linux/Docker (Windows hosts were fine).
+- [x] "How to add a calendar": an animated briefing (`components/cal/CalendarBriefing.svelte`) on feeds (read-only:
+      Google, Outlook / Microsoft 365, iCloud, timetables — where each link is) vs a CalDAV account (editable:
+      openCloud, Nextcloud, any CalDAV; app token), where each is added (Calendar accounts) and the per-calendar options
+      (colour, hide, 📖 Study import). Opens once by itself on a device's first Calendar visit while no calendar exists
+      (then its last button opens Calendar accounts); always via the button next to "Calendar accounts". Feeds also
+      accept webcal:// links (stored as https://).
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.

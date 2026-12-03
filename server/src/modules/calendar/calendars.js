@@ -5,9 +5,11 @@ import { syncCalendar, syncAll } from '../../ics.js';
 
 export default async function (app) {
   function validateCalendarUrl(url) {
-    if (!/^https?:\/\//.test(url)) return 'URL must start with http:// or https://';
+    if (!/^https?:\/\//.test(url)) return 'URL must start with http:// or https:// (or webcal://)';
     return null;
   }
+  // iCloud and Outlook hand out webcal:// links: the same feed over https.
+  const feedUrl = (raw) => String(raw || '').trim().replace(/^webcals?:\/\//i, 'https://');
 
   app.get('/api/calendars', () => {
     const studyId = studyCalendarId();
@@ -17,7 +19,7 @@ export default async function (app) {
   app.post('/api/calendars', async (req, reply) => {
     const body = req.body || {};
     const name = String(body.name || '').trim();
-    const url = String(body.url || '').trim();
+    const url = feedUrl(body.url);
     const color = String(body.color || '').trim() || nextColor();
     if (!name) return reply.code(400).send({ error: 'Calendar name is required' });
     if (!url) return reply.code(400).send({ error: 'Calendar URL is required' });
@@ -60,7 +62,7 @@ export default async function (app) {
       args.push(body.enabled ? 1 : 0);
     }
     if (body.url !== undefined) {
-      const url = String(body.url).trim();
+      const url = feedUrl(body.url);
       const urlErr = validateCalendarUrl(url);
       if (urlErr) return reply.code(400).send({ error: urlErr });
       const dup = db.prepare('SELECT id FROM calendars WHERE url = ? AND id != ?').get(url, cal.id);
