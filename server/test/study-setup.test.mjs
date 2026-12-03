@@ -103,6 +103,33 @@ await t('importing a classmate file adds its courses and groups', async () => {
   assert.equal(a.semester, 'Fall 25');
   assert.equal(db.prepare("SELECT ects FROM courses WHERE source = 'roadmap' AND name = 'Intro B'").get().ects, 8);
 });
+await t('the planner semester count changes with the arrows (labels continue, filled rows stay)', async () => {
+  // Program from the file above: 2 semesters (Fall 25, Spring 26), planner follows them.
+  assert.deepEqual((await call('GET', '/api/study/roadmap')).plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26' });
+  let r = await call('PUT', '/api/study/plan/semesters', { body: { count: 4 } });
+  assert.deepEqual(r.plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26', 3: 'Fall 26', 4: 'Spring 27' });
+  assert.deepEqual((await call('GET', '/api/study/roadmap')).plannerSemesters, r.plannerSemesters);
+  // A module in semester 4: the 4th row can't be removed, the planner accepts it there.
+  const a = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' AND name = 'Intro A'").get().id;
+  assert.equal((await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 4, slot: 1, course_id: a }] } })).count, 1);
+  assert.equal((await call('PUT', '/api/study/plan/semesters', { body: { count: 3 } })).__code, 409);
+  await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 1, slot: 1, course_id: a }] } });
+  r = await call('PUT', '/api/study/plan/semesters', { body: { count: 3 } });
+  assert.deepEqual(r.plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26', 3: 'Fall 26' });
+  assert.equal((await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 4, slot: 1, course_id: a }] } })).count, 0, 'rows past the count are refused');
+  for (const count of [0, 21, 2.5, 'x']) assert.equal((await call('PUT', '/api/study/plan/semesters', { body: { count } })).__code, 400);
+});
+await t('a program without semester labels: new planner rows start at the current term', async () => {
+  const { saveProgram, blankProgram } = await imp('modules/study/program.js');
+  const { currentSemesterLabel } = await imp('modules/study/routes.js');
+  const prev = JSON.parse(setting('study_program'));
+  saveProgram(blankProgram({ program: 'Empty' }));
+  db.prepare('DELETE FROM study_plan_slots').run();
+  const r = await call('PUT', '/api/study/plan/semesters', { body: { count: 7 } });
+  assert.equal(Object.keys(r.plannerSemesters).length, 7);
+  assert.equal(r.plannerSemesters[1], currentSemesterLabel());
+  saveProgram(prev);
+});
 await t('bad files are rejected', async () => {
   for (const file of [null, { format: 'other', program: 'x' }, { courses: [] }]) {
     assert.equal((await call('POST', '/api/study/setup', { body: { level: 'plan', file } })).__code, 400, JSON.stringify(file));

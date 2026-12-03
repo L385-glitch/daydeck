@@ -343,7 +343,7 @@ export default async function (app) {
       program: p.program,
       ectsRequired: p.ectsRequired,
       semesters: p.semesters,
-      plannerSemesters: p.plannerSemesters,
+      plannerSemesters: plannerLabels(), // the planner's rows (falls back to the plan's semesters)
       groups: p.groups,
       scheme: schemeOf(p),
       level: getSetup(), // null = not set up yet (Study shows the setup chooser)
@@ -444,10 +444,50 @@ export default async function (app) {
     return { ok: true, ...applyTemplate(tpl), program: currentProgram() };
   });
 
-  // ---- Study planner: 8 semesters x 10 slots, independent of the schedule ----
-  // Planner rows: the program's planner semesters (at least 8, as before).
-  const planSems = () => Math.max(8, Object.keys(currentProgram().plannerSemesters || {}).length);
+  // ---- Study planner: N semesters x 10 slots, independent of the schedule ----
+  // Planner rows: the program's planner semesters, else its semesters, else 6.
+  // The count is changed with the planner's arrows (PUT /api/study/plan/semesters).
+  const PLAN_MAX_SEMS = 20;
+  const DEFAULT_PLAN_SEMS = 6;
+  const plannerLabels = () => {
+    const p = currentProgram();
+    if (Object.keys(p.plannerSemesters || {}).length) return p.plannerSemesters;
+    return p.semesters || {};
+  };
+  const planSems = () => Object.keys(plannerLabels()).length || DEFAULT_PLAN_SEMS;
   const PLAN_SLOTS = 10;
+
+  // { count } — how many semesters the planner shows (1–20). New rows continue
+  // the term labels (HS 28, FS 29, …); a row can only be removed while it's
+  // empty, so no placement is ever dropped. Returns { plannerSemesters }.
+  app.put('/api/study/plan/semesters', (req, reply) => {
+    const count = Number(req.body?.count);
+    if (!Number.isInteger(count) || count < 1 || count > PLAN_MAX_SEMS) {
+      return reply.code(400).send({ error: `Semesters must be between 1 and ${PLAN_MAX_SEMS}` });
+    }
+    const p = currentProgram();
+    const old = plannerLabels();
+    const filled = db.prepare('SELECT MAX(semester) AS n FROM study_plan_slots').get().n || 0;
+    if (count < filled) {
+      return reply.code(409).send({ error: `Semester ${filled} still has modules. Move them out first.` });
+    }
+    const labels = {};
+    let prevKey = null;
+    for (let n = 1; n <= count; n++) {
+      if (old[n]) {
+        labels[n] = old[n];
+        prevKey = termKey(old[n]);
+        if (prevKey >= 99998) prevKey = null; // own label we can't continue from
+        continue;
+      }
+      // Continue after the previous row; with no label to go on, start at the current term.
+      const key = prevKey != null ? prevKey + 1 : termKey(currentSemesterLabel());
+      labels[n] = prevKey != null || n === 1 ? termLabelForKey(p.terms, key) : '';
+      prevKey = labels[n] ? key : null;
+    }
+    saveProgram({ ...p, plannerSemesters: labels });
+    return { plannerSemesters: labels };
+  });
 
   app.get('/api/study/plan', () => {
     // Auto-place passed modules into the planner semester matching the semester
@@ -456,7 +496,7 @@ export default async function (app) {
     // planner stay in the pool. Idempotent: placements are persisted, so later
     // manual moves survive.
     const labelToSem = Object.fromEntries(
-      Object.entries(currentProgram().plannerSemesters).map(([n, l]) => [l, Number(n)])
+      Object.entries(plannerLabels()).map(([n, l]) => [l, Number(n)])
     );
     const placedIds = new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
     const occupied = new Set(
