@@ -42,8 +42,10 @@ function hasStudyData() {
 
 /** The program part of a template (everything but its course list). */
 function programOf(tpl) {
-  const { courses, id, title, ...meta } = tpl;
-  return { template: id, title, ...meta };
+  const { courses, renames, id, title, ...meta } = tpl;
+  // The planner shows the program's semesters unless the template has its own list.
+  const plannerSemesters = Object.keys(meta.plannerSemesters || {}).length ? meta.plannerSemesters : { ...(meta.semesters || {}) };
+  return { template: id, title, ...meta, plannerSemesters };
 }
 
 // Parsed program, reused while the stored text is unchanged (the routes read
@@ -70,16 +72,25 @@ export function saveProgram(p) {
 }
 
 /**
- * Apply a template: seed its courses that are missing (keyed on name within
- * source='roadmap'), bring existing ones' color/offer/qsq/ects in line with
- * the template, and store its program info. Returns { added, fixed }.
- * (Same steps as the old seed + per-start resync in db.js.)
+ * Apply a template: rename plan courses the template knows under an old name
+ * (`renames`), seed its courses that are missing (keyed on name within
+ * source='roadmap'), bring existing ones' group/color/offer/code/semester/tags/
+ * ects in line with the template, and store its program info. Returns
+ * { added, fixed }. Nothing is deleted; re-applying the program's own template
+ * keeps the planner's semester count.
  */
 export function applyTemplate(tpl) {
   const groupColor = Object.fromEntries(tpl.groups.map((g) => [g.name, g.color]));
   let added = 0;
   let fixed = 0;
   const tx = db.transaction(() => {
+    // Old names -> the template's names, unless the new name is already taken.
+    const rename = db.prepare("UPDATE courses SET name = ? WHERE source = 'roadmap' AND lower(name) = lower(?)");
+    const taken = db.prepare("SELECT 1 AS x FROM courses WHERE source = 'roadmap' AND lower(name) = lower(?)");
+    for (const [from, to] of Object.entries(tpl.renames || {})) {
+      if (taken.get(to)) continue;
+      fixed += rename.run(to, from).changes;
+    }
     const existing = new Set(
       db.prepare("SELECT name FROM courses WHERE source = 'roadmap'").all().map((r) => r.name.toLowerCase())
     );
@@ -95,23 +106,52 @@ export function applyTemplate(tpl) {
     }
 
     const metaByName = Object.fromEntries(
-      tpl.courses.map((c) => [c.name.toLowerCase(), { offer: c.offer || '', ...tagColumns(courseTags(c)), ects: c.ects ?? tpl.defaultCredits ?? 3 }])
+      tpl.courses.map((c) => [
+        c.name.toLowerCase(),
+        {
+          offer: c.offer || '',
+          ...tagColumns(courseTags(c)),
+          ects: c.ects ?? tpl.defaultCredits ?? 3,
+          group: c.group || '',
+          code: c.code || '',
+          sem: c.sem ?? null,
+        },
+      ])
     );
-    const upd = db.prepare('UPDATE courses SET color = ?, offer = ?, qsq = ?, ects = ?, tags = ? WHERE id = ?');
-    for (const r of db.prepare("SELECT id, name, module_group, color, offer, qsq, ects, tags FROM courses WHERE source = 'roadmap'").all()) {
-      const wantColor = groupColor[r.module_group];
+    const upd = db.prepare(
+      'UPDATE courses SET module_group = ?, color = ?, offer = ?, qsq = ?, ects = ?, tags = ?, code = ?, roadmap_sem = ? WHERE id = ?'
+    );
+    for (const r of db
+      .prepare("SELECT id, name, module_group, color, offer, qsq, ects, tags, code, roadmap_sem FROM courses WHERE source = 'roadmap'")
+      .all()) {
       const meta = metaByName[r.name.toLowerCase()];
+      // Plan courses the template knows follow its group (and so its color);
+      // courses it doesn't know (older plan versions, own plan courses) keep theirs.
+      const newGroup = meta && meta.group && groupColor[meta.group] ? meta.group : r.module_group;
+      const wantColor = groupColor[newGroup];
       const newColor = wantColor && r.color !== wantColor ? wantColor : r.color;
       const newOffer = meta && r.offer !== meta.offer ? meta.offer : r.offer;
       const newQsq = meta ? ((r.qsq ? 1 : 0) !== meta.qsq ? meta.qsq : r.qsq) : r.qsq;
       const newEcts = meta && r.ects !== meta.ects ? meta.ects : r.ects;
       const newTags = meta ? meta.tags : r.tags;
-      if (newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq || newEcts !== r.ects || newTags !== r.tags) {
-        upd.run(newColor, newOffer, newQsq, newEcts, newTags, r.id);
+      const newCode = meta && meta.code ? meta.code : r.code;
+      const newSem = meta ? meta.sem : r.roadmap_sem;
+      if (
+        newGroup !== r.module_group || newColor !== r.color || newOffer !== r.offer || newQsq !== r.qsq ||
+        newEcts !== r.ects || newTags !== r.tags || newCode !== r.code || newSem !== r.roadmap_sem
+      ) {
+        upd.run(newGroup, newColor, newOffer, newQsq, newEcts, newTags, newCode, newSem, r.id);
         fixed++;
       }
     }
-    saveProgram(programOf(tpl));
+    // The planner's semester count is the user's choice: re-applying the same
+    // template keeps it (and its labels).
+    const prev = getProgram();
+    const next = programOf(tpl);
+    if (tpl.id && prev && prev.template === tpl.id && Object.keys(prev.plannerSemesters || {}).length) {
+      next.plannerSemesters = prev.plannerSemesters;
+    }
+    saveProgram(next);
   });
   tx();
   if (added) console.log(`[study] seeded ${added} plan courses (${tpl.program})`);

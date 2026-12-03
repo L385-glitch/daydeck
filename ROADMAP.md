@@ -403,6 +403,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] Plan: an "Add a task" field at the top of every day; tasks without a time are boxes with done,
       quest, ▶ timer and ⋯ → Delete. The task being timed gets a light running around its border
       (`.dd-running-ring`, reusable; still ring with reduced motion).
+- [x] FHNW template rebuilt from the official Studienplan PDF (start HS 2025): plan names + codes, every module
+      incl. electives, the plan's group notes, Pflichtmodule + QSQ as tag groups, Interdisziplinär modules back in
+      their group. Re-applying renames plan courses from the old names (`renames`) instead of duplicating them, syncs
+      group/code/semester too, and keeps the planner's semester count; nothing is deleted.
 
 ### Later
 

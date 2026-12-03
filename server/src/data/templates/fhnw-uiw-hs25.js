@@ -1,5 +1,6 @@
-// Study program template: FHNW BSc Umwelttechnologie, Spezialisierung
-// Umweltingenieurwesen (Musterstudienplan, Studienstart HS 2025).
+// Study program template: FHNW Hochschule für Life Sciences, BSc Umweltwissenschaften
+// und Technologie, Spezialisierung Umweltingenieurswesen (Musterstudienplan, Studienstart
+// HS 2025; "Studienpläne BSLS", erstellt 24.07.2026).
 //
 // A template is applied once (modules/study/program.js): its courses are
 // seeded into the courses table with source='roadmap' (the "All Courses" view,
@@ -8,30 +9,35 @@
 // setting. After that the DB is the source of truth; the template is only
 // re-applied on request (POST /api/study/program/apply-template).
 //
-// Module-group membership and the group colors are taken from the
-// Musterstudienplan legend (each group has a distinct tile color), not from
-// semantic guessing. Verified against the plan's official requirement counts.
-// QSQ Digitalisierung modules carry the tag 'QSQ Digitalisierung': a course
-// counts toward a group whose name matches one of its tags (dual membership).
-// QSQ Digitalisierung has no color in the plan (its modules are listed as
-// plain text under "weitere Module"), so it keeps a distinct color of its own.
+// Rebuilt 2026-12-03 from the official PDF (pages 4-5, start 2025):
+//  - names and codes exactly as in the plan's group tables, every module of
+//    every group (also the electives), module groups with the plan's minimums
+//    and notes, colors = the plan's tile colors;
+//  - `sem` = the row a module sits in (Musterstudienplan or "weitere Module");
+//    Interdisziplinär modules have none (taken in the 3. to 5. Sem by choice);
+//  - `ects` overrides the default 3 CP: Projektarbeit UT 6 and Bachelor-Arbeit 30
+//    (from the plan); Wasserwesen I/II (HABG) 4 + 2 read from the tile widths
+//    in the Musterstudienplan (the plan states no number for them);
+//  - `offer` ('HS' | 'FS' | 'BEIDE'): the plan's own markers where it has one
+//    ("(HS, FS)" -> BEIDE), else the value derived on 2026-10-23 from the
+//    Stundenplan HS 2026 + the plan's semester rows (unknown = left out);
+//  - tags: 'Pflichtmodule UT - Umweltingenieurswesen' (the specialisation's 8
+//    required modules) and 'QSQ Digitalisierung' (the plan's QSQ list). A
+//    course counts toward a group whose name matches one of its tags. The
+//    Pflichtmodule group has no color in the plan (bold border), so it gets a
+//    neutral slate.
+// Not in this version (no longer in the plan): "My Future", "Bioinformatik und
+// biologische Datenbanken" (BZ 004, replaced by BZ 049) and "Praktikum
+// Bioinformatik". Re-applying never deletes them from an install that has them.
 //
-// `ects` overrides the default 3 CP per module (Projektarbeit = 6 CP -> two
-// planner slots; Praxissemester = 30 CP but stays one tile).
-// `offer` is the semester type a module is offered in: 'HS' (winter), 'FS'
-// (summer) or 'BEIDE' (both). Derived 2026-10-23 from two sources:
-//  - Stundenplan HS 2026 (FHNW-HLS): every module that appears there is
-//    offered in a winter semester (HS); the plan's odd semesters are HS.
-//  - the Musterstudienplan's own annotations, e.g. "AT I - Wissenschaftliches
-//    Schreiben (HS, FS)" -> BEIDE, "Einf. Informatik (HS)" -> HS,
-//    "Einf. Programmieren (FS)" -> FS.
-// Modules absent from the HS timetable and placed in an even (FS) semester of
-// the Musterstudienplan are 'FS'.
+// `renames`: the names this template used before 2026-12-03 -> the plan's names.
+// Re-applying the template renames those plan courses instead of adding the new
+// names next to them (grades, links and planner placements stay on the row).
 
 export const TEMPLATE = {
   id: 'fhnw-uiw-hs25',
-  title: 'FHNW · BSc Umwelttechnologie, Umweltingenieurwesen (Start HS 2025)',
-  program: 'Umweltingenieurwesen (HS 2025)',
+  title: 'FHNW HLS · Umweltwissenschaften und Technologie – Umweltingenieurswesen (start HS 2025)',
+  program: 'Umweltwissenschaften und Technologie - Spezialisierung Umweltingenieurswesen',
   // Minimum ECTS required to finish the degree (the ECTS card's target).
   ectsRequired: 180,
   // How it counts (see modules/study/scheme.js).
@@ -40,131 +46,151 @@ export const TEMPLATE = {
   creditUnit: 'ECTS',
   defaultCredits: 3,
   semesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28' },
-  // Luca's part-time plan: 8 semesters (the Musterstudienplan pattern extended).
-  plannerSemesters: { 1: 'HS 25', 2: 'FS 26', 3: 'HS 26', 4: 'FS 27', 5: 'HS 27', 6: 'FS 28', 7: 'HS 28', 8: 'FS 29' },
-  // `required` is the minimum CP (credit points) Luca must collect in the group
-  // to fulfil the study plan (the overview's "passed / required" denominator).
-  // Groups with `unit: 'modules'` are counted in modules instead. The free-text
-  // `requirement` is shown next to the group name in the "All Courses" view.
-  // Colors are the exact vector fill values of the Musterstudienplan PDF
-  // (verified 2026-10-23 by extracting every filled rect + its color behind each
-  // group name in the legend and the group tables; legend == table == tiles).
-  // QSQ Digitalisierung has no color in the plan (plain text), so it keeps a
-  // distinct color of its own.
+  // `required` is the minimum CP per group ("passed / required"); groups with
+  // `unit: 'modules'` count modules. `requirement` is the rule as written in the plan.
   groups: [
-    { name: 'Grundlagen Mathematik', required: 9, requirement: 'mind. 9 CP', color: '#fae898' },
     { name: 'Grundlagen Naturwissenschaft', required: 18, requirement: 'mind. 18 CP', color: '#fad090' },
-    { name: 'Grundlagen Technologie', required: 9, requirement: 'mind. 9 CP', color: '#bcc8e0' },
-    { name: 'Fachgrundlagen', required: 15, requirement: 'mind. 15 CP', color: '#cce4a8' },
-    { name: 'Fachvertiefung', required: 39, requirement: 'mind. 39 CP', color: '#a8cc78' },
-    { name: 'Betriebswirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP', color: '#eeeeee' },
+    { name: 'Grundlagen Mathematik', required: 9, requirement: 'mind. 9 CP', color: '#fae898' },
+    { name: 'Grundlagen Technologie', required: 9, requirement: 'mind. 9 CP. Hinweis: Das Erfüllen der Modulgruppen mit jeweils nur der minimal angegebenen Anzahl der Module ergibt 165 Credits. Die fehlenden 15 Credits müssen aus den Modulgruppen "Grundlagen Technologie" und/oder "Fachgrundlagen" erworben werden.', color: '#bcc8e0' },
+    { name: 'Fachgrundlagen', required: 15, requirement: 'mind. 15 CP. Hinweis: Das Erfüllen der Modulgruppen mit jeweils nur der minimal angegebenen Anzahl der Module ergibt 165 Credits. Die fehlenden 15 Credits müssen aus den Modulgruppen "Grundlagen Technologie" und/oder "Fachgrundlagen" erworben werden.', color: '#cce4a8' },
     { name: 'Praktika', required: 21, requirement: 'mind. 21 CP', color: '#f4b8d4' },
+    { name: 'Fachvertiefung', required: 39, requirement: 'mind. 39 CP', color: '#a8cc78' },
     { name: 'English', required: 6, requirement: 'mind. 6 CP', color: '#ede6fa' },
-    { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP', color: '#c0c0c0' },
-    { name: 'QSQ Digitalisierung', required: 5, unit: 'modules', requirement: 'min. 5 modules + orientation in the PS', color: '#f97316' },
-    { name: 'Praxissemester', required: 1, unit: 'modules', requirement: '30 ECTS', color: '#f8b8a8' },
+    { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.', color: '#c0c0c0' },
+    { name: 'Praxissemester', required: 30, requirement: 'mind. 30 CP', color: '#f8b8a8' },
+    { name: 'Betriebswirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP. Von den Ethik Modulen wird nur EINES (Ethik für Ingenieurwesen ODER Ethik für Naturwissenschaften) angerechnet!', color: '#eeeeee' },
+    { name: 'Pflichtmodule UT - Umweltingenieurswesen', required: 8, unit: 'modules', requirement: 'Pflicht für Spezialisierung (alle 8 Pflichtmodule UT - Umweltingenieurswesen)', color: '#64748b' },
+    { name: 'QSQ Digitalisierung', required: 5, unit: 'modules', requirement: 'Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit', color: '#1f5fa8' },
   ],
   courses: [
     // 1. Sem (HS 25)
-    { name: 'Allgemeine und anorganische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
-    { name: 'Grundlagen Biologie und Genetik', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
-    { name: 'Grundlagen Physik', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
-    { name: 'Statistik und Computeranwendungen', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Einführung Informatik', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS', tags: ['QSQ Digitalisierung'] }, // plan: "Einf. Informatik (HS)"
-    { name: 'Grundlagen Mathematik Analysis I', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Umweltmanagement Industrie', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
-    { name: 'Einführung Umweltwissenschaften', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
-    { name: 'Einführung Laborarbeit Umweltwissenschaften', group: 'Praktika', sem: 1, offer: 'HS' },
-    { name: 'Arbeitstechnik I', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE' }, // plan: "AT I (HS, FS)"
-    { name: 'Analytische Trenntechniken I', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
-    { name: 'Lineare Algebra', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Basic English (falls nötig)', group: 'English', sem: 1, offer: 'HS' },
+    { name: 'Grundlagen Biologie und Genetik', code: 'B-LS-BZ 009', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
+    { name: 'Allgemeine und anorganische Chemie', code: 'B-LS-CH 001', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
+    { name: 'Analytische Trenntechniken I', code: 'B-LS-CH 106', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
+    { name: 'Grundlagen Physik', code: 'B-LS-KT 007', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
+    { name: 'Lineare Algebra', code: 'B-LS-KT 022', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
+    { name: 'Statistik und Computeranwendungen', code: 'B-LS-KT 028', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
+    { name: 'Analysis I - Grundlagen Mathematik', code: 'B-LS-KT 039', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
+    { name: 'Einführung in die Informatik', code: 'B-LS-MI 001', group: 'Grundlagen Mathematik', sem: 1, offer: 'BEIDE', tags: ['QSQ Digitalisierung'] },
+    { name: 'Einführung in die Umweltwissenschaften', code: 'B-LS-UT 027', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
+    { name: 'Einführung in die Laborarbeit in den Umweltwissenschaften', code: 'B-LS-UT 028', group: 'Praktika', sem: 1, offer: 'HS' },
+    { name: 'Basic English', code: 'B-LS-KT 014', group: 'English', sem: 1, offer: 'HS' },
+    { name: 'Written Academic English', code: 'B-LS-KT 036', group: 'English', sem: 1, offer: 'BEIDE' },
+    { name: 'AT I - Wissenschaftliches Schreiben', code: 'B-LS-KT 029', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE' },
     // 2. Sem (FS 26)
-    { name: 'Grundlagen Kompakt Organische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Grundlagen Kompakt Analytische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Mikrobiologie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Erweiterte mathematische Grundlagen', group: 'Grundlagen Mathematik', sem: 2, offer: 'FS' },
-    { name: 'Grundlagen Umwelttechnologie', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
-    { name: 'Einführung Programmieren', group: 'Grundlagen Technologie', sem: 2, offer: 'FS', tags: ['QSQ Digitalisierung'] }, // plan: "Einf. Programmieren (FS)"
-    { name: 'Einführung Ökotoxikologie', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
-    { name: 'Umweltchemie', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
-    { name: 'Praktikum Grundlagen Umwelttechnologie', group: 'Praktika', sem: 2, offer: 'FS' },
-    { name: 'English written', group: 'English', sem: 2, offer: 'BEIDE' }, // plan: "Written Academic English (HS, FS)"
-    { name: 'Humanbiologie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Grundlagen Physikalische Chemie', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Grundlagen Elektrotechnik', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
-    { name: 'Praktikum Mikrobiologie I', group: 'Praktika', sem: 2, offer: 'FS' },
+    { name: 'Humanbiologie', code: 'B-LS-BZ 003', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Organische Chemie (Kompaktmodul)', code: 'B-LS-BZ 022', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Physikalische Chemie', code: 'B-LS-CH 004', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Analytische Chemie (Kompaktmodul)', code: 'B-LS-CH 005', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Mikrobiologie', code: 'B-LS-UT 005', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Erweiterte mathematische Grundlagen', code: 'B-LS-KT 004', group: 'Grundlagen Mathematik', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Elektrotechnik', code: 'B-LS-CB 012', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
+    { name: 'Einführung in das Programmieren', code: 'B-LS-MI 002', group: 'Grundlagen Technologie', sem: 2, offer: 'BEIDE', tags: ['QSQ Digitalisierung'] },
+    { name: 'Grundlagen Umwelttechnologie', code: 'B-LS-UT 024', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
+    { name: 'Einführung in die Ökotoxikologie', code: 'B-LS-UT 008', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
+    { name: 'Umweltchemie', code: 'B-LS-UT 019', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
+    { name: 'Praktikum Mikrobiologie I', code: 'B-LS-BZ 013', group: 'Praktika', sem: 2, offer: 'FS' },
+    { name: 'Praktikum Grundlagen Umwelttechnologie', code: 'B-LS-UT 023', group: 'Praktika', sem: 2, offer: 'FS' },
+    { name: 'Spoken Academic English', code: 'B-LS-KT 016', group: 'English', sem: 2, offer: 'BEIDE' },
     // 3. Sem (HS 26)
-    { name: 'Anlagenplanung und -technik', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
-    { name: 'Partikeltechnik I', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
-    { name: 'Umweltmikrobiologie', group: 'Fachgrundlagen', sem: 3, offer: 'HS' },
-    { name: 'Praktikum Umweltmikrobiologie', group: 'Praktika', sem: 3, offer: 'HS' },
-    { name: 'Umweltverfahrenstechnik I', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Nachhaltige Entwicklung', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Ökobilanzierung', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Wasseringenieurwesen I', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Abfall- und Kreislaufwirtschaft', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'English spoken', group: 'English', sem: 3, offer: 'BEIDE' }, // plan: "Spoken Academic English (FS, HS)"
-    { name: 'Strömungslehre', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
-    { name: 'Materialien und Werkstoffe', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
-    { name: 'Toxikologie', group: 'Fachgrundlagen', sem: 3, offer: 'HS' },
-    { name: 'Praktikum Ökotoxikologie', group: 'Praktika', sem: 3, offer: 'HS' },
-    { name: 'Praktikum Umwelt und Gesundheit', group: 'Praktika', sem: 3, offer: 'HS' },
-    { name: 'Umwelt und Gesundheit', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
-    { name: 'Wissenskommunikation', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 3, offer: 'HS' },
-    { name: 'Arbeitstechnik II', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 3, offer: 'BEIDE' }, // plan: "AT II (HS, FS)"
+    { name: 'Strömungslehre', code: 'B-LS-CB 019', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
+    { name: 'Materialien und Werkstoffe', code: 'B-LS-MT 007', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
+    { name: 'Anlagenplanung und Anlagentechnik', code: 'B-LS-PT 001', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
+    { name: 'Partikeltechnik I', code: 'B-LS-PT 009', group: 'Grundlagen Technologie', sem: 3, offer: 'HS' },
+    { name: 'Toxikologie', code: 'B-LS-BZ 020', group: 'Fachgrundlagen', sem: 3, offer: 'HS' },
+    { name: 'Umweltmanagement in der Industrie', code: 'B-LS-UT 002', group: 'Fachgrundlagen', sem: 3, offer: 'HS' },
+    { name: 'Umweltmikrobiologie', code: 'B-LS-UT 021', group: 'Fachgrundlagen', sem: 3, offer: 'HS' },
+    { name: 'Praktikum Ökotoxikologie', code: 'B-LS-UT 012', group: 'Praktika', sem: 3, offer: 'HS' },
+    { name: 'Praktikum Umwelt und Gesundheit', code: 'B-LS-UT 015', group: 'Praktika', sem: 3, offer: 'HS' },
+    { name: 'Praktikum Umweltmikrobiologie', code: 'B-LS-UT 022', group: 'Praktika', sem: 3, offer: 'HS' },
+    { name: 'Nachhaltige Entwicklung', code: 'B-LS-UT 003', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
+    { name: 'Abfall- und Kreislaufwirtschaft', code: 'B-LS-UT 009', group: 'Fachvertiefung', sem: 3, offer: 'HS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Umwelt und Gesundheit', code: 'B-LS-UT 014', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
+    { name: 'Ökobilanzierung', code: 'B-LS-UT 020', group: 'Fachvertiefung', sem: 3, offer: 'HS' },
+    { name: 'Umweltverfahrenstechnik I', code: 'B-LS-UT 025', group: 'Fachvertiefung', sem: 3, offer: 'HS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Wasserwesen I (HABG)', code: 'B-LS-UT 037', group: 'Fachvertiefung', sem: 3, offer: 'HS', ects: 4 },
+    { name: 'AT II - Projekt- und Selbstmanagement', code: 'B-LS-KT 002', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 3, offer: 'BEIDE' },
     // 4. Sem (FS 27)
-    { name: 'Angewandte Statistik in Life Sciences', group: 'Grundlagen Mathematik', sem: 4, offer: 'FS' },
-    { name: 'Wärme- und Stoffübertragung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
-    { name: 'GIS und Geodaten', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', tags: ['QSQ Digitalisierung'] },
-    { name: 'Water Lab', group: 'Praktika', sem: 4, offer: 'FS' },
-    { name: 'Projektarbeit (6 ECTS)', group: 'Praktika', sem: 4, offer: 'FS', ects: 6 },
-    { name: 'Umwelt und Daten', group: 'Fachvertiefung', sem: 4, offer: 'FS', tags: ['QSQ Digitalisierung'] },
-    { name: 'Wasseringenieurwesen II', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Cleaner Production', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Einführung Unternehmensführung', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
-    { name: 'Datenbanken und Datenmodellierung', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', tags: ['QSQ Digitalisierung'] },
-    { name: 'Umweltrecht', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
-    { name: 'Allgemeine Pflanzenwissenschaft und Physiologie', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
-    { name: 'Praktikum Umweltbiotechnologie', group: 'Praktika', sem: 4, offer: 'FS' },
-    { name: 'Umweltbiotechnologie', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Molekulare Toxikologie', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
-    { name: 'Ethik für Naturwissenschaften', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
+    { name: 'Angewandte Statistik in den Life Sciences', code: 'B-LS-KT 008', group: 'Grundlagen Mathematik', sem: 4, offer: 'FS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Wärme- und Stoffübertragung', code: 'B-LS-CB 024', group: 'Grundlagen Technologie', sem: 4, offer: 'FS' },
+    { name: 'Datenbanken und Datenmodellierung', code: 'B-LS-MI 005', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Geograf. Informationssysteme (GIS) und Geodaten', code: 'B-LS-UT 034', group: 'Grundlagen Technologie', sem: 4, offer: 'FS', tags: ['Pflichtmodule UT - Umweltingenieurswesen', 'QSQ Digitalisierung'] },
+    { name: 'Allgemeine Pflanzenwissenschaften und Physiologie der Pflanze', code: 'B-LS-BZ 019', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
+    { name: 'Umweltrecht', code: 'B-LS-UT 035', group: 'Fachgrundlagen', sem: 4, offer: 'FS' },
+    { name: 'Fortgeschrittene Bioinformatik', code: 'B-LS-BZ 050', group: 'Praktika', sem: 4, offer: 'FS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Praktikum Umweltbiotechnologie', code: 'B-LS-UT 018', group: 'Praktika', sem: 4, offer: 'FS' },
+    { name: 'Projektarbeit UT', code: 'B-LS-UT 029', group: 'Praktika', sem: 4, offer: 'FS', ects: 6 },
+    { name: 'Water Lab', code: 'B-LS-UT 036', group: 'Praktika', sem: 4, offer: 'FS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Cleaner Production', code: 'B-LS-UT 001', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
+    { name: 'Molekulare Toxikologie', code: 'B-LS-UT 004', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
+    { name: 'Umwelt und Daten', code: 'B-LS-UT 013', group: 'Fachvertiefung', sem: 4, offer: 'FS', tags: ['Pflichtmodule UT - Umweltingenieurswesen', 'QSQ Digitalisierung'] },
+    { name: 'Umweltbiotechnologie', code: 'B-LS-UT 017', group: 'Fachvertiefung', sem: 4, offer: 'FS' },
+    { name: 'Wasserwesen II (HABG)', code: 'B-LS-UT 038', group: 'Fachvertiefung', sem: 4, offer: 'FS', ects: 2 },
+    { name: 'Ethik für Naturwissenschaftlerinnen und -wissenschaftler', code: 'B-LS-KT 025', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
+    { name: 'Einführung Unternehmensführung', code: 'B-LS-KT 033', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 4, offer: 'FS' },
     // 5. Sem (HS 27)
-    { name: 'Membranverfahren in der Prozesstechnik', group: 'Praktika', sem: 5, offer: 'HS' },
-    { name: 'Umweltverfahrenstechnik II', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Bio- und Arbeitssicherheit Gefährliche Stoffe', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Entwurf, humane Hilfe & Umwelt', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Nachhaltiges Ressourcenmanagement – Wasser', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'RE & Energie – Industrielle Netzwerke', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Ethik für Ingenieurwissenschaften', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
-    { name: 'Praktikum Bioinformatik', group: 'Praktika', sem: 5, offer: 'HS' },
-    { name: 'Umwelt und Hygiene', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Bioinformatik und biologische Datenbanken', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'Risikomanagement und Qualitätssicherung', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
-    { name: 'IELTS oder TOEFL Preparation', group: 'English', sem: 5, offer: 'HS' },
-    { name: 'My Future + Modul zu 1 Credit', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
-    { name: 'Einführung Betriebswirtschaft', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'Membranverfahren in Prozesstechnik', code: 'B-LS-CB 010', group: 'Praktika', sem: 5, offer: 'HS' },
+    { name: 'Einführung in die Bioinformatik', code: 'B-LS-BZ 049', group: 'Fachvertiefung', sem: 5, offer: 'HS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Risikomanagement und Qualitätssicherung', code: 'B-LS-CB 030', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
+    { name: 'Nachhaltiges Ressourcenmanagement - Wasser', code: 'B-LS-UT 007', group: 'Fachvertiefung', sem: 5, offer: 'HS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Biosicherheit, Arbeitssicherheit und Umgang mit Gefahrenstoffen', code: 'B-LS-UT 011', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
+    { name: 'Umwelt und Hygiene', code: 'B-LS-UT 016', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
+    { name: 'Umweltverfahrenstechnik II', code: 'B-LS-UT 026', group: 'Fachvertiefung', sem: 5, offer: 'HS', tags: ['Pflichtmodule UT - Umweltingenieurswesen'] },
+    { name: 'Entwicklung, humanitäre Hilfe und Umwelt', code: 'B-LS-UT 033', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
+    { name: 'Ressourceneffizienz & nachhaltige Energie in industriellen Netzwerken', code: 'B-LS-UT 106', group: 'Fachvertiefung', sem: 5, offer: 'HS' },
+    { name: 'IELTS or TOEFL Preparation', code: 'B-LS-KT 017', group: 'English', sem: 5, offer: 'HS' },
+    { name: 'Einführung in die Betriebswirtschaft', code: 'B-LS-KT 009', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'Ethik für Ingenieurwissenschaftlerinnen und -wissenschaftler', code: 'B-LS-KT 024', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
+    { name: 'Wissenskommunikation', code: 'B-LS-KT 030', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 5, offer: 'HS' },
     // 6. Sem (FS 28)
-    { name: 'Praxissemester', group: 'Praxissemester', sem: 6, offer: 'FS', ects: 30 },
-    // Additional modules outside the plan (code kept for display; offer from
-    // the code marker, cross-checked against the HS 2026 timetable)
-    { name: 'Bioprozesstechnik I – Upstream Processing', group: 'Interdisziplinär', sem: null, code: 'FS', offer: 'FS' },
-    { name: 'Bioprozesstechnik II – Downstream Processing', group: 'Interdisziplinär', sem: null, code: 'FS', offer: 'FS' },
-    { name: 'Konstruktion und CAD', group: 'Interdisziplinär', sem: null, code: 'FS', offer: 'FS' },
-    { name: 'Molekularbiologie', group: 'Interdisziplinär', sem: null, code: 'FS', offer: 'FS' },
-    { name: 'Technische Mechanik', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' },
-    { name: 'Verfahrensentwicklung', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable (UT 3. Sem)
-    { name: 'Zellbiologie', group: 'Interdisziplinär', sem: null, code: 'HS', offer: 'HS' }, // in HS timetable (UT 1./3. Sem)
-    { name: 'Artificial Intelligence', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS', tags: ['QSQ Digitalisierung'] },
-    { name: 'Netzwerke und Kommunikation', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS', tags: ['QSQ Digitalisierung'] }, // in HS timetable
-    { name: 'Industrielle Automatisierungssysteme', group: 'QSQ Digitalisierung', sem: null, code: 'HS', offer: 'HS', tags: ['QSQ Digitalisierung'] }, // in HS timetable
-    { name: 'Programmieren I', group: 'QSQ Digitalisierung', sem: null, code: 'FS', offer: 'FS', tags: ['QSQ Digitalisierung'] },
-    // QSQ modules that also belong to a regular module group (group tables, p.2
-    // of the Musterstudienplan). Einf. Bioinformatik (BZ 049) replaces
-    // Bioinformatik u. biolog. Datenbanken (BZ 004) in the 5. Sem per the plan's
-    // Anpassungen note; both are kept selectable.
-    { name: 'Einführung Bioinformatik', group: 'Fachvertiefung', sem: null, offer: 'HS', tags: ['QSQ Digitalisierung'] }, // in HS timetable (Einf. Bioinformatik)
-    { name: 'Fortgeschrittene Bioinformatik', group: 'Praktika', sem: null, offer: 'FS', tags: ['QSQ Digitalisierung'] }, // not in HS timetable
+    { name: 'Bachelor-Arbeit UT 30 ECTS', code: 'B-LS-UT 300', group: 'Praxissemester', sem: 6, offer: 'FS', ects: 30 },
+    // Interdisziplinär: no fixed semester (3. to 5. Sem by choice)
+    { name: 'Zellbiologie', code: 'B-LS-BZ 010', group: 'Interdisziplinär', sem: null, offer: 'HS' },
+    { name: 'Molekularbiologie', code: 'B-LS-BZ 014', group: 'Interdisziplinär', sem: null, offer: 'FS' },
+    { name: 'Industrielle Automatisierungssysteme', code: 'B-LS-CB 001', group: 'Interdisziplinär', sem: null, offer: 'HS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Bioprozesstechnik I - Upstream Processing', code: 'B-LS-CB 003', group: 'Interdisziplinär', sem: null, offer: 'FS' },
+    { name: 'Bioprozesstechnik II - Downstream Processing', code: 'B-LS-CB 004', group: 'Interdisziplinär', sem: null, offer: 'FS' },
+    { name: 'Verfahrensentwicklung', code: 'B-LS-CB 027', group: 'Interdisziplinär', sem: null, offer: 'HS' },
+    { name: 'Netzwerke und Kommunikation', code: 'B-LS-MI 004', group: 'Interdisziplinär', sem: null, offer: 'HS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Programmieren I', code: 'B-LS-MI 006', group: 'Interdisziplinär', sem: null, offer: 'FS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Artificial Intelligence', code: 'B-LS-MI 108', group: 'Interdisziplinär', sem: null, offer: 'FS', tags: ['QSQ Digitalisierung'] },
+    { name: 'Konstruktion und CAD', code: 'B-LS-MT 003', group: 'Interdisziplinär', sem: null, offer: 'FS' },
+    { name: 'Technische Mechanik', code: 'B-LS-MT 006', group: 'Interdisziplinär', sem: null, offer: 'HS' },
   ],
+  renames: {
+    'Einführung Informatik': 'Einführung in die Informatik',
+    'Grundlagen Mathematik Analysis I': 'Analysis I - Grundlagen Mathematik',
+    'Umweltmanagement Industrie': 'Umweltmanagement in der Industrie',
+    'Einführung Umweltwissenschaften': 'Einführung in die Umweltwissenschaften',
+    'Einführung Laborarbeit Umweltwissenschaften': 'Einführung in die Laborarbeit in den Umweltwissenschaften',
+    'Arbeitstechnik I': 'AT I - Wissenschaftliches Schreiben',
+    'Basic English (falls nötig)': 'Basic English',
+    'Grundlagen Kompakt Organische Chemie': 'Grundlagen Organische Chemie (Kompaktmodul)',
+    'Grundlagen Kompakt Analytische Chemie': 'Grundlagen Analytische Chemie (Kompaktmodul)',
+    'Einführung Programmieren': 'Einführung in das Programmieren',
+    'Einführung Ökotoxikologie': 'Einführung in die Ökotoxikologie',
+    'English written': 'Written Academic English',
+    'Anlagenplanung und -technik': 'Anlagenplanung und Anlagentechnik',
+    'Wasseringenieurwesen I': 'Wasserwesen I (HABG)',
+    'English spoken': 'Spoken Academic English',
+    'Arbeitstechnik II': 'AT II - Projekt- und Selbstmanagement',
+    'Angewandte Statistik in Life Sciences': 'Angewandte Statistik in den Life Sciences',
+    'GIS und Geodaten': 'Geograf. Informationssysteme (GIS) und Geodaten',
+    'Projektarbeit (6 ECTS)': 'Projektarbeit UT',
+    'Wasseringenieurwesen II': 'Wasserwesen II (HABG)',
+    'Allgemeine Pflanzenwissenschaft und Physiologie': 'Allgemeine Pflanzenwissenschaften und Physiologie der Pflanze',
+    'Ethik für Naturwissenschaften': 'Ethik für Naturwissenschaftlerinnen und -wissenschaftler',
+    'Membranverfahren in der Prozesstechnik': 'Membranverfahren in Prozesstechnik',
+    'Bio- und Arbeitssicherheit Gefährliche Stoffe': 'Biosicherheit, Arbeitssicherheit und Umgang mit Gefahrenstoffen',
+    'Entwurf, humane Hilfe & Umwelt': 'Entwicklung, humanitäre Hilfe und Umwelt',
+    'Nachhaltiges Ressourcenmanagement – Wasser': 'Nachhaltiges Ressourcenmanagement - Wasser',
+    'RE & Energie – Industrielle Netzwerke': 'Ressourceneffizienz & nachhaltige Energie in industriellen Netzwerken',
+    'Ethik für Ingenieurwissenschaften': 'Ethik für Ingenieurwissenschaftlerinnen und -wissenschaftler',
+    'IELTS oder TOEFL Preparation': 'IELTS or TOEFL Preparation',
+    'Einführung Betriebswirtschaft': 'Einführung in die Betriebswirtschaft',
+    'Praxissemester': 'Bachelor-Arbeit UT 30 ECTS',
+    'Bioprozesstechnik I – Upstream Processing': 'Bioprozesstechnik I - Upstream Processing',
+    'Bioprozesstechnik II – Downstream Processing': 'Bioprozesstechnik II - Downstream Processing',
+    'Einführung Bioinformatik': 'Einführung in die Bioinformatik',
+  },
 };

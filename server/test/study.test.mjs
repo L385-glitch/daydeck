@@ -81,7 +81,7 @@ await t('the FHNW template was applied: program stored, plan courses seeded', as
   assert.ok(planCount() >= fhnw.courses.length);
   const r = await call('GET', '/api/study/roadmap');
   assert.equal(r.program, fhnw.program);
-  assert.deepEqual(r.plannerSemesters, fhnw.plannerSemesters);
+  assert.deepEqual(r.plannerSemesters, fhnw.semesters); // the planner follows the plan's semesters
 });
 await t('later starts leave the DB alone (no more per-start resync)', async () => {
   const first = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' ORDER BY id LIMIT 1").get().id;
@@ -109,6 +109,32 @@ await t('apply-template on request re-syncs and re-adds, keeping user data', asy
   assert.ok(db.prepare("SELECT 1 FROM courses WHERE source = 'roadmap' AND name = ?").get(gone.name));
   assert.ok(db.prepare("SELECT 1 FROM courses WHERE name = 'Analysis 2'").get(), 'own courses untouched');
   assert.equal((await call('POST', '/api/study/program/apply-template', { body: { template: 'nope' } })).__code, 400);
+});
+await t('re-applying renames plan courses from older template versions (no duplicates)', async () => {
+  // An install seeded by the template before 2026-12-03: old names, old group.
+  db.prepare("DELETE FROM courses WHERE source = 'roadmap' AND name IN ('Einführung in die Informatik', 'Artificial Intelligence')").run();
+  const oldInf = Number(db.prepare("INSERT INTO courses (name, source, status, module_group, grade) VALUES ('Einführung Informatik', 'roadmap', 'passed', 'Grundlagen Mathematik', 5)").run().lastInsertRowid);
+  const ai = Number(db.prepare("INSERT INTO courses (name, source, status, module_group) VALUES ('Artificial Intelligence', 'roadmap', 'active', 'QSQ Digitalisierung')").run().lastInsertRowid);
+  const legacy = Number(db.prepare("INSERT INTO courses (name, source, status, module_group) VALUES ('My Future + Modul zu 1 Credit', 'roadmap', 'active', 'Betriebswirtschaft, Methodik, Soft Skills')").run().lastInsertRowid);
+  const n = planCount();
+  const r = await call('POST', '/api/study/program/apply-template', { body: { template: FHNW_TEMPLATE_ID } });
+  assert.equal(r.added, 0);
+  assert.equal(planCount(), n, 'renamed, not added next to it');
+  const inf = db.prepare('SELECT name, code, grade, status, offer FROM courses WHERE id = ?').get(oldInf);
+  assert.deepEqual([inf.name, inf.code, inf.grade, inf.status, inf.offer], ['Einführung in die Informatik', 'B-LS-MI 001', 5, 'passed', 'BEIDE']);
+  const a = db.prepare('SELECT module_group, color, tags FROM courses WHERE id = ?').get(ai);
+  assert.equal(a.module_group, 'Interdisziplinär', 'follows the template group');
+  assert.equal(a.color, fhnw.groups.find((g) => g.name === 'Interdisziplinär').color);
+  assert.deepEqual(JSON.parse(a.tags), ['QSQ Digitalisierung']);
+  assert.ok(db.prepare('SELECT 1 FROM courses WHERE id = ?').get(legacy), 'courses the template no longer has are kept');
+  assert.ok(!('renames' in prog.getProgram()), 'renames are not stored in the program');
+});
+await t('re-applying the same template keeps the planner semester count', async () => {
+  const p = prog.getProgram();
+  const eight = { ...fhnw.semesters, 7: 'HS 28', 8: 'FS 29' };
+  prog.saveProgram({ ...p, plannerSemesters: eight });
+  await call('POST', '/api/study/program/apply-template', { body: { template: FHNW_TEMPLATE_ID } });
+  assert.deepEqual(prog.getProgram().plannerSemesters, eight);
 });
 await t('GET /api/study/program lists the templates', async () => {
   const r = await call('GET', '/api/study/program');

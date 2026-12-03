@@ -80,7 +80,7 @@
 
   async function reapply() {
     if (!template) return;
-    if (!(await confirmDialog({ title: 'Re-apply the template?', message: `"${template.title}": missing plan courses are added and plan colors, offers and credits are reset to the template. Your own courses, grades and planner stay.`, confirmLabel: 'Re-apply' }))) return;
+    if (!(await confirmDialog({ title: 'Re-apply the template?', message: `"${template.title}": missing plan courses are added; plan course names, groups, colors, offers and credits are reset to the template. Nothing is deleted: your own courses, grades and planner stay.`, confirmLabel: 'Re-apply' }))) return;
     saving = true;
     msg = null;
     try {
