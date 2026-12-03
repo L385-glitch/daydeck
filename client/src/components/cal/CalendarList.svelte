@@ -2,6 +2,9 @@
   import { confirmDialog, promptDialog } from '../../lib/dialog.svelte.js';
   // All calendars (CalDAV and ICS feeds): colour, show/hide, study flag, sync,
   // remove, and adding a read-only ICS feed (e.g. a Google Calendar link).
+  // The study flag ("Study" with the book) is easy to miss, so: it's labelled,
+  // a hint asks for it while no calendar has it, and a freshly added feed asks
+  // "Is this your university timetable?".
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
 
@@ -16,6 +19,8 @@
   let adding = $state(false);
   let feed = $state({ name: '', url: '', color: COLORS[1] });
   let busy = $state(false);
+  let askStudy = $state(null); // a just-added calendar: "is this your timetable?"
+  const hasStudy = $derived(calendars.some((c) => c.is_study));
 
   async function load() {
     calendars = await api.get('/api/calendars').catch(() => calendars);
@@ -43,10 +48,13 @@
     cal.enabled = cal.enabled ? 0 : 1;
     patch(cal, { enabled: !!cal.enabled }, () => (cal.enabled = cal.enabled ? 0 : 1));
   }
-  function toggleStudy(cal) {
+  async function toggleStudy(cal) {
     const was = !!cal.is_study;
     cal.is_study = !was;
-    patch(cal, { study: !was }, () => (cal.is_study = was));
+    await patch(cal, { study: !was }, () => (cal.is_study = was));
+    askStudy = null;
+    if (!was) say(`Study imports your courses from “${cal.name}” — open Study to see them.`);
+    await load(); // only one calendar can be the study calendar
   }
   async function sync(cal) {
     syncingId = cal.id;
@@ -76,11 +84,12 @@
     e.preventDefault();
     busy = true;
     try {
-      await api.post('/api/calendars', { name: feed.name.trim(), url: feed.url.trim(), color: feed.color });
+      const added = await api.post('/api/calendars', { name: feed.name.trim(), url: feed.url.trim(), color: feed.color });
       feed = { name: '', url: '', color: COLORS[1] };
       adding = false;
       say('Feed added');
       await load();
+      if (!hasStudy && added?.id) askStudy = calendars.find((c) => c.id === added.id) || null;
       await onchange();
     } catch (err) {
       say(err.message, true);
@@ -92,6 +101,19 @@
 
 <div class="space-y-2">
   <h3 class="text-[13px] font-semibold text-zinc-200">Calendars</h3>
+  {#if askStudy}
+    <div class="flex flex-wrap items-center gap-2 rounded-xl bg-indigo-500/10 px-3 py-2.5 ring-1 ring-indigo-500/30" role="status">
+      <Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" />
+      <p class="min-w-0 flex-1 text-[12.5px] text-zinc-200">Is “{askStudy.name}” your university timetable? Study can import your courses from it.</p>
+      <button type="button" class="btn btn-primary !py-1 text-xs" onclick={() => toggleStudy(askStudy)}>Yes, use it for Study</button>
+      <button type="button" class="btn btn-ghost !py-1 text-xs" onclick={() => (askStudy = null)}>No</button>
+    </div>
+  {:else if calendars.length && !hasStudy}
+    <p class="flex items-start gap-2 rounded-xl bg-zinc-800/50 px-3 py-2 text-[12px] leading-snug text-zinc-400 ring-1 ring-zinc-700/60">
+      <Icon name="book" cls="mt-0.5 w-3.5 h-3.5 shrink-0 text-indigo-300" />
+      <span>Studying? Press <span class="font-medium text-zinc-200">Study</span> next to your university timetable — Study then imports your courses from it.</span>
+    </p>
+  {/if}
   <div class="divide-y divide-zinc-800 overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
     {#each calendars as cal (cal.id)}
       <div class={cal.enabled ? '' : 'opacity-50'}>
@@ -114,13 +136,13 @@
             <Icon name={cal.enabled ? 'check' : 'x'} cls="w-3.5 h-3.5" />
           </button>
           <button
-            class="btn btn-ghost !p-1.5 {cal.is_study ? '!text-indigo-300 ring-1 ring-indigo-500/40' : ''}"
-            title="Import courses from this calendar into Study"
-            aria-label="Import courses from {cal.name}"
+            class="btn btn-ghost !px-2 !py-1 text-xs {cal.is_study ? '!text-indigo-200 bg-indigo-500/15 ring-1 ring-indigo-500/40' : 'text-zinc-400'}"
+            title={cal.is_study ? 'Study imports courses from this calendar — click to stop' : 'Use this calendar for Study: import your courses from it'}
+            aria-label={cal.is_study ? `Study imports courses from ${cal.name}` : `Use ${cal.name} for Study`}
             aria-pressed={!!cal.is_study}
             onclick={() => toggleStudy(cal)}
           >
-            <Icon name="book" cls="w-3.5 h-3.5" />
+            <Icon name="book" cls="w-3.5 h-3.5" />Study
           </button>
           <button class="btn btn-ghost !px-2 !py-1 text-xs" disabled={syncingId === cal.id} onclick={() => sync(cal)}>{syncingId === cal.id ? 'Syncing…' : 'Sync'}</button>
           <button class="btn btn-ghost !p-1.5 hover:!text-red-300" title="Remove from Daydeck" aria-label="Remove {cal.name}" onclick={() => remove(cal)}>

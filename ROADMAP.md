@@ -384,6 +384,16 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       (colour, hide, 📖 Study import). Opens once by itself on a device's first Calendar visit while no calendar exists
       (then its last button opens Calendar accounts); always via the button next to "Calendar accounts". Feeds also
       accept webcal:// links (stored as https://).
+- [x] Study, for new users (found in a fresh setup):
+  - The study calendar is easy to miss: the book is now a labelled "Study" button; Calendar accounts hints at it while
+    no calendar has it and asks "Is this your university timetable?" after a feed is added; Study itself shows
+    "Import your courses from your university timetable" with your calendars to pick from (or "I'll add courses by hand").
+  - "How Study works": an animated briefing (`components/StudyBriefing.svelte`) — courses, the timetable import,
+    exams/deadlines/tasks, grades; with Quests on also how an exam becomes a quest. Opens once on a device's first
+    Study visit, then from the ? next to Study's settings.
+  - Exam suggestions were invisible on a fresh setup (no areas: Direction showed only "Start from the top"; no Study
+    area: no column; no quests: only a small dropdown). Now: "Exams to plan" in Direction without areas / without a
+    Study area, and exam cards in the Quests tab's empty state and its "Not in an area" group.
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.

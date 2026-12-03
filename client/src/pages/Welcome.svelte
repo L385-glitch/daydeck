@@ -262,7 +262,7 @@
           </h2>
           <p class="mt-1 text-xs text-zinc-500">
             Subscribe to calendar feeds (e.g. Google, iCloud, your university timetable) or connect a CalDAV account.
-            Mark your university calendar for course import (the book icon) and Study picks up your courses.
+            Press “Study” next to your university timetable in Calendar accounts and Study picks up your courses.
           </p>
         </div>
         <button type="button" class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => finish('#/calendar?accounts=1')} disabled={saving}>

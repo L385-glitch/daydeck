@@ -20,12 +20,25 @@ console.log('fresh install: exams → quest suggestions');
 await t('an exam added in Study is suggested once Quests is on', async () => {
   mods.setEnabledModules([...CORE, 'quests']);
   const course = (await call('POST', '/api/study/courses', { name: 'Linear Algebra' })).body;
-  console.log('    course', JSON.stringify(course).slice(0, 160));
   const exam = (await call('POST', '/api/study/items', { title: 'Exam', kind: 'exam', due: inDays(30), course_id: course.id })).body;
-  console.log('    exam', JSON.stringify(exam).slice(0, 200));
-  console.log('    row', JSON.stringify(db.prepare('SELECT id, title, kind, due, done, quest_id, course_id, source FROM tasks WHERE id = ?').get(exam.id)));
   const sug = (await call('GET', '/api/quests/suggestions')).body;
-  console.log('    suggestions', JSON.stringify(sug).slice(0, 300));
   assert.equal(sug.exams.length, 1);
+  assert.equal(sug.exams[0].id, exam.id);
+});
+
+await t('without any areas yet, "Make it a quest" still makes the goal and the learn task', async () => {
+  const exam = db.prepare("SELECT id FROM tasks WHERE kind = 'exam'").get();
+  const r = await call('POST', `/api/quests/from-exam/${exam.id}`, {});
+  assert.equal(r.code, 200, JSON.stringify(r.body));
+  const goal = db.prepare('SELECT * FROM quest_goals WHERE id = ?').get(r.body.quest.goal_id);
+  assert.equal(goal.title, 'Pass all exams this semester');
+  assert.equal(goal.area_id, null, 'no Study area yet');
+  assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(r.body.quest.id));
+  assert.equal((await call('GET', '/api/quests/suggestions')).body.exams.length, 0, 'no longer suggested');
+  // A Study area made later: the goal moves in with the next exam.
+  const area = (await call('POST', '/api/quests/areas', { title: 'Study', kind: 'study' })).body;
+  const exam2 = (await call('POST', '/api/study/items', { title: 'Exam 2', kind: 'exam', due: inDays(40) })).body;
+  await call('POST', `/api/quests/from-exam/${exam2.id}`, {});
+  assert.equal(db.prepare('SELECT area_id FROM quest_goals WHERE id = ?').get(goal.id).area_id, area.id);
 });
 summary();

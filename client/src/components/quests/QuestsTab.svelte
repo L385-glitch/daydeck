@@ -167,7 +167,9 @@
       }))
       .filter((g) => g.items.length || g.exams.length);
     const rest = list.filter((q) => !areaOfQuest(q));
-    if (rest.length || !out.length) out.push({ key: 'none', area: null, items: rest, exams: [] });
+    // No Study area: exams to plan sit with the quests in no area.
+    const loose = view === 'active' && !study ? suggestedExams : [];
+    if (rest.length || loose.length || !out.length) out.push({ key: 'none', area: null, items: rest, exams: loose });
     out[out.length - 1].last = true;
     return out;
   });
@@ -251,12 +253,22 @@
 </div>
 
 {#if quests.loaded && !quests.list.length}
+  {#if suggestedExams.length}
+    <!-- A fresh setup with exams in Study: start from those. -->
+    <section class="mt-4">
+      <h3 class="text-[13px] font-semibold text-zinc-200">Your exams from Study — start here</h3>
+      <p class="mt-0.5 text-xs text-zinc-500">“Make it a quest”: it ends on the exam day, goes under the goal <span class="text-zinc-300">Pass all exams this semester</span> and starts with a “Learn the course” task you can focus on.</p>
+      <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {#each suggestedExams as e (e.id)}{@render examCard(e)}{/each}
+      </div>
+    </section>
+  {/if}
   <div class="card mt-4">
     <EmptyState
       icon="quests"
-      title="No quests yet"
+      title={suggestedExams.length ? 'Or start your own quest' : 'No quests yet'}
       text="A quest is a goal you work towards over weeks — a thesis, a trip, getting fit. Give tasks a quest and track the time you put in."
-      action={{ label: 'Create your first quest', onclick: openNew }}
+      action={{ label: suggestedExams.length ? 'New quest' : 'Create your first quest', onclick: openNew }}
     />
   </div>
 {:else}

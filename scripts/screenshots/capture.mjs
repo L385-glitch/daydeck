@@ -160,6 +160,10 @@ if (DEVICES_MODE) {
       viewport: { width: dev.width, height: dev.height }, deviceScaleFactor: 1, isMobile: dev.touch, hasTouch: dev.touch,
       colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce',
     });
+    await ctx.addInitScript(() => {
+      // The first-open briefings would cover every screenshot; they're captured on purpose below.
+      for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+    });
     const page = await ctx.newPage();
     for (const hash of PAGES) {
       await page.goto(`${demo}/#/${hash}`, { waitUntil: 'networkidle' });
@@ -198,6 +202,25 @@ if (DEVICES_MODE) {
       });
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
+      if (hash === 'study' && ['iphone-15', 'laptop'].includes(dev.id)) {
+        // "How Study works": every slide (Quests is on here, so 5).
+        try {
+          await page.getByRole('button', { name: 'How Study works' }).click();
+          await sleep(600);
+          const group = page.getByRole('group', { name: 'How Study works' });
+          let i = 0;
+          for (; i < 8; i++) {
+            await page.screenshot({ path: path.join(OUT, `${dev.id}__study-briefing-${i}.png`) });
+            const last = await group.getByRole('button', { name: 'Got it', exact: true }).count();
+            await group.getByRole('button', { name: last ? 'Got it' : 'Next', exact: true }).click();
+            await sleep(500);
+            if (last) break;
+          }
+          console.log(`study briefing (${dev.id}): ok — ${i + 1} slides`);
+        } catch (e) {
+          console.log(`study briefing (${dev.id}): FAILED ${String(e.message).split('\n')[0].slice(0, 200)}`);
+        }
+      }
       if (hash === 'calendar?view=week' && ['iphone-15', 'laptop'].includes(dev.id)) {
         // "How to add a calendar": every slide of the briefing.
         try {
@@ -208,7 +231,7 @@ if (DEVICES_MODE) {
             await page.getByRole('group', { name: 'How to add a calendar' }).getByRole('button', { name: i < 4 ? 'Next' : 'Got it', exact: true }).click();
             await sleep(500);
           }
-          console.log(`::notice title=calendar briefing (${dev.id})::ok — 5 slides`);
+          console.log(`calendar briefing (${dev.id}): ok — 5 slides`);
         } catch (e) {
           console.warn(`calendar briefing: ${e.message}`);
           console.log(`::notice title=calendar briefing (${dev.id})::FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
@@ -360,6 +383,10 @@ if (DEVICES_MODE) {
     for (const motion of ['no-preference', 'reduce', 'frozen']) {
       const { defaultBrowserType, ...iphone } = devices['iPhone 15'];
       const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' });
+      await ctx.addInitScript(() => {
+        // The first-open briefings would cover every screenshot; they're captured on purpose below.
+        for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+      });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -405,6 +432,10 @@ if (DEVICES_MODE) {
 }
 async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => {
+    // The first-open briefings would cover every screenshot; they're captured on purpose below.
+    for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+  });
   const page = await ctx.newPage();
   // Keep the (virtual) cursor away from the hover sidebar, or it opens over the page.
   await page.mouse.move(width - 4, height - 4);
