@@ -136,6 +136,26 @@ await t('re-applying the same template keeps the planner semester count', async 
   await call('POST', '/api/study/program/apply-template', { body: { template: FHNW_TEMPLATE_ID } });
   assert.deepEqual(prog.getProgram().plannerSemesters, eight);
 });
+await t('the planner prefills from My Courses (linked plan module, its semester), once', async () => {
+  db.prepare('DELETE FROM study_plan_slots').run();
+  db.prepare("DELETE FROM settings WHERE key = 'study_plan_autoplaced'").run();
+  const plan = (name) => db.prepare("SELECT id FROM courses WHERE source = 'roadmap' AND name = ?").get(name).id;
+  const recht = plan('Umweltrecht');
+  const cad = plan('Konstruktion und CAD');
+  db.prepare("INSERT INTO courses (name, semester, status, source, roadmap_course_id) VALUES ('Umweltrecht (FS)', 'FS 27', 'active', 'calendar', ?)").run(recht);
+  db.prepare("INSERT INTO courses (name, semester, status, source, roadmap_course_id) VALUES ('CAD', 'HS 26', 'failed', 'calendar', ?)").run(cad);
+  const labels = (await call('GET', '/api/study/roadmap')).plannerSemesters;
+  const rowOf = (label) => Number(Object.keys(labels).find((k) => labels[k] === label));
+  let slots = (await call('GET', '/api/study/plan')).slots;
+  assert.ok(slots.some((x) => x.course_id === recht && x.semester === rowOf('FS 27')), 'active course placed in its semester');
+  assert.ok(!slots.some((x) => x.course_id === cad), 'failed courses are not placed');
+  const unlinked = db.prepare("SELECT id FROM courses WHERE name = 'Analysis 2'").get().id;
+  assert.ok(!slots.some((x) => x.course_id === unlinked), 'with a plan, only plan modules go into the grid');
+  // Taken out by hand: stays out.
+  await call('PUT', '/api/study/plan', { body: { slots: slots.filter((x) => x.course_id !== recht) } });
+  slots = (await call('GET', '/api/study/plan')).slots;
+  assert.ok(!slots.some((x) => x.course_id === recht));
+});
 await t('GET /api/study/program lists the templates', async () => {
   const r = await call('GET', '/api/study/program');
   assert.equal(r.program.template, FHNW_TEMPLATE_ID);

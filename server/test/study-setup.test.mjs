@@ -62,6 +62,16 @@ await t('level "degree": program info, generated semester labels, keeps own cour
   assert.deepEqual(hs.program.plannerSemesters, { 1: 'FS 26', 2: 'HS 26' });
   assert.equal((await call('POST', '/api/study/setup', { body: { level: 'degree', program: '', ectsRequired: 180, semesters: 6, startYear: 2025 } })).__code, 400);
 });
+await t('without a plan the planner prefills with the calendar courses themselves', async () => {
+  // Program "X" from the test above: planner rows FS 26, HS 26.
+  const algo = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Algorithmen', 'HS 26', 'active', 'calendar')").run().lastInsertRowid);
+  const later = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Später', 'FS 30', 'active', 'calendar')").run().lastInsertRowid);
+  const slots = (await call('GET', '/api/study/plan')).slots;
+  assert.ok(slots.some((x) => x.course_id === algo && x.semester === 2));
+  assert.ok(!slots.some((x) => x.course_id === later), 'a semester that is not a planner row stays in the pool');
+  await call('PUT', '/api/study/plan', { body: { slots: [] } });
+  db.prepare("DELETE FROM settings WHERE key = 'study_plan_autoplaced'").run();
+});
 await t('level "plan" from the FHNW template seeds the plan', async () => {
   const r = await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-uiw-hs25' } });
   assert.equal(r.level, 'plan');
