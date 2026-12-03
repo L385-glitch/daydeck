@@ -6,6 +6,7 @@
 // else is written back untouched.
 import crypto from 'node:crypto';
 import { parseDateValue, tzParts, tzOffsetMinutes, tzInstant } from './ics.js';
+import { resolveTz } from './tz.js';
 
 // ---------- tree ------------------------------------------------------------------
 
@@ -142,7 +143,8 @@ function utcStamp(ms) {
 export function styleOf(prop) {
   if (!prop) return { kind: 'utc' };
   if (prop.params.VALUE === 'DATE' || /^\d{8}$/.test(prop.value.trim())) return { kind: 'date' };
-  if (prop.params.TZID && validTz(prop.params.TZID)) return { kind: 'tz', tzid: prop.params.TZID };
+  // Keeps the event's own TZID, Windows names included (computed via tz.js's IANA match).
+  if (prop.params.TZID && validTz(resolveTz(prop.params.TZID))) return { kind: 'tz', tzid: prop.params.TZID };
   return { kind: 'utc' };
 }
 

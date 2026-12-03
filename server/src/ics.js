@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { db, setSetting, delSetting, bumpCalendarVersion } from './db.js';
+import { resolveTz } from './tz.js';
 
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -10,11 +11,14 @@ function fetchIcs(url) {
   });
 }
 
-/** Offset in minutes of an IANA timezone at a given instant. */
+/**
+ * Offset in minutes of a timezone at a given instant. Any calendar TZID works
+ * (Windows names like "W. Europe Standard Time" too, see tz.js).
+ */
 export function tzOffsetMinutes(timeZone, date) {
   try {
     const dtf = new Intl.DateTimeFormat('en-US', {
-      timeZone,
+      timeZone: resolveTz(timeZone),
       hourCycle: 'h23',
       year: 'numeric',
       month: '2-digit',
@@ -83,10 +87,16 @@ function unescapeIcsValue(v) {
 const BYDAY_MAP = { MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6 };
 const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-/** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat */
+/** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat. Never throws. */
 export function tzParts(instantMs, timeZone) {
+  let zone = resolveTz(timeZone);
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+  } catch {
+    zone = 'UTC';
+  }
   const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+    timeZone: zone,
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
@@ -301,7 +311,8 @@ function finalizeEvent(props) {
 
   // Recurrence: the event's timezone (for expanding at the same local time), the
   // RRULE if present, and any EXDATE exclusions.
-  const tz = props.DTSTART.params.TZID || 'UTC';
+  // Stored as an IANA name: Windows names from Outlook are translated (tz.js).
+  const tz = props.DTSTART.params.TZID ? resolveTz(props.DTSTART.params.TZID) : 'UTC';
   const rrule = props.RRULE ? parseRRule(props.RRULE.value) : null;
   const exdates = [];
   for (const ex of props.__exdates || []) {
