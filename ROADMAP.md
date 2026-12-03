@@ -374,6 +374,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       (desktop app, phone via ntfy; click → Review). Opening the Review tab that Sunday settles it; otherwise the app asks
       the next time it opens ("Take me there" / "Ignore") until Review is opened or it's ignored. Settings
       `quests_review_opened` / `_ignored` / `_nudge_since` (no nudge for Sundays before the update).
+- [x] Calendar time zones from Outlook/Exchange on Linux: Windows names ("W. Europe Standard Time"), display names
+      and prefixed IANA names are translated to IANA (`server/src/tz.js`, CLDR windowsZones); unknown names fall back to
+      the user's time zone instead of failing. Before, single events landed an hour off and recurring ones aborted the
+      import on Linux/Docker (Windows hosts were fine).
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.
