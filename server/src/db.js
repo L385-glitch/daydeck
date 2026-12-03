@@ -254,6 +254,10 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   // Set once the user assigns a semester by hand; the semester auto-detection
   // then leaves this course alone instead of overwriting the choice.
   if (!cols.has('semester_manual')) db.exec('ALTER TABLE courses ADD COLUMN semester_manual INTEGER NOT NULL DEFAULT 0');
+  // The calendar a course was imported from (Study → courses follow the study
+  // calendar). NULL = added by hand / from the study plan / unknown: never
+  // removed automatically.
+  if (!cols.has('calendar_id')) db.exec('ALTER TABLE courses ADD COLUMN calendar_id INTEGER');
   // Semester type a roadmap module is offered in: 'HS', 'FS', 'BEIDE' (both) or '' (calendar courses).
   if (!cols.has('offer')) db.exec("ALTER TABLE courses ADD COLUMN offer TEXT NOT NULL DEFAULT ''");
   // 1 = module also counts toward the QSQ Digitalisierung qualification (dual membership).

@@ -157,6 +157,57 @@ function inferSemester(starts) {
 /** Chronological sort key of a term label (see scheme.js termKey). */
 const semesterKey = termKey;
 
+/**
+ * Courses imported before courses.calendar_id existed: find the calendar
+ * they came from — the study calendar if it has events with that title, else
+ * another calendar that does. Ones found nowhere stay NULL (never removed).
+ * Runs once (setting courses_calendar_backfilled).
+ */
+export function backfillCourseCalendars() {
+  if (setting('courses_calendar_backfilled')) return;
+  const studyId = studyCalendarId();
+  const byTitle = new Map(); // cleaned title (lower) -> Set(calendar ids)
+  for (const r of db.prepare('SELECT DISTINCT calendar_id, title FROM events').all()) {
+    const k = cleanCourseTitle(r.title).toLowerCase();
+    if (!byTitle.has(k)) byTitle.set(k, new Set());
+    byTitle.get(k).add(r.calendar_id);
+  }
+  const set = db.prepare('UPDATE courses SET calendar_id = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const c of db.prepare("SELECT id, name FROM courses WHERE source = 'calendar' AND calendar_id IS NULL").all()) {
+      const cals = byTitle.get(c.name.toLowerCase());
+      if (!cals) continue;
+      set.run(cals.has(studyId) ? studyId : [...cals][0], c.id);
+    }
+  })();
+  setSetting('courses_calendar_backfilled', '1');
+}
+
+/**
+ * Removes courses imported from a calendar other than the study calendar
+ * (e.g. the wrong one was marked for Study once) — only if nothing was added
+ * to them: still active, no grade, no tags/code/group/offer, semester not set
+ * by hand, credits unchanged, and no tasks, study items, quests or planner
+ * slots. Those are plain copies of calendar events; switching back re-imports
+ * them. Courses with anything of yours stay. Returns how many went.
+ */
+export function removeStaleCourses(calId) {
+  if (!calId) return 0;
+  const r = db
+    .prepare(
+      `DELETE FROM courses
+        WHERE source = 'calendar' AND calendar_id IS NOT NULL AND calendar_id != ?
+          AND status = 'active' AND grade IS NULL AND semester_manual = 0
+          AND tags = '[]' AND code = '' AND module_group = '' AND offer = '' AND ects = ?
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM study_items s WHERE s.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM study_plan_slots p WHERE p.course_id = courses.id)`
+    )
+    .run(calId, defaultCredits());
+  return r.changes;
+}
+
 /** Term label for today in the program's term system, e.g. "HS 26" or "FS 27". */
 export function currentSemesterLabel() {
   return semesterForDate(userDay());
@@ -278,10 +329,14 @@ export default async function (app) {
     };
   });
 
-  // Import courses from the study calendar (creates new ones, never touches existing)
+  // Courses follow the calendar marked for Study: imports its new courses,
+  // claims same-named ones, and removes courses imported from a calendar that
+  // isn't the study calendar any more — but only untouched ones (see
+  // removeStaleCourses). Runs on every Study page load.
   app.post('/api/study/courses/sync', () => {
+    backfillCourseCalendars();
     const calId = studyCalendarId();
-    if (!calId) return { added: 0, total: 0, calendar: null };
+    if (!calId) return { added: 0, removed: 0, total: 0, calendar: null };
     const cal = getCalendar(calId);
     const titles = db
       .prepare('SELECT DISTINCT title FROM events WHERE calendar_id = ?')
@@ -291,24 +346,30 @@ export default async function (app) {
       db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
     );
     const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
-    const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source, ects) VALUES (?, ?, ?, ?, 'calendar', ?)");
+    const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source, ects, calendar_id) VALUES (?, ?, ?, ?, 'calendar', ?, ?)");
+    // A course of the same name imported from another calendar now belongs to this one.
+    const claim = db.prepare("UPDATE courses SET calendar_id = ? WHERE source = 'calendar' AND calendar_id IS NOT NULL AND calendar_id != ? AND lower(name) = lower(?)");
     let added = 0;
     for (const raw of titles) {
       const name = cleanCourseTitle(raw);
-      if (existing.has(name.toLowerCase())) continue;
+      if (existing.has(name.toLowerCase())) {
+        claim.run(calId, calId, name);
+        continue;
+      }
       const starts = db
         .prepare('SELECT start FROM events WHERE calendar_id = ? AND title = ?')
         .all(calId, raw)
         .map((r) => r.start);
       const color = COURSE_COLORS.find((c) => !usedColors.has(c)) || COURSE_COLORS[added % COURSE_COLORS.length];
-      ins.run(name, inferSemester(starts), color, 'active', defaultCredits());
+      ins.run(name, inferSemester(starts), color, 'active', defaultCredits(), calId);
       usedColors.add(color);
       existing.add(name.toLowerCase());
       added++;
     }
+    const removed = removeStaleCourses(calId);
     // Link the new courses (and any previously unlinked ones) to their study-plan match.
     const linked = linkUnlinkedCourses();
-    return { added, linked, total: titles.length, calendar: cal.name };
+    return { added, removed, linked, total: titles.length, calendar: cal.name };
   });
 
   app.get('/api/study/courses', () => {
