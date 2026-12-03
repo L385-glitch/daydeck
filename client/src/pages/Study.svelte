@@ -1,4 +1,5 @@
 <script>
+  import { toast } from '../lib/toast.svelte.js';
   import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
@@ -52,6 +53,8 @@
     try {
       try {
         syncInfo = await api.post('/api/study/courses/sync');
+        // Courses follow the study calendar: say when some from another calendar went.
+        if (syncInfo?.removed) toast(`Removed ${syncInfo.removed} course${syncInfo.removed === 1 ? '' : 's'} from a calendar that isn't marked for Study any more`);
       } catch {
         syncInfo = null; // offline/course-catalog unreachable — load from cache anyway
       }

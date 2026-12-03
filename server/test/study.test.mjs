@@ -238,4 +238,59 @@ await t('program files carry tags (and old qsq flags become the tag)', async () 
   assert.deepEqual(template.courses[0].tags, ['Minor X']);
   assert.deepEqual(template.courses[1].tags, ['QSQ Digitalisierung']);
 });
+await t('courses follow the calendar marked for Study (untouched ones from another calendar go)', async () => {
+  const mkCal = (name) => Number(db.prepare("INSERT INTO calendars (name, url) VALUES (?, 'x')").run(name).lastInsertRowid);
+  const ev = (cal, title) => db.prepare("INSERT INTO events (uid, calendar_id, title, start) VALUES (?, ?, ?, '2026-10-05T10:00')").run(`${cal}-${title}`, cal, title);
+  const wrong = mkCal('Holidays');
+  const right = mkCal('University timetable');
+  ev(wrong, 'Christmas'); ev(wrong, 'New Year'); ev(wrong, 'Shared Name');
+  ev(right, 'Databases'); ev(right, 'Shared Name');
+
+  // The wrong calendar was marked for Study once: its events became courses.
+  setSetting('study_calendar_id', String(wrong));
+  const first = await call('POST', '/api/study/courses/sync');
+  assert.equal(first.added, 3);
+  const id = (n) => db.prepare("SELECT id FROM courses WHERE name = ? AND source = 'calendar'").get(n)?.id;
+  // One of them got a grade — that's yours, it must stay.
+  db.prepare("UPDATE courses SET grade = 5, status = 'passed' WHERE id = ?").run(id('New Year'));
+  // A course added by hand (no calendar) is never touched.
+  const own = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('My own course', 'calendar', 'active')").run().lastInsertRowid);
+
+  // Now the right calendar is marked.
+  setSetting('study_calendar_id', String(right));
+  const second = await call('POST', '/api/study/courses/sync');
+  assert.equal(second.added, 1, 'Databases');
+  assert.equal(second.removed, 1, 'Christmas (untouched) went');
+  assert.equal(id('Christmas'), undefined);
+  assert.ok(id('New Year'), 'the graded one stays');
+  assert.ok(id('Shared Name'), 'a course in both calendars stays');
+  assert.equal(db.prepare('SELECT calendar_id FROM courses WHERE id = ?').get(id('Shared Name')).calendar_id, right, 'and now belongs to the study calendar');
+  assert.ok(db.prepare('SELECT 1 FROM courses WHERE id = ?').get(own), 'hand-added stays');
+
+  // Switching back brings the untouched one back (it was only a copy of the events).
+  setSetting('study_calendar_id', String(wrong));
+  await call('POST', '/api/study/courses/sync');
+  assert.ok(id('Christmas'));
+
+  for (const n of ['Christmas', 'New Year', 'Shared Name', 'Databases']) db.prepare('DELETE FROM courses WHERE id = ?').run(id(n));
+  db.prepare('DELETE FROM courses WHERE id = ?').run(own);
+  db.prepare('DELETE FROM events WHERE calendar_id IN (?, ?)').run(wrong, right);
+  db.prepare('DELETE FROM calendars WHERE id IN (?, ?)').run(wrong, right);
+  setSetting('study_calendar_id', '');
+});
+
+await t('older imported courses learn which calendar they came from (once)', async () => {
+  const { backfillCourseCalendars } = await imp('modules/study/routes.js');
+  const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Old import', 'x')").run().lastInsertRowid);
+  db.prepare("INSERT INTO events (uid, calendar_id, title, start) VALUES ('bf', ?, 'Statistics', '2026-10-05T10:00')").run(cal);
+  const c = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Statistics', 'calendar', 'active')").run().lastInsertRowid);
+  const lone = Number(db.prepare("INSERT INTO courses (name, source, status) VALUES ('Nowhere', 'calendar', 'active')").run().lastInsertRowid);
+  setSetting('courses_calendar_backfilled', '');
+  backfillCourseCalendars();
+  assert.equal(db.prepare('SELECT calendar_id FROM courses WHERE id = ?').get(c).calendar_id, cal);
+  assert.equal(db.prepare('SELECT calendar_id FROM courses WHERE id = ?').get(lone).calendar_id, null, 'found nowhere: stays NULL (never removed)');
+  db.prepare('DELETE FROM courses WHERE id IN (?, ?)').run(c, lone);
+  db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal);
+  db.prepare('DELETE FROM calendars WHERE id = ?').run(cal);
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
