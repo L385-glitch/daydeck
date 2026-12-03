@@ -60,8 +60,10 @@
   const directQuests = (area) => activeQuests.filter((q) => !q.goal_id && areaOfQuest(q)?.id === area.id);
   const looseGoals = $derived(goalsOf(null));
   const unlinked = $derived(unlinkedQuests());
-  // Exams that could be quests: in the (first) Study area only.
+  // Exams that could be quests: in the (first) Study area; without one, in the
+  // "No area" group (or above the empty board on a fresh setup).
   const examsFor = (area) => (area.id === studyArea()?.id ? visibleExams() : []);
+  const looseExams = $derived(studyArea() ? [] : visibleExams());
   const openTasksOf = (questId) =>
     tasks
       .filter((t) => t.quest_id === questId && !t.done)
@@ -177,6 +179,9 @@
 {#if error}<p class="mt-2 text-sm text-rose-400" role="alert">{error}</p>{/if}
 
 {#if direction.loaded && !hasBoard}
+  {#if visibleExams().length}
+    <div class="mt-4 flex flex-wrap items-start gap-3">{@render examColumn(visibleExams())}</div>
+  {/if}
   <div class="card mt-4">
     <EmptyState
       icon="compass"
@@ -244,27 +249,7 @@
               </div>
             {/if}
 
-            {#if exams.length}
-              <div class="column">
-                <div class="column-head">
-                  <p class="layer">Exams to plan</p>
-                  <p class="text-[13px] text-zinc-400">Not quests yet</p>
-                </div>
-                {#each exams as e (e.id)}
-                  <div class="rounded-xl border border-dashed border-zinc-700 p-3">
-                    <div class="flex items-start gap-2">
-                      <span class="leading-none">🎓</span>
-                      <div class="min-w-0 flex-1">
-                        <p class="truncate text-[13.5px] font-medium text-zinc-200">{taskTitle(e)}</p>
-                        <p class="text-[11px] text-zinc-500">{e.due ? relDay(e.due.slice(0, 10)) : 'No date yet'}{#if e.course_tasks.length} · {e.course_tasks.length} course task{e.course_tasks.length === 1 ? '' : 's'}{/if}</p>
-                      </div>
-                      <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
-                    </div>
-                    <button type="button" class="btn btn-ghost mt-2 !px-2 !py-1 text-xs text-indigo-300 ring-1 ring-zinc-700" onclick={() => makeQuest(e)}><Icon name="sparkles" cls="w-3.5 h-3.5" /> Make it a quest</button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
+            {#if exams.length}{@render examColumn(exams)}{/if}
 
             <!-- + Goal / + Quest without a goal -->
             <div class="flex w-44 shrink-0 flex-col gap-1.5">
@@ -282,7 +267,7 @@
       {/each}
 
       <!-- No area: goals without an area, quests linked to nothing -->
-      {#if looseGoals.length || unlinked.length || addingGoal === 'none'}
+      {#if looseGoals.length || unlinked.length || looseExams.length || addingGoal === 'none'}
         {@const activeLoose = looseGoals.filter((g) => g.status === 'active')}
         <section class="flex min-w-[18rem] flex-col border-l-2 border-dashed border-zinc-700 pl-4" aria-label="No area">
           <div class="w-0 min-w-full">
@@ -303,6 +288,7 @@
                 {#each unlinked as q (q.id)}{@render questCard(q, true)}{/each}
               </div>
             {/if}
+            {#if looseExams.length}{@render examColumn(looseExams)}{/if}
           </div>
         </section>
       {/if}
@@ -312,6 +298,29 @@
     </div>
   </div>
 {/if}
+
+{#snippet examColumn(exams)}
+  <div class="column" aria-label="Exams to plan">
+    <div class="column-head">
+      <p class="layer">Exams to plan</p>
+      <p class="text-[13px] text-zinc-400">From Study — not quests yet</p>
+      <p class="mt-1 text-[11px] leading-snug text-zinc-500">“Make it a quest”: it ends on the exam day, goes under <span class="text-zinc-300">Pass all exams this semester</span> and starts with a “Learn the course” task.</p>
+    </div>
+    {#each exams as e (e.id)}
+      <div class="rounded-xl border border-dashed border-zinc-700 p-3">
+        <div class="flex items-start gap-2">
+          <span class="leading-none">🎓</span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[13.5px] font-medium text-zinc-200">{taskTitle(e)}</p>
+            <p class="text-[11px] text-zinc-500">{e.due ? relDay(e.due.slice(0, 10)) : 'No date yet'}{#if e.course_tasks.length} · {e.course_tasks.length} course task{e.course_tasks.length === 1 ? '' : 's'}{/if}</p>
+          </div>
+          <button type="button" class="btn btn-ghost !p-1 text-zinc-500" aria-label="Don't suggest “{taskTitle(e)}”" title="Don't suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
+        </div>
+        <button type="button" class="btn btn-ghost mt-2 !px-2 !py-1 text-xs text-indigo-300 ring-1 ring-zinc-700" onclick={() => makeQuest(e)}><Icon name="sparkles" cls="w-3.5 h-3.5" /> Make it a quest</button>
+      </div>
+    {/each}
+  </div>
+{/snippet}
 
 {#snippet goalColumn(g, gi, count, area)}
   {@const qs = questsOfGoal(g.id)}

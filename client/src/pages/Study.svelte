@@ -9,6 +9,8 @@
   import StudySettings from '../components/StudySettings.svelte';
   import StudySetup from '../components/StudySetup.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import Modal from '../components/Modal.svelte';
+  import StudyBriefing from '../components/StudyBriefing.svelte';
   import { todayIso } from '../lib/util.js';
 
   const today = todayIso();
@@ -64,6 +66,60 @@
     }
   }
   load();
+
+  // "How Study works": opens by itself the first time Study is opened on this
+  // device, and from the ? button next to the settings.
+  const BRIEFING_KEY = 'daydeck.study.briefingSeen';
+  let briefingOpen = $state((() => {
+    try {
+      return localStorage.getItem(BRIEFING_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  })());
+  function closeBriefing() {
+    briefingOpen = false;
+    try {
+      localStorage.setItem(BRIEFING_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // No calendar is marked for Study yet: pick the university calendar right
+  // here (the same "Study" switch as in Calendar accounts). Hidden by
+  // "I'll add courses by hand" (per device).
+  const NO_IMPORT_KEY = 'daydeck.study.noCalendarImport';
+  let calendars = $state([]);
+  let pickHidden = $state((() => {
+    try {
+      return localStorage.getItem(NO_IMPORT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })());
+  let picking = $state(null);
+  const needsStudyCalendar = $derived(!loading && !!level && !syncInfo?.calendar && !pickHidden);
+  $effect(() => {
+    if (needsStudyCalendar) api.get('/api/calendars').then((c) => (calendars = c)).catch(() => {});
+  });
+  async function useForStudy(cal) {
+    picking = cal.id;
+    try {
+      await api.patch(`/api/calendars/${cal.id}`, { study: true });
+      await load(); // imports the courses
+    } finally {
+      picking = null;
+    }
+  }
+  function hidePick() {
+    pickHidden = true;
+    try {
+      localStorage.setItem(NO_IMPORT_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  }
 
   async function syncCourses() {
     syncing = true;
@@ -428,6 +484,9 @@
         >{t.label}</button>
       {/each}
     </div>
+    <button class="btn btn-ghost !p-1.5" onclick={() => (briefingOpen = true)} title="How Study works" aria-label="How Study works">
+      <Icon name="help" cls="w-4 h-4" />
+    </button>
     <button class="btn btn-ghost !p-1.5" onclick={() => (settingsOpen = true)} title="Study settings" aria-label="Study settings">
       <Icon name="gear" cls="w-4 h-4" />
     </button>
@@ -447,6 +506,37 @@
       }}
       onCancel={level ? () => (changingSetup = false) : null}
     />
+  {:else}
+    {#if needsStudyCalendar}
+      <section class="card mb-4 border-l-2 border-indigo-500/70 p-4" aria-label="Import your courses">
+        <div class="flex items-start gap-3">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon name="book" cls="w-5 h-5" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-sm font-semibold text-zinc-100">Import your courses from your university timetable</h2>
+            {#if calendars.length}
+              <p class="mt-0.5 text-[13px] text-zinc-400">Which of your calendars is the timetable? Study turns its lectures into courses.</p>
+              <div class="mt-3 flex flex-wrap gap-2">
+                {#each calendars as cal (cal.id)}
+                  <button type="button" class="btn btn-ghost text-[13px] ring-1 ring-zinc-700 hover:ring-indigo-500/60" disabled={picking !== null} onclick={() => useForStudy(cal)}>
+                    <span class="h-2.5 w-2.5 rounded-full" style="background: {cal.color}"></span>{picking === cal.id ? 'Importing…' : cal.name}
+                  </button>
+                {/each}
+              </div>
+              <p class="mt-2 text-[11.5px] text-zinc-500">You can change it later: Calendar → Calendar accounts → “Study” next to a calendar.</p>
+            {:else}
+              <p class="mt-0.5 text-[13px] text-zinc-400">Add your timetable as a calendar first (its ICS link), then mark it with “Study”.</p>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <a class="btn btn-primary text-[13px]" href="#/calendar?accounts=1">Add your timetable</a>
+              </div>
+            {/if}
+          </div>
+          <button type="button" class="btn btn-ghost shrink-0 !px-2 text-xs text-zinc-500" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand</button>
+        </div>
+      </section>
+    {/if}
+  {/if}
+  {#if loading || !level || changingSetup}
+    <!-- loading / setup: shown above -->
   {:else if view === 'planner' && level !== 'track'}
     <StudyPlanner
       courses={level === 'degree' && !roadmapCourses.length ? myCourses : roadmapCourses}
@@ -578,7 +668,7 @@
             title="No courses yet"
             text={syncInfo?.calendar
               ? `The “${syncInfo.calendar}” calendar has no course events right now. Add courses by hand, or import them once the semester's events are in.`
-              : 'Your courses with their tasks, exams and grades. Add them by hand, or mark your university calendar for course import (Calendar → Calendar accounts → the book icon) and Study picks them up.'}
+              : 'Your courses with their tasks, exams and grades. Add them by hand, or mark your university timetable with “Study” (Calendar → Calendar accounts) and Study picks them up.'}
             action={newCourse ? null : { label: 'Add a course', onclick: openAddCourse }}
             secondary={{ label: syncInfo?.calendar ? 'Import again' : 'Set up course import', ...(syncInfo?.calendar ? { onclick: syncCourses } : { href: '#/calendar?accounts=1' }) }}
           />
@@ -811,7 +901,7 @@
           </button>
         {:else}
           <p class="px-3 py-4 text-sm text-zinc-500">
-            {#if syncInfo?.calendar}No active courses this semester yet.{:else}No calendar is marked for course import. On the Calendar page open Calendar accounts and click the book icon next to your university calendar.{/if}
+            {#if syncInfo?.calendar}No active courses this semester yet.{:else}No calendar is marked for course import yet — pick your university timetable in the box above, or in Calendar → Calendar accounts → “Study”.{/if}
           </p>
         {/each}
       </section>
@@ -843,6 +933,10 @@
 
   {/if}
 </div>
+
+<Modal open={briefingOpen} onclose={closeBriefing} title="How Study works" size="lg">
+  <StudyBriefing onDone={closeBriefing} />
+</Modal>
 
 <StudySettings
   bind:open={settingsOpen}

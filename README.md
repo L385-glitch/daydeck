@@ -195,7 +195,7 @@ Add as many calendars as you like — each is just an ICS feed URL.
 
 1. In [Google Calendar](https://calendar.google.com) → settings (⚙) → the calendar you want → **Settings and sharing** → **Integrate with other calendars** → copy the **Private address (iCal)** URL. (Any ICS feed works — CalDAV, other providers, …)
 2. In the app open **Calendar** → **Calendar accounts** (below the calendar) → **Add a calendar feed (ICS)**, fill in a name and the URL, pick a color. Events appear immediately; the poller keeps them fresh every 5 minutes.
-3. The same list has, per calendar, a colour picker, **show/hide**, the **study** flag (import courses into Study), **Sync** and **Remove**.
+3. The same list has, per calendar, a colour picker, **show/hide**, a **Study** button (press it on your university timetable and Study imports your courses from it), **Sync** and **Remove**.
 
 > Recurring events are expanded server-side (no client-side ICS engine needed). Timezones are converted to UTC and rendered in the browser's local timezone.
 >

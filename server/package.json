@@ -12,7 +12,7 @@
     "test:study": "DATA_DIR=$(mktemp -d) node test/study.test.mjs && DATA_DIR=$(mktemp -d) node test/study-setup.test.mjs",
     "test:modules": "DATA_DIR=$(mktemp -d) node test/modules.test.mjs",
     "test:backup": "DATA_DIR=$(mktemp -d) node test/backup.test.mjs",
-    "test:quests": "DATA_DIR=$(mktemp -d) node test/quests-db.test.mjs && DATA_DIR=$(mktemp -d) node test/quests.test.mjs && node test/seed.test.mjs"
+    "test:quests": "DATA_DIR=$(mktemp -d) node test/quests-db.test.mjs && DATA_DIR=$(mktemp -d) node test/quests.test.mjs && node test/seed.test.mjs && DATA_DIR=$(mktemp -d) node test/fresh-exams.test.mjs"
   },
   "dependencies": {
     "@fastify/static": "^8.0.4",

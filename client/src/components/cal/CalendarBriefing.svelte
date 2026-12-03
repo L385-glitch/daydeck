@@ -34,7 +34,7 @@
     },
     {
       title: 'Then fine-tune each calendar',
-      text: 'Every calendar gets a colour, can be hidden, and can be removed (that only removes it from Daydeck). Mark your university timetable with the book icon and Study imports your courses from it.',
+      text: 'Every calendar gets a colour, can be hidden, and can be removed (that only removes it from Daydeck). Press “Study” next to your university timetable and Study imports your courses from it.',
     },
   ];
   const FEEDS = [
@@ -157,11 +157,11 @@
                     <div class="text-[6.5px] text-zinc-500">{sub}</div>
                   </div>
                   <span class="text-[8px] {i === 2 ? 'eye text-zinc-400' : 'text-zinc-500'}">👁</span>
-                  <span class="grid h-4 w-4 place-items-center rounded text-[8px] {study ? 'book bg-emerald-500/20 text-emerald-300' : 'text-zinc-600'}">📖</span>
+                  <span class="rounded px-1 py-0.5 text-[7px] {study ? 'book bg-emerald-500/20 text-emerald-300' : 'text-zinc-500 ring-1 ring-zinc-700'}">📖 Study</span>
                   <span class="text-[8px] text-zinc-600">🗑</span>
                 </div>
               {/each}
-              <div class="ok rounded bg-emerald-500/10 px-1.5 py-1 text-[7px] text-emerald-300" style="animation-delay: 1700ms">📖 Uni timetable → Study imports your courses, exams and deadlines</div>
+              <div class="ok rounded bg-emerald-500/10 px-1.5 py-1 text-[7px] text-emerald-300" style="animation-delay: 1700ms">📖 “Study” on Uni timetable → Study imports your courses from it</div>
             </div>
           </div>
         {/if}
