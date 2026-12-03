@@ -407,6 +407,12 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       incl. electives, the plan's group notes, Pflichtmodule + QSQ as tag groups, Interdisziplinär modules back in
       their group. Re-applying renames plan courses from the old names (`renames`) instead of duplicating them, syncs
       group/code/semester too, and keeps the planner's semester count; nothing is deleted.
+- [x] Study planner: arrows next to "Semesters" add or remove the last row (1–20; default = the plan's semesters,
+      else 6, no longer at least 8). New rows continue the term labels; a row with modules can't be removed
+      (`PUT /api/study/plan/semesters`).
+- [x] Study planner prefills from My Courses: calendar courses (active or passed) go into their semester's row through
+      their linked plan module (without a plan: the calendar course itself), next to the passed modules it already
+      placed. Each course is placed once (`study_plan_autoplaced`), so one taken out by hand stays out.
 
 ### Later
 

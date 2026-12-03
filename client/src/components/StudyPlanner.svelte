@@ -3,7 +3,8 @@
   import { api } from '../lib/api.js';
   import { DEFAULT_SCHEME, termType, offerLabel as offerName, inGroup as countsToward } from '../lib/terms.js';
 
-  // Study planner: 8 semesters x 10 slots, Musterstudienplan style. Modules come
+  // Study planner: N semesters x 10 slots (6 by default, changed with the arrows
+  // in the header), Musterstudienplan style. Modules come
   // from the study-plan catalog (roadmap courses); the grid is stored server-side
   // in study_plan_slots and is independent of the "My Courses" schedule.
   let {
@@ -13,10 +14,29 @@
     ectsRequired = 180,
     scheme = DEFAULT_SCHEME,
     onBack,
+    onSemesters = () => {}, // (plannerSemesters) after the semester count changed
   } = $props();
 
-  // One row per planner semester of the program (8 for the FHNW plan).
-  const SEMS = $derived(Object.keys(semesters).length || 8);
+  // One row per planner semester of the program; the arrows add or remove the last one.
+  const SEMS = $derived(Object.keys(semesters).length || 6);
+  const MAX_SEMS = 20;
+  let semBusy = $state(false);
+  async function setSemCount(n) {
+    if (n < 1 || n > MAX_SEMS || n === SEMS || semBusy) return;
+    if (n < SEMS && semCount(SEMS) > 0) {
+      showHint(`${SEMS}. Sem still has modules. Move them out first.`);
+      return;
+    }
+    semBusy = true;
+    try {
+      const r = await api.put('/api/study/plan/semesters', { count: n });
+      onSemesters(r.plannerSemesters);
+    } catch (e) {
+      showHint(e.message || "Couldn't change the number of semesters.");
+    } finally {
+      semBusy = false;
+    }
+  }
   const SLOTS = 10;
 
   let placed = $state({}); // "sem:slot" -> course id
@@ -387,11 +407,38 @@
   </div>
   <p class="mt-2 text-[11px] text-zinc-600">
     Drag a module into a slot (works with touch too) — or tap a module, then tap a slot. Tap a placed module to remove it.
+    Modules you've passed and the courses in My Courses are filled in for their semester, so you only plan the semesters ahead.
   </p>
 </div>
 
-<!-- 8 semesters x 10 slots -->
+<!-- N semesters x 10 slots -->
 <div class="card p-3 overflow-x-auto">
+  <div class="flex items-center gap-2 mb-2">
+    <span class="text-[11px] text-zinc-500">Semesters</span>
+    <div class="flex items-center rounded-md ring-1 ring-zinc-700">
+      <button
+        type="button"
+        class="btn btn-ghost !px-1.5 !py-1"
+        aria-label="One semester less"
+        title={semCount(SEMS) > 0 ? `${SEMS}. Sem still has modules` : 'One semester less'}
+        disabled={semBusy || SEMS <= 1 || semCount(SEMS) > 0}
+        onclick={() => setSemCount(SEMS - 1)}
+      >
+        <Icon name="chevronLeft" cls="w-3.5 h-3.5" />
+      </button>
+      <span class="w-6 text-center text-xs tabular-nums text-zinc-200" aria-live="polite">{SEMS}</span>
+      <button
+        type="button"
+        class="btn btn-ghost !px-1.5 !py-1"
+        aria-label="One semester more"
+        title="One semester more"
+        disabled={semBusy || SEMS >= MAX_SEMS}
+        onclick={() => setSemCount(SEMS + 1)}
+      >
+        <Icon name="chevronRight" cls="w-3.5 h-3.5" />
+      </button>
+    </div>
+  </div>
   {#each Array(SEMS) as _, si (si)}
     {@const sem = si + 1}
     {@const n = semCount(sem)}

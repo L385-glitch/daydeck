@@ -343,7 +343,7 @@ export default async function (app) {
       program: p.program,
       ectsRequired: p.ectsRequired,
       semesters: p.semesters,
-      plannerSemesters: p.plannerSemesters,
+      plannerSemesters: plannerLabels(), // the planner's rows (falls back to the plan's semesters)
       groups: p.groups,
       scheme: schemeOf(p),
       level: getSetup(), // null = not set up yet (Study shows the setup chooser)
@@ -444,27 +444,84 @@ export default async function (app) {
     return { ok: true, ...applyTemplate(tpl), program: currentProgram() };
   });
 
-  // ---- Study planner: 8 semesters x 10 slots, independent of the schedule ----
-  // Planner rows: the program's planner semesters (at least 8, as before).
-  const planSems = () => Math.max(8, Object.keys(currentProgram().plannerSemesters || {}).length);
+  // ---- Study planner: N semesters x 10 slots, independent of the schedule ----
+  // Planner rows: the program's planner semesters, else its semesters, else 6.
+  // The count is changed with the planner's arrows (PUT /api/study/plan/semesters).
+  const PLAN_MAX_SEMS = 20;
+  const DEFAULT_PLAN_SEMS = 6;
+  const plannerLabels = () => {
+    const p = currentProgram();
+    if (Object.keys(p.plannerSemesters || {}).length) return p.plannerSemesters;
+    return p.semesters || {};
+  };
+  const planSems = () => Object.keys(plannerLabels()).length || DEFAULT_PLAN_SEMS;
   const PLAN_SLOTS = 10;
 
+  // { count } — how many semesters the planner shows (1–20). New rows continue
+  // the term labels (HS 28, FS 29, …); a row can only be removed while it's
+  // empty, so no placement is ever dropped. Returns { plannerSemesters }.
+  app.put('/api/study/plan/semesters', (req, reply) => {
+    const count = Number(req.body?.count);
+    if (!Number.isInteger(count) || count < 1 || count > PLAN_MAX_SEMS) {
+      return reply.code(400).send({ error: `Semesters must be between 1 and ${PLAN_MAX_SEMS}` });
+    }
+    const p = currentProgram();
+    const old = plannerLabels();
+    const filled = db.prepare('SELECT MAX(semester) AS n FROM study_plan_slots').get().n || 0;
+    if (count < filled) {
+      return reply.code(409).send({ error: `Semester ${filled} still has modules. Move them out first.` });
+    }
+    const labels = {};
+    let prevKey = null;
+    for (let n = 1; n <= count; n++) {
+      if (old[n]) {
+        labels[n] = old[n];
+        prevKey = termKey(old[n]);
+        if (prevKey >= 99998) prevKey = null; // own label we can't continue from
+        continue;
+      }
+      // Continue after the previous row; with no label to go on, start at the current term.
+      const key = prevKey != null ? prevKey + 1 : termKey(currentSemesterLabel());
+      labels[n] = prevKey != null || n === 1 ? termLabelForKey(p.terms, key) : '';
+      prevKey = labels[n] ? key : null;
+    }
+    saveProgram({ ...p, plannerSemesters: labels });
+    return { plannerSemesters: labels };
+  });
+
+  // Courses placed by the planner itself are remembered, so one the user takes
+  // out of the grid stays out (the first time this runs, everything already in
+  // the grid counts as placed before).
+  const AUTOPLACED_KEY = 'study_plan_autoplaced';
+  const autoplaced = () => {
+    try {
+      const v = JSON.parse(setting(AUTOPLACED_KEY) || 'null');
+      if (Array.isArray(v)) return new Set(v.map(Number));
+    } catch {
+      /* malformed → start over */
+    }
+    return new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
+  };
+
   app.get('/api/study/plan', () => {
-    // Auto-place passed modules into the planner semester matching the semester
-    // they were passed in (first empty slot). A module already placed anywhere
-    // keeps its position; modules whose passed-semester label is unknown to the
-    // planner stay in the pool. Idempotent: placements are persisted, so later
-    // manual moves survive.
+    // Prefill the grid from what is known (each course once, first empty slot of
+    // its semester row; persisted, so later manual moves survive):
+    //  1. passed plan modules: in the semester they were passed in (the linked
+    //     calendar course's semester, else their own, else the recommended one);
+    //  2. "My Courses" (the calendar/timetable courses, active or passed) in the
+    //     semester they belong to, through their linked plan module. Without a
+    //     plan (setup "degree"), the calendar courses themselves.
+    // So past and current semesters fill themselves; only future ones are planned
+    // by hand. Courses whose semester isn't a planner row stay in the pool.
     const labelToSem = Object.fromEntries(
-      Object.entries(currentProgram().plannerSemesters).map(([n, l]) => [l, Number(n)])
+      Object.entries(plannerLabels()).map(([n, l]) => [l, Number(n)])
     );
     const placedIds = new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
+    const remembered = autoplaced();
     const occupied = new Set(
       db.prepare('SELECT semester, slot FROM study_plan_slots').all().map((r) => `${r.semester}:${r.slot}`)
     );
-    // Passed roadmap modules: marked passed directly, or via a linked passed
-    // calendar course. The semester comes from that calendar course when present,
-    // else the plan course's own semester, else its recommended roadmap_sem.
+    const byName = (a, b) => a.name.localeCompare(b.name, 'de');
     const passed = db
       .prepare(
         `SELECT c.id, c.name, c.roadmap_sem, c.ects,
@@ -481,11 +538,30 @@ export default async function (app) {
          )`
       )
       .all()
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      .sort(byName)
+      .map((c) => ({ id: c.id, ects: c.ects, sem: labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null }));
+    const hasPlan = !!db.prepare("SELECT 1 AS x FROM courses WHERE source = 'roadmap' LIMIT 1").get();
+    const taken = (
+      hasPlan
+        ? db
+            .prepare(
+              `SELECT p.id, p.name, p.ects, l.semester FROM courses l JOIN courses p ON p.id = l.roadmap_course_id
+               WHERE l.source = 'calendar' AND p.source = 'roadmap' AND l.status IN ('active', 'passed') AND l.semester <> ''`
+            )
+            .all()
+        : db
+            .prepare(
+              "SELECT id, name, ects, semester FROM courses WHERE source = 'calendar' AND status IN ('active', 'passed') AND semester <> ''"
+            )
+            .all()
+    )
+      .sort(byName)
+      .map((c) => ({ id: c.id, ects: c.ects, sem: labelToSem[String(c.semester).trim()] || null }));
     const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id, span) VALUES (?, ?, ?, ?)');
-    for (const c of passed) {
-      if (placedIds.has(c.id)) continue;
-      const sem = labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null;
+    let changed = false;
+    for (const c of [...passed, ...taken]) {
+      if (placedIds.has(c.id) || remembered.has(c.id)) continue;
+      const sem = c.sem;
       if (!sem || sem < 1 || sem > planSems()) continue;
       // 6-ECTS modules occupy two adjacent slots; find the first free pair.
       const span = spanOf(c.ects);
@@ -501,7 +577,10 @@ export default async function (app) {
       ins.run(sem, placedAt, c.id, span);
       for (let i = 0; i < span; i++) occupied.add(`${sem}:${placedAt + i}`);
       placedIds.add(c.id);
+      remembered.add(c.id);
+      changed = true;
     }
+    if (changed || setting(AUTOPLACED_KEY) == null) setSetting(AUTOPLACED_KEY, JSON.stringify([...remembered]));
     return {
       slots: db
         .prepare('SELECT semester, slot, course_id, span FROM study_plan_slots ORDER BY semester, slot')

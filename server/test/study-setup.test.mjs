@@ -62,6 +62,16 @@ await t('level "degree": program info, generated semester labels, keeps own cour
   assert.deepEqual(hs.program.plannerSemesters, { 1: 'FS 26', 2: 'HS 26' });
   assert.equal((await call('POST', '/api/study/setup', { body: { level: 'degree', program: '', ectsRequired: 180, semesters: 6, startYear: 2025 } })).__code, 400);
 });
+await t('without a plan the planner prefills with the calendar courses themselves', async () => {
+  // Program "X" from the test above: planner rows FS 26, HS 26.
+  const algo = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Algorithmen', 'HS 26', 'active', 'calendar')").run().lastInsertRowid);
+  const later = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Später', 'FS 30', 'active', 'calendar')").run().lastInsertRowid);
+  const slots = (await call('GET', '/api/study/plan')).slots;
+  assert.ok(slots.some((x) => x.course_id === algo && x.semester === 2));
+  assert.ok(!slots.some((x) => x.course_id === later), 'a semester that is not a planner row stays in the pool');
+  await call('PUT', '/api/study/plan', { body: { slots: [] } });
+  db.prepare("DELETE FROM settings WHERE key = 'study_plan_autoplaced'").run();
+});
 await t('level "plan" from the FHNW template seeds the plan', async () => {
   const r = await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-uiw-hs25' } });
   assert.equal(r.level, 'plan');
@@ -102,6 +112,33 @@ await t('importing a classmate file adds its courses and groups', async () => {
   assert.equal(a.offer, 'HS');
   assert.equal(a.semester, 'Fall 25');
   assert.equal(db.prepare("SELECT ects FROM courses WHERE source = 'roadmap' AND name = 'Intro B'").get().ects, 8);
+});
+await t('the planner semester count changes with the arrows (labels continue, filled rows stay)', async () => {
+  // Program from the file above: 2 semesters (Fall 25, Spring 26), planner follows them.
+  assert.deepEqual((await call('GET', '/api/study/roadmap')).plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26' });
+  let r = await call('PUT', '/api/study/plan/semesters', { body: { count: 4 } });
+  assert.deepEqual(r.plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26', 3: 'Fall 26', 4: 'Spring 27' });
+  assert.deepEqual((await call('GET', '/api/study/roadmap')).plannerSemesters, r.plannerSemesters);
+  // A module in semester 4: the 4th row can't be removed, the planner accepts it there.
+  const a = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' AND name = 'Intro A'").get().id;
+  assert.equal((await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 4, slot: 1, course_id: a }] } })).count, 1);
+  assert.equal((await call('PUT', '/api/study/plan/semesters', { body: { count: 3 } })).__code, 409);
+  await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 1, slot: 1, course_id: a }] } });
+  r = await call('PUT', '/api/study/plan/semesters', { body: { count: 3 } });
+  assert.deepEqual(r.plannerSemesters, { 1: 'Fall 25', 2: 'Spring 26', 3: 'Fall 26' });
+  assert.equal((await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 4, slot: 1, course_id: a }] } })).count, 0, 'rows past the count are refused');
+  for (const count of [0, 21, 2.5, 'x']) assert.equal((await call('PUT', '/api/study/plan/semesters', { body: { count } })).__code, 400);
+});
+await t('a program without semester labels: new planner rows start at the current term', async () => {
+  const { saveProgram, blankProgram } = await imp('modules/study/program.js');
+  const { currentSemesterLabel } = await imp('modules/study/routes.js');
+  const prev = JSON.parse(setting('study_program'));
+  saveProgram(blankProgram({ program: 'Empty' }));
+  db.prepare('DELETE FROM study_plan_slots').run();
+  const r = await call('PUT', '/api/study/plan/semesters', { body: { count: 7 } });
+  assert.equal(Object.keys(r.plannerSemesters).length, 7);
+  assert.equal(r.plannerSemesters[1], currentSemesterLabel());
+  saveProgram(prev);
 });
 await t('bad files are rejected', async () => {
   for (const file of [null, { format: 'other', program: 'x' }, { courses: [] }]) {
