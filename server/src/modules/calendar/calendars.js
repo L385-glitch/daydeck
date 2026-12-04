@@ -2,7 +2,7 @@
 // events feed. Split out of routes/settings.js unchanged.
 import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextColor, studyCalendarId } from '../../db.js';
 import { syncCalendar, syncAll } from '../../ics.js';
-import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone } from '../../reminders.js';
+import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone, setReminderDue } from '../../reminders.js';
 
 export default async function (app) {
   function validateCalendarUrl(url) {
@@ -139,9 +139,11 @@ export default async function (app) {
     const list = remindersBetween(from, to);
     return { reminders: req.query.overdue === '1' ? [...overdueReminders(from), ...list] : list };
   });
-  // Tick off / untick — written back to the CalDAV server.
+  // Tick off / untick ({ done }) or move ({ due: YYYY-MM-DD | ISO time }) —
+  // written back to the CalDAV server.
   app.patch('/api/reminders/:id', async (req, reply) => {
     try {
+      if (req.body?.due !== undefined) return await setReminderDue(Number(req.params.id), req.body.due);
       return await setReminderDone(Number(req.params.id), !!req.body?.done);
     } catch (e) {
       return reply.code(e.statusCode || e.status || 502).send({ error: e.message });

@@ -233,6 +233,7 @@
   async function commitMove(ev, delta, scope) {
     pendingMove = null;
     const t = movedTimes(ev, delta);
+    if (ev.reminder) return moveReminder(ev, t);
     // Show it at the new place right away; the reload below brings the server's view.
     const storedEnd = t.all_day ? `${t.end}T23:59:59.000Z` : t.end;
     const storedStart = t.all_day ? `${t.start}T00:00:00.000Z` : t.start;
@@ -248,6 +249,20 @@
       });
     } catch (e) {
       showToast(`Couldn't move "${ev.title}": ${e.message}`);
+    }
+    await load().catch(() => {});
+  }
+
+  // A reminder dragged to another day / time: its due date moves (all-day
+  // stays all-day), written back to the server; its task's date follows.
+  async function moveReminder(ev, t) {
+    const storedStart = t.all_day ? `${t.start}T00:00:00.000Z` : t.start;
+    const storedEnd = t.all_day ? `${t.start}T23:59:59.000Z` : t.end;
+    events = events.map((e) => (e.id === ev.id ? { ...e, start: storedStart, end: storedEnd } : e));
+    try {
+      await api.patch(`/api/reminders/${ev.reminder.id}`, { due: t.start });
+    } catch (e) {
+      showToast(`Couldn't move "${ev.reminder.title}": ${e.message}`);
     }
     await load().catch(() => {});
   }
