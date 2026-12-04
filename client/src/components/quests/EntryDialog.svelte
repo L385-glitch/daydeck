@@ -12,7 +12,10 @@
 
   const isNew = $derived(!entry?.id);
   const running = $derived(!!entry?.id && !entry.ended_at);
-  let form = $state({});
+  // Every field set from the start: the quest picker binds form.quest_id and
+  // throws on undefined (its default is null) — that broke opening a block.
+  const EMPTY = { task_id: null, title: '', quest_id: null, day: '', start: '', end: '', note: '' };
+  let form = $state({ ...EMPTY });
   let error = $state('');
   let saving = $state(false);
 

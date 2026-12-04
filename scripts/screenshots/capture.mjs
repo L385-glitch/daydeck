@@ -376,6 +376,20 @@ if (DEVICES_MODE) {
     page.off('pageerror', onPageErr);
     console.log(`calendar entry click (${dev.id}): ${entryResult}`);
 
+    // Today: the add form is the "Add to Study" widget, not inside Study any more.
+    try {
+      await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const w = await page.evaluate(() => ({
+        add: !!document.querySelector('[data-widget="studyadd"] form'),
+        studyForm: !!document.querySelector('[data-widget="study"] form'),
+        nextup: !!document.querySelector('[data-widget="nextup"]'),
+      }));
+      console.log(`today widgets (${dev.id}): ${w.add && !w.studyForm && !w.nextup ? 'ok' : 'PROBLEM'} — ${JSON.stringify(w)}`);
+    } catch (e) {
+      console.log(`today widgets (${dev.id}): FAILED ${String(e.message).slice(0, 120)}`);
+    }
+
     // Quests tab: while a task is timed, its quest's card gets the running ring.
     let ringResult = '';
     try {
