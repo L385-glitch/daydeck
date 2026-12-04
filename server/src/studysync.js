@@ -19,7 +19,7 @@ export function studyCalendarSetting() {
 }
 
 function caldavCalendars() {
-  return db.prepare("SELECT id, name, color FROM calendars WHERE kind = 'caldav' AND enabled = 1 ORDER BY id").all();
+  return db.prepare("SELECT id, name, color FROM calendars WHERE kind = 'caldav' AND enabled = 1 AND todos_only = 0 ORDER BY id").all();
 }
 
 /** The calendar study entries go to, or null when off / none connected. */

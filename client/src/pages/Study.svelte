@@ -104,7 +104,7 @@
   let picking = $state(null);
   const needsStudyCalendar = $derived(!loading && !!level && !syncInfo?.calendar && !pickHidden);
   $effect(() => {
-    if (needsStudyCalendar) api.get('/api/calendars').then((c) => (calendars = c)).catch(() => {});
+    if (needsStudyCalendar) api.get('/api/calendars').then((c) => (calendars = c.filter((x) => !x.todos_only))).catch(() => {});
   });
   async function useForStudy(cal) {
     picking = cal.id;

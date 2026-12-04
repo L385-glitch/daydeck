@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
+import { rebuildReminders } from './reminders.js';
 import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence, normalizeRepeat } from './icsedit.js';
 
 const TIMEOUT_MS = 30000;
@@ -287,6 +288,12 @@ function supportsEvents(r) {
   const set = r.componentSet;
   return !set || set.length === 0 || set.includes('VEVENT');
 }
+// A list that holds only to-dos (Apple Reminders, Nextcloud/openCloud Tasks):
+// synced for its reminders, never offered for new events.
+function todosOnly(r) {
+  const set = r.componentSet;
+  return !!set && set.length > 0 && !set.includes('VEVENT') && set.includes('VTODO');
+}
 
 /**
  * Find the account's calendars and upsert a calendars row for each collection
@@ -307,36 +314,39 @@ export async function discoverCalendars(allowCreate = true) {
   const { responses } = parseMultiStatus(text);
   const out = [];
   const getRow = db.prepare('SELECT * FROM calendars WHERE url = ?');
-  const ins = db.prepare("INSERT INTO calendars (name, url, color, kind) VALUES (?, ?, ?, 'caldav')");
-  const upd = db.prepare('UPDATE calendars SET name = ? WHERE id = ?');
+  const ins = db.prepare("INSERT INTO calendars (name, url, color, kind, todos_only) VALUES (?, ?, ?, 'caldav', ?)");
+  const upd = db.prepare('UPDATE calendars SET name = ?, todos_only = ? WHERE id = ?');
   for (const r of responses) {
     if (!r.href || r.status >= 300) continue;
     if (!/<(?:[\w.-]+:)?calendar\s*\/?>/i.test(r.resourcetype)) continue;
-    if (!supportsEvents(r)) continue; // e.g. a VTODO-only task list
+    const onlyTodos = todosOnly(r);
+    if (!supportsEvents(r) && !onlyTodos) continue; // e.g. a journal-only collection
     const url = joinUrl(home, r.href);
     if (!single && sameCollection(url, home)) continue;
     const seg = decodeURIComponent(r.href.replace(/\/+$/, '').split('/').pop() || 'Calendar');
     const name = r.displayname || decodeEntities(seg);
     const existing = getRow.get(url);
     if (existing) {
-      if (existing.name !== name) upd.run(name, existing.id);
+      if (existing.name !== name || !!existing.todos_only !== onlyTodos) upd.run(name, onlyTodos ? 1 : 0, existing.id);
       out.push(getRow.get(url));
     } else {
       const used = new Set(db.prepare('SELECT color FROM calendars').all().map((x) => x.color));
       const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#84cc16'];
       const serverColor = /^#[0-9a-f]{6}/i.test(r.calendarColor || '') ? r.calendarColor.slice(0, 7) : null;
       const color = serverColor || colors.find((c) => !used.has(c)) || colors[0];
-      ins.run(name, url, color);
+      ins.run(name, url, color, onlyTodos ? 1 : 0);
       out.push(getRow.get(url));
     }
   }
-  if (out.length === 0 && allowCreate && confirmed) {
+  // Only reminder lists so far counts as "no event calendar yet".
+  const eventCals = out.filter((c) => c && !c.todos_only);
+  if (eventCals.length === 0 && allowCreate && confirmed) {
     // The server's calendar home exists but holds no event calendar yet:
     // create a default Personal calendar once, then discover again.
     const created = await tryMkcalendar(`${home.replace(/\/+$/, '')}/${crypto.randomUUID()}/`, 'Personal');
     if (created) return discoverCalendars(false);
   }
-  if (out.length === 0) {
+  if (eventCals.length === 0) {
     throw davError(
       400,
       'Connected — but the account has no event calendars yet. Create one in a CalDAV client (e.g. Thunderbird, Apple Calendar, DAVx⁵), then run Re-discover.'
@@ -365,8 +375,9 @@ function reportBody(token) {
   )}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/><C:calendar-data/></D:prop></D:sync-collection>`;
 }
 
-// Fallback for servers without sync-collection: every VEVENT object in the calendar.
-const CALENDAR_QUERY = `<?xml version="1.0"?><C:calendar-query xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`;
+// Fallback for servers without sync-collection: every object in the calendar
+// (events and to-dos — reminders).
+const CALENDAR_QUERY = `<?xml version="1.0"?><C:calendar-query xmlns:D="${XMLNS_D}" xmlns:C="${XMLNS_C}"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"/></C:filter></C:calendar-query>`;
 
 const upsertItem = db.prepare(
   'INSERT INTO caldav_items (calendar_id, href, etag, ical) VALUES (?, ?, ?, ?) ON CONFLICT(calendar_id, href) DO UPDATE SET etag = excluded.etag, ical = excluded.ical'
@@ -548,6 +559,11 @@ export function rebuildFromItems(cal) {
     return count;
   });
   const total = tx();
+  try {
+    rebuildReminders(cal, items);
+  } catch (e) {
+    console.error(`[calendar] reminders of "${cal.name}": ${e.message}`);
+  }
   lastRebuild.set(cal.id, Date.now());
   bumpCalendarVersion();
   setSetting('calendar_synced_at', new Date().toISOString());
@@ -563,8 +579,32 @@ const itemStmt = db.prepare('SELECT * FROM caldav_items WHERE calendar_id = ? AN
 function requireEditable(calendarId) {
   const cal = calStmt.get(calendarId);
   if (!cal) throw davError(400, 'CalDAV calendar not found (pick a CalDAV calendar)');
+  if (cal.todos_only) throw davError(400, `“${cal.name}” is a reminders list — pick a calendar for events`);
   if (!caldavAccount().token_set) throw davError(400, 'CalDAV account not configured');
   return cal;
+}
+
+/**
+ * Write back a changed calendar object that Daydeck already has (e.g. a
+ * reminder ticked off), guarded by its ETag, then store and rebuild.
+ */
+export async function writeItem(calendarId, href, ical) {
+  const cal = calStmt.get(calendarId);
+  if (!cal) throw davError(400, 'This reminder’s list is not a connected CalDAV calendar');
+  if (!caldavAccount().token_set) throw davError(400, 'CalDAV account not configured');
+  const item = itemStmt.get(cal.id, href);
+  if (!item) throw davError(404, 'Not found on the calendar server any more — sync and try again');
+  const put = await guardedWrite(cal, 'PUT', href, ical, item.etag);
+  if (!(put.res.status === 204 || put.res.status === 201 || put.res.status === 200)) {
+    throw davError(502, `Saving failed: HTTP ${put.res.status}`);
+  }
+  storeItem(cal, href, ical, put.res.headers.get('etag'));
+  return { ok: true };
+}
+
+/** The stored object (raw iCalendar) at href, or null. */
+export function storedItem(calendarId, href) {
+  return itemStmt.get(calendarId, href) || null;
 }
 
 const DAY = 86400000;

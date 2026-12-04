@@ -1,0 +1,329 @@
+// Reminders: the to-dos (VTODO) of synced calendars — Apple Reminders lists on
+// a CalDAV account, Nextcloud/openCloud task lists, to-dos inside ICS feeds.
+//
+// They're read on every sync into the reminders table (one row per to-do, by
+// UID) and shown in the Calendar and on Today on their due day. Ticking one
+// off writes back to the CalDAV server (STATUS:COMPLETED, COMPLETED,
+// PERCENT-COMPLETE:100), so it's done on the phone too; feeds are read-only.
+// A repeating reminder isn't completed: like Apple Reminders, ticking it moves
+// its due date to the next time it's due.
+import { db } from './db.js';
+import { parseDateValue, parseICS, expandEvents, tzParts } from './ics.js';
+import { resolveTz } from './tz.js';
+
+// ---------- reading ----------------------------------------------------------
+
+function unfold(text) {
+  return String(text).replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
+}
+function unescapeValue(v) {
+  return String(v)
+    .replace(/\\n/gi, '\n')
+    .replace(/\\([,;\\])/g, '$1');
+}
+function parseLine(line) {
+  const colon = line.indexOf(':');
+  if (colon < 0) return null;
+  const head = line.slice(0, colon);
+  const segs = head.split(';');
+  const params = {};
+  for (const s of segs.slice(1)) {
+    const eq = s.indexOf('=');
+    if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
+  }
+  return { name: segs[0].toUpperCase().trim(), params, value: line.slice(colon + 1) };
+}
+
+/**
+ * The to-dos in an iCalendar text: [{ uid, title, description, due, allDay,
+ * done, completedAt, priority, recurring }]. due is an ISO instant (all-day:
+ * that day 00:00Z) or null. Only top-level VTODO properties are read (a
+ * VALARM's DESCRIPTION never replaces the to-do's). Cancelled ones are skipped.
+ */
+export function parseTodos(text) {
+  const out = [];
+  const stack = [];
+  let cur = null;
+  for (const line of unfold(text).split('\n')) {
+    const upper = line.toUpperCase();
+    if (upper.startsWith('BEGIN:')) {
+      const name = upper.slice(6).trim();
+      stack.push(name);
+      if (name === 'VTODO' && stack.length >= 1) cur = {};
+      continue;
+    }
+    if (upper.startsWith('END:')) {
+      const name = upper.slice(4).trim();
+      stack.pop();
+      if (name === 'VTODO' && cur) {
+        out.push(cur);
+        cur = null;
+      }
+      continue;
+    }
+    if (!cur || stack[stack.length - 1] !== 'VTODO') continue;
+    const p = parseLine(line);
+    if (p && !(p.name in cur)) cur[p.name] = p;
+  }
+  return out
+    .filter((t) => t.UID && String(t.STATUS?.value || '').toUpperCase() !== 'CANCELLED')
+    .map((t) => {
+      const dueProp = t.DUE || t.DTSTART || null;
+      const due = dueProp ? parseDateValue(dueProp.params, dueProp.value) : null;
+      const status = String(t.STATUS?.value || '').toUpperCase();
+      const pct = Number(t['PERCENT-COMPLETE']?.value);
+      const completed = t.COMPLETED ? parseDateValue(t.COMPLETED.params, t.COMPLETED.value) : null;
+      return {
+        uid: t.UID.value.trim(),
+        title: unescapeValue(t.SUMMARY?.value || '').trim() || '(No title)',
+        description: unescapeValue(t.DESCRIPTION?.value || ''),
+        due: due ? due.start : null,
+        allDay: !!due?.allDay,
+        done: status === 'COMPLETED' || pct === 100 || (!!completed && status !== 'NEEDS-ACTION' && status !== 'IN-PROCESS'),
+        completedAt: completed ? completed.start : null,
+        priority: t.PRIORITY ? Number(t.PRIORITY.value) || null : null,
+        recurring: !!t.RRULE,
+      };
+    });
+}
+
+// ---------- storing -----------------------------------------------------------
+
+const upsert = db.prepare(`INSERT INTO reminders (calendar_id, uid, href, title, description, due, all_day, done, completed_at, priority, recurring)
+  VALUES (@calendar_id, @uid, @href, @title, @description, @due, @all_day, @done, @completed_at, @priority, @recurring)
+  ON CONFLICT(calendar_id, uid) DO UPDATE SET href = excluded.href, title = excluded.title, description = excluded.description,
+    due = excluded.due, all_day = excluded.all_day, done = excluded.done, completed_at = excluded.completed_at,
+    priority = excluded.priority, recurring = excluded.recurring`);
+
+function store(calendarId, list) {
+  db.transaction(() => {
+    const keep = new Set();
+    for (const r of list) {
+      keep.add(r.uid);
+      upsert.run({
+        calendar_id: calendarId,
+        uid: r.uid,
+        href: r.href ?? null,
+        title: r.title,
+        description: r.description,
+        due: r.due,
+        all_day: r.allDay ? 1 : 0,
+        done: r.done ? 1 : 0,
+        completed_at: r.completedAt,
+        priority: r.priority,
+        recurring: r.recurring ? 1 : 0,
+      });
+    }
+    const del = db.prepare('DELETE FROM reminders WHERE id = ?');
+    for (const row of db.prepare('SELECT id, uid FROM reminders WHERE calendar_id = ?').all(calendarId)) {
+      if (!keep.has(row.uid)) del.run(row.id);
+    }
+  })();
+}
+
+/** CalDAV: the reminders in a calendar's stored objects (each remembers its href). */
+export function rebuildReminders(cal, items) {
+  const list = [];
+  for (const it of items) {
+    if (!/BEGIN:VTODO/i.test(it.ical)) continue;
+    for (const t of parseTodos(it.ical)) list.push({ ...t, href: it.href });
+  }
+  store(cal.id, list);
+  return list.length;
+}
+
+/** ICS feed: the reminders in the downloaded text (read-only). */
+export function storeFeedReminders(cal, text) {
+  const list = /BEGIN:VTODO/i.test(text) ? parseTodos(text) : [];
+  store(cal.id, list);
+  return list.length;
+}
+
+// ---------- listing -----------------------------------------------------------
+
+const SELECT = `SELECT r.*, c.name AS calendar_name, c.color AS calendar_color, c.kind AS calendar_kind
+  FROM reminders r JOIN calendars c ON c.id = r.calendar_id WHERE c.enabled = 1`;
+
+/** Reminders due between two days (YYYY-MM-DD, inclusive). */
+export function remindersBetween(from, to) {
+  return db.prepare(`${SELECT} AND r.due IS NOT NULL AND r.due >= ? AND r.due <= ? ORDER BY r.due`).all(`${from}T00:00:00Z`, `${to}T23:59:59Z`).map(shape);
+}
+
+/** Open reminders due before a day (YYYY-MM-DD): overdue. */
+export function overdueReminders(beforeDay) {
+  return db.prepare(`${SELECT} AND r.done = 0 AND r.due IS NOT NULL AND r.due < ? ORDER BY r.due`).all(`${beforeDay}T00:00:00Z`).map(shape);
+}
+
+const shape = (r) => ({ ...r, done: !!r.done, all_day: !!r.all_day, recurring: !!r.recurring, writable: r.calendar_kind === 'caldav' && !!r.href });
+
+/** A reminder as a calendar item for /api/events (all-day, or a 15-minute block at its time). */
+export function reminderAsEvent(r) {
+  const day = r.due.slice(0, 10);
+  return {
+    id: `rem-${r.id}`,
+    uid: `rem-${r.uid}`,
+    calendar_id: r.calendar_id,
+    title: `${r.done ? '✓' : '☐'} ${r.title}`, // every calendar view marks it as a reminder
+    description: r.description,
+    location: '',
+    start: r.all_day ? `${day}T00:00:00Z` : r.due,
+    end: r.all_day ? `${day}T23:59:59Z` : new Date(Date.parse(r.due) + 15 * 60000).toISOString(),
+    all_day: r.all_day ? 1 : 0,
+    readonly: 1,
+    calendar_name: r.calendar_name,
+    calendar_color: r.calendar_color,
+    calendar_kind: 'reminder', // never draggable
+    reminder: { id: r.id, title: r.title, due: r.due, all_day: r.all_day, done: r.done, writable: r.writable, recurring: r.recurring },
+  };
+}
+
+// ---------- ticking off ---------------------------------------------------------
+
+const fmtUtc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+/** A date-time value in the same form as `prop` had (DATE, UTC, TZID or floating). */
+function formatLike(prop, ms) {
+  const v = String(prop.value).trim();
+  const two = (n) => String(n).padStart(2, '0');
+  if (prop.params.VALUE === 'DATE' || /^\d{8}$/.test(v)) {
+    const d = new Date(ms);
+    return `${d.getUTCFullYear()}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}`;
+  }
+  if (/Z$/.test(v)) return fmtUtc(ms);
+  if (prop.params.TZID) {
+    const p = tzParts(ms, resolveTz(prop.params.TZID));
+    return `${p.y}${two(p.mo)}${two(p.d)}T${two(p.hh)}${two(p.mi)}${two(p.ss || 0)}`;
+  }
+  return fmtUtc(ms).replace(/Z$/, ''); // floating, read as UTC
+}
+
+/** The next due instant of a repeating to-do after its current one, or null. */
+function nextDue(dueProp, rrule) {
+  const doc = `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART${Object.entries(dueProp.params)
+    .map(([k, v]) => `;${k}=${v}`)
+    .join('')}:${dueProp.value}\nRRULE:${rrule}\nEND:VEVENT\nEND:VCALENDAR\n`;
+  const [ev] = parseICS(doc);
+  if (!ev) return null;
+  const cur = Date.parse(ev.start);
+  const occ = expandEvents([ev], cur + 1000, cur + 3 * 366 * 86400000)
+    .map((o) => Date.parse(o.start))
+    .filter((t) => t > cur)
+    .sort((a, b) => a - b);
+  return occ.length ? { from: cur, to: occ[0] } : null;
+}
+
+/**
+ * The iCalendar text with its to-do `uid` marked done (or not done). A
+ * repeating to-do marked done moves on to its next due date instead.
+ * Returns { ical, advancedTo? }.
+ */
+export function setTodoDone(ical, uid, done, now = Date.now()) {
+  const lines = unfold(ical).split('\n');
+  // Find the VTODO block with this UID (top level of its VTODO).
+  let start = -1;
+  let end = -1;
+  let depth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const up = lines[i].toUpperCase();
+    if (up.startsWith('BEGIN:VTODO')) {
+      start = i;
+      depth = 0;
+      continue;
+    }
+    if (start >= 0 && end < 0) {
+      if (up.startsWith('BEGIN:')) depth++;
+      else if (up.startsWith('END:VTODO') && depth === 0) {
+        const block = lines.slice(start + 1, i);
+        const uidLine = block.find((l) => /^UID[;:]/i.test(l));
+        if (uidLine && uidLine.slice(uidLine.indexOf(':') + 1).trim() === uid) {
+          end = i;
+          break;
+        }
+        start = -1;
+      } else if (up.startsWith('END:')) depth--;
+    }
+  }
+  if (start < 0 || end < 0) throw new Error('Reminder not found in its calendar object');
+
+  // Top-level property lines of the block (not inside VALARM etc.).
+  const top = [];
+  depth = 0;
+  for (let i = start + 1; i < end; i++) {
+    const up = lines[i].toUpperCase();
+    if (up.startsWith('BEGIN:')) depth++;
+    else if (up.startsWith('END:')) depth--;
+    else if (depth === 0) top.push(i);
+  }
+  const propAt = (name) => top.find((i) => parseLine(lines[i])?.name === name);
+  const remove = new Set();
+  const setProp = (name, text) => {
+    const at = propAt(name);
+    if (at !== undefined) lines[at] = text;
+    else lines.splice(end, 0, text), end++;
+  };
+  const dropProp = (name) => {
+    const at = propAt(name);
+    if (at !== undefined) remove.add(at);
+  };
+
+  let advancedTo = null;
+  const rruleAt = propAt('RRULE');
+  if (done && rruleAt !== undefined) {
+    // Repeating: move DUE (and DTSTART with it) to the next occurrence.
+    const dueAt = propAt('DUE') ?? propAt('DTSTART');
+    const dueProp = dueAt !== undefined ? parseLine(lines[dueAt]) : null;
+    const step = dueProp ? nextDue(dueProp, parseLine(lines[rruleAt]).value) : null;
+    if (!step) throw new Error('This reminder repeats, but its next date could not be worked out — tick it off on your phone');
+    const shift = step.to - step.from;
+    for (const name of ['DUE', 'DTSTART']) {
+      const at = propAt(name);
+      if (at === undefined) continue;
+      const p = parseLine(lines[at]);
+      const head = lines[at].slice(0, lines[at].indexOf(':'));
+      lines[at] = `${head}:${formatLike(p, Date.parse(parseDateValue(p.params, p.value).start) + shift)}`;
+    }
+    advancedTo = new Date(step.to).toISOString();
+    dropProp('COMPLETED');
+    setProp('STATUS', 'STATUS:NEEDS-ACTION');
+    setProp('PERCENT-COMPLETE', 'PERCENT-COMPLETE:0');
+  } else if (done) {
+    setProp('STATUS', 'STATUS:COMPLETED');
+    setProp('COMPLETED', `COMPLETED:${fmtUtc(now)}`);
+    setProp('PERCENT-COMPLETE', 'PERCENT-COMPLETE:100');
+  } else {
+    setProp('STATUS', 'STATUS:NEEDS-ACTION');
+    dropProp('COMPLETED');
+    setProp('PERCENT-COMPLETE', 'PERCENT-COMPLETE:0');
+  }
+  setProp('LAST-MODIFIED', `LAST-MODIFIED:${fmtUtc(now)}`);
+  setProp('DTSTAMP', `DTSTAMP:${fmtUtc(now)}`);
+  const seqAt = propAt('SEQUENCE');
+  if (seqAt !== undefined) lines[seqAt] = `SEQUENCE:${(Number(parseLine(lines[seqAt]).value) || 0) + 1}`;
+  const outLines = lines.filter((_, i) => !remove.has(i)).filter((l, i, arr) => !(l === '' && i === arr.length - 1));
+  return { ical: `${outLines.join('\r\n')}\r\n`, advancedTo };
+}
+
+/** Tick a reminder off (or back on) — written back to the CalDAV server. */
+export async function setReminderDone(id, done) {
+  const r = db.prepare(`${SELECT} AND r.id = ?`).get(id);
+  if (!r) {
+    const e = new Error('Reminder not found');
+    e.statusCode = 404;
+    throw e;
+  }
+  if (r.calendar_kind !== 'caldav' || !r.href) {
+    const e = new Error(`“${r.calendar_name}” is a read-only feed — tick this reminder off where it comes from`);
+    e.statusCode = 400;
+    throw e;
+  }
+  const { storedItem, writeItem } = await import('./caldav.js');
+  const item = storedItem(r.calendar_id, r.href);
+  if (!item) {
+    const e = new Error('Not found on the calendar server any more — sync and try again');
+    e.statusCode = 404;
+    throw e;
+  }
+  const { ical, advancedTo } = setTodoDone(item.ical, r.uid, !!done);
+  await writeItem(r.calendar_id, r.href, ical);
+  return { ok: true, advanced_to: advancedTo, reminder: shape(db.prepare(`${SELECT} AND r.id = ?`).get(id) || r) };
+}

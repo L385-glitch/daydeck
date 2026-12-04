@@ -3,7 +3,8 @@
   // the current one, or another one picked with the arrows. The hours shown run
   // from the earliest to the latest event of the week and stretch to the tile's
   // height, so there's nothing to scroll. Narrow tiles scroll sideways and
-  // start at today.
+  // start at today. Above the grid: today's and overdue reminders (to-dos of
+  // synced calendars) with a checkbox — ticking one writes back to CalDAV.
   import Icon from '../../components/Icon.svelte';
   import TimeGrid from '../cal/TimeGrid.svelte';
   import EmptyState from '../EmptyState.svelte';
@@ -46,6 +47,42 @@
 
   const openDay = (iso) => (window.location.hash = `#/calendar?date=${iso}&view=day`);
   const openEvent = (ev) => openDay(eventDays(ev).first);
+
+  // Reminders due today, and open ones from before (overdue).
+  let reminders = $state([]);
+  let ticking = $state(null);
+  let remError = $state('');
+  const todayIso = isoDate(new Date());
+  async function loadReminders() {
+    try {
+      const r = await api.get(`/api/reminders?from=${todayIso}&to=${todayIso}&overdue=1`);
+      reminders = (r.reminders || []).filter((x) => !x.done);
+    } catch {
+      reminders = [];
+    }
+  }
+  $effect(() => {
+    void events; // the Today page reloads events after a sync: reminders too
+    loadReminders();
+  });
+  async function tick(r) {
+    if (!r.writable) return openDay(r.due.slice(0, 10));
+    ticking = r.id;
+    remError = '';
+    try {
+      await api.patch(`/api/reminders/${r.id}`, { done: true });
+      await loadReminders();
+    } catch (e) {
+      remError = e.message;
+    } finally {
+      ticking = null;
+    }
+  }
+  const remWhen = (r) => {
+    const day = r.due.slice(0, 10);
+    if (day < todayIso) return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return r.all_day ? 'today' : new Date(r.due).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  };
 </script>
 
 {#snippet weatherChip(iso)}
@@ -78,6 +115,29 @@
       <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Next week" onclick={() => offset++}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
     </div>
   </div>
+  {#if offset === 0 && reminders.length}
+    <div class="mb-1.5 flex shrink-0 flex-wrap items-center gap-1.5" aria-label="Reminders">
+      <span class="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Reminders</span>
+      {#each reminders.slice(0, 6) as r (r.id)}
+        {@const overdue = r.due.slice(0, 10) < todayIso}
+        <span class="flex max-w-[14rem] items-center gap-1.5 rounded-full bg-zinc-800/70 py-0.5 pl-1 pr-2 text-[12px] text-zinc-200 ring-1 ring-zinc-700/60">
+          <button
+            type="button"
+            class="tap grid h-4 w-4 shrink-0 place-items-center rounded ring-1 ring-zinc-500 hover:ring-emerald-400 disabled:opacity-50"
+            style="--tw-ring-color: {r.calendar_color}"
+            aria-label={r.writable ? `Mark “${r.title}” as done` : `Open “${r.title}” in the calendar`}
+            title={r.writable ? 'Done' : 'From a read-only feed — open it in the calendar'}
+            disabled={ticking === r.id}
+            onclick={() => tick(r)}
+          >{#if ticking === r.id}<Icon name="check" cls="w-3 h-3 text-emerald-300" />{/if}</button>
+          <span class="min-w-0 truncate" title={r.title}>{r.title}</span>
+          <span class="shrink-0 text-[10.5px] {overdue ? 'text-rose-300' : 'text-zinc-500'}">{remWhen(r)}</span>
+        </span>
+      {/each}
+      {#if reminders.length > 6}<a href="#/calendar" class="text-[11px] text-zinc-500 hover:text-zinc-300">+{reminders.length - 6} more</a>{/if}
+    </div>
+    {#if remError}<p class="mb-1 text-[11px] text-rose-400" role="alert">{remError}</p>{/if}
+  {/if}
   <div class="min-h-0 flex-1">
   {#key offset}
   <TimeGrid

@@ -45,6 +45,10 @@ function ics(which) {
   add(3, 15, 0, 45, 'Dentist', '', 'personal');
   add(4, 10, 0, 90, 'Data Science Seminar');
   add(4, 19, 0, 120, 'Board game night', '', 'personal');
+  // A reminder (to-do) due today in the personal feed: Today's Schedule strip and the Calendar show it.
+  if (which === 'personal') {
+    ev.push(`BEGIN:VTODO\r\nUID:demo-todo-rent@daydeck\r\nDTSTAMP:${stamp(today, 0, 0)}Z\r\nSUMMARY:Pay the rent\r\nDUE;VALUE=DATE:${stamp(today, 0, 0).slice(0, 8)}\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO`);
+  }
   return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Daydeck demo//EN\r\n${ev.join('\r\n')}\r\nEND:VCALENDAR\r\n`;
 }
 // Two feeds: lectures (the course calendar) and personal events.
@@ -387,7 +391,13 @@ if (DEVICES_MODE) {
         add: !!document.querySelector('[data-widget="studyadd"] form'),
         studyForm: !!document.querySelector('[data-widget="study"] form'),
         nextup: !!document.querySelector('[data-widget="nextup"]'),
+        reminder: [...document.querySelectorAll('[data-widget="schedule"] [aria-label="Reminders"]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(''),
       }));
+      console.log(`today reminders (${dev.id}): ${/Pay the rent/.test(w.reminder) ? 'ok' : 'PROBLEM'} — ${w.reminder.slice(0, 80)}`);
+      await page.goto(`${demo}/#/calendar?view=week`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const chip = await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => e.children.length === 0 && /☐ Pay the rent/.test(e.textContent)));
+      console.log(`calendar reminder (${dev.id}): ${chip ? 'ok' : 'PROBLEM'} — ☐ Pay the rent ${chip ? 'shown' : 'missing'}`);
       console.log(`today widgets (${dev.id}): ${w.add && !w.studyForm && !w.nextup ? 'ok' : 'PROBLEM'} — ${JSON.stringify(w)}`);
     } catch (e) {
       console.log(`today widgets (${dev.id}): FAILED ${String(e.message).slice(0, 120)}`);

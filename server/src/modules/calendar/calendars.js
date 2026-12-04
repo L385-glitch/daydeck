@@ -2,6 +2,7 @@
 // events feed. Split out of routes/settings.js unchanged.
 import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextColor, studyCalendarId } from '../../db.js';
 import { syncCalendar, syncAll } from '../../ics.js';
+import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone } from '../../reminders.js';
 
 export default async function (app) {
   function validateCalendarUrl(url) {
@@ -130,6 +131,23 @@ export default async function (app) {
   // so widen by treating them as UTC bounds and let the client filter the view.
   // Open study items and tasks with a due date are merged in as all-day events,
   // so tasks, deadlines and exams show up in the calendar views (sync-back).
+  // Reminders: due between two days, plus (overdue=1) open ones due before `from`.
+  app.get('/api/reminders', (req) => {
+    const from = String(req.query.from || '').slice(0, 10);
+    const to = String(req.query.to || from).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return { reminders: [] };
+    const list = remindersBetween(from, to);
+    return { reminders: req.query.overdue === '1' ? [...overdueReminders(from), ...list] : list };
+  });
+  // Tick off / untick — written back to the CalDAV server.
+  app.patch('/api/reminders/:id', async (req, reply) => {
+    try {
+      return await setReminderDone(Number(req.params.id), !!req.body?.done);
+    } catch (e) {
+      return reply.code(e.statusCode || e.status || 502).send({ error: e.message });
+    }
+  });
+
   app.get('/api/events', (req) => {
     const from = String(req.query.from || '').slice(0, 10);
     const to = String(req.query.to || '').slice(0, 10);
@@ -152,6 +170,8 @@ export default async function (app) {
            AND caldav_href IS NULL`
       )
       .all(from, to);
+    // Reminders (to-dos of synced calendars) on their due day — done ones too, ticked.
+    for (const r of remindersBetween(from, to)) events.push(reminderAsEvent(r));
     for (const t of tasks) {
       const day = t.due.slice(0, 10);
       events.push({

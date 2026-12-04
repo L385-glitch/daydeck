@@ -8,6 +8,7 @@
   import EventDialog from '../components/EventDialog.svelte';
   import CalDavDialog from '../components/CalDavDialog.svelte';
   import CalendarBriefing from '../components/cal/CalendarBriefing.svelte';
+  import ReminderDialog from '../components/cal/ReminderDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Modal from '../components/Modal.svelte';
   import TimeGrid from '../components/cal/TimeGrid.svelte';
@@ -178,7 +179,15 @@
     dialogTime = time;
     dialogOpen = true;
   }
+  // Reminders (to-dos of synced calendars) open their own small window.
+  let reminderOpen = $state(false);
+  let reminderEvent = $state(null);
   function openEvent(ev) {
+    if (ev.reminder) {
+      reminderEvent = ev;
+      reminderOpen = true;
+      return;
+    }
     dialogEvent = ev;
     dialogDate = null;
     dialogTime = null;
@@ -442,6 +451,7 @@ String(anchorDate.getFullYear())
 
   <EventDialog bind:open={dialogOpen} event={dialogEvent} {calendars} defaultDate={dialogDate} defaultTime={dialogTime} onsaved={load} />
   <CalDavDialog bind:open={davOpen} onsaved={load} />
+  <ReminderDialog bind:open={reminderOpen} event={reminderEvent} onsaved={load} />
   <Modal open={briefingOpen} onclose={() => closeBriefing()} title="How to add a calendar" size="lg">
     <CalendarBriefing
       doneLabel={calendars.length ? 'Got it' : 'Add a calendar'}

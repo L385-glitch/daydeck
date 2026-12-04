@@ -401,6 +401,13 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       up. Saved layouts move over once: the new widget takes Next up's place, or comes after Study.
 - [x] Quests → Calendar: clicking a logged block opens it for editing again (and "Log time" works again) — the entry
       dialog's form started empty and its quest picker threw on `undefined`.
+- [x] Reminders: the to-dos (VTODO) of synced calendars — Apple Reminders lists on a CalDAV account, Nextcloud/openCloud
+      task lists, to-dos in feeds — are read into `reminders` (`server/src/reminders.js`). They show in every Calendar view
+      on their due day (☐ / ✓, never draggable; a click opens a small window) and on Today: a "Reminders" strip above
+      the Schedule grid (today's + overdue) with a checkbox. Ticking off writes back to CalDAV (STATUS/COMPLETED/
+      PERCENT-COMPLETE, ETag-guarded); a repeating one moves to its next due date instead; feeds are read-only.
+      Reminder-only lists are calendars rows with `todos_only = 1` (labelled in Calendar accounts, never a target for
+      new events or Study). Existing accounts re-discover once after the update (`caldav_reminders_discovered`).
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.
