@@ -10,7 +10,7 @@
     "test:caldav": "DATA_DIR=$(mktemp -d) node test/caldav.test.mjs && DATA_DIR=$(mktemp -d) node test/timezone.test.mjs",
     "test:work": "DATA_DIR=$(mktemp -d) node test/work.test.mjs && DATA_DIR=$(mktemp -d) node test/work-setup.test.mjs",
     "test:study": "DATA_DIR=$(mktemp -d) node test/study.test.mjs && DATA_DIR=$(mktemp -d) node test/study-setup.test.mjs",
-    "test:modules": "DATA_DIR=$(mktemp -d) node test/modules.test.mjs",
+    "test:modules": "DATA_DIR=$(mktemp -d) node test/modules.test.mjs && DATA_DIR=$(mktemp -d) node test/today-layout.test.mjs",
     "test:backup": "DATA_DIR=$(mktemp -d) node test/backup.test.mjs",
     "test:quests": "DATA_DIR=$(mktemp -d) node test/quests-db.test.mjs && DATA_DIR=$(mktemp -d) node test/quests.test.mjs && node test/seed.test.mjs && DATA_DIR=$(mktemp -d) node test/fresh-exams.test.mjs"
   },
