@@ -637,6 +637,26 @@ console.log('reminders');
     assert.ok(!merged.includes(linked));
   });
 
+  await t('a ticked-off reminder leaves the calendar', () => {
+    const day = tmr;
+    assert.ok(rem.remindersBetween(day, day).some((r) => r.uid === 'rem-done'), 'still known');
+    assert.ok(!rem.remindersBetween(day, day, { open: true }).some((r) => r.uid === 'rem-done'), 'not shown');
+  });
+
+  await t('ticking a reminder without a task puts it in completed tasks', async () => {
+    const past = remRow('rem-past');
+    assert.equal(past.task_id, null);
+    await rem.setReminderDone(past.id, true);
+    const task = taskOf('rem-past');
+    assert.equal(task.title, 'Old thing');
+    assert.equal(task.done, 1);
+    assert.ok(task.completed_at);
+    assert.equal(task.source, 'reminder');
+    // Unticking the task reopens the reminder (and it's back in the calendar).
+    await call('PATCH', `/api/tasks/${task.id}`, { done: false });
+    assert.equal(remRow('rem-past').done, 0);
+  });
+
   await t('a task you delete stays deleted', async () => {
     const id = taskOf('rem-yoga').id;
     await call('DELETE', `/api/tasks/${id}`);
