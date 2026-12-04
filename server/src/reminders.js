@@ -7,7 +7,13 @@
 // PERCENT-COMPLETE:100), so it's done on the phone too; feeds are read-only.
 // A repeating reminder isn't completed: like Apple Reminders, ticking it moves
 // its due date to the next time it's due.
-import { db } from './db.js';
+//
+// Tasks: an open reminder due today or later gets a Daydeck task (same name,
+// same date, source 'reminder') — once; delete the task and it stays gone.
+// They stay in step: a reminder renamed, moved or ticked off on the phone
+// changes its task; ticking the task off ticks the reminder off (tasks route).
+// A reminder deleted on the server takes its still-open task with it.
+import { db, setting } from './db.js';
 import { parseDateValue, parseICS, expandEvents, tzParts } from './ics.js';
 import { resolveTz } from './tz.js';
 
@@ -95,8 +101,52 @@ const upsert = db.prepare(`INSERT INTO reminders (calendar_id, uid, href, title,
     due = excluded.due, all_day = excluded.all_day, done = excluded.done, completed_at = excluded.completed_at,
     priority = excluded.priority, recurring = excluded.recurring`);
 
+// ---------- the reminder's task -------------------------------------------------
+
+const userTz = () => resolveTz(setting('user_tz') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+const two = (n) => String(n).padStart(2, '0');
+/** A reminder's due as a task due: YYYY-MM-DD (all-day) or local YYYY-MM-DDTHH:MM. */
+export function taskDueOf(r) {
+  if (!r.due) return null;
+  if (r.all_day) return r.due.slice(0, 10);
+  const p = tzParts(Date.parse(r.due), userTz());
+  return `${p.y}-${two(p.mo)}-${two(p.d)}T${two(p.hh)}:${two(p.mi)}`;
+}
+function todayLocal() {
+  const p = tzParts(Date.now(), userTz());
+  return `${p.y}-${two(p.mo)}-${two(p.d)}`;
+}
+
+/** After a reminder row changed (prev = the row before, or undefined if new). */
+function linkTask(row, prev) {
+  const task = row.task_id ? db.prepare('SELECT * FROM tasks WHERE id = ?').get(row.task_id) : null;
+  if (task) {
+    const set = {};
+    if (!prev || prev.title !== row.title) set.title = row.title;
+    if (!prev || prev.due !== row.due) {
+      set.due = taskDueOf(row);
+      // A new date for an open reminder (e.g. a repeating one done on the
+      // phone moved on): the task is open again.
+      if (prev && !row.done && task.done) Object.assign(set, { done: 0, completed_at: null });
+    }
+    if (prev && !!prev.done !== !!row.done) Object.assign(set, { done: row.done ? 1 : 0, completed_at: row.done ? row.completed_at || new Date().toISOString() : null });
+    const keys = Object.keys(set).filter((k) => set[k] !== task[k]);
+    if (keys.length) db.prepare(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => set[k]), task.id);
+    return;
+  }
+  if (row.task_made || row.done || !row.due) return;
+  const due = taskDueOf(row);
+  if (due.slice(0, 10) < todayLocal()) return; // only reminders still ahead
+  const id = Number(
+    db.prepare("INSERT INTO tasks (title, notes, due, kind, source) VALUES (?, ?, ?, 'task', 'reminder')").run(row.title, row.description || '', due).lastInsertRowid
+  );
+  db.prepare('UPDATE reminders SET task_id = ?, task_made = 1 WHERE id = ?').run(id, row.id);
+}
+
 function store(calendarId, list) {
   db.transaction(() => {
+    const before = new Map(db.prepare('SELECT * FROM reminders WHERE calendar_id = ?').all(calendarId).map((r) => [r.uid, r]));
+    const byUid = db.prepare('SELECT * FROM reminders WHERE calendar_id = ? AND uid = ?');
     const keep = new Set();
     for (const r of list) {
       keep.add(r.uid);
@@ -113,11 +163,11 @@ function store(calendarId, list) {
         priority: r.priority,
         recurring: r.recurring ? 1 : 0,
       });
+      linkTask(byUid.get(calendarId, r.uid), before.get(r.uid));
     }
+    // Gone from the server (its still-open task goes too: trigger in db.js).
     const del = db.prepare('DELETE FROM reminders WHERE id = ?');
-    for (const row of db.prepare('SELECT id, uid FROM reminders WHERE calendar_id = ?').all(calendarId)) {
-      if (!keep.has(row.uid)) del.run(row.id);
-    }
+    for (const row of before.values()) if (!keep.has(row.uid)) del.run(row.id);
   })();
 }
 

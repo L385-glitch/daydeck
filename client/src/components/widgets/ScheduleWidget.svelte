@@ -56,7 +56,8 @@
   async function loadReminders() {
     try {
       const r = await api.get(`/api/reminders?from=${todayIso}&to=${todayIso}&overdue=1`);
-      reminders = (r.reminders || []).filter((x) => !x.done);
+      // Ones with a Daydeck task show in the Tasks widget instead.
+      reminders = (r.reminders || []).filter((x) => !x.done && !x.task_id);
     } catch {
       reminders = [];
     }

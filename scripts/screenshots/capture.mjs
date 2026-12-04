@@ -392,8 +392,10 @@ if (DEVICES_MODE) {
         studyForm: !!document.querySelector('[data-widget="study"] form'),
         nextup: !!document.querySelector('[data-widget="nextup"]'),
         reminder: [...document.querySelectorAll('[data-widget="schedule"] [aria-label="Reminders"]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(''),
+        task: [...document.querySelectorAll('[data-widget="tasks"] a')].some((a) => a.textContent.trim() === 'Pay the rent' && a.parentElement.querySelector('[title^="From a calendar reminder"]')),
       }));
-      console.log(`today reminders (${dev.id}): ${/Pay the rent/.test(w.reminder) ? 'ok' : 'PROBLEM'} — ${w.reminder.slice(0, 80)}`);
+      // The demo reminder (due today) got a task: it's in Tasks (with the bell), not in the Reminders strip.
+      console.log(`today reminders (${dev.id}): ${w.task && !/Pay the rent/.test(w.reminder) ? 'ok' : 'PROBLEM'} — task ${w.task ? 'in Tasks with bell' : 'missing'}, strip "${w.reminder.slice(0, 60)}"`);
       await page.goto(`${demo}/#/calendar?view=week`, { waitUntil: 'networkidle' });
       await sleep(800);
       const chip = await page.evaluate(() => [...document.querySelectorAll('*')].some((e) => e.children.length === 0 && /☐ Pay the rent/.test(e.textContent)));

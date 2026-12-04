@@ -567,10 +567,90 @@ console.log('reminders');
     assert.equal(remRow('rem-feed'), undefined, 'removed with its calendar');
   });
 
-  await t('a reminder deleted on the server disappears', async () => {
+  // ---- reminders ↔ tasks ----
+  const { makeApp } = await import(new URL('./harness.mjs', import.meta.url).href);
+  const { app, call } = makeApp();
+  await (await imp('modules/tasks/routes.js')).default(app);
+  db.prepare("INSERT INTO settings (key, value) VALUES ('user_tz', 'Europe/Zurich') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  const taskOf = (uid) => db.prepare('SELECT t.* FROM tasks t JOIN reminders r ON r.task_id = t.id WHERE r.uid = ?').get(uid);
+  const tmr = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
+  const syncTasks = async () => dav.syncCaldavCalendar(db.prepare('SELECT * FROM calendars WHERE id = ?').get(tasksCal.id));
+
+  await t('an open reminder ahead gets a task with its name and date (once)', async () => {
+    fake.put(tasksPath, 'yoga.ics', vtodo('rem-yoga', ['SUMMARY:Yoga class', `DUE;TZID=Europe/Zurich:${tomorrow}T070000`, 'RRULE:FREQ=WEEKLY']));
+    fake.put(tasksPath, 'past.ics', vtodo('rem-past', ['SUMMARY:Old thing', 'DUE;VALUE=DATE:20200101']));
+    await syncTasks();
+    const milk = taskOf('rem-milk');
+    assert.equal(milk.title, 'Buy milk');
+    assert.equal(milk.due, tmr, 'all-day → that day');
+    assert.equal(milk.source, 'reminder');
+    assert.equal(taskOf('rem-yoga').due, `${tmr}T07:00`, 'timed → local time');
+    assert.equal(taskOf('rem-past'), undefined, 'not for a reminder in the past');
+    assert.equal(taskOf('rem-done'), undefined, 'not for a done reminder');
+    const n = db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE source = 'reminder'").get().n;
+    await syncTasks();
+    await sync();
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE source = 'reminder'").get().n, n, 'no second task');
+  });
+
+  await t('ticking the task ticks the reminder off on the server (and back)', async () => {
+    const id = taskOf('rem-milk').id;
+    const r = await call('PATCH', `/api/tasks/${id}`, { done: true });
+    assert.equal(r.body.reminder_error, null);
+    assert.match(stored(tasksPath, 'milk.ics'), /STATUS:COMPLETED/);
+    assert.equal(remRow('rem-milk').done, 1);
+    assert.equal(taskOf('rem-milk').done, 1);
+    await call('PATCH', `/api/tasks/${id}`, { done: false });
+    assert.match(stored(tasksPath, 'milk.ics'), /STATUS:NEEDS-ACTION/);
+    assert.equal(remRow('rem-milk').done, 0);
+  });
+
+  await t('done, renamed or moved on the phone: the task follows', async () => {
+    fake.put(tasksPath, 'milk.ics', vtodo('rem-milk', ['SUMMARY:Buy oat milk', `DUE;VALUE=DATE:${tomorrow}`, 'STATUS:COMPLETED', 'COMPLETED:20261201T090000Z']));
+    await syncTasks();
+    assert.equal(taskOf('rem-milk').title, 'Buy oat milk');
+    assert.equal(taskOf('rem-milk').done, 1);
+    fake.put(tasksPath, 'milk.ics', vtodo('rem-milk', ['SUMMARY:Buy oat milk', 'DUE;VALUE=DATE:20991231', 'STATUS:NEEDS-ACTION']));
+    await syncTasks();
+    assert.equal(taskOf('rem-milk').done, 0);
+    assert.equal(taskOf('rem-milk').due, '2099-12-31');
+  });
+
+  await t('a repeating reminder: ticking its task moves both to the next date', async () => {
+    const id = taskOf('rem-yoga').id;
+    const r = await call('PATCH', `/api/tasks/${id}`, { done: true });
+    assert.equal(r.body.reminder_error, null);
+    const next = new Date(Date.parse(`${tmr}T12:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10);
+    assert.equal(r.body.done, 0, 'open again');
+    assert.equal(r.body.due, `${next}T07:00`);
+    assert.match(stored(tasksPath, 'yoga.ics'), new RegExp(`DUE;TZID=Europe/Zurich:${next.replace(/-/g, '')}T070000`));
+  });
+
+  await t('the calendar shows the reminder, not a second item for its task', () => {
+    const evs = rem.remindersBetween('2099-12-31', '2099-12-31').map(rem.reminderAsEvent);
+    assert.equal(evs.length, 1);
+    const linked = db.prepare('SELECT task_id FROM reminders WHERE uid = ?').get('rem-milk').task_id;
+    const merged = db
+      .prepare("SELECT id FROM tasks WHERE done = 0 AND due IS NOT NULL AND caldav_href IS NULL AND id NOT IN (SELECT task_id FROM reminders WHERE task_id IS NOT NULL)")
+      .all()
+      .map((x) => x.id);
+    assert.ok(!merged.includes(linked));
+  });
+
+  await t('a task you delete stays deleted', async () => {
+    const id = taskOf('rem-yoga').id;
+    await call('DELETE', `/api/tasks/${id}`);
+    await syncTasks();
+    assert.equal(taskOf('rem-yoga'), undefined);
+    assert.equal(db.prepare("SELECT task_made FROM reminders WHERE uid = 'rem-yoga'").get().task_made, 1);
+  });
+
+  await t('a reminder deleted on the server disappears, with its open task', async () => {
+    const taskId = taskOf('rem-milk').id;
     fake.del(tasksPath, 'milk.ics');
-    await dav.syncCaldavCalendar(db.prepare('SELECT * FROM calendars WHERE id = ?').get(tasksCal.id));
+    await syncTasks();
     assert.equal(remRow('rem-milk'), undefined);
+    assert.equal(db.prepare('SELECT id FROM tasks WHERE id = ?').get(taskId), undefined, 'its open task went too');
   });
 }
 

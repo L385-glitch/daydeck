@@ -231,8 +231,11 @@
   async function completeTask(t) {
     try {
       const r = await api.patch(`/api/tasks/${t.id}`, { done: true });
-      // A recurring task rolls over to its next date instead of disappearing.
-      allTasks = t.repeat && r?.due ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
+      if (r?.reminder_error) toast({ text: `Done here, but the calendar reminder wasn’t updated: ${r.reminder_error}`, error: true });
+      // A recurring task (or a repeating reminder's task) rolls over to its
+      // next date instead of disappearing.
+      const rolled = (t.repeat || t.source === 'reminder') && r && !r.done && r.due;
+      allTasks = rolled ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
       toast({
         text: `“${t.title}” done`,
         action: {
