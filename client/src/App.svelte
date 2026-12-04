@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Shell from './pages/Shell.svelte';
   import Welcome from './pages/Welcome.svelte';
+  import MenuPanel from './pages/MenuPanel.svelte';
   import DialogHost from './components/DialogHost.svelte';
   import ToastHost from './components/ToastHost.svelte';
   import { moduleState, loadModules } from './modules/state.svelte.js';
@@ -23,7 +24,10 @@
 </script>
 
 {#if ready}
-  {#if moduleState.setupDone}
+  {#if page === 'panel'}
+    <!-- the desktop app's menu-bar panel: no sidebar, just today's tasks -->
+    <MenuPanel />
+  {:else if moduleState.setupDone}
     <Shell page={page} />
   {:else}
     <Welcome />

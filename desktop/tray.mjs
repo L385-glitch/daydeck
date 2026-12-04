@@ -8,6 +8,10 @@
 //   Windows: the icon in the tray; hover for the time, click for the menu.
 // A global shortcut (Ctrl/Cmd+Alt+T) stops the running timer, or starts the
 // last one again.
+//
+// Click the icon: a small panel drops down with today's tasks (start the
+// timer on one, tick it off) — opts.togglePanel(trayBounds), built in
+// main.mjs. Right-click: the menu below (Stop / Start again / Open…).
 import { Tray, Menu, nativeImage, globalShortcut } from 'electron';
 
 const POLL_MS = 15 * 1000;
@@ -17,7 +21,7 @@ const ICON_1X =
 const ICON_2X =
   'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABOklEQVR42u1XbQ2EMAydg0k4CUhAwiQgAQmTgIRJQAISTsIkTMLdSHrJ0nRdC+MSctekf6Afr6+jHcbcVMasL6TjH8BPALBZp6wrAWCFd/aKxI+sgUha0wA+XWRWJMY6n03OVb0h5djolnyDPtdkqoAJPWifv+W/H56EnKmqN8QMxUYZI0kPJqbeV+xaAAz4qlphUfWRsZUAMBCjZIGdE05AvRYAboXjACzI2HYAYFHMxQiDPhvtkgIwEEtkqwl6ia0mqEYOAYgdAUQpAK84hJoVLpkr5Gc4m/7b1LUc8CCyJ6vHg6gpvtc6VYx1dhy3JqJ0AiYNm66y062wAOou4bQVeCJIguePyhr3BHti6qUgSjCf61hi7PzZz8ihkyzVeIR2rq9eCCSC7SX/B7sMkCAULQjwbLjdb/YbEs0ealbzUioAAAAASUVORK5CYII=';
 
-let opts = null; // { getBackend, open(hash), notify(title, body) }
+let opts = null; // { getBackend, open(hash), notify(title, body), togglePanel(bounds) }
 let tray = null;
 let state = { enabled: false, running: null, last: null, offsetMs: 0 };
 let pollTimer = null;
@@ -124,14 +128,20 @@ function render() {
   }
   if (!tray) {
     tray = new Tray(icon());
-    // Windows: a left click opens the menu too (macOS does that by itself).
-    if (process.platform !== 'darwin') tray.on('click', () => tray?.popUpContextMenu());
+    // Click: the task panel. Right-click (or Ctrl-click on a Mac): the menu.
+    tray.on('click', () => (opts.togglePanel ? opts.togglePanel(tray.getBounds()) : tray?.popUpContextMenu(menu())));
+    tray.on('right-click', () => tray?.popUpContextMenu(menu()));
   }
   if (!shortcutOn) shortcutOn = globalShortcut.register(SHORTCUT, toggle); // false if another app has it
   const r = state.running;
   if (process.platform === 'darwin') tray.setTitle(r ? ` ${clock(elapsed())}` : '', { fontType: 'monospacedDigit' });
   tray.setToolTip(r ? `Daydeck — ${r.title || 'Untitled'} (${clock(elapsed())})` : 'Daydeck — no timer running');
-  tray.setContextMenu(menu());
+  // No setContextMenu: it would take over the left click on macOS (the panel).
+}
+
+/** The timer changed (e.g. started from the panel): update the menu bar now. */
+export function refreshTray() {
+  if (opts) poll();
 }
 
 export function startTrayTimer(o) {

@@ -14,4 +14,13 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   serverUpdate: () => ipcRenderer.invoke('desktop:server-update'),
   // Checks GitHub for a newer app now (dialogs tell the result); resolves to the state.
   checkForUpdates: () => ipcRenderer.invoke('desktop:check-updates'),
+  // Menu-bar panel (#/panel): open the main window at a page; tell the menu
+  // bar the timer changed; be told when the panel is shown again.
+  openMain: (hash) => ipcRenderer.invoke('desktop:open-main', hash ? String(hash) : ''),
+  timerChanged: () => ipcRenderer.invoke('desktop:timer-changed'),
+  onPanelShown: (fn) => {
+    const h = () => fn();
+    ipcRenderer.on('desktop:panel-shown', h);
+    return () => ipcRenderer.removeListener('desktop:panel-shown', h);
+  },
 });
