@@ -171,8 +171,9 @@ export default async function (app) {
            AND id NOT IN (SELECT task_id FROM reminders WHERE task_id IS NOT NULL)`
       )
       .all(from, to);
-    // Reminders (to-dos of synced calendars) on their due day — done ones too, ticked.
-    for (const r of remindersBetween(from, to)) events.push(reminderAsEvent(r));
+    // Open reminders (to-dos of synced calendars) on their due day; a reminder
+    // ticked off leaves the calendar (it's in completed tasks then).
+    for (const r of remindersBetween(from, to, { open: true })) events.push(reminderAsEvent(r));
     for (const t of tasks) {
       const day = t.due.slice(0, 10);
       events.push({

@@ -194,10 +194,13 @@ export function storeFeedReminders(cal, text) {
 const SELECT = `SELECT r.*, c.name AS calendar_name, c.color AS calendar_color, c.kind AS calendar_kind
   FROM reminders r JOIN calendars c ON c.id = r.calendar_id WHERE c.enabled = 1`;
 
-/** Reminders due between two days (YYYY-MM-DD, inclusive). */
-export function remindersBetween(from, to) {
+/** Reminders due between two days (YYYY-MM-DD, inclusive); { open: true } leaves out done ones. */
+export function remindersBetween(from, to, { open = false } = {}) {
   // Stored instants end in ".000Z" — compare in the same form (".000Z" sorts before "Z").
-  return db.prepare(`${SELECT} AND r.due IS NOT NULL AND r.due >= ? AND r.due <= ? ORDER BY r.due`).all(`${from}T00:00:00.000Z`, `${to}T23:59:59.999Z`).map(shape);
+  return db
+    .prepare(`${SELECT} AND r.due IS NOT NULL AND r.due >= ? AND r.due <= ?${open ? ' AND r.done = 0' : ''} ORDER BY r.due`)
+    .all(`${from}T00:00:00.000Z`, `${to}T23:59:59.999Z`)
+    .map(shape);
 }
 
 /** Open reminders due before a day (YYYY-MM-DD): overdue. */
@@ -376,5 +379,18 @@ export async function setReminderDone(id, done) {
   }
   const { ical, advancedTo } = setTodoDone(item.ical, r.uid, !!done);
   await writeItem(r.calendar_id, r.href, ical);
+  // Ticked off in Daydeck but without a task yet (e.g. overdue, or from before
+  // tasks were made): it gets one, already done, so it's in completed tasks.
+  if (done && !advancedTo) {
+    const row = db.prepare('SELECT * FROM reminders WHERE id = ?').get(id);
+    if (row && !row.task_id && !row.task_made) {
+      const taskId = Number(
+        db
+          .prepare("INSERT INTO tasks (title, notes, due, kind, source, done, completed_at) VALUES (?, ?, ?, 'task', 'reminder', 1, ?)")
+          .run(row.title, row.description || '', taskDueOf(row), new Date().toISOString()).lastInsertRowid
+      );
+      db.prepare('UPDATE reminders SET task_id = ?, task_made = 1 WHERE id = ?').run(taskId, id);
+    }
+  }
   return { ok: true, advanced_to: advancedTo, reminder: shape(db.prepare(`${SELECT} AND r.id = ?`).get(id) || r) };
 }
