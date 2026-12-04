@@ -504,7 +504,7 @@ console.log('reminders');
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').get(tasksCal.id).n, 0, 'no events from a reminders list');
   });
 
-  await t('they come as calendar items with ☐ / ✓, never draggable', () => {
+  await t('they come as calendar items with ☐ / ✓', () => {
     const day = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
     const evs = rem.remindersBetween(day, day).map(rem.reminderAsEvent);
     const milk = evs.find((e) => e.reminder.title === 'Buy milk');
