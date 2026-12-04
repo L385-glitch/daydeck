@@ -341,23 +341,39 @@ if (DEVICES_MODE) {
 
     // Quests → Calendar: clicking a logged session opens it for editing.
     let entryResult = '';
+    const errs = [];
+    const onErr = (m) => m.type() === 'error' && errs.push(m.text().slice(0, 160));
+    const onPageErr = (e) => errs.push(`pageerror: ${String(e.message).slice(0, 160)}`);
+    page.on('console', onErr);
+    page.on('pageerror', onPageErr);
     try {
+      await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
       await page.goto(`${demo}/#/quests/calendar`, { waitUntil: 'networkidle' });
       await sleep(800);
       const block = page.locator('[role="button"][aria-label^="Literature review,"]').first();
       await block.waitFor({ timeout: 6000 });
       const box = await block.boundingBox();
-      if (dev.touch) await block.tap();
-      else await block.click();
-      const dlg = page.getByRole('dialog');
-      await dlg.waitFor({ timeout: 4000 });
-      const title = (await dlg.textContent()).replace(/\s+/g, ' ').slice(0, 60);
-      await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-entry-open.png`) });
-      await page.keyboard.press('Escape');
-      entryResult = `ok — opened (${title}) block ${Math.round(box.width)}×${Math.round(box.height)}`;
+      const cx = box.x + box.width / 2;
+      const cy = box.y + Math.min(box.height / 2, 20);
+      const topEl = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} [${el.getAttribute('aria-label') || ''}]` : 'none';
+      }, [cx, cy]);
+      if (dev.touch) await page.touchscreen.tap(cx, cy);
+      else await page.mouse.click(cx, cy);
+      await sleep(700);
+      const dialogs = await page.$$eval('[role="dialog"]', (els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).replace(/\s+/g, ' ').trim().slice(0, 40)));
+      const opened = dialogs.some((d) => /Logged time|Running timer/.test(d));
+      if (opened) {
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-entry-open.png`) });
+        await page.keyboard.press('Escape');
+      }
+      entryResult = `${opened ? 'ok' : 'PROBLEM'} — dialogs [${dialogs.join(' | ')}], at point: ${topEl}, block ${Math.round(box.width)}×${Math.round(box.height)}, errors [${errs.join(' ; ')}]`;
     } catch (e) {
-      entryResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 160)}`;
+      entryResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 160)} errors [${errs.join(' ; ')}]`;
     }
+    page.off('console', onErr);
+    page.off('pageerror', onPageErr);
     console.log(`calendar entry click (${dev.id}): ${entryResult}`);
 
     // Quests tab: while a task is timed, its quest's card gets the running ring.
