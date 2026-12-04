@@ -504,7 +504,7 @@ console.log('reminders');
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').get(tasksCal.id).n, 0, 'no events from a reminders list');
   });
 
-  await t('they come as calendar items with ☐ / ✓, never draggable', () => {
+  await t('they come as calendar items with ☐ / ✓', () => {
     const day = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
     const evs = rem.remindersBetween(day, day).map(rem.reminderAsEvent);
     const milk = evs.find((e) => e.reminder.title === 'Buy milk');
@@ -635,6 +635,48 @@ console.log('reminders');
       .all()
       .map((x) => x.id);
     assert.ok(!merged.includes(linked));
+  });
+
+  await t('a ticked-off reminder leaves the calendar', () => {
+    const day = tmr;
+    assert.ok(rem.remindersBetween(day, day).some((r) => r.uid === 'rem-done'), 'still known');
+    assert.ok(!rem.remindersBetween(day, day, { open: true }).some((r) => r.uid === 'rem-done'), 'not shown');
+  });
+
+  await t('ticking a reminder without a task puts it in completed tasks', async () => {
+    const past = remRow('rem-past');
+    assert.equal(past.task_id, null);
+    await rem.setReminderDone(past.id, true);
+    const task = taskOf('rem-past');
+    assert.equal(task.title, 'Old thing');
+    assert.equal(task.done, 1);
+    assert.ok(task.completed_at);
+    assert.equal(task.source, 'reminder');
+    // Unticking the task reopens the reminder (and it's back in the calendar).
+    await call('PATCH', `/api/tasks/${task.id}`, { done: false });
+    assert.equal(remRow('rem-past').done, 0);
+  });
+
+  await t('dragging a reminder moves its due date on the server, and its task follows', async () => {
+    fake.put(tasksPath, 'move.ics', vtodo('rem-move', ['SUMMARY:Return books', `DUE;VALUE=DATE:${tomorrow}`]));
+    fake.put(tasksPath, 'movet.ics', vtodo('rem-movet', ['SUMMARY:Call the bank', `DTSTART;TZID=Europe/Zurich:${tomorrow}T100000`, `DUE;TZID=Europe/Zurich:${tomorrow}T100000`]));
+    await syncTasks();
+    const later = new Date(Date.parse(`${tmr}T12:00:00Z`) + 3 * 86400000).toISOString().slice(0, 10);
+    // All-day: a day.
+    await rem.setReminderDue(remRow('rem-move').id, later);
+    assert.match(stored(tasksPath, 'move.ics'), new RegExp(`DUE;VALUE=DATE:${later.replace(/-/g, '')}\\r\\n`));
+    assert.equal(remRow('rem-move').due.slice(0, 10), later);
+    assert.equal(taskOf('rem-move').due, later, 'the task follows');
+    // Timed: a new time, the TZID and DTSTART kept in step.
+    const to = new Date(Date.parse(remRow('rem-movet').due) + 2 * 86400000 + 90 * 60000).toISOString(); // +2 days, 11:30 local
+    await rem.setReminderDue(remRow('rem-movet').id, to);
+    const ics = stored(tasksPath, 'movet.ics');
+    const d = new Date(Date.parse(`${tmr}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+    assert.match(ics, new RegExp(`DUE;TZID=Europe/Zurich:${d}T113000`));
+    assert.match(ics, new RegExp(`DTSTART;TZID=Europe/Zurich:${d}T113000`));
+    assert.equal(remRow('rem-movet').due, to);
+    assert.match(taskOf('rem-movet').due, /T11:30$/);
+    await assert.rejects(rem.setReminderDue(remRow('rem-move').id, 'tomorrow'), /YYYY-MM-DD/);
   });
 
   await t('a task you delete stays deleted', async () => {

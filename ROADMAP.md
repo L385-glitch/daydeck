@@ -412,7 +412,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       `reminder`, bell icon) — once (`reminders.task_id` / `task_made`; a deleted task stays deleted). Renamed, moved or
       ticked on the phone → the task follows; ticking the task ticks the reminder off on the server (a repeating one
       moves both to the next date); a reminder deleted on the server takes its open task along (trigger). The Calendar
-      shows only the ☐ reminder, Today's Reminders strip leaves out the ones with a task (they're in Tasks).
+      shows only open reminders (☐) — a ticked-off one leaves the calendar and sits in completed tasks (one ticked
+      without a task gets a done task); Today's Reminders strip leaves out the ones with a task (they're in Tasks).
+- [x] Reminders can be dragged in the Calendar like events (week/day grid and month): the due date moves on the server
+      (all-day stays all-day, a TZID stays, DTSTART moves along — `setTodoDue`), and the linked task's date follows.
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.

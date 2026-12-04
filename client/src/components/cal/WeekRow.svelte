@@ -23,7 +23,8 @@
 
   // ---- drag to another day --------------------------------------------------------
   const keyOf = (ev) => ev.id ?? ev.uid + ev.start;
-  const canMove = (ev) => !!onMove && ev.calendar_kind === 'caldav' && !ev.readonly;
+  // Events on a CalDAV calendar, and reminders on one (moving a reminder changes its due date).
+  const canMove = (ev) => !!onMove && ((ev.calendar_kind === 'caldav' && !ev.readonly) || !!ev.reminder?.writable);
   let drag = $state(null); // { key, ev, dx, dy }
   const dayAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-day]')?.getAttribute('data-day') || null;
   const dragOpts = (ev) => ({
