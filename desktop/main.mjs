@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initUpdater, checkForUpdates } from './updater.mjs';
 import { initServerUpdate, checkServerUpdate, serverUpdateStatus } from './serverUpdate.mjs';
 import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
-import { startTrayTimer, stopTrayTimer } from './tray.mjs';
+import { startTrayTimer, stopTrayTimer, refreshTray } from './tray.mjs';
 
 const HOST = '127.0.0.1';
 const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
@@ -237,6 +237,83 @@ function createWindow({ show = true } = {}) {
   return win;
 }
 
+// ── Menu-bar panel ───────────────────────────────────────────────────────────
+// Clicking the menu-bar / tray icon drops a small window under it with today's
+// tasks (the page's #/panel view): start the timer on one, tick it off. It
+// hides when it loses focus. In server mode it's the server's page, so it
+// needs a server on this version or newer.
+const PANEL_W = 360;
+const PANEL_H = 540;
+let panel = null;
+
+function createPanel() {
+  const win = new BrowserWindow({
+    width: PANEL_W,
+    height: PANEL_H,
+    show: false,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#09090b',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(HERE, 'preload.cjs'),
+    },
+  });
+  if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!isInternal(url)) openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    // Links inside the panel open in the main window, other sites in the browser.
+    event.preventDefault();
+    if (!isInternal(url)) return openExternal(url);
+    win.hide();
+    openFromNotification(new URL(url).hash || '');
+  });
+  win.on('blur', () => {
+    if (!win.webContents.isDevToolsOpened()) win.hide();
+  });
+  win.on('closed', () => {
+    if (panel === win) panel = null;
+  });
+  win.loadURL(`${origin}/#/panel`);
+  return win;
+}
+
+/** Under the menu-bar icon (macOS), above the tray icon (Windows), kept on screen. */
+function placePanel(win, trayBounds) {
+  const display = screen.getDisplayNearestPoint({ x: Math.round(trayBounds.x), y: Math.round(trayBounds.y) });
+  const area = display.workArea;
+  let x = Math.round(trayBounds.x + trayBounds.width / 2 - PANEL_W / 2);
+  let y = trayBounds.y < area.y + area.height / 2 ? Math.round(trayBounds.y + trayBounds.height + 4) : Math.round(trayBounds.y - PANEL_H - 4);
+  x = Math.min(Math.max(x, area.x + 4), area.x + area.width - PANEL_W - 4);
+  y = Math.min(Math.max(y, area.y + 4), area.y + area.height - PANEL_H - 4);
+  win.setPosition(x, y, false);
+}
+
+function togglePanel(trayBounds) {
+  if (!origin) return;
+  if (panel?.isVisible()) return panel.hide();
+  if (!panel) panel = createPanel();
+  placePanel(panel, trayBounds);
+  const show = () => {
+    panel.show();
+    panel.focus();
+    panel.webContents.send('desktop:panel-shown'); // the page reloads its list
+  };
+  if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', show);
+  else show();
+}
+
 function showWindow() {
   if (!origin) return;
   if (!mainWindow) mainWindow = createWindow();
@@ -298,6 +375,16 @@ function registerIpc() {
     }
     relaunchSoon();
     return { ok: true, restarting: true };
+  });
+  // From the menu-bar panel: open the main window (at a page) / the timer changed.
+  handle('desktop:open-main', (hash) => {
+    panel?.hide();
+    openFromNotification(typeof hash === 'string' ? hash : '');
+    return true;
+  });
+  handle('desktop:timer-changed', () => {
+    refreshTray();
+    return true;
   });
   handle('desktop:test-notification', () => ({
     ok: showNotification('Daydeck', 'Notifications from Daydeck work on this computer.'),
@@ -533,6 +620,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       getBackend: () => origin,
       open: openFromNotification,
       notify: (title, body) => notificationsOn() && showNotification(title, body, '#/quests/home'),
+      togglePanel,
     });
   });
   app.on('will-quit', stopTrayTimer);
