@@ -4,7 +4,7 @@
   import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
-  import { todayIso, weekDays, addDays, isoDate, fmtFullDate } from '../lib/util.js';
+  import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
   import NowCard from '../components/NowCard.svelte';
   import { isEnabled } from '../modules/state.svelte.js';
@@ -35,30 +35,123 @@
     return study >= 0 ? [...list.slice(0, study + 1), add, ...list.slice(study + 1)] : [...list, add];
   }
 
-  function loadLayout() {
+  // The layout lives in the DB, one for desktops and one for phones
+  // (/api/today/layout). This device keeps a copy per type for a fast first
+  // paint and offline use. The old single local layout (v1, from before the
+  // DB) is uploaded once for the type this device shows, if the DB has none.
+  const cacheKey = (dev) => `daydeck.today.layout.v2.${dev}`;
+  const readLocal = (key) => {
     try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (!Array.isArray(raw)) {
-        try {
-          localStorage.setItem(STUDYADD_KEY, '1'); // the default layout has it already
-        } catch {
-          /* ignore */
-        }
-        return DEFAULT_LAYOUT.map((l) => ({ ...l }));
-      }
-      return migrateStudyAdd(raw)
-        .filter((l) => l && WIDGETS[l.id])
-        .map((l) => ({
-          id: l.id,
-          w: clamp(Number(l.w) || WIDGETS[l.id].default.w, MIN_W, MAX_W),
-          h: clamp(Number(l.h) || WIDGETS[l.id].default.h, MIN_H, MAX_H),
-        }));
+      const raw = JSON.parse(localStorage.getItem(key) || 'null');
+      return Array.isArray(raw) ? raw : null;
     } catch {
-      return DEFAULT_LAYOUT.map((l) => ({ ...l }));
+      return null;
     }
+  };
+  const writeLocal = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* ignore */
+    }
+  };
+  const defaultLayout = () => DEFAULT_LAYOUT.map((l) => ({ ...l }));
+
+  // Known widgets only, sizes in range. `fromV1`: the old local layout, which
+  // still gets the one-time "Add to Study" step; saved layouts just drop "nextup".
+  function normalize(list, { fromV1 = false } = {}) {
+    const src = fromV1 ? migrateStudyAdd(list) : list.filter((l) => l?.id !== 'nextup');
+    return src
+      .filter((l) => l && WIDGETS[l.id])
+      .map((l) => ({
+        id: l.id,
+        w: clamp(Number(l.w) || WIDGETS[l.id].default.w, MIN_W, MAX_W),
+        h: clamp(Number(l.h) || WIDGETS[l.id].default.h, MIN_H, MAX_H),
+      }));
   }
 
-  let layout = $state(loadLayout());
+  // What to show before the server answers: this type's copy, else the old v1 layout, else the default.
+  function localLayout(dev) {
+    const cached = readLocal(cacheKey(dev));
+    if (cached) return normalize(cached);
+    const v1 = readLocal(STORAGE_KEY);
+    if (v1) return normalize(v1, { fromV1: true });
+    try {
+      localStorage.setItem(STUDYADD_KEY, '1'); // the default layout has it already
+    } catch {
+      /* ignore */
+    }
+    return defaultLayout();
+  }
+
+  const mobile = phoneQuery();
+  let device = $state(mobile.matches ? 'phone' : 'desktop');
+  let layout = $state(localLayout(device));
+  // JSON of the layout the server has for `device`; null until it answered.
+  // Only a layout that differs from it is saved, so nothing is written before
+  // the server's layout is known.
+  let synced = $state(null);
+  let saveTimer;
+  // Widgets of the saved layout this app version doesn't know (e.g. an older
+  // desktop app against a newer server): not shown, but saved back unchanged.
+  let unknown = [];
+  const payload = () => [...layout, ...unknown];
+
+  async function syncLayout(dev) {
+    clearTimeout(saveTimer);
+    synced = null;
+    try {
+      const r = await api.get(`/api/today/layout?device=${dev}`);
+      if (dev !== device) return; // switched again meanwhile
+      if (Array.isArray(r.layout)) {
+        unknown = r.layout.filter((l) => l?.id !== 'nextup' && !WIDGETS[l?.id]);
+        layout = normalize(r.layout);
+        synced = JSON.stringify(payload());
+      } else {
+        unknown = [];
+        // Nothing saved for this type yet: upload what this device shows.
+        synced = '';
+      }
+    } catch {
+      if (dev !== device) return;
+      // Offline / old server: keep the local layout, save only real changes.
+      unknown = [];
+      synced = JSON.stringify(payload());
+    }
+    writeLocal(cacheKey(dev), layout);
+    load();
+  }
+  syncLayout(device);
+
+  // Crossing the phone width (window resized, tablet rotated) switches layouts.
+  $effect(() => {
+    const onChange = () => {
+      const next = mobile.matches ? 'phone' : 'desktop';
+      if (next === device) return;
+      device = next;
+      layout = localLayout(next);
+      syncLayout(next);
+    };
+    mobile.addEventListener('change', onChange);
+    return () => mobile.removeEventListener('change', onChange);
+  });
+
+  $effect(() => {
+    const json = JSON.stringify([...layout, ...unknown]);
+    const dev = device;
+    writeLocal(cacheKey(dev), layout);
+    if (synced === null || json === synced) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        await api.put('/api/today/layout', { device: dev, layout: JSON.parse(json) });
+        if (dev === device) synced = json;
+      } catch {
+        /* offline: the local copy has it; the next change tries again */
+      }
+    }, 400);
+  });
+
   let loading = $state(true);
   let loaded = $state(false);
   let editing = $state(false);
@@ -103,10 +196,6 @@
       return { ...l, title: meta.title, icon: meta.icon, action };
     })
   );
-
-  $effect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-  });
 
   // A task is shown in one widget only: the first in this order keeps it.
   $effect(() => setTodayOrder(items.map((i) => ({ id: i.id, title: i.title }))));

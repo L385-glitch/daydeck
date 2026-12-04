@@ -434,6 +434,10 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       placed. Each course is placed once (`study_plan_autoplaced`), so one taken out by hand stays out.
 - [x] Assessment modules as a group: the FHNW template tags the plan's 12 Assessmentmodule (tag group, 12 modules);
       the AI prompt for study-plan PDFs looks for assessment / orientation courses and adds such a group if the plan has one.
+- [x] Today layout in the DB: one layout for desktops and one for phones (`today_layout_desktop|phone` settings,
+      `GET/PUT /api/today/layout`), so it's the same on every device of that type and in backups. Each device keeps a
+      local copy for the first paint/offline; the old per-browser layout is uploaded once if the DB has none. Widgets an
+      older app version doesn't know are kept when it saves. The calm-mode switch stays per device.
 
 ### Later
 
