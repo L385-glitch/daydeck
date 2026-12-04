@@ -110,6 +110,11 @@ await t('apply-template on request re-syncs and re-adds, keeping user data', asy
   assert.ok(db.prepare("SELECT 1 FROM courses WHERE name = 'Analysis 2'").get(), 'own courses untouched');
   assert.equal((await call('POST', '/api/study/program/apply-template', { body: { template: 'nope' } })).__code, 400);
 });
+await t('the FHNW template has the 12 assessment modules of the plan as a tag group', () => {
+  const g = fhnw.groups.find((x) => x.name === 'Assessmentmodule');
+  assert.ok(g && g.unit === 'modules' && g.required === 12);
+  assert.equal(fhnw.courses.filter((c) => (c.tags || []).includes('Assessmentmodule')).length, 12);
+});
 await t('re-applying renames plan courses from older template versions (no duplicates)', async () => {
   // An install seeded by the template before 2026-12-03: old names, old group.
   db.prepare("DELETE FROM courses WHERE source = 'roadmap' AND name IN ('Einführung in die Informatik', 'Artificial Intelligence')").run();

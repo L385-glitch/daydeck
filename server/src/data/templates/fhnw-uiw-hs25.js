@@ -21,11 +21,12 @@
 //  - `offer` ('HS' | 'FS' | 'BEIDE'): the plan's own markers where it has one
 //    ("(HS, FS)" -> BEIDE), else the value derived on 2026-10-23 from the
 //    Stundenplan HS 2026 + the plan's semester rows (unknown = left out);
-//  - tags: 'Pflichtmodule UT - Umweltingenieurswesen' (the specialisation's 8
-//    required modules) and 'QSQ Digitalisierung' (the plan's QSQ list). A
+//  - tags: 'Assessmentmodule' (the plan's assessment list, bold in the
+//    Musterstudienplan), 'Pflichtmodule UT - Umweltingenieurswesen' (the
+//    specialisation's 8 required modules) and 'QSQ Digitalisierung' (the plan's QSQ list). A
 //    course counts toward a group whose name matches one of its tags. The
 //    Pflichtmodule group has no color in the plan (bold border), so it gets a
-//    neutral slate.
+//    neutral slate; Assessmentmodule (bold text) gets amber-brown.
 // Not in this version (no longer in the plan): "My Future", "Bioinformatik und
 // biologische Datenbanken" (BZ 004, replaced by BZ 049) and "Praktikum
 // Bioinformatik". Re-applying never deletes them from an install that has them.
@@ -59,36 +60,37 @@ export const TEMPLATE = {
     { name: 'Interdisziplinär', required: 9, requirement: 'mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.', color: '#c0c0c0' },
     { name: 'Praxissemester', required: 30, requirement: 'mind. 30 CP', color: '#f8b8a8' },
     { name: 'Betriebswirtschaft, Methodik, Soft Skills', required: 9, requirement: 'mind. 9 CP. Von den Ethik Modulen wird nur EINES (Ethik für Ingenieurwesen ODER Ethik für Naturwissenschaften) angerechnet!', color: '#eeeeee' },
+    { name: 'Assessmentmodule', required: 12, unit: 'modules', requirement: 'Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste', color: '#b45309' },
     { name: 'Pflichtmodule UT - Umweltingenieurswesen', required: 8, unit: 'modules', requirement: 'Pflicht für Spezialisierung (alle 8 Pflichtmodule UT - Umweltingenieurswesen)', color: '#64748b' },
     { name: 'QSQ Digitalisierung', required: 5, unit: 'modules', requirement: 'Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit', color: '#1f5fa8' },
   ],
   courses: [
     // 1. Sem (HS 25)
-    { name: 'Grundlagen Biologie und Genetik', code: 'B-LS-BZ 009', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
-    { name: 'Allgemeine und anorganische Chemie', code: 'B-LS-CH 001', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
+    { name: 'Grundlagen Biologie und Genetik', code: 'B-LS-BZ 009', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS', tags: ['Assessmentmodule'] },
+    { name: 'Allgemeine und anorganische Chemie', code: 'B-LS-CH 001', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS', tags: ['Assessmentmodule'] },
     { name: 'Analytische Trenntechniken I', code: 'B-LS-CH 106', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
     { name: 'Grundlagen Physik', code: 'B-LS-KT 007', group: 'Grundlagen Naturwissenschaft', sem: 1, offer: 'HS' },
     { name: 'Lineare Algebra', code: 'B-LS-KT 022', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Statistik und Computeranwendungen', code: 'B-LS-KT 028', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
+    { name: 'Statistik und Computeranwendungen', code: 'B-LS-KT 028', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS', tags: ['Assessmentmodule'] },
     { name: 'Analysis I - Grundlagen Mathematik', code: 'B-LS-KT 039', group: 'Grundlagen Mathematik', sem: 1, offer: 'HS' },
-    { name: 'Einführung in die Informatik', code: 'B-LS-MI 001', group: 'Grundlagen Mathematik', sem: 1, offer: 'BEIDE', tags: ['QSQ Digitalisierung'] },
-    { name: 'Einführung in die Umweltwissenschaften', code: 'B-LS-UT 027', group: 'Fachgrundlagen', sem: 1, offer: 'HS' },
-    { name: 'Einführung in die Laborarbeit in den Umweltwissenschaften', code: 'B-LS-UT 028', group: 'Praktika', sem: 1, offer: 'HS' },
+    { name: 'Einführung in die Informatik', code: 'B-LS-MI 001', group: 'Grundlagen Mathematik', sem: 1, offer: 'BEIDE', tags: ['Assessmentmodule', 'QSQ Digitalisierung'] },
+    { name: 'Einführung in die Umweltwissenschaften', code: 'B-LS-UT 027', group: 'Fachgrundlagen', sem: 1, offer: 'HS', tags: ['Assessmentmodule'] },
+    { name: 'Einführung in die Laborarbeit in den Umweltwissenschaften', code: 'B-LS-UT 028', group: 'Praktika', sem: 1, offer: 'HS', tags: ['Assessmentmodule'] },
     { name: 'Basic English', code: 'B-LS-KT 014', group: 'English', sem: 1, offer: 'HS' },
     { name: 'Written Academic English', code: 'B-LS-KT 036', group: 'English', sem: 1, offer: 'BEIDE' },
-    { name: 'AT I - Wissenschaftliches Schreiben', code: 'B-LS-KT 029', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE' },
+    { name: 'AT I - Wissenschaftliches Schreiben', code: 'B-LS-KT 029', group: 'Betriebswirtschaft, Methodik, Soft Skills', sem: 1, offer: 'BEIDE', tags: ['Assessmentmodule'] },
     // 2. Sem (FS 26)
     { name: 'Humanbiologie', code: 'B-LS-BZ 003', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Grundlagen Organische Chemie (Kompaktmodul)', code: 'B-LS-BZ 022', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Organische Chemie (Kompaktmodul)', code: 'B-LS-BZ 022', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS', tags: ['Assessmentmodule'] },
     { name: 'Grundlagen Physikalische Chemie', code: 'B-LS-CH 004', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
     { name: 'Grundlagen Analytische Chemie (Kompaktmodul)', code: 'B-LS-CH 005', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
-    { name: 'Mikrobiologie', code: 'B-LS-UT 005', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS' },
+    { name: 'Mikrobiologie', code: 'B-LS-UT 005', group: 'Grundlagen Naturwissenschaft', sem: 2, offer: 'FS', tags: ['Assessmentmodule'] },
     { name: 'Erweiterte mathematische Grundlagen', code: 'B-LS-KT 004', group: 'Grundlagen Mathematik', sem: 2, offer: 'FS' },
     { name: 'Grundlagen Elektrotechnik', code: 'B-LS-CB 012', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
     { name: 'Einführung in das Programmieren', code: 'B-LS-MI 002', group: 'Grundlagen Technologie', sem: 2, offer: 'BEIDE', tags: ['QSQ Digitalisierung'] },
-    { name: 'Grundlagen Umwelttechnologie', code: 'B-LS-UT 024', group: 'Grundlagen Technologie', sem: 2, offer: 'FS' },
-    { name: 'Einführung in die Ökotoxikologie', code: 'B-LS-UT 008', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
-    { name: 'Umweltchemie', code: 'B-LS-UT 019', group: 'Fachgrundlagen', sem: 2, offer: 'FS' },
+    { name: 'Grundlagen Umwelttechnologie', code: 'B-LS-UT 024', group: 'Grundlagen Technologie', sem: 2, offer: 'FS', tags: ['Assessmentmodule'] },
+    { name: 'Einführung in die Ökotoxikologie', code: 'B-LS-UT 008', group: 'Fachgrundlagen', sem: 2, offer: 'FS', tags: ['Assessmentmodule'] },
+    { name: 'Umweltchemie', code: 'B-LS-UT 019', group: 'Fachgrundlagen', sem: 2, offer: 'FS', tags: ['Assessmentmodule'] },
     { name: 'Praktikum Mikrobiologie I', code: 'B-LS-BZ 013', group: 'Praktika', sem: 2, offer: 'FS' },
     { name: 'Praktikum Grundlagen Umwelttechnologie', code: 'B-LS-UT 023', group: 'Praktika', sem: 2, offer: 'FS' },
     { name: 'Spoken Academic English', code: 'B-LS-KT 016', group: 'English', sem: 2, offer: 'BEIDE' },

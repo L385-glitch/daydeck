@@ -427,6 +427,8 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] Study planner prefills from My Courses: calendar courses (active or passed) go into their semester's row through
       their linked plan module (without a plan: the calendar course itself), next to the passed modules it already
       placed. Each course is placed once (`study_plan_autoplaced`), so one taken out by hand stays out.
+- [x] Assessment modules as a group: the FHNW template tags the plan's 12 Assessmentmodule (tag group, 12 modules);
+      the AI prompt for study-plan PDFs looks for assessment / orientation courses and adds such a group if the plan has one.
 
 ### Later
 
