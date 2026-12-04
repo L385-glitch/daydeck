@@ -71,7 +71,7 @@ export default async function (app) {
   app.get('/api/study/calendar', () => ({
     setting: studyCalendarSetting(),
     calendar: resolveStudyCalendar(),
-    calendars: db.prepare("SELECT id, name, color FROM calendars WHERE kind = 'caldav' AND enabled = 1 ORDER BY id").all(),
+    calendars: db.prepare("SELECT id, name, color FROM calendars WHERE kind = 'caldav' AND enabled = 1 AND todos_only = 0 ORDER BY id").all(),
   }));
   app.put('/api/study/calendar', async (req) => {
     setStudyCalendar(req.body?.calendar);

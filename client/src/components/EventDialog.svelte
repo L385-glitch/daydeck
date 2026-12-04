@@ -169,7 +169,7 @@
         ...parseRrule(ev.rrule, allDay ? utcDate(ev.start) : s.date),
       };
     } else {
-      const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0);
+      const selectable = calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0 && !c.todos_only);
       f = {
         title: '',
         date: defaultDate || localToday(),
@@ -193,11 +193,11 @@
   const isCreate = $derived(!event || event.__new);
   const editable = $derived(
     isCreate
-      ? calendars.some((c) => c.kind === 'caldav' && c.enabled !== 0)
+      ? calendars.some((c) => c.kind === 'caldav' && c.enabled !== 0 && !c.todos_only)
       : event.calendar_kind === 'caldav' && !event.readonly
   );
   const isRecurring = $derived(!isCreate && !!event.recurring);
-  const calOptions = $derived(calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0));
+  const calOptions = $derived(calendars.filter((c) => c.kind === 'caldav' && c.enabled !== 0 && !c.todos_only));
   // A single occurrence can't change the series' rule: that's "All events".
   const repeatEditable = $derived(isCreate || !isRecurring || scope === 'all');
 

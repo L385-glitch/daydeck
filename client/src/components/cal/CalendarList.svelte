@@ -129,12 +129,13 @@
           <div class="min-w-0 flex-1">
             <p class="truncate text-[13px] text-zinc-200">{cal.name}</p>
             <p class="truncate text-[11px] {cal.last_error ? 'text-red-400' : 'text-zinc-500'}">
-              {cal.last_error || `${cal.kind === 'caldav' ? 'CalDAV' : 'Read-only feed'}, ${cal.event_count ?? 0} events`}
+              {cal.last_error || (cal.todos_only ? 'Reminders list (CalDAV) — tick them off in Daydeck' : `${cal.kind === 'caldav' ? 'CalDAV' : 'Read-only feed'}, ${cal.event_count ?? 0} events`)}
             </p>
           </div>
           <button class="btn btn-ghost !p-1.5" title={cal.enabled ? 'Hide everywhere' : 'Show again'} aria-label={cal.enabled ? `Hide ${cal.name}` : `Show ${cal.name}`} onclick={() => toggle(cal)}>
             <Icon name={cal.enabled ? 'check' : 'x'} cls="w-3.5 h-3.5" />
           </button>
+          {#if !cal.todos_only}
           <button
             class="btn btn-ghost !px-2 !py-1 text-xs {cal.is_study ? '!text-indigo-200 bg-indigo-500/15 ring-1 ring-indigo-500/40' : 'text-zinc-400'}"
             title={cal.is_study ? 'Study imports courses from this calendar — click to stop' : 'Use this calendar for Study: import your courses from it'}
@@ -144,6 +145,7 @@
           >
             <Icon name="book" cls="w-3.5 h-3.5" />Study
           </button>
+          {/if}
           <button class="btn btn-ghost !px-2 !py-1 text-xs" disabled={syncingId === cal.id} onclick={() => sync(cal)}>{syncingId === cal.id ? 'Syncing…' : 'Sync'}</button>
           <button class="btn btn-ghost !p-1.5 hover:!text-red-300" title="Remove from Daydeck" aria-label="Remove {cal.name}" onclick={() => remove(cal)}>
             <Icon name="trash" cls="w-3.5 h-3.5" />

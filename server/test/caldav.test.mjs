@@ -122,7 +122,9 @@ await t('wrong token → clear auth error', async () => {
 await t('bare openCloud address finds calendars via .well-known → /caldav', async () => {
   dav.saveCaldavAccount({ url: fake.url, user: fake.user, token: fake.token });
   const found = await dav.discoverCalendars();
-  assert.deepEqual(found.map((c) => c.name), ['Personal']); // VTODO-only list and address book skipped
+  // The VTODO-only list is found as a reminders list; the address book is skipped.
+  assert.deepEqual(found.map((c) => c.name), ['Personal', 'Tasks']);
+  assert.deepEqual(found.map((c) => c.todos_only), [0, 1]);
   assert.equal(found[0].url, `${fake.url}${fake.personal}`);
   assert.equal(found[0].color, '#FF2968'); // server colour, alpha stripped
   assert.ok(!fake.requests.some((r) => r.path.startsWith('/remote.php')), 'never touched the files WebDAV');
@@ -131,10 +133,10 @@ await t('bare openCloud address finds calendars via .well-known → /caldav', as
 });
 await t('principal URL and single-calendar URL also work, no duplicate rows', async () => {
   dav.saveCaldavAccount({ url: `${fake.url}${fake.home}` });
-  assert.equal((await dav.discoverCalendars()).length, 1);
+  assert.equal((await dav.discoverCalendars()).length, 2);
   dav.saveCaldavAccount({ url: `${fake.url}${fake.personal}` });
   assert.equal((await dav.discoverCalendars())[0].id, cal.id);
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM calendars WHERE kind='caldav'").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM calendars WHERE kind='caldav'").get().n, 2);
   dav.saveCaldavAccount({ url: fake.url });
 });
 
@@ -192,11 +194,13 @@ await t('a change on the phone bumps the version through ensureCaldavFresh', asy
   await dav.ensureCaldavFresh(0);
 });
 await t('concurrent viewers share one sync, and a fresh result is reused', async () => {
+  // One sync request per CalDAV list (Personal, and the Tasks reminders list).
+  const lists = db.prepare("SELECT COUNT(*) AS n FROM calendars WHERE kind = 'caldav' AND enabled = 1").get().n;
   const n = fake.requests.length;
   await Promise.all([dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0)]);
-  assert.equal(fake.requests.length, n + 1);
+  assert.equal(fake.requests.length, n + lists);
   await dav.ensureCaldavFresh(60000);
-  assert.equal(fake.requests.length, n + 1);
+  assert.equal(fake.requests.length, n + lists);
 });
 
 console.log('writes');
@@ -468,6 +472,107 @@ await t("'off' stops new events; backfill adds open entries when turned back on"
   study.setStudyCalendar('auto');
   assert.equal(study.resolveStudyCalendar().id, cal.id);
 });
+
+console.log('reminders');
+{
+  const rem = await imp('reminders.js');
+  const tasksPath = `${fake.home}tasks/`;
+  const tomorrow = new Date(now + DAY).toISOString().slice(0, 10).replace(/-/g, '');
+  const vtodo = (uid, lines) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Apple Inc.//Reminders//EN\r\nBEGIN:VTODO\r\nUID:${uid}\r\nDTSTAMP:20261201T080000Z\r\n${lines.join('\r\n')}\r\nEND:VTODO\r\nEND:VCALENDAR\r\n`;
+  const remRow = (uid) => db.prepare('SELECT * FROM reminders WHERE uid = ?').get(uid);
+  const stored = (col, name) => fake.cols.get(col).items.get(name).ical;
+  let tasksCal;
+
+  await t('reminders from a reminders-only list and from a mixed calendar', async () => {
+    fake.put(tasksPath, 'milk.ics', vtodo('rem-milk', ['SUMMARY:Buy milk', `DUE;VALUE=DATE:${tomorrow}`, 'STATUS:NEEDS-ACTION']));
+    fake.put(tasksPath, 'plants.ics', vtodo('rem-plants', ['SUMMARY:Water plants', 'DTSTART;TZID=Europe/Zurich:20261210T090000', 'DUE;TZID=Europe/Zurich:20261210T090000', 'RRULE:FREQ=WEEKLY', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Alarm text', 'TRIGGER:-PT15M', 'END:VALARM']));
+    fake.put(fake.personal, 'done.ics', vtodo('rem-done', ['SUMMARY:Call mum', `DUE;VALUE=DATE:${tomorrow}`, 'STATUS:COMPLETED', 'COMPLETED:20261201T090000Z']));
+    tasksCal = db.prepare("SELECT * FROM calendars WHERE name = 'Tasks'").get();
+    assert.equal(tasksCal.todos_only, 1);
+    await dav.syncCaldavCalendar(tasksCal);
+    await sync();
+    const milk = remRow('rem-milk');
+    assert.equal(milk.title, 'Buy milk');
+    assert.equal(milk.all_day, 1);
+    assert.equal(milk.done, 0);
+    assert.ok(milk.href.endsWith('/tasks/milk.ics'));
+    const plants = remRow('rem-plants');
+    assert.equal(plants.due, '2026-12-10T08:00:00.000Z', 'TZID read');
+    assert.equal(plants.recurring, 1);
+    assert.equal(plants.description, '', "the alarm's text isn't the reminder's");
+    assert.equal(remRow('rem-done').done, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').get(tasksCal.id).n, 0, 'no events from a reminders list');
+  });
+
+  await t('they come as calendar items with ☐ / ✓, never draggable', () => {
+    const day = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
+    const evs = rem.remindersBetween(day, day).map(rem.reminderAsEvent);
+    const milk = evs.find((e) => e.reminder.title === 'Buy milk');
+    assert.equal(milk.title, '☐ Buy milk');
+    assert.equal(milk.all_day, 1);
+    assert.equal(milk.calendar_kind, 'reminder');
+    assert.equal(milk.reminder.writable, true);
+    assert.equal(evs.find((e) => e.reminder.title === 'Call mum').title, '✓ Call mum');
+  });
+
+  await t('an all-day reminder is "today" on its day, not overdue', () => {
+    const day = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
+    assert.ok(rem.remindersBetween(day, day).some((r) => r.uid === 'rem-milk'));
+    assert.ok(!rem.overdueReminders(day).some((r) => r.uid === 'rem-milk'));
+  });
+
+  await t('a reminders list is never a target for new events', async () => {
+    await assert.rejects(dav.createEvent(tasksCal.id, { title: 'x', start: new Date(now).toISOString(), end: new Date(now + 3600e3).toISOString() }), /reminders list/);
+  });
+
+  await t('ticking off writes back to the server (and unticking)', async () => {
+    const id = remRow('rem-milk').id;
+    await rem.setReminderDone(id, true);
+    const put = lastReq('PUT');
+    assert.ok(put.path.endsWith('/tasks/milk.ics'));
+    assert.ok(put.headers['if-match'], 'guarded by the ETag');
+    let ics = stored(tasksPath, 'milk.ics');
+    assert.match(ics, /\r\nSTATUS:COMPLETED\r\n/);
+    assert.match(ics, /\r\nCOMPLETED:\d{8}T\d{6}Z\r\n/);
+    assert.match(ics, /\r\nPERCENT-COMPLETE:100\r\n/);
+    assert.equal((ics.match(/STATUS:/g) || []).length, 1, 'no duplicate STATUS');
+    assert.equal(remRow('rem-milk').done, 1);
+    await rem.setReminderDone(id, false);
+    ics = stored(tasksPath, 'milk.ics');
+    assert.match(ics, /STATUS:NEEDS-ACTION/);
+    assert.doesNotMatch(ics, /\r\nCOMPLETED:/);
+    assert.equal(remRow('rem-milk').done, 0);
+  });
+
+  await t('a repeating reminder moves on to its next date instead', async () => {
+    const r = await rem.setReminderDone(remRow('rem-plants').id, true);
+    assert.equal(r.advanced_to, '2026-12-17T08:00:00.000Z');
+    const ics = stored(tasksPath, 'plants.ics');
+    assert.match(ics, /DUE;TZID=Europe\/Zurich:20261217T090000/);
+    assert.match(ics, /DTSTART;TZID=Europe\/Zurich:20261217T090000/);
+    assert.match(ics, /STATUS:NEEDS-ACTION/);
+    assert.match(ics, /BEGIN:VALARM[\s\S]*DESCRIPTION:Alarm text[\s\S]*END:VALARM/, 'the alarm is kept');
+    assert.match(ics, /RRULE:FREQ=WEEKLY/);
+    const row = remRow('rem-plants');
+    assert.equal(row.due, '2026-12-17T08:00:00.000Z');
+    assert.equal(row.done, 0);
+  });
+
+  await t('reminders in a feed are shown but read-only', async () => {
+    const feedId = db.prepare("INSERT INTO calendars (name, url, kind) VALUES ('School feed', 'http://127.0.0.1:9/x.ics', 'ics')").run().lastInsertRowid;
+    const n = rem.storeFeedReminders({ id: feedId }, vtodo('rem-feed', ['SUMMARY:Hand in form', `DUE;VALUE=DATE:${tomorrow}`]));
+    assert.equal(n, 1);
+    await assert.rejects(rem.setReminderDone(remRow('rem-feed').id, true), /read-only feed/);
+    db.prepare('DELETE FROM calendars WHERE id = ?').run(feedId);
+    assert.equal(remRow('rem-feed'), undefined, 'removed with its calendar');
+  });
+
+  await t('a reminder deleted on the server disappears', async () => {
+    fake.del(tasksPath, 'milk.ics');
+    await dav.syncCaldavCalendar(db.prepare('SELECT * FROM calendars WHERE id = ?').get(tasksCal.id));
+    assert.equal(remRow('rem-milk'), undefined);
+  });
+}
 
 console.log('empty account');
 await t('new account without event calendars gets a Personal calendar in its home', async () => {

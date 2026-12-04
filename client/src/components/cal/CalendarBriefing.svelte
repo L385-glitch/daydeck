@@ -18,7 +18,7 @@
   const SLIDES = [
     {
       title: 'Two kinds of calendars',
-      text: 'A calendar feed is a link you subscribe to: Daydeck shows its events, read-only. A CalDAV account connects a calendar server you can also write to: create, move and edit events right in Daydeck, and they sync back to your phone.',
+      text: 'A calendar feed is a link you subscribe to: Daydeck shows its events, read-only. A CalDAV account connects a calendar server you can also write to: create, move and edit events right in Daydeck, and they sync back to your phone. Reminders (to-dos) in these calendars show up too — on a CalDAV account you can tick them off.',
     },
     {
       title: 'Where: Calendar accounts',

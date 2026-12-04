@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db, setSetting, delSetting, bumpCalendarVersion } from './db.js';
+import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { resolveTz } from './tz.js';
 
 const FETCH_TIMEOUT_MS = 30000;
@@ -409,7 +409,8 @@ export async function syncCalendar(cal) {
 async function syncIcsCalendar(cal) {
   const res = await fetchIcs(cal.url);
   if (!res.ok) throw new Error(`Calendar fetch failed: HTTP ${res.status}`);
-  const parsed = parseICS(await res.text());
+  const text = await res.text();
+  const parsed = parseICS(text);
   // Expand recurring events into occurrences over a window around now (a month
   // back, a year forward) so they appear in the calendar views.
   const nowMs = Date.now();
@@ -424,6 +425,12 @@ async function syncIcsCalendar(cal) {
     }
   });
   tx();
+  try {
+    const { storeFeedReminders } = await import('./reminders.js');
+    storeFeedReminders(cal, text); // to-dos in the feed: shown, read-only
+  } catch (e) {
+    console.error(`[calendar] reminders of "${cal.name}": ${e.message}`);
+  }
   const now = new Date().toISOString();
   db.prepare('UPDATE calendars SET event_count = ?, last_synced_at = ?, last_error = NULL WHERE id = ?').run(
     events.length,
@@ -482,6 +489,25 @@ export function startPoller() {
     }
   };
   run(null)();
+  // Once after the reminders update: look at the CalDAV account's lists again,
+  // so reminder-only lists (Apple Reminders, Tasks) are picked up without a
+  // manual "Re-discover". Retried on the next start if the server is away.
+  if (process.env.DAYDECK_NO_REDISCOVER !== '1') {
+    const t = setTimeout(async () => {
+      try {
+        if (!setting('caldav_url') || setting('caldav_reminders_discovered') === '1') return;
+        const { discoverCalendars, syncCaldavCalendar } = await import('./caldav.js');
+        const found = await discoverCalendars(false);
+        setSetting('caldav_reminders_discovered', '1');
+        const lists = found.filter((c) => c.todos_only && c.enabled);
+        await Promise.allSettled(lists.map((c) => syncCaldavCalendar(c)));
+        if (lists.length) console.log(`[calendar] found ${lists.length} reminders list(s)`);
+      } catch (e) {
+        console.error(`[calendar] reminders discovery: ${e.message}`);
+      }
+    }, 3000);
+    if (typeof t.unref === 'function') t.unref();
+  }
   every(minutes * 60000, run('ics'));
   every(seconds * 1000, async () => {
     try {

@@ -244,6 +244,32 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   db.exec('CREATE INDEX IF NOT EXISTS idx_caldav_items ON caldav_items (calendar_id)');
 }
 
+// Migration: reminders — the to-dos (VTODO) of synced calendars (Apple
+// Reminders on a CalDAV account, Nextcloud/openCloud task lists, to-dos in
+// feeds). Ticking one off in Daydeck writes back to CalDAV. Lists that hold
+// only to-dos are calendars rows with todos_only = 1 (never a target for new
+// events). Additive and idempotent.
+{
+  const ccols = new Set(db.prepare('PRAGMA table_info(calendars)').all().map((c) => c.name));
+  if (!ccols.has('todos_only')) db.exec('ALTER TABLE calendars ADD COLUMN todos_only INTEGER NOT NULL DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS reminders (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    calendar_id  INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+    uid          TEXT NOT NULL,
+    href         TEXT,
+    title        TEXT NOT NULL DEFAULT '',
+    description  TEXT NOT NULL DEFAULT '',
+    due          TEXT,
+    all_day      INTEGER NOT NULL DEFAULT 0,
+    done         INTEGER NOT NULL DEFAULT 0,
+    completed_at TEXT,
+    priority     INTEGER,
+    recurring    INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (calendar_id, uid)
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders (due)');
+}
+
 // Migration: courses — roadmap columns (source, module_group, roadmap_sem)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name));
