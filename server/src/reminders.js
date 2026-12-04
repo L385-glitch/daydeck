@@ -146,12 +146,13 @@ const SELECT = `SELECT r.*, c.name AS calendar_name, c.color AS calendar_color, 
 
 /** Reminders due between two days (YYYY-MM-DD, inclusive). */
 export function remindersBetween(from, to) {
-  return db.prepare(`${SELECT} AND r.due IS NOT NULL AND r.due >= ? AND r.due <= ? ORDER BY r.due`).all(`${from}T00:00:00Z`, `${to}T23:59:59Z`).map(shape);
+  // Stored instants end in ".000Z" — compare in the same form (".000Z" sorts before "Z").
+  return db.prepare(`${SELECT} AND r.due IS NOT NULL AND r.due >= ? AND r.due <= ? ORDER BY r.due`).all(`${from}T00:00:00.000Z`, `${to}T23:59:59.999Z`).map(shape);
 }
 
 /** Open reminders due before a day (YYYY-MM-DD): overdue. */
 export function overdueReminders(beforeDay) {
-  return db.prepare(`${SELECT} AND r.done = 0 AND r.due IS NOT NULL AND r.due < ? ORDER BY r.due`).all(`${beforeDay}T00:00:00Z`).map(shape);
+  return db.prepare(`${SELECT} AND r.done = 0 AND r.due IS NOT NULL AND r.due < ? ORDER BY r.due`).all(`${beforeDay}T00:00:00.000Z`).map(shape);
 }
 
 const shape = (r) => ({ ...r, done: !!r.done, all_day: !!r.all_day, recurring: !!r.recurring, writable: r.calendar_kind === 'caldav' && !!r.href });

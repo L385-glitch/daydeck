@@ -194,11 +194,13 @@ await t('a change on the phone bumps the version through ensureCaldavFresh', asy
   await dav.ensureCaldavFresh(0);
 });
 await t('concurrent viewers share one sync, and a fresh result is reused', async () => {
+  // One sync request per CalDAV list (Personal, and the Tasks reminders list).
+  const lists = db.prepare("SELECT COUNT(*) AS n FROM calendars WHERE kind = 'caldav' AND enabled = 1").get().n;
   const n = fake.requests.length;
   await Promise.all([dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0), dav.ensureCaldavFresh(0)]);
-  assert.equal(fake.requests.length, n + 1);
+  assert.equal(fake.requests.length, n + lists);
   await dav.ensureCaldavFresh(60000);
-  assert.equal(fake.requests.length, n + 1);
+  assert.equal(fake.requests.length, n + lists);
 });
 
 console.log('writes');
@@ -511,6 +513,12 @@ console.log('reminders');
     assert.equal(milk.calendar_kind, 'reminder');
     assert.equal(milk.reminder.writable, true);
     assert.equal(evs.find((e) => e.reminder.title === 'Call mum').title, '✓ Call mum');
+  });
+
+  await t('an all-day reminder is "today" on its day, not overdue', () => {
+    const day = `${tomorrow.slice(0, 4)}-${tomorrow.slice(4, 6)}-${tomorrow.slice(6)}`;
+    assert.ok(rem.remindersBetween(day, day).some((r) => r.uid === 'rem-milk'));
+    assert.ok(!rem.overdueReminders(day).some((r) => r.uid === 'rem-milk'));
   });
 
   await t('a reminders list is never a target for new events', async () => {
