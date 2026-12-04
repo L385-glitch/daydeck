@@ -136,7 +136,22 @@ export default async function (app) {
     const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     const touchesEvent = EVENT_FIELDS.some((c) => c in fields && fields[c] !== cur[c]);
     const calendar_error = touchesEvent && (updated.source === 'study' || updated.caldav_href) ? await syncStudyTask(updated) : null;
-    return { ...db.prepare('SELECT * FROM tasks WHERE id = ?').get(id), calendar_error };
+    // A task made from a calendar reminder: ticking it (or unticking) does the
+    // same to the reminder, so it's done on the phone too. A repeating
+    // reminder moves on to its next date, and its task opens again with it.
+    let reminder_error = null;
+    if ('done' in body) {
+      const rem = db.prepare('SELECT id, done FROM reminders WHERE task_id = ?').get(id);
+      if (rem && !!rem.done !== !!fields.done) {
+        try {
+          const { setReminderDone } = await import('../../reminders.js');
+          await setReminderDone(rem.id, !!fields.done);
+        } catch (e) {
+          reminder_error = e.message;
+        }
+      }
+    }
+    return { ...db.prepare('SELECT * FROM tasks WHERE id = ?').get(id), calendar_error, reminder_error };
   });
 
   app.delete('/api/tasks/:id', async (req, reply) => {

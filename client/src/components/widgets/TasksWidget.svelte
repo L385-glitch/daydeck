@@ -64,7 +64,7 @@
           onclick={() => onComplete(t)}
         ></button>
         <div class="min-w-0 flex-1">
-          <a href="#/tasks?id={t.id}" class="line-clamp-2 text-sm leading-snug text-zinc-100 hover:text-white hover:underline decoration-zinc-600 underline-offset-2" title="Open “{t.title}” in Tasks">{t.title}</a>
+          <a href="#/tasks?id={t.id}" class="line-clamp-2 text-sm leading-snug text-zinc-100 hover:text-white hover:underline decoration-zinc-600 underline-offset-2" title="Open “{t.title}” in Tasks">{t.title}</a>{#if t.source === 'reminder'}<span title="From a calendar reminder — ticking it off ticks the reminder off too"><Icon name="bell" cls="ml-1 inline w-3 h-3 -translate-y-px text-zinc-500" /></span>{/if}
           {#if t.course_id && courseName[t.course_id]}
             <p class="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
               <Icon name="study" cls="w-3 h-3 shrink-0 text-zinc-600" />

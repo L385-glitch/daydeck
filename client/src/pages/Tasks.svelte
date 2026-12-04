@@ -113,6 +113,14 @@
     t.done = t.done ? 0 : 1;
     try {
       const r = await api.patch(`/api/tasks/${t.id}`, { done: !!t.done });
+      if (r?.reminder_error) toast({ text: `Done here, but the calendar reminder wasn’t updated: ${r.reminder_error}`, error: true });
+      // A repeating reminder's task opens again with the reminder's next date.
+      if (t.done && r && !r.done && r.source === 'reminder') {
+        t.done = 0;
+        t.due = r.due;
+        toast({ text: `“${taskTitle(t)}” done — it repeats, next one ${relDay(r.due.slice(0, 10))}` });
+        return;
+      }
       if (t.done) {
         // Undo: a recurring task rolled over to its next date, so put the
         // date back; a normal one is simply reopened.
@@ -244,7 +252,7 @@
                       class="basis-full sm:basis-0 sm:flex-1 min-w-0 text-left cursor-pointer"
                       onclick={() => openEdit(t)}
                     >
-                      <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{taskTitle(t)}</span>
+                      <span class="text-sm {t.done ? 'text-zinc-600 line-through' : 'text-zinc-200'}">{taskTitle(t)}</span>{#if t.source === 'reminder'}<span title="From a calendar reminder — ticking it off ticks the reminder off too"><Icon name="bell" cls="ml-1 inline w-3 h-3 -translate-y-px text-zinc-500" /></span>{/if}
                     </button>
                     {#if questsOn && t.quest_id}
                       <QuestChip quest={questById(t.quest_id)} />

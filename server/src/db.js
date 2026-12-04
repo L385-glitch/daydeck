@@ -270,6 +270,21 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   db.exec('CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders (due)');
 }
 
+// Migration: a reminder can have a Daydeck task (made once for an open
+// reminder due today or later; kept in step both ways). task_made stops a
+// task you deleted from coming back. Additive and idempotent.
+{
+  const rcols = new Set(db.prepare('PRAGMA table_info(reminders)').all().map((c) => c.name));
+  if (!rcols.has('task_id')) db.exec('ALTER TABLE reminders ADD COLUMN task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL');
+  if (!rcols.has('task_made')) db.exec('ALTER TABLE reminders ADD COLUMN task_made INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_reminders_task ON reminders (task_id)');
+  // A reminder gone (deleted on the server, or its calendar removed from
+  // Daydeck): its task goes too while it's still open.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS reminders_drop_task AFTER DELETE ON reminders
+    WHEN OLD.task_id IS NOT NULL
+    BEGIN DELETE FROM tasks WHERE id = OLD.task_id AND done = 0 AND source = 'reminder'; END`);
+}
+
 // Migration: courses — roadmap columns (source, module_group, roadmap_sem)
 {
   const cols = new Set(db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name));

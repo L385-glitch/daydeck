@@ -167,7 +167,8 @@ export default async function (app) {
         `SELECT id, title, notes, due
          FROM tasks
          WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?
-           AND caldav_href IS NULL`
+           AND caldav_href IS NULL
+           AND id NOT IN (SELECT task_id FROM reminders WHERE task_id IS NOT NULL)`
       )
       .all(from, to);
     // Reminders (to-dos of synced calendars) on their due day — done ones too, ticked.
