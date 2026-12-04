@@ -66,7 +66,7 @@
   const looseExams = $derived(studyArea() ? [] : visibleExams());
   const openTasksOf = (questId) =>
     tasks
-      .filter((t) => t.quest_id === questId && !t.done)
+      .filter((t) => t.quest_id === questId && !t.done && t.kind !== 'exam')
       .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (b.priority || 0) - (a.priority || 0));
 
   async function run(fn) {

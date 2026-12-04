@@ -339,6 +339,27 @@ if (DEVICES_MODE) {
     console.log(`::notice title=today focus (${dev.id})::${todayResult}`);
     report.push({ device: dev.id, page: `today focus → ${todayResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
 
+    // Quests → Calendar: clicking a logged session opens it for editing.
+    let entryResult = '';
+    try {
+      await page.goto(`${demo}/#/quests/calendar`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const block = page.locator('[role="button"][aria-label^="Literature review,"]').first();
+      await block.waitFor({ timeout: 6000 });
+      const box = await block.boundingBox();
+      if (dev.touch) await block.tap();
+      else await block.click();
+      const dlg = page.getByRole('dialog');
+      await dlg.waitFor({ timeout: 4000 });
+      const title = (await dlg.textContent()).replace(/\s+/g, ' ').slice(0, 60);
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-entry-open.png`) });
+      await page.keyboard.press('Escape');
+      entryResult = `ok — opened (${title}) block ${Math.round(box.width)}×${Math.round(box.height)}`;
+    } catch (e) {
+      entryResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 160)}`;
+    }
+    console.log(`calendar entry click (${dev.id}): ${entryResult}`);
+
     // Quests tab: while a task is timed, its quest's card gets the running ring.
     let ringResult = '';
     try {

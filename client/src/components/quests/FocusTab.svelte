@@ -80,7 +80,7 @@
         loadQuests(),
         loadTimer(),
       ]);
-      tasks = t;
+      tasks = t.filter((x) => x.kind !== 'exam'); // exams aren't timed — their quest's tasks are
       entries = e;
     } catch {
       /* offline */

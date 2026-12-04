@@ -716,4 +716,18 @@ await t('review nudge: Sunday 16:00, until the Review tab is opened or it is ign
   for (const k of ['user_tz', 'quests_review_opened', 'quests_review_ignored']) del(k);
 });
 
+
+await t('exams are never timed and never "next up" — their quest\'s tasks are', async () => {
+  on();
+  const due = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const exam = (await call('POST', '/api/tasks', { title: 'Exam', kind: 'exam', due })).body;
+  const r = await call('POST', '/api/quests/timer/start', { task_id: exam.id });
+  assert.equal(r.code, 400);
+  assert.match(r.body.error, /exam/);
+  assert.equal((await call('GET', '/api/quests/timer')).body.running?.task_id ?? null, null);
+  const next = (await call('GET', `/api/quests/next?today=${new Date().toISOString().slice(0, 10)}&limit=50`)).body;
+  assert.ok(!next.some((x) => x.id === exam.id), 'not in Next up');
+  await call('DELETE', `/api/tasks/${exam.id}`);
+});
+
 summary();

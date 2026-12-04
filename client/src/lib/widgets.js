@@ -3,7 +3,7 @@ import { isEnabled } from '../modules/state.svelte.js';
 
 // Order of the Today widgets (picker list + default layout). Kept explicit so
 // it doesn't depend on the tab order; ids from modules not listed here go last.
-const WIDGET_ORDER = ['schedule', 'routines', 'tasks', 'study', 'work', 'quests', 'nextup', 'notes', 'notewidget'];
+const WIDGET_ORDER = ['schedule', 'routines', 'tasks', 'study', 'studyadd', 'work', 'quests', 'notes', 'notewidget'];
 
 const rank = (id) => {
   const i = WIDGET_ORDER.indexOf(id);
