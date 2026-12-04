@@ -15,11 +15,38 @@
   const STORAGE_KEY = 'daydeck.today.layout.v1';
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+  // Once per device: "Next up" became "Add to Study" (the add form that was
+  // folded away in the Study widget). It takes Next up's place, or comes
+  // right after the Study widget; removing it later sticks.
+  const STUDYADD_KEY = 'daydeck.today.studyadd.v1';
+  function migrateStudyAdd(list) {
+    let done = false;
+    try {
+      done = localStorage.getItem(STUDYADD_KEY) === '1';
+      localStorage.setItem(STUDYADD_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+    if (done || list.some((l) => l?.id === 'studyadd')) return list.filter((l) => l?.id !== 'nextup');
+    const at = list.findIndex((l) => l?.id === 'nextup');
+    if (at >= 0) return list.map((l, i) => (i === at ? { ...l, id: 'studyadd' } : l));
+    const study = list.findIndex((l) => l?.id === 'study');
+    const add = { id: 'studyadd', ...WIDGETS.studyadd.default };
+    return study >= 0 ? [...list.slice(0, study + 1), add, ...list.slice(study + 1)] : [...list, add];
+  }
+
   function loadLayout() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (!Array.isArray(raw)) return DEFAULT_LAYOUT.map((l) => ({ ...l }));
-      return raw
+      if (!Array.isArray(raw)) {
+        try {
+          localStorage.setItem(STUDYADD_KEY, '1'); // the default layout has it already
+        } catch {
+          /* ignore */
+        }
+        return DEFAULT_LAYOUT.map((l) => ({ ...l }));
+      }
+      return migrateStudyAdd(raw)
         .filter((l) => l && WIDGETS[l.id])
         .map((l) => ({
           id: l.id,
@@ -327,10 +354,12 @@
         {:else if item.id === 'tasks'}
           <M {tasks} {today} courseName={courseName} onAdd={addTask} onComplete={completeTask} />
         {:else if item.id === 'study'}
-          <M courses={activeCourses} onAdd={addStudyTask} upcoming={studyUpcoming} />
+          <M upcoming={studyUpcoming} />
+        {:else if item.id === 'studyadd'}
+          <M courses={activeCourses} onAdd={addStudyTask} />
         {:else if item.id === 'notes'}
           <M notes={noteList} />
-        {:else if item.id === 'quests' || item.id === 'nextup'}
+        {:else if item.id === 'quests'}
           <M />
         {:else if item.id === 'notewidget'}
           <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />

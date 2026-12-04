@@ -83,7 +83,7 @@
             </span>
           {/if}
         </div>
-        {#if focusOn}
+        {#if focusOn && t.kind !== 'exam'}
           <button
             type="button"
             class="tap -mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300'}"

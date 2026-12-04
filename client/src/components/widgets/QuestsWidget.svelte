@@ -37,7 +37,7 @@
 
   // Next task of a quest: overdue/today first, then by date, undated last
   // (the server already sorts by date, undated last).
-  const openOf = (q) => tasks.filter((t) => t.quest_id === q.id && !t.done);
+  const openOf = (q) => tasks.filter((t) => t.quest_id === q.id && !t.done && t.kind !== 'exam');
 
   const rows = $derived.by(() => {
     const taken = claimedBefore('quests');

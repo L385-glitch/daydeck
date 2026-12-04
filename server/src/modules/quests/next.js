@@ -38,7 +38,8 @@ export function nextUp({ today, limit = 8 }) {
   const questById = new Map(quests.map((q) => [q.id, q]));
 
   const tasks = db
-    .prepare(`SELECT t.*, c.name AS course_name, c.color AS course_color FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 0`)
+    // Exams aren't something to do next (they can't be timed): their quest's tasks are.
+    .prepare(`SELECT t.*, c.name AS course_name, c.color AS course_color FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 0 AND t.kind IS NOT 'exam'`)
     .all()
     .map(withCourseTitle);
 

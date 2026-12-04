@@ -339,6 +339,60 @@ if (DEVICES_MODE) {
     console.log(`::notice title=today focus (${dev.id})::${todayResult}`);
     report.push({ device: dev.id, page: `today focus → ${todayResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
 
+    // Quests → Calendar: clicking a logged session opens it for editing.
+    let entryResult = '';
+    const errs = [];
+    const onErr = (m) => m.type() === 'error' && errs.push(m.text().slice(0, 160));
+    const onPageErr = (e) => errs.push(`pageerror: ${String(e.message).slice(0, 160)}`);
+    page.on('console', onErr);
+    page.on('pageerror', onPageErr);
+    try {
+      await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
+      await page.goto(`${demo}/#/quests/calendar`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const closeTour = page.getByRole('button', { name: 'Close the tour' });
+      if (await closeTour.count()) await closeTour.first().click();
+      await sleep(300);
+      const block = page.locator('[role="button"][aria-label^="Literature review,"]').first();
+      await block.waitFor({ timeout: 6000 });
+      const box = await block.boundingBox();
+      const cx = box.x + box.width / 2;
+      const cy = box.y + Math.min(box.height / 2, 20);
+      const topEl = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} [${el.getAttribute('aria-label') || ''}]` : 'none';
+      }, [cx, cy]);
+      if (dev.touch) await page.touchscreen.tap(cx, cy);
+      else await page.mouse.click(cx, cy);
+      await sleep(700);
+      const dialogs = await page.$$eval('[role="dialog"]', (els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).replace(/\s+/g, ' ').trim().slice(0, 40)));
+      const opened = dialogs.some((d) => /Logged time|Running timer/.test(d));
+      if (opened) {
+        await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-entry-open.png`) });
+        await page.keyboard.press('Escape');
+      }
+      entryResult = `${opened ? 'ok' : 'PROBLEM'} — dialogs [${dialogs.join(' | ')}], at point: ${topEl}, block ${Math.round(box.width)}×${Math.round(box.height)}, errors [${errs.join(' ; ')}]`;
+    } catch (e) {
+      entryResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 160)} errors [${errs.join(' ; ')}]`;
+    }
+    page.off('console', onErr);
+    page.off('pageerror', onPageErr);
+    console.log(`calendar entry click (${dev.id}): ${entryResult}`);
+
+    // Today: the add form is the "Add to Study" widget, not inside Study any more.
+    try {
+      await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
+      await sleep(800);
+      const w = await page.evaluate(() => ({
+        add: !!document.querySelector('[data-widget="studyadd"] form'),
+        studyForm: !!document.querySelector('[data-widget="study"] form'),
+        nextup: !!document.querySelector('[data-widget="nextup"]'),
+      }));
+      console.log(`today widgets (${dev.id}): ${w.add && !w.studyForm && !w.nextup ? 'ok' : 'PROBLEM'} — ${JSON.stringify(w)}`);
+    } catch (e) {
+      console.log(`today widgets (${dev.id}): FAILED ${String(e.message).slice(0, 120)}`);
+    }
+
     // Quests tab: while a task is timed, its quest's card gets the running ring.
     let ringResult = '';
     try {
