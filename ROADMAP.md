@@ -394,6 +394,13 @@ Tasks gets a test that Tasks is unchanged while the section is off.
   - Exam suggestions were invisible on a fresh setup (no areas: Direction showed only "Start from the top"; no Study
     area: no column; no quests: only a small dropdown). Now: "Exams to plan" in Direction without areas / without a
     Study area, and exam cards in the Quests tab's empty state and its "Not in an area" group.
+- [x] Exams are never timed: no ▶ / focus link on an exam (Tasks widget, Home, Focus's picker, quest lists), not in
+      Next up, and `POST /api/quests/timer/start` refuses them. You study through the quest's tasks ("Learn the course").
+- [x] "Next up" on Today became "Add to Study" (`studyadd`, Study module, so it's there without Quests too): the add form
+      for study tasks, deadlines and exams that was folded away in the Study widget, which now only lists what's coming
+      up. Saved layouts move over once: the new widget takes Next up's place, or comes after Study.
+- [x] Quests → Calendar: clicking a logged block opens it for editing again (and "Log time" works again) — the entry
+      dialog's form started empty and its quest picker threw on `undefined`.
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.

@@ -350,6 +350,9 @@ if (DEVICES_MODE) {
       await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
       await page.goto(`${demo}/#/quests/calendar`, { waitUntil: 'networkidle' });
       await sleep(800);
+      const closeTour = page.getByRole('button', { name: 'Close the tour' });
+      if (await closeTour.count()) await closeTour.first().click();
+      await sleep(300);
       const block = page.locator('[role="button"][aria-label^="Literature review,"]').first();
       await block.waitFor({ timeout: 6000 });
       const box = await block.boundingBox();
