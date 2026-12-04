@@ -226,7 +226,7 @@ export function reminderAsEvent(r) {
     readonly: 1,
     calendar_name: r.calendar_name,
     calendar_color: r.calendar_color,
-    calendar_kind: 'reminder', // never draggable
+    calendar_kind: 'reminder', // not an event: the calendar moves it via .reminder (its due date)
     reminder: { id: r.id, title: r.title, due: r.due, all_day: r.all_day, done: r.done, writable: r.writable, recurring: r.recurring },
   };
 }
