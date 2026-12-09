@@ -1,0 +1,813 @@
+{
+  "format": "daydeck-study-program",
+  "version": 1,
+  "title": "FHNW HLS · Chemie Spezialisierung Chemische Synthese (start HS 2025)",
+  "program": "Chemie Spezialisierung Chemische Synthese",
+  "ectsRequired": 180,
+  "terms": "hs-fs",
+  "grading": "ch",
+  "creditUnit": "ECTS",
+  "defaultCredits": 3,
+  "semesters": {
+    "1": "HS 25",
+    "2": "FS 26",
+    "3": "HS 26",
+    "4": "FS 27",
+    "5": "HS 27",
+    "6": "FS 28"
+  },
+  "groups": [
+    {
+      "name": "Grundlagen Naturwissenschaft",
+      "required": 18,
+      "requirement": "mind. 18 CP",
+      "color": "#fad090"
+    },
+    {
+      "name": "Fachgrundlagen",
+      "required": 18,
+      "requirement": "mind. 18 CP",
+      "color": "#cce4a8"
+    },
+    {
+      "name": "Grundlagen Praktika",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#f4b8d4"
+    },
+    {
+      "name": "Interdisziplinär",
+      "required": 9,
+      "requirement": "mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.",
+      "color": "#c0c0c0"
+    },
+    {
+      "name": "Betriebswirtschaft, Methodik, Soft Skills",
+      "required": 12,
+      "requirement": "mind. 12 CP",
+      "color": "#eeeeee"
+    },
+    {
+      "name": "English",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#ede6fa"
+    },
+    {
+      "name": "Informatik",
+      "required": 12,
+      "requirement": "mind. 12 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 177 Credits. Ein Modul soll aus einer der beiden Modulgruppen \"Informatik\" oder \"Fachvertiefung\" gewählt werden.",
+      "color": "#c8c8a8"
+    },
+    {
+      "name": "Fachvertiefung",
+      "required": 27,
+      "requirement": "mind. 27 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 177 Credits. Ein Modul soll aus einer der beiden Modulgruppen \"Informatik\" oder \"Fachvertiefung\" gewählt werden.",
+      "color": "#a8cc78"
+    },
+    {
+      "name": "Vertiefungspraktika",
+      "required": 18,
+      "requirement": "mind. 18 CP",
+      "color": "#e080b0"
+    },
+    {
+      "name": "Praxissemester",
+      "required": 30,
+      "requirement": "mind. 30 CP",
+      "color": "#f8b8a8"
+    },
+    {
+      "name": "Spezialisierung",
+      "required": 12,
+      "requirement": "mind. 12 CP",
+      "color": "#b8e8c0"
+    },
+    {
+      "name": "Spezialisierungspraktika",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#78c890"
+    },
+    {
+      "name": "Assessmentmodule",
+      "required": 12,
+      "unit": "modules",
+      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
+      "color": "#b45309"
+    },
+    {
+      "name": "Pflichtmodule CH - Chemische Synthese",
+      "required": 8,
+      "unit": "modules",
+      "requirement": "Pflicht für Spezialisierung (alle 8 Pflichtmodule CH - Chemische Synthese)",
+      "color": "#64748b"
+    },
+    {
+      "name": "QSQ Digitalisierung",
+      "required": 5,
+      "unit": "modules",
+      "requirement": "Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit",
+      "color": "#1f5fa8"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Grundlagen Biologie (Kompaktmodul)",
+      "code": "B-LS-BZ 001",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Grundlagen Chemie",
+      "code": "B-LS-CH 002",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Physik",
+      "code": "B-LS-KT 007",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Statistik und Computeranwendungen",
+      "code": "B-LS-KT 028",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analysis I - Grundlagen Mathematik",
+      "code": "B-LS-KT 039",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Organische Chemie",
+      "code": "B-LS-CH 003",
+      "group": "Fachgrundlagen",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Spektroskopie I",
+      "code": "B-LS-CH 007",
+      "group": "Fachgrundlagen",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analytische Trenntechniken I",
+      "code": "B-LS-CH 106",
+      "group": "Fachgrundlagen",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Labororganisation und Sicherheit",
+      "code": "B-LS-CH 013",
+      "group": "Grundlagen Praktika",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Analytische Chemie I",
+      "code": "B-LS-CH 014",
+      "group": "Grundlagen Praktika",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Organische Chemie I",
+      "code": "B-LS-CH 015",
+      "group": "Grundlagen Praktika",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Basic English",
+      "code": "B-LS-KT 014",
+      "group": "English",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Grundlagen Molekular- und Mikrobiologie (Kompaktmodul)",
+      "code": "B-LS-BZ 017",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Erweiterte mathematische Grundlagen",
+      "code": "B-LS-KT 004",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Organische Chemie Synthese I",
+      "code": "B-LS-CH 008",
+      "group": "Fachgrundlagen",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Physikalische Chemie I",
+      "code": "B-LS-CH 010",
+      "group": "Fachgrundlagen",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Einführung Massenspektrometrie",
+      "code": "B-LS-CH 122a",
+      "group": "Fachgrundlagen",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Pharmakologie",
+      "code": "B-LS-PT 004",
+      "group": "Fachgrundlagen",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Grundlagen Umwelttechnologie",
+      "code": "B-LS-UT 024",
+      "group": "Fachgrundlagen",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "AT I - Wissenschaftliches Schreiben",
+      "code": "B-LS-KT 029",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 2,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Written Academic English",
+      "code": "B-LS-KT 036",
+      "group": "English",
+      "sem": 2,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung in das Programmieren",
+      "code": "B-LS-MI 002",
+      "group": "Informatik",
+      "sem": 2,
+      "offer": "BEIDE",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Datenbanken und Datenmodellierung",
+      "code": "B-LS-MI 005",
+      "group": "Informatik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Praktikum Analytische Chemie II",
+      "code": "B-LS-CH 128",
+      "group": "Vertiefungspraktika",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Organische Chemie II",
+      "code": "B-LS-CH 133",
+      "group": "Vertiefungspraktika",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "AT II - Projekt- und Selbstmanagement",
+      "code": "B-LS-KT 002",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung in die Betriebswirtschaft",
+      "code": "B-LS-KT 009",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Wissenskommunikation",
+      "code": "B-LS-KT 030",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung in die Informatik",
+      "code": "B-LS-MI 001",
+      "group": "Informatik",
+      "sem": 3,
+      "offer": "BEIDE",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Netzwerke und Kommunikation",
+      "code": "B-LS-MI 004",
+      "group": "Informatik",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Biochemie",
+      "code": "B-LS-BZ 005",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Organische Chemie Synthese II",
+      "code": "B-LS-CH 009",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Physikalische Chemie II",
+      "code": "B-LS-CH 011",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Analytische Trenntechniken II",
+      "code": "B-LS-CH 017",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Spektroskopie II",
+      "code": "B-LS-CH 036",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Praktikum Bioanalytik für Nicht BZ",
+      "code": "B-LS-BZ 045",
+      "group": "Vertiefungspraktika",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Analytische Chemie III",
+      "code": "B-LS-CH 127",
+      "group": "Vertiefungspraktika",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Organische Chemie III",
+      "code": "B-LS-CH 132",
+      "group": "Vertiefungspraktika",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Ethik für Naturwissenschaftlerinnen und -wissenschaftler",
+      "code": "B-LS-KT 025",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung Unternehmensführung",
+      "code": "B-LS-KT 033",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Spoken Academic English",
+      "code": "B-LS-KT 016",
+      "group": "English",
+      "sem": 4,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Smart Sensor Entw.",
+      "code": "B-LS-BZ 102",
+      "group": "Informatik",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Angewandte Statistik in den Life Sciences",
+      "code": "B-LS-KT 008",
+      "group": "Informatik",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Programmieren I",
+      "code": "B-LS-MI 006",
+      "group": "Informatik",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Artificial Intelligence",
+      "code": "B-LS-MI 108",
+      "group": "Informatik",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Bioanalytik",
+      "code": "B-LS-BZ 007",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Chemische Kinetik und Reaktionstechnik",
+      "code": "B-LS-CH 012",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Organische Chemie Synthese III",
+      "code": "B-LS-CH 024",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Physikalische Chemie III",
+      "code": "B-LS-CH 026",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Polymere und Soft Materials",
+      "code": "B-LS-CH 041",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung Nachhaltige Chemie",
+      "code": "B-LS-CH 051",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Vertiefung Massenspektrometrie",
+      "code": "B-LS-CH 118",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung in die Ökotoxikologie",
+      "code": "B-LS-UT 008",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Biochemie für CH",
+      "code": "B-LS-BZ 044",
+      "group": "Vertiefungspraktika",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Polymere und Soft Materials",
+      "code": "B-LS-CH 042",
+      "group": "Vertiefungspraktika",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung ins Qualitätsmanagement",
+      "code": "B-LS-KT 026",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "IELTS or TOEFL Preparation",
+      "code": "B-LS-KT 017",
+      "group": "English",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Biopython",
+      "code": "B-LS-BZ 040",
+      "group": "Informatik",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Chemo-Informatik",
+      "code": "B-LS-CH 048",
+      "group": "Informatik",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Risikomanagement und Qualitätssicherung",
+      "code": "B-LS-CB 030",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Mikroskopische und bildgebende spektroskopische Verfahren",
+      "code": "B-LS-CH 016",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Labor Automation und Digitalisierung",
+      "code": "B-LS-CH 019",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Biokatalyse",
+      "code": "B-LS-CH 020",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Organische Chemie Synthese IV",
+      "code": "B-LS-CH 023",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Pharmaanalytik und OMICS-Technologien",
+      "code": "B-LS-CH 025",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Struktur und Wirkung",
+      "code": "B-LS-CH 038",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Nanomaterialien im Bereich Life Sciences",
+      "code": "B-LS-CH 039",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Vertiefung Nachhaltige Chemie",
+      "code": "B-LS-CH 052",
+      "group": "Spezialisierung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Analytische Chemie IVa",
+      "code": "B-LS-CH 029",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Analytische Chemie IVb",
+      "code": "B-LS-CH 030",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Organische Chemie Iva",
+      "code": "B-LS-CH 034",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Praktikum Organische Chemie Ivb",
+      "code": "B-LS-CH 035",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule CH - Chemische Synthese"
+      ]
+    },
+    {
+      "name": "Praktikum Nachhaltige Chemie a",
+      "code": "B-LS-CH 049",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Nachhaltige Chemie b",
+      "code": "B-LS-CH 050",
+      "group": "Spezialisierungspraktika",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Bachelor-Arbeit CH 30 ECTS",
+      "code": "B-LS-CH 300",
+      "group": "Praxissemester",
+      "sem": 6,
+      "offer": "FS",
+      "ects": 30
+    },
+    {
+      "name": "Praktikum Molekularbiologie I",
+      "code": "B-LS-BZ 015",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Toxikologie",
+      "code": "B-LS-BZ 020",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "In-vitro-Diagnostik und Klinische Chemie",
+      "code": "B-LS-BZ 028",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Bioprozesstechnik I - Upstream Processing",
+      "code": "B-LS-CB 003",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Thermische Trennverfahren I",
+      "code": "B-LS-CB 022",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Biokompatible Werkstoffe",
+      "code": "B-LS-MT 009",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Spezielle Pharmakologie",
+      "code": "B-LS-PT 005",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Pharmakokinetik",
+      "code": "B-LS-PT 010",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Nachhaltige Entwicklung",
+      "code": "B-LS-UT 003",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Umweltchemie",
+      "code": "B-LS-UT 019",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung in die Umweltwissenschaften",
+      "code": "B-LS-UT 027",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    }
+  ],
+  "school": "FHNW · Hochschule für Life Sciences",
+  "degree": "fhnw-hls-ch-synthese",
+  "start": "HS 2025",
+  "calendarGuide": "fhnw"
+}

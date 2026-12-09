@@ -1,0 +1,599 @@
+{
+  "format": "daydeck-study-program",
+  "version": 1,
+  "title": "FHNW HLS · Medizintechnik (start HS 2025)",
+  "program": "Medizintechnik",
+  "ectsRequired": 180,
+  "terms": "hs-fs",
+  "grading": "ch",
+  "creditUnit": "ECTS",
+  "defaultCredits": 3,
+  "semesters": {
+    "1": "HS 25",
+    "2": "FS 26",
+    "3": "HS 26",
+    "4": "FS 27",
+    "5": "HS 27",
+    "6": "FS 28"
+  },
+  "groups": [
+    {
+      "name": "Mathematik",
+      "required": 12,
+      "requirement": "mind. 12 CP",
+      "color": "#fae898"
+    },
+    {
+      "name": "Fachvertiefung",
+      "required": 39,
+      "requirement": "mind. 39 CP",
+      "color": "#a8cc78"
+    },
+    {
+      "name": "Praktika und Projektarbeiten",
+      "required": 15,
+      "requirement": "mind. 15 CP",
+      "color": "#d0b8e8"
+    },
+    {
+      "name": "Interdisziplinär",
+      "required": 9,
+      "requirement": "mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.",
+      "color": "#c0c0c0"
+    },
+    {
+      "name": "Fachvertiefung Wahl",
+      "required": 18,
+      "requirement": "mind. 18 CP",
+      "color": "#e4f2d4"
+    },
+    {
+      "name": "Betriebswirtschaft, Methodik, Soft Skills",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#eeeeee"
+    },
+    {
+      "name": "English",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#ede6fa"
+    },
+    {
+      "name": "Biologie und Medizin",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#a8e4da"
+    },
+    {
+      "name": "Naturwissenschaft und Technik",
+      "required": 27,
+      "requirement": "mind. 27 CP",
+      "color": "#eed090"
+    },
+    {
+      "name": "Informatik",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#c8c8a8"
+    },
+    {
+      "name": "Praxissemester",
+      "required": 30,
+      "requirement": "mind. 30 CP",
+      "color": "#f8b8a8"
+    },
+    {
+      "name": "Assessmentmodule",
+      "required": 12,
+      "unit": "modules",
+      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
+      "color": "#b45309"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Lineare Algebra",
+      "code": "B-LS-KT 022",
+      "group": "Mathematik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analysis I - Grundlagen Mathematik",
+      "code": "B-LS-KT 039",
+      "group": "Mathematik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "AT I - Wissenschaftliches Schreiben",
+      "code": "B-LS-KT 029",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 1,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Basic English",
+      "code": "B-LS-KT 014",
+      "group": "English",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Grundlagen Biologie (Kompaktmodul)",
+      "code": "B-LS-BZ 001",
+      "group": "Biologie und Medizin",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Anatomie und Physiologie des Menschen",
+      "code": "B-LS-BZ 043",
+      "group": "Biologie und Medizin",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Basiswissen Chemie für MI/MT",
+      "code": "B-LS-CH 047",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Mechanik und Wärme",
+      "code": "B-LS-KT 012",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Materialien und Werkstoffe",
+      "code": "B-LS-MT 007",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Einführung in die Informatik",
+      "code": "B-LS-MI 001",
+      "group": "Informatik",
+      "sem": 1,
+      "offer": "BEIDE",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Einführung in das Programmieren",
+      "code": "B-LS-MI 002",
+      "group": "Informatik",
+      "sem": 1,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Statistik und Wahrscheinlichkeitsrechnung",
+      "code": "B-LS-KT 023",
+      "group": "Mathematik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analysis II",
+      "code": "B-LS-KT 027",
+      "group": "Mathematik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Artificial Intelligence",
+      "code": "B-LS-MI 108",
+      "group": "Fachvertiefung Wahl",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Fertigungsverfahren",
+      "code": "B-LS-MT 008",
+      "group": "Fachvertiefung Wahl",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "AT II - Projekt- und Selbstmanagement",
+      "code": "B-LS-KT 002",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 2,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung Unternehmensführung",
+      "code": "B-LS-KT 033",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Written Academic English",
+      "code": "B-LS-KT 036",
+      "group": "English",
+      "sem": 2,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Humanbiologie",
+      "code": "B-LS-BZ 003",
+      "group": "Biologie und Medizin",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Elektrodynamik und Optik",
+      "code": "B-LS-KT 013",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Konstruktion und CAD",
+      "code": "B-LS-MT 003",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Programmieren I",
+      "code": "B-LS-MI 006",
+      "group": "Informatik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Einführung ins Qualitätsmanagement",
+      "code": "B-LS-KT 026",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Biokompatible Werkstoffe",
+      "code": "B-LS-MT 009",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Radiologie und Strahlenschutz in der Medizin",
+      "code": "B-LS-MT 015",
+      "group": "Fachvertiefung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Physik",
+      "code": "B-LS-MT 001",
+      "group": "Praktika und Projektarbeiten",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Elektrotechnik",
+      "code": "B-LS-MT 030",
+      "group": "Praktika und Projektarbeiten",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Industrielle Automatisierungssysteme",
+      "code": "B-LS-CB 001",
+      "group": "Fachvertiefung Wahl",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung in die Betriebswirtschaft",
+      "code": "B-LS-KT 009",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Ethik für Ingenieurwissenschaftlerinnen und -wissenschaftler",
+      "code": "B-LS-KT 024",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Spoken Academic English",
+      "code": "B-LS-KT 016",
+      "group": "English",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Elektrotechnik",
+      "code": "B-LS-MT 002",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Dynamische Systeme",
+      "code": "B-LS-MT 004",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Hardwarenahe Softwareentwicklung",
+      "code": "B-LS-MI 009",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Medizinische Bildverarbeitung und Bildanalyse I",
+      "code": "B-LS-MI 014",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Biosignalverarbeitung",
+      "code": "B-LS-MT 005",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Biomechanik",
+      "code": "B-LS-MT 013",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Therapeutische Systeme I",
+      "code": "B-LS-MT 024",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Medizinische Messtechnik",
+      "code": "B-LS-MT 031",
+      "group": "Fachvertiefung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Data Science I",
+      "code": "B-LS-MI 011",
+      "group": "Fachvertiefung Wahl",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Implantatentwicklung",
+      "code": "B-LS-MT 022",
+      "group": "Fachvertiefung Wahl",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Technische Mechanik",
+      "code": "B-LS-MT 006",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Mikrosystemtechnik",
+      "code": "B-LS-MT 017",
+      "group": "Naturwissenschaft und Technik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Medizinische Automatisierungssysteme",
+      "code": "B-LS-MT 012",
+      "group": "Fachvertiefung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Medizinische Mikrosysteme",
+      "code": "B-LS-MT 019",
+      "group": "Fachvertiefung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Bionik",
+      "code": "B-LS-MT 020",
+      "group": "Fachvertiefung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Therapeutische Systeme II",
+      "code": "B-LS-MT 025",
+      "group": "Fachvertiefung",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Medizintechnik",
+      "code": "B-LS-MT 026",
+      "group": "Praktika und Projektarbeiten",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Projektarbeit MT",
+      "code": "B-LS-MT 029",
+      "group": "Praktika und Projektarbeiten",
+      "sem": 5,
+      "offer": "HS",
+      "ects": 6
+    },
+    {
+      "name": "Medizinische Bildverarbeitung und Bildanalyse II",
+      "code": "B-LS-MI 017",
+      "group": "Fachvertiefung Wahl",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Modellierung und numerische Simulation",
+      "code": "B-LS-MT 021",
+      "group": "Fachvertiefung Wahl",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Materialprüfung",
+      "code": "B-LS-MT 023",
+      "group": "Fachvertiefung Wahl",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Digitale Biosignalverarbeitung",
+      "code": "B-LS-MT 032",
+      "group": "Fachvertiefung Wahl",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Wissenskommunikation",
+      "code": "B-LS-KT 030",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "IELTS or TOEFL Preparation",
+      "code": "B-LS-KT 017",
+      "group": "English",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Bachelor-Arbeit MT 30 ECTS",
+      "code": "B-LS-MT 300",
+      "group": "Praxissemester",
+      "sem": 6,
+      "offer": "FS",
+      "ects": 30
+    },
+    {
+      "name": "Praktikum Zellbiologie I für nicht BZ",
+      "code": "B-LS-BZ 046",
+      "group": "Interdisziplinär",
+      "sem": null
+    },
+    {
+      "name": "Praktikum Automatisierung von Prozessanlagen für nicht CB",
+      "code": "B-LS-CB 002b",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Spektroskopie I",
+      "code": "B-LS-CH 007",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Nanomaterialien im Bereich Life Sciences",
+      "code": "B-LS-CH 039",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Polymere und Soft Materials",
+      "code": "B-LS-CH 041",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Programmieren",
+      "code": "B-LS-MI 003",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Netzwerke und Kommunikation",
+      "code": "B-LS-MI 004",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Datenbanken und Datenmodellierung",
+      "code": "B-LS-MI 005",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Programmieren II",
+      "code": "B-LS-MI 007",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Data Science II",
+      "code": "B-LS-MI 020",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    }
+  ],
+  "school": "FHNW · Hochschule für Life Sciences",
+  "degree": "fhnw-hls-mt",
+  "start": "HS 2025",
+  "calendarGuide": "fhnw"
+}

@@ -264,7 +264,10 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       (`ProgramFileGuide`), by-hand setup and "just track" as fallbacks. Templates can be drop-in JSON files in
       `server/src/data/templates/` (`school`, `start`, `calendarHint`, `renames`). The timetable moved from Extras
       into the study setup (`StudyTimetable`: add the ICS feed and mark it for Study in one go, also on the Study page).
-- [ ] Templates for every degree of Luca's university (study plans from Luca → one JSON file each).
+- [x] Templates for every degree of Luca's school: FHNW HLS, 10 degrees × start 2024/2025/2026 (29 JSON files +
+      the original `fhnw-uiw-hs25.js`, which existing installs keep), made by `server/scripts/fhnw-studyplans/`
+      from the official PDFs. The setup asks for the start of studies (picks the plan version, sets semesters and
+      planner); the timetable step shows an animated "Mein Stundenplan → Abonnieren → copy" guide for FHNW.
 - [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —
       Luca takes them, then they go next to the steps in `desktop/INSTALL.md`.
 

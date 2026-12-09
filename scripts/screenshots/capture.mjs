@@ -496,8 +496,8 @@ if (DEVICES_MODE) {
   feed.close();
   process.exit(0);
 }
-async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: 'reduce' });
+async function shoot(base, hash, file, { width = 1280, height = 800, before = null, wait = 1200, motion = false, frames = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion ? 'no-preference' : 'reduce' });
   await ctx.addInitScript(() => {
     // The first-open briefings would cover every screenshot; they're captured on purpose below.
     for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
@@ -511,6 +511,11 @@ async function shoot(base, hash, file, { width = 1280, height = 800, before = nu
   await sleep(wait);
   await page.screenshot({ path: path.join(OUT, file) });
   console.log(`[shot] ${file}`);
+  // Animated guides: `frames(page, snap)` takes more pictures while they play.
+  if (frames) await frames(page, async (name) => {
+    await page.screenshot({ path: path.join(OUT, name) });
+    console.log(`[shot] ${name}`);
+  });
   await ctx.close();
 }
 
@@ -524,13 +529,50 @@ await shoot(fresh, '', 'welcome-sections.png', {
     await p.getByRole('button', { name: /Notes/ }).click();
   },
 });
-await shoot(fresh, '', 'welcome-study.png', {
+// Study step: choose the degree (+ start of studies) …
+const toStudy = async (p) => {
+  await p.getByRole('button', { name: /Skip intro/ }).click();
+  await p.getByRole('button', { name: /^Continue$/ }).click();
+  await p.getByRole('radio', { name: /^Biotechnologie/ }).click();
+};
+await shoot(fresh, '', 'welcome-study.png', { width: 1100, height: 1100, before: toStudy });
+// … "Degree not found?" → the program-file guide (animated: one frame per step)
+await shoot(fresh, '', 'welcome-study-import.png', {
   width: 1100,
   height: 1100,
+  motion: true,
+  wait: 2200,
+  before: async (p) => {
+    await toStudy(p);
+    await p.getByRole('button', { name: /Degree not found/ }).click();
+  },
+  frames: async (p, snap) => {
+    for (let i = 2; i <= 4; i++) {
+      await p.getByRole('button', { name: new RegExp(`^${i}`) }).first().click();
+      await sleep(2200);
+      await snap(`welcome-study-import-step${i}.png`);
+    }
+  },
+});
+// … and the timetable step with the FHNW guide (frames mid-animation)
+await shoot(fresh, '', 'welcome-timetable.png', {
+  width: 1100,
+  height: 1200,
+  motion: true,
+  wait: 1700,
   before: async (p) => {
     await p.getByRole('button', { name: /Skip intro/ }).click();
     await p.getByRole('button', { name: /^Continue$/ }).click();
-    await p.getByRole('button', { name: /Import a program file/ }).click();
+    await p.getByRole('radio', { name: /Umweltingenieurswesen/ }).click();
+    await p.getByRole('button', { name: /Save and continue/ }).click();
+    await p.getByText(/Most of Study needs your course timetable/).waitFor();
+  },
+  frames: async (p, snap) => {
+    for (const [i, ms] of [[2, 1700], [3, 2300], [4, 2400]]) {
+      await p.getByRole('button', { name: new RegExp(`^${i}`) }).first().click();
+      await sleep(ms);
+      await snap(`welcome-timetable-step${i}.png`);
+    }
   },
 });
 

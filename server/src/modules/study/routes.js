@@ -3,11 +3,17 @@ import { userDay } from '../../routes/helpers.js';
 import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
 import {
   initStudyProgram, currentProgram, applyTemplate, saveProgram, getProgram, blankProgram,
-  getSetup, setSetup, exportProgram, programFromFile, SETUP_LEVELS,
+  getSetup, setSetup, exportProgram, programFromFile, withStart, SETUP_LEVELS,
 } from './program.js';
 import { parseTags, cleanTags, tagColumns, union } from './tags.js';
 import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { listTemplates, getTemplate } from '../../data/templates/index.js';
+
+/** The year a template's plan starts (from `start` "HS 2025" or its first semester label). */
+function startYearOf(t) {
+  const k = termKey(t.start || (t.semesters || {})[1] || '');
+  return k < 99998 ? Math.floor(k / 2) : null;
+}
 
 // Settle the program / setup level once, before anything reads it.
 initStudyProgram();
@@ -451,6 +457,12 @@ export default async function (app) {
         tpl = getTemplate(String(body.template || ''));
         if (!tpl) return reply.code(400).send({ error: 'Pick a template or a program file' });
       }
+      // Start of studies: the semesters (and the planner) begin there.
+      if (body.startYear !== undefined && body.startYear !== null && body.startYear !== '') {
+        const year = Number(body.startYear);
+        if (!Number.isInteger(year) || year < 1990 || year > 2100) return reply.code(400).send({ error: 'Enter the year you started' });
+        tpl = withStart(tpl, year, body.startTerm === 'spring' ? 'spring' : 'autumn');
+      }
       applyTemplate(tpl);
       if (Object.keys(fields).length) saveProgram({ ...currentProgram(), ...fields });
     }
@@ -478,8 +490,12 @@ export default async function (app) {
       title: t.title,
       program: t.program,
       school: t.school || '',
+      degree: t.degree || t.id,
       start: t.start || '',
+      startYear: startYearOf(t),
+      startTerm: termKey(t.start || (t.semesters || {})[1] || '') % 2 === 0 ? 'spring' : 'autumn',
       calendarHint: t.calendarHint || '',
+      calendarGuide: t.calendarGuide || '',
       ectsRequired: t.ectsRequired || null,
       creditUnit: t.creditUnit || 'ECTS',
       courses: t.courses.length,

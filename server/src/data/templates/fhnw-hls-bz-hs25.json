@@ -1,0 +1,731 @@
+{
+  "format": "daydeck-study-program",
+  "version": 1,
+  "title": "FHNW HLS · Bioanalytik und Zellbiologie (start HS 2025)",
+  "program": "Bioanalytik und Zellbiologie",
+  "ectsRequired": 180,
+  "terms": "hs-fs",
+  "grading": "ch",
+  "creditUnit": "ECTS",
+  "defaultCredits": 3,
+  "semesters": {
+    "1": "HS 25",
+    "2": "FS 26",
+    "3": "HS 26",
+    "4": "FS 27",
+    "5": "HS 27",
+    "6": "FS 28"
+  },
+  "groups": [
+    {
+      "name": "Grundlagen Naturwissenschaft",
+      "required": 30,
+      "requirement": "mind. 30 CP",
+      "color": "#fad090"
+    },
+    {
+      "name": "Grundlagen Biochemie und Bioanalytik",
+      "required": 15,
+      "requirement": "mind. 15 CP",
+      "color": "#cce4a8"
+    },
+    {
+      "name": "Vertiefung Biochemie und Bioanalytik",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#b8e8c0"
+    },
+    {
+      "name": "Grundlagen Molekular- und Mikrobiologie",
+      "required": 15,
+      "requirement": "mind. 15 CP",
+      "color": "#a8cc78"
+    },
+    {
+      "name": "Vertiefung Molekular- und Mikrobiologie",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#78c890"
+    },
+    {
+      "name": "Grundlagen Zellbiologie und Pharmakologie",
+      "required": 18,
+      "requirement": "mind. 18 CP",
+      "color": "#a8e4da"
+    },
+    {
+      "name": "Vertiefung Zellbiologie und Pharmakologie",
+      "required": 9,
+      "requirement": "mind. 9 CP",
+      "color": "#78c8bc"
+    },
+    {
+      "name": "Interdisziplinär",
+      "required": 9,
+      "requirement": "mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.",
+      "color": "#c0c0c0"
+    },
+    {
+      "name": "Praxissemester",
+      "required": 30,
+      "requirement": "mind. 30 CP",
+      "color": "#f8b8a8"
+    },
+    {
+      "name": "Digitalisierung",
+      "required": 9,
+      "requirement": "mind. 9 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 165 Credits. FÜNF Module (15 Credits) müssen aus den Modulgruppen \"Vertiefungen\" oder \"Digitalisierung\" gewählt werden. Keine Grundlagenmodule zulässig.",
+      "color": "#c8c8a8"
+    },
+    {
+      "name": "English",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#ede6fa"
+    },
+    {
+      "name": "Betriebswirtschaft, Methodik, Soft Skills",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#eeeeee"
+    },
+    {
+      "name": "Assessmentmodule",
+      "required": 12,
+      "unit": "modules",
+      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
+      "color": "#b45309"
+    },
+    {
+      "name": "QSQ Digitalisierung",
+      "required": 5,
+      "unit": "modules",
+      "requirement": "Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit",
+      "color": "#1f5fa8"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Grundlagen Biologie und Genetik",
+      "code": "B-LS-BZ 009",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Zellbiologie",
+      "code": "B-LS-BZ 010",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Zellbiologie I für BZ",
+      "code": "B-LS-BZ 011",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Grundlagen Labortechniken",
+      "code": "B-LS-BZ 034",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Anatomie und Physiologie des Menschen",
+      "code": "B-LS-BZ 043",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Allgemeine und anorganische Chemie",
+      "code": "B-LS-CH 001",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Labororganisation und Sicherheit",
+      "code": "B-LS-CH 013",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Grundlagen Physik",
+      "code": "B-LS-KT 007",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Statistik und Computeranwendungen",
+      "code": "B-LS-KT 028",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analysis I - Grundlagen Mathematik",
+      "code": "B-LS-KT 039",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Basic English",
+      "code": "B-LS-KT 014",
+      "group": "English",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Grundlagen Analytische Chemie für nicht CH",
+      "code": "B-LS-CH 046",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Erweiterte mathematische Grundlagen",
+      "code": "B-LS-KT 004",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Grundlagen Organische Chemie (Kompaktmodul)",
+      "code": "B-LS-BZ 022",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Physikalische Chemie",
+      "code": "B-LS-CH 004",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Grundlagen Analytische Chemie (Kompaktmodul)",
+      "code": "B-LS-CH 005",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Mikrobiologie I",
+      "code": "B-LS-BZ 013",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Molekularbiologie",
+      "code": "B-LS-BZ 014",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Molekularbiologie I",
+      "code": "B-LS-BZ 015",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Mikrobiologie",
+      "code": "B-LS-UT 005",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Allgemeine Pflanzenwissenschaften und Physiologie der Pflanze",
+      "code": "B-LS-BZ 019",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Grundlagen Pharmakologie",
+      "code": "B-LS-PT 004",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Pharmakologie",
+      "code": "B-LS-PT 013",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Programmieren I",
+      "code": "B-LS-MI 006",
+      "group": "Digitalisierung",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Artificial Intelligence",
+      "code": "B-LS-MI 108",
+      "group": "Digitalisierung",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "AT I - Wissenschaftliches Schreiben",
+      "code": "B-LS-KT 029",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 2,
+      "offer": "BEIDE",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Biochemie",
+      "code": "B-LS-BZ 005",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Biochemie für nicht CH",
+      "code": "B-LS-BZ 006",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Analytische Trenntechniken I",
+      "code": "B-LS-CH 106",
+      "group": "Grundlagen Biochemie und Bioanalytik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung in die Bioinformatik",
+      "code": "B-LS-BZ 049",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Umweltmikrobiologie",
+      "code": "B-LS-UT 021",
+      "group": "Grundlagen Molekular- und Mikrobiologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Immunologie",
+      "code": "B-LS-BZ 018",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Toxikologie",
+      "code": "B-LS-BZ 020",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Toxikologie-in-silico-in vitro-in vivo",
+      "code": "B-LS-BZ 121",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Spezielle Pharmakologie",
+      "code": "B-LS-PT 005",
+      "group": "Grundlagen Zellbiologie und Pharmakologie",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung in die Informatik",
+      "code": "B-LS-MI 001",
+      "group": "Digitalisierung",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung in das Programmieren",
+      "code": "B-LS-MI 002",
+      "group": "Digitalisierung",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Praktikum Programmieren",
+      "code": "B-LS-MI 003",
+      "group": "Digitalisierung",
+      "sem": 3,
+      "offer": "HS",
+      "ects": 6,
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Programmieren II",
+      "code": "B-LS-MI 007",
+      "group": "Digitalisierung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Dynamische Systeme",
+      "code": "B-LS-MT 004",
+      "group": "Digitalisierung",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Written Academic English",
+      "code": "B-LS-KT 036",
+      "group": "English",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung in die Betriebswirtschaft",
+      "code": "B-LS-KT 009",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung ins Qualitätsmanagement",
+      "code": "B-LS-KT 026",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Wissenskommunikation",
+      "code": "B-LS-KT 030",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Bioanalytik",
+      "code": "B-LS-BZ 007",
+      "group": "Vertiefung Biochemie und Bioanalytik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Bioanalytik für BZ",
+      "code": "B-LS-BZ 008",
+      "group": "Vertiefung Biochemie und Bioanalytik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "In-vitro-Diagnostik und Klinische Chemie",
+      "code": "B-LS-BZ 028",
+      "group": "Vertiefung Biochemie und Bioanalytik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Mikrobiologie II",
+      "code": "B-LS-BZ 025",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Humangenetik",
+      "code": "B-LS-BZ 026",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Fortgeschrittene Bioinformatik",
+      "code": "B-LS-BZ 050",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Praktikum Zellbiologie II",
+      "code": "B-LS-BZ 023",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Tissue-Engineering",
+      "code": "B-LS-BZ 031",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Pharmakokinetik",
+      "code": "B-LS-PT 010",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Smart Sensor Entw.",
+      "code": "B-LS-BZ 102",
+      "group": "Digitalisierung",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Angewandte Statistik in den Life Sciences",
+      "code": "B-LS-KT 008",
+      "group": "Digitalisierung",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Datenbanken und Datenmodellierung",
+      "code": "B-LS-MI 005",
+      "group": "Digitalisierung",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Spoken Academic English",
+      "code": "B-LS-KT 016",
+      "group": "English",
+      "sem": 4,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Ethik für Naturwissenschaftlerinnen und -wissenschaftler",
+      "code": "B-LS-KT 025",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Immunoanalytik",
+      "code": "B-LS-BZ 037",
+      "group": "Vertiefung Biochemie und Bioanalytik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Molekularbiologie II",
+      "code": "B-LS-BZ 024",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Biopython",
+      "code": "B-LS-BZ 040",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Literaturseminar u Berichte aus Praxis BZ",
+      "code": "B-LS-BZ 047",
+      "group": "Vertiefung Molekular- und Mikrobiologie",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Drug Discovery / Evaluation of Compound Properties",
+      "code": "B-LS-BZ 027",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Therapeutische Anwendungen von Biologics (RNA, Protein)",
+      "code": "B-LS-BZ 030",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Zelllinienentwicklung",
+      "code": "B-LS-CB 028",
+      "group": "Vertiefung Zellbiologie und Pharmakologie",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Lab Automation in Biologie",
+      "code": "B-LS-BZ 048",
+      "group": "Digitalisierung",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Labor Automation und Digitalisierung",
+      "code": "B-LS-CH 019",
+      "group": "Digitalisierung",
+      "sem": 5,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "IELTS or TOEFL Preparation",
+      "code": "B-LS-KT 017",
+      "group": "English",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Bachelor-Arbeit BZ 30 ECTS",
+      "code": "B-LS-BZ 300",
+      "group": "Praxissemester",
+      "sem": 6,
+      "offer": "FS",
+      "ects": 30
+    },
+    {
+      "name": "Bioprozesstechnik I - Upstream Processing",
+      "code": "B-LS-CB 003",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Bioprozesstechnik II - Downstream Processing",
+      "code": "B-LS-CB 004",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Upstream Processing Mikroorganismen",
+      "code": "B-LS-CB 005",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Downstream Processing IPC und Analytik",
+      "code": "B-LS-CB 006",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Upstream Processing mit Säugetierzellen",
+      "code": "B-LS-CB 014",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Biokatalyse",
+      "code": "B-LS-CH 020",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Pharmaanalytik und OMICS-Technologien",
+      "code": "B-LS-CH 025",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Einführung in die Ökotoxikologie",
+      "code": "B-LS-UT 008",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Umweltchemie",
+      "code": "B-LS-UT 019",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Umweltmikrobiologie",
+      "code": "B-LS-UT 022",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    }
+  ],
+  "school": "FHNW · Hochschule für Life Sciences",
+  "degree": "fhnw-hls-bz",
+  "start": "HS 2025",
+  "calendarGuide": "fhnw"
+}
