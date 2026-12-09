@@ -4,13 +4,28 @@
   // PATCH { study: true }), or marks a calendar that's already there.
   // Used by the first-launch screen (Welcome, step "Timetable") and on the
   // Study page while no calendar is marked for Study.
-  //   hint      where students of the chosen degree find the feed (template's calendarHint)
+  //   hint      where students of the chosen degree find the feed (template's calendarHint;
+  //             without it, the current program's template is asked)
+  //   guide     animated guide for the degree's school ('fhnw'; same fallback)
   //   onChange  called after a calendar was added or marked
   //   intro     show the "why" explanation (off where the page already explains it)
   import Icon from './Icon.svelte';
+  import FhnwTimetableGuide from './FhnwTimetableGuide.svelte';
   import { api } from '../lib/api.js';
 
-  let { hint = '', onChange = () => {}, intro = true } = $props();
+  let { hint = '', guide = '', onChange = () => {}, intro = true } = $props();
+
+  // The current program's template may know where its students find the feed.
+  let fromProgram = $state({ hint: '', guide: '' });
+  api
+    .get('/api/study/program')
+    .then((p) => {
+      const t = p.templates?.find((x) => x.id === p.program?.template);
+      if (t) fromProgram = { hint: t.calendarHint || '', guide: t.calendarGuide || '' };
+    })
+    .catch(() => {});
+  const shownHint = $derived(hint || fromProgram.hint);
+  const shownGuide = $derived(guide || fromProgram.guide);
 
   let calendars = $state(null); // null = loading
   let url = $state('');
@@ -110,12 +125,14 @@
       </div>
     {/if}
 
+    {#if shownGuide === 'fhnw'}<FhnwTimetableGuide />{/if}
     <form class="space-y-2.5 rounded-xl bg-zinc-800/40 p-3.5 ring-1 ring-zinc-800" onsubmit={add}>
+      {#if shownGuide !== 'fhnw'}
       <ol class="space-y-1.5 text-[12px] leading-snug text-zinc-400">
         <li class="flex gap-2">
           <span class="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-[10px] font-semibold text-indigo-300">1</span>
           <span>
-            {#if hint}{hint}{:else}Open your university’s timetable (the portal or app with your lessons) and look for <span class="text-zinc-200">Subscribe</span>, <span class="text-zinc-200">Export</span>, <span class="text-zinc-200">iCal</span> or <span class="text-zinc-200">ICS</span>.{/if}
+            {#if shownHint}{shownHint}{:else}Open your university’s timetable (the portal or app with your lessons) and look for <span class="text-zinc-200">Subscribe</span>, <span class="text-zinc-200">Export</span>, <span class="text-zinc-200">iCal</span> or <span class="text-zinc-200">ICS</span>.{/if}
           </span>
         </li>
         <li class="flex gap-2">
@@ -123,6 +140,7 @@
           <span>Copy the link — it usually ends in <span class="font-mono text-zinc-300">.ics</span> or starts with <span class="font-mono text-zinc-300">webcal://</span> — and paste it here.</span>
         </li>
       </ol>
+      {/if}
       <input class="input w-full font-mono text-xs" placeholder="https://…/timetable.ics  or  webcal://…" bind:value={url} aria-label="Timetable link (ICS)" required />
       <div class="flex flex-wrap items-center gap-2">
         <input class="input w-40 !py-1.5 text-[13px]" bind:value={name} aria-label="Calendar name" maxlength="60" />

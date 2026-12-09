@@ -10,8 +10,13 @@
   // reachable: set the degree up by hand (one short form) or just track
   // courses. Moving between levels never deletes anything.
   //
-  // onDone({ calendarHint }) — calendarHint: where students of the chosen
-  // degree find their timetable feed ('' if unknown), for the timetable step.
+  // The list shows one entry per degree; a degree can have several versions
+  // (templates with the same `degree`, one per start year). Picking a degree
+  // asks for the start of studies, which picks the version (the newest one
+  // that started no later) and sets the semester labels and the planner.
+  //
+  // onDone({ calendarHint, calendarGuide }) — for the timetable step: where
+  // students of the chosen degree find their timetable feed.
   import Icon from './Icon.svelte';
   import ProgramFileGuide from './ProgramFileGuide.svelte';
   import { api } from '../lib/api.js';
@@ -35,7 +40,11 @@
     terms: 'hs-fs',
     grading: 'ch',
   });
-  let templateId = $state('');
+  let degreeKey = $state('');
+  // Start of studies: the academic year that's running (autumn start from July).
+  const now = new Date();
+  let startYear = $state(now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1);
+  let startTerm = $state('autumn');
   let file = $state(null);
   let fileName = $state('');
 
@@ -47,7 +56,13 @@
       degree.grading = options.scheme.grading.id;
       if (p.program) degree.program = p.program;
       if (p.ectsRequired) degree.ectsRequired = p.ectsRequired;
-      if (p.template && options.templates.some((t) => t.id === p.template)) templateId = p.template;
+      const cur = p.template && options.templates.find((t) => t.id === p.template);
+      if (cur) {
+        degreeKey = cur.degree;
+        const m = String((p.semesters || {})[1] || '').match(/(\d{2,4})/);
+        if (m) startYear = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
+        startTerm = cur.startTerm || 'autumn';
+      }
       if (!options.templates.length && view === 'list') view = 'file';
     } catch (e) {
       error = e.message;
@@ -55,25 +70,64 @@
   })();
 
   const templates = $derived(options?.templates || []);
+  // Degrees: { key, school, program (of the newest version), versions (oldest first) }.
+  const degrees = $derived.by(() => {
+    const map = new Map();
+    for (const t of templates) {
+      const key = t.degree || t.id;
+      if (!map.has(key)) map.set(key, { key, school: t.school || 'Other', versions: [] });
+      map.get(key).versions.push(t);
+    }
+    const list = [...map.values()];
+    for (const d of list) {
+      d.versions.sort((a, b) => (a.startYear ?? 0) - (b.startYear ?? 0));
+      const newest = d.versions[d.versions.length - 1];
+      d.program = newest.program;
+      d.newest = newest;
+    }
+    return list.sort((a, b) => a.school.localeCompare(b.school) || a.program.localeCompare(b.program));
+  });
   const filtered = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return templates;
-    return templates.filter((t) => {
-      const hay = `${t.program} ${t.title} ${t.school} ${t.start}`.toLowerCase();
+    if (!words.length) return degrees;
+    return degrees.filter((d) => {
+      const hay = `${d.versions.map((v) => `${v.program} ${v.title}`).join(' ')} ${d.school}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
   });
-  // [[school, [templates]]] in list order (the server sorts by school).
+  // [[school, [degrees]]] in list order.
   const bySchool = $derived.by(() => {
     const groups = new Map();
-    for (const t of filtered) {
-      const k = t.school || 'Other';
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(t);
+    for (const d of filtered) {
+      if (!groups.has(d.school)) groups.set(d.school, []);
+      groups.get(d.school).push(d);
     }
     return [...groups];
   });
-  const chosen = $derived(templates.find((t) => t.id === templateId) || null);
+  const chosenDegree = $derived(degrees.find((d) => d.key === degreeKey) || null);
+  // The version for the chosen start: the newest one that started no later, else the oldest.
+  const chosen = $derived.by(() => {
+    const vs = chosenDegree?.versions || [];
+    if (!vs.length) return null;
+    const key = Number(startYear) * 2 + (startTerm === 'spring' ? 0 : 1);
+    const vkey = (v) => (v.startYear ?? 0) * 2 + (v.startTerm === 'spring' ? 0 : 1);
+    return [...vs].reverse().find((v) => vkey(v) <= key) || vs[0];
+  });
+  const versioned = $derived((chosenDegree?.versions.length || 0) > 1 || chosenDegree?.versions[0]?.startYear != null);
+  const yearOk = $derived(Number.isInteger(Number(startYear)) && Number(startYear) >= 1990 && Number(startYear) <= 2100);
+  const yearOptions = $derived.by(() => {
+    const oldest = chosenDegree?.versions[0]?.startYear ?? now.getFullYear();
+    const from = Math.min(oldest, now.getFullYear()) - 6;
+    const to = now.getFullYear() + 1;
+    const ys = [];
+    for (let y = to; y >= from; y--) ys.push(y);
+    if (!ys.includes(Number(startYear))) ys.push(Number(startYear));
+    return ys;
+  });
+  const startTermNames = $derived(
+    { 'hs-fs': ['HS (autumn)', 'FS (spring)'], 'ws-ss': ['WS (winter)', 'SS (summer)'], 'fall-spring': ['Fall', 'Spring'] }[chosen?.terms || 'hs-fs'] ||
+      ['Autumn', 'Spring']
+  );
 
   const termNames = $derived(
     { 'hs-fs': ['HS', 'FS'], 'ws-ss': ['WS', 'SS'], 'fall-spring': ['Fall', 'Spring'] }[degree.terms] || ['Autumn', 'Spring']
@@ -99,7 +153,7 @@
   }
 
   const canSave = $derived(
-    !!options && (view === 'list' ? !!templateId : view === 'file' ? !!file : view === 'degree' ? !!degree.program.trim() : true)
+    !!options && (view === 'list' ? !!chosen && yearOk : view === 'file' ? !!file : view === 'degree' ? !!degree.program.trim() : true)
   );
 
   async function save() {
@@ -113,11 +167,11 @@
         if (!file) throw new Error('Choose a program file first.');
         body = { level: 'plan', file };
       } else {
-        if (!templateId) throw new Error('Choose your degree first.');
-        body = { level: 'plan', template: templateId };
+        if (!chosen) throw new Error('Choose your degree first.');
+        body = { level: 'plan', template: chosen.id, startYear: Number(startYear), startTerm };
       }
       await api.post('/api/study/setup', body);
-      onDone({ calendarHint: view === 'list' ? chosen?.calendarHint || '' : '' });
+      onDone(view === 'list' ? { calendarHint: chosen?.calendarHint || '', calendarGuide: chosen?.calendarGuide || '' } : {});
     } catch (e) {
       error = e.message;
     } finally {
@@ -156,26 +210,25 @@
         <div>
           <h3 class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{school}</h3>
           <div class="grid gap-1.5">
-            {#each list as t (t.id)}
-              {@const on = templateId === t.id}
+            {#each list as d (d.key)}
+              {@const on = degreeKey === d.key}
               <button
                 type="button"
                 role="radio"
                 aria-checked={on}
                 class="flex items-start gap-3 rounded-lg px-3 py-2.5 text-left ring-1 transition-colors cursor-pointer {on ? 'bg-indigo-500/10 ring-indigo-500/40' : 'ring-zinc-800 hover:ring-zinc-700'}"
-                onclick={() => (templateId = t.id)}
-                ondblclick={save}
+                onclick={() => (degreeKey = d.key)}
               >
                 <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ring-1 {on ? 'bg-indigo-500 ring-indigo-400' : 'ring-zinc-600'}">
                   {#if on}<span class="h-1.5 w-1.5 rounded-full bg-white"></span>{/if}
                 </span>
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-zinc-200">
-                    {t.program}
-                    {#if current === 'plan' && options?.program?.template === t.id}<span class="ml-1.5 text-[11px] text-zinc-500">current</span>{/if}
+                    {d.program}
+                    {#if current === 'plan' && d.versions.some((v) => v.id === options?.program?.template)}<span class="ml-1.5 text-[11px] text-zinc-500">current</span>{/if}
                   </span>
                   <span class="block text-xs text-zinc-500">
-                    {#if t.start}Start {t.start} · {/if}{t.courses} courses{#if t.ectsRequired} · {t.ectsRequired} {t.creditUnit}{/if}
+                    {d.newest.courses} courses{#if d.newest.ectsRequired} · {d.newest.ectsRequired} {d.newest.creditUnit}{/if}{#if d.versions.length > 1} · plans for start {d.versions.map((v) => v.startYear).join(', ')}{/if}
                   </span>
                 </span>
               </button>
@@ -187,6 +240,27 @@
         <p class="py-3 text-center text-xs text-zinc-500">No degree matches “{query}”.</p>
       {/if}
     </div>
+
+    {#if chosenDegree && versioned}
+      <div class="mt-3 rounded-lg bg-zinc-800/40 px-3 py-3 ring-1 ring-zinc-800">
+        <div class="flex flex-wrap items-center gap-2 text-[12.5px] text-zinc-300">
+          <span>When did you start studying?</span>
+          <select class="input !py-1 text-[13px]" bind:value={startTerm} aria-label="Start term">
+            <option value="autumn">{startTermNames[0]}</option>
+            <option value="spring">{startTermNames[1]}</option>
+          </select>
+          <select class="input !py-1 text-[13px]" bind:value={startYear} aria-label="Start year">
+            {#each yearOptions as y (y)}<option value={y}>{y}</option>{/each}
+          </select>
+        </div>
+        <p class="mt-1.5 text-[11.5px] leading-snug text-zinc-500">
+          Your semesters and the planner start there.
+          {#if chosen && chosenDegree.versions.length > 1}
+            Uses the study plan for students who started in {chosen.start || chosen.startYear}{#if chosen.startYear !== Number(startYear)} (the closest one there is){/if}.
+          {/if}
+        </p>
+      </div>
+    {/if}
 
     <button
       type="button"
