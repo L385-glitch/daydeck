@@ -535,9 +535,8 @@ await t('plans are a layer: planning never changes a task or the calendar', asyn
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM quest_plans WHERE id = ?').get(fresh.id).n, 0);
   await call('DELETE', `/api/tasks/${task.id}`);
 
-  off();
-  assert.equal((await call('GET', '/api/quests/plans?from=2026-12-01&to=2026-12-07')).code, 404, 'off: no plans API');
-  on();
+  // Quests is core: the plans API is always there.
+  assert.equal((await call('GET', '/api/quests/plans?from=2026-12-01&to=2026-12-07')).code, 200);
 });
 
 await t('ending a quest with "delete" keeps entries that are also in the calendar', async () => {
