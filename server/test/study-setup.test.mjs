@@ -185,6 +185,49 @@ await t('JSON templates in the folder are loaded; bad ones are skipped', async (
   assert.equal(tpl.courses.length, 2);
   assert.equal(tpl.courses[1].ects, 3); // default credits
 });
+await t('FHNW HLS: 10 degrees × 3 start years, all files valid', async () => {
+  const { loadTemplateFiles } = await imp('data/templates/index.js');
+  const warns = [];
+  const warn = console.warn;
+  console.warn = (m) => warns.push(m);
+  const files = loadTemplateFiles();
+  console.warn = warn;
+  assert.deepEqual(warns, []);
+  assert.equal(Object.keys(files).length, 29); // + fhnw-uiw-hs25.js = 30
+  const r = await call('GET', '/api/study/program');
+  const fhnw = r.templates.filter((x) => x.school === 'FHNW · Hochschule für Life Sciences');
+  const degrees = new Map();
+  for (const t of fhnw) degrees.set(t.degree, [...(degrees.get(t.degree) || []), t.startYear].sort());
+  assert.equal(degrees.size, 10);
+  for (const [d, years] of degrees) assert.deepEqual(years, [2024, 2025, 2026], d);
+  // Existing installs keep their template: UT Umweltingenieurswesen 2025 is still fhnw-uiw-hs25.
+  assert.equal(fhnw.find((t) => t.degree === 'fhnw-hls-ut-uiw' && t.startYear === 2025).id, 'fhnw-uiw-hs25');
+  for (const [id, t] of Object.entries(files)) {
+    const groups = new Set(t.groups.map((g) => g.name));
+    for (const c of t.courses) {
+      assert.ok(groups.has(c.group), `${id}: ${c.name} → unknown group ${c.group}`);
+      for (const tag of c.tags || []) assert.ok(groups.has(tag), `${id}: ${c.name} → unknown tag ${tag}`);
+    }
+    assert.equal(t.calendarGuide, 'fhnw');
+  }
+});
+await t('the start of studies sets the semesters and the planner', async () => {
+  const r = await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-hls-bt-hs24', startYear: 2023 } });
+  assert.equal(r.__code, 200);
+  assert.equal(r.program.semesters[1], 'HS 23');
+  assert.equal(r.program.semesters[6], 'FS 26');
+  assert.equal(r.program.plannerSemesters[1], 'HS 23');
+  // Grow the planner, then change the start: the count stays, the labels follow.
+  await call('PUT', '/api/study/plan/semesters', { body: { count: 8 } });
+  const again = await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-hls-bt-hs24', startYear: 2024 } });
+  assert.equal(again.program.semesters[1], 'HS 24');
+  assert.equal(Object.keys(again.program.plannerSemesters).length, 8);
+  assert.equal(again.program.plannerSemesters[8], 'FS 28');
+  assert.equal((await call('POST', '/api/study/setup', { body: { level: 'plan', template: 'fhnw-hls-bt-hs24', startYear: 1800 } })).__code, 400);
+  // List-only fields aren't stored in the program.
+  assert.equal(again.program.degree, undefined);
+  assert.equal(again.program.calendarGuide, undefined);
+});
 await t('going back to "track" deletes nothing', async () => {
   const n = planCount();
   await call('POST', '/api/study/setup', { body: { level: 'track' } });

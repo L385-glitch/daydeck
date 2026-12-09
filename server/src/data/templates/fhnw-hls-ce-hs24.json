@@ -1,0 +1,651 @@
+{
+  "format": "daydeck-study-program",
+  "version": 1,
+  "title": "FHNW HLS · Chemical Engineering (start HS 2024)",
+  "program": "Chemical Engineering",
+  "ectsRequired": 180,
+  "terms": "hs-fs",
+  "grading": "ch",
+  "creditUnit": "ECTS",
+  "defaultCredits": 3,
+  "semesters": {
+    "1": "HS 24",
+    "2": "FS 25",
+    "3": "HS 25",
+    "4": "FS 26",
+    "5": "HS 26",
+    "6": "FS 27"
+  },
+  "groups": [
+    {
+      "name": "Grundlagen Technik",
+      "required": 21,
+      "requirement": "mind. 21 CP",
+      "color": "#bcc8e0"
+    },
+    {
+      "name": "Automatisierung und Informatik",
+      "required": 12,
+      "requirement": "mind. 12 CP",
+      "color": "#c8c8a8"
+    },
+    {
+      "name": "Grundlagen Naturwissenschaft",
+      "required": 27,
+      "requirement": "mind. 27 CP",
+      "color": "#fad090"
+    },
+    {
+      "name": "Interdisziplinär",
+      "required": 9,
+      "requirement": "mind. 9 CP. Die Verteilung / Belegung der 3 interdisziplinären Module kann nach individueller Wahl zwischen dem 3. und dem 5. Semester erfolgen.",
+      "color": "#c0c0c0"
+    },
+    {
+      "name": "English",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#ede6fa"
+    },
+    {
+      "name": "Vertiefung Chemieprozesstechnik",
+      "required": 27,
+      "requirement": "mind. 27 CP",
+      "color": "#a8cc78"
+    },
+    {
+      "name": "Betriebswirtschaft, Methodik, Soft Skills",
+      "required": 6,
+      "requirement": "mind. 6 CP",
+      "color": "#eeeeee"
+    },
+    {
+      "name": "Praxissemester",
+      "required": 30,
+      "requirement": "mind. 30 CP",
+      "color": "#f8b8a8"
+    },
+    {
+      "name": "Grundlagen Chemieprozesstechnik",
+      "required": 21,
+      "requirement": "mind. 21 CP",
+      "color": "#cce4a8"
+    },
+    {
+      "name": "Mathematik und Physik",
+      "required": 21,
+      "requirement": "mind. 21 CP",
+      "color": "#fae898"
+    },
+    {
+      "name": "Assessmentmodule",
+      "required": 12,
+      "unit": "modules",
+      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
+      "color": "#b45309"
+    },
+    {
+      "name": "QSQ Digitalisierung",
+      "required": 5,
+      "unit": "modules",
+      "requirement": "Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit",
+      "color": "#1f5fa8"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Praktikum Python in Prozesstechnik",
+      "code": "B-LS-CB 032",
+      "group": "Automatisierung und Informatik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule",
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Grundlagen Biologie und Genetik",
+      "code": "B-LS-BZ 009",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Zellbiologie",
+      "code": "B-LS-BZ 010",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Grundlagen Labortechniken",
+      "code": "B-LS-BZ 034",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Grundlagen Prozesstechnik",
+      "code": "B-LS-CB 031",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Allgemeine und anorganische Chemie",
+      "code": "B-LS-CH 001",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Organische Chemie",
+      "code": "B-LS-CH 003",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Labororganisation und Sicherheit",
+      "code": "B-LS-CH 013",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "Basic English",
+      "code": "B-LS-KT 014",
+      "group": "English",
+      "sem": 1,
+      "offer": "HS"
+    },
+    {
+      "name": "AT I - Wissenschaftliches Schreiben",
+      "code": "B-LS-KT 029",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 1,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Mechanik und Wärme",
+      "code": "B-LS-KT 012",
+      "group": "Mathematik und Physik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Lineare Algebra",
+      "code": "B-LS-KT 022",
+      "group": "Mathematik und Physik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Analysis I - Grundlagen Mathematik",
+      "code": "B-LS-KT 039",
+      "group": "Mathematik und Physik",
+      "sem": 1,
+      "offer": "HS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Grundlagen Elektrotechnik",
+      "code": "B-LS-CB 012",
+      "group": "Grundlagen Technik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Wärme- und Stoffübertragung",
+      "code": "B-LS-CB 024",
+      "group": "Grundlagen Technik",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Physikalische Chemie I",
+      "code": "B-LS-CH 010",
+      "group": "Grundlagen Technik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Konstruktion und CAD",
+      "code": "B-LS-MT 003",
+      "group": "Grundlagen Technik",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung in die Informatik",
+      "code": "B-LS-MI 001",
+      "group": "Automatisierung und Informatik",
+      "sem": 2,
+      "offer": "BEIDE",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Einführung in das Programmieren",
+      "code": "B-LS-MI 002",
+      "group": "Automatisierung und Informatik",
+      "sem": 2,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Grundlagen Analytische Chemie (Kompaktmodul)",
+      "code": "B-LS-CH 005",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Organische Chemie Synthese I",
+      "code": "B-LS-CH 008",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Grundlagen Analytische Chemie für nicht CH",
+      "code": "B-LS-CH 046",
+      "group": "Grundlagen Naturwissenschaft",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Einführung Unternehmensführung",
+      "code": "B-LS-KT 033",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Elektrodynamik und Optik",
+      "code": "B-LS-KT 013",
+      "group": "Mathematik und Physik",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Statistik und Wahrscheinlichkeitsrechnung",
+      "code": "B-LS-KT 023",
+      "group": "Mathematik und Physik",
+      "sem": 2,
+      "offer": "FS"
+    },
+    {
+      "name": "Analysis II",
+      "code": "B-LS-KT 027",
+      "group": "Mathematik und Physik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Praktikum Physik für nicht MI/MT/PT",
+      "code": "B-LS-MT 011",
+      "group": "Mathematik und Physik",
+      "sem": 2,
+      "offer": "FS",
+      "tags": [
+        "Assessmentmodule"
+      ]
+    },
+    {
+      "name": "Strömungslehre",
+      "code": "B-LS-CB 019",
+      "group": "Grundlagen Technik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Physikalische Chemie II",
+      "code": "B-LS-CH 011",
+      "group": "Grundlagen Technik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Anlagenplanung und Anlagentechnik",
+      "code": "B-LS-PT 001",
+      "group": "Grundlagen Technik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Industrielle Automatisierungssysteme",
+      "code": "B-LS-CB 001",
+      "group": "Automatisierung und Informatik",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Praktikum Automatisierung von Prozessanlagen für CB",
+      "code": "B-LS-CB 002a",
+      "group": "Automatisierung und Informatik",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Netzwerke und Kommunikation",
+      "code": "B-LS-MI 004",
+      "group": "Automatisierung und Informatik",
+      "sem": 3,
+      "offer": "HS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Written Academic English",
+      "code": "B-LS-KT 036",
+      "group": "English",
+      "sem": 3,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "Einführung in die Betriebswirtschaft",
+      "code": "B-LS-KT 009",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Wissenskommunikation",
+      "code": "B-LS-KT 030",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Biokompatible Werkstoffe",
+      "code": "B-LS-MT 009",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Partikeltechnik I",
+      "code": "B-LS-PT 009",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Partikeltechnik II",
+      "code": "B-LS-PT 012",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Praktikum Partikeltechnik für CB",
+      "code": "B-LS-PT 014a",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Angewandte Mathematik in Prozesstechnik",
+      "code": "B-LS-CB 029",
+      "group": "Mathematik und Physik",
+      "sem": 3,
+      "offer": "HS"
+    },
+    {
+      "name": "Produktionsplanung und -steuerung",
+      "code": "B-LS-CB 017",
+      "group": "Grundlagen Technik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Technische Mechanik",
+      "code": "B-LS-MT 006",
+      "group": "Grundlagen Technik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Hardwarenahe Softwareentwicklung",
+      "code": "B-LS-MI 009",
+      "group": "Automatisierung und Informatik",
+      "sem": 4,
+      "offer": "FS",
+      "tags": [
+        "QSQ Digitalisierung"
+      ]
+    },
+    {
+      "name": "Bioprozesstechnik I - Upstream Processing",
+      "code": "B-LS-CB 003",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Bioprozesstechnik II - Downstream Processing",
+      "code": "B-LS-CB 004",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Prozesssimulation und Modelling",
+      "code": "B-LS-CB 009",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Thermische Trennverfahren",
+      "code": "B-LS-CB 016",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Thermische Trennverfahren I",
+      "code": "B-LS-CB 022",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Physikalische Chemie III",
+      "code": "B-LS-CH 026",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Praktikum Grundlagen Verfahrensentwicklung",
+      "code": "B-LS-CB 013",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Chemische Kinetik und Reaktionstechnik",
+      "code": "B-LS-CH 012",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Cleaner Production",
+      "code": "B-LS-UT 001",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Angewandte Statistik in den Life Sciences",
+      "code": "B-LS-KT 008",
+      "group": "Mathematik und Physik",
+      "sem": 4,
+      "offer": "FS"
+    },
+    {
+      "name": "Spoken Academic English",
+      "code": "B-LS-KT 016",
+      "group": "English",
+      "sem": 5,
+      "offer": "BEIDE"
+    },
+    {
+      "name": "IELTS or TOEFL Preparation",
+      "code": "B-LS-KT 017",
+      "group": "English",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Fallstudie Chemische Prozesstechnik I",
+      "code": "B-LS-CB 007",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Fallstudie Chemische Prozesstechnik II",
+      "code": "B-LS-CB 008",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Technische Fermentation / Brautechnik",
+      "code": "B-LS-CB 021",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Thermische Trennverfahren II",
+      "code": "B-LS-CB 023",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Verfahrensentwicklung",
+      "code": "B-LS-CB 027",
+      "group": "Vertiefung Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Ausgewählte Managementmethoden",
+      "code": "B-LS-CB 033",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Ethik für Ingenieurwissenschaftlerinnen und -wissenschaftler",
+      "code": "B-LS-KT 024",
+      "group": "Betriebswirtschaft, Methodik, Soft Skills",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Membranverfahren in der Bio-, Abwasser- und chemischen Prozesstechnik",
+      "code": "B-LS-CB 010",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Risikomanagement und Qualitätssicherung",
+      "code": "B-LS-CB 030",
+      "group": "Grundlagen Chemieprozesstechnik",
+      "sem": 5,
+      "offer": "HS"
+    },
+    {
+      "name": "Bachelor-Arbeit CE 30 ECTS",
+      "code": "B-LS-CE 300",
+      "group": "Praxissemester",
+      "sem": 6,
+      "offer": "FS",
+      "ects": 30
+    },
+    {
+      "name": "Grundlagen Spektroskopie",
+      "code": "B-LS-CH 007",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Mikroskopische und bildgebende spektroskopische Verfahren",
+      "code": "B-LS-CH 016",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Grundlagen Pharma- und Medizinproduktentwicklung",
+      "code": "B-LS-PT 008",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Umweltmanagement in der Industrie",
+      "code": "B-LS-UT 002",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    },
+    {
+      "name": "Nachhaltige Entwicklung",
+      "code": "B-LS-UT 003",
+      "group": "Interdisziplinär",
+      "sem": null,
+      "offer": "HS"
+    }
+  ],
+  "school": "FHNW · Hochschule für Life Sciences",
+  "degree": "fhnw-hls-ce",
+  "start": "HS 2024",
+  "calendarGuide": "fhnw"
+}

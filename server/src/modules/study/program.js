@@ -8,7 +8,7 @@
 // pick up corrections. (Before, data/roadmap.js was re-synced on every start.)
 import { db, setting, setSetting } from '../../db.js';
 import { getTemplate, FHNW_TEMPLATE_ID } from '../../data/templates/index.js';
-import { SCHEME_DEFAULTS, GRADING_SCALES } from './scheme.js';
+import { SCHEME_DEFAULTS, GRADING_SCALES, termKey, termLabelForKey } from './scheme.js';
 import { courseTags, tagColumns, parseTags, cleanTags } from './tags.js';
 
 const KEY = 'study_program';
@@ -40,10 +40,28 @@ function hasStudyData() {
   );
 }
 
+/** `count` term labels from the term with sort key `firstKey`: { 1: 'HS 25', 2: 'FS 26', … }. */
+export function semesterLabels(termsId, firstKey, count) {
+  return Object.fromEntries(Array.from({ length: count }, (_, i) => [i + 1, termLabelForKey(termsId, firstKey + i)]));
+}
+
+/**
+ * The template with its semesters starting at the user's start of studies
+ * (startYear, startTerm 'autumn' | 'spring'); the number of semesters stays.
+ * Plan courses keep their recommended semester numbers.
+ */
+export function withStart(tpl, startYear, startTerm = 'autumn') {
+  const count = Object.keys(tpl.semesters || {}).length || 6;
+  const terms = tpl.terms || SCHEME_DEFAULTS.terms;
+  const labels = semesterLabels(terms, startYear * 2 + (startTerm === 'spring' ? 0 : 1), count);
+  return { ...tpl, semesters: labels, plannerSemesters: { ...labels } };
+}
+
 /** The program part of a template (everything but its course list). */
 function programOf(tpl) {
-  // school / start / calendarHint only label the template in the degree list.
-  const { courses, renames, id, title, school, start, calendarHint, ...meta } = tpl;
+  // school / degree / start / calendarHint / calendarGuide only label the
+  // template in the degree list.
+  const { courses, renames, id, title, school, degree, start, calendarHint, calendarGuide, ...meta } = tpl;
   // The planner shows the program's semesters unless the template has its own list.
   const plannerSemesters = Object.keys(meta.plannerSemesters || {}).length ? meta.plannerSemesters : { ...(meta.semesters || {}) };
   return { template: id, title, ...meta, plannerSemesters };
@@ -146,11 +164,14 @@ export function applyTemplate(tpl) {
       }
     }
     // The planner's semester count is the user's choice: re-applying the same
-    // template keeps it (and its labels).
+    // template keeps it (and its labels — continued from the new first
+    // semester if the start of studies changed).
     const prev = getProgram();
     const next = programOf(tpl);
-    if (tpl.id && prev && prev.template === tpl.id && Object.keys(prev.plannerSemesters || {}).length) {
-      next.plannerSemesters = prev.plannerSemesters;
+    const prevCount = Object.keys(prev?.plannerSemesters || {}).length;
+    if (tpl.id && prev && prev.template === tpl.id && prevCount) {
+      if ((prev.semesters || {})[1] === (next.semesters || {})[1]) next.plannerSemesters = prev.plannerSemesters;
+      else next.plannerSemesters = semesterLabels(next.terms, termKey((next.semesters || {})[1]), prevCount);
     }
     saveProgram(next);
   });

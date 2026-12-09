@@ -193,11 +193,20 @@ in one go.
 
 ### Adding a degree to the list
 
+Built in: every bachelor's degree of the **FHNW Hochschule für Life Sciences** (10 degrees, plans for start
+2024, 2025 and 2026). The list shows one entry per degree; "When did you start studying?" picks the plan
+version (the newest one that started no later) and makes the semesters and the planner start there.
+
 Drop a program file into `server/src/data/templates/` as `<id>.json` (lower-case letters, digits, dashes; never
 rename it once released — installs remember the id). Besides the program-file fields it can have `school` (the
-heading it's listed under), `start` (e.g. `"HS 2025"`), `calendarHint` (where students find their timetable feed)
-and `renames` (`{ "old name": "new name" }` when a newer plan renames courses). Files that don't validate are
-skipped with a warning in the server log.
+heading it's listed under), `degree` (ties the start-year versions of one degree together), `start` (e.g.
+`"HS 2025"`), `calendarHint` (where students find their timetable feed), `calendarGuide` (`"fhnw"`: the animated
+"copy your timetable link" guide) and `renames` (`{ "old name": "new name" }` when a newer plan renames
+courses). Files that don't validate are skipped with a warning in the server log.
+
+The FHNW files are made from the official "Studienpläne BSLS" PDFs by
+`server/scripts/fhnw-studyplans/build.py` (Python + pdfplumber) — rerun it when new plans come out and check its
+report.
 
 Courses can carry **tags**; a course counts toward a module group whose name (or `tag`) matches one of its tags,
 which covers minors, language requirements or "≥ 5 courses tagged X" (a group with `"unit": "modules"`).

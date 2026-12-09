@@ -62,10 +62,12 @@
 
   // Study step → timetable step: the chosen degree may say where its feed is.
   let calendarHint = $state('');
+  let calendarGuide = $state('');
   let timetableSet = $state(false);
   function studyDone(r) {
     studySkipped = false;
     calendarHint = r?.calendarHint || '';
+    calendarGuide = r?.calendarGuide || '';
     go(1);
   }
   // Skipping Study skips its timetable step too.
@@ -238,7 +240,7 @@
         Now add your course timetable — the calendar with your lectures from your university.
       </p>
       <div class="card mt-5 p-4 sm:p-5">
-        <StudyTimetable hint={calendarHint} onChange={() => (timetableSet = true)} />
+        <StudyTimetable hint={calendarHint} guide={calendarGuide} onChange={() => (timetableSet = true)} />
       </div>
       <div class="mt-6 flex items-center justify-between">
         <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
