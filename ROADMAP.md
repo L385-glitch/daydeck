@@ -259,6 +259,12 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       typing or with a dialog open.
 - [x] **README screenshots** of the app and the first-launch flow, taken by CI with invented demo data
       (`scripts/screenshots/capture.mjs`, `.github/workflows/screenshots.yml` → `docs/screenshots/`).
+- [x] **Study onboarding for other degrees:** the setup asks only "Choose your degree from the list" (templates
+      grouped by school, search from 7 on); "Degree not found?" → program-file import with an animated 4-step guide
+      (`ProgramFileGuide`), by-hand setup and "just track" as fallbacks. Templates can be drop-in JSON files in
+      `server/src/data/templates/` (`school`, `start`, `calendarHint`, `renames`). The timetable moved from Extras
+      into the study setup (`StudyTimetable`: add the ICS feed and mark it for Study in one go, also on the Study page).
+- [ ] Templates for every degree of Luca's university (study plans from Luca → one JSON file each).
 - [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —
       Luca takes them, then they go next to the steps in `desktop/INSTALL.md`.
 

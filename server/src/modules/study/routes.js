@@ -7,7 +7,7 @@ import {
 } from './program.js';
 import { parseTags, cleanTags, tagColumns, union } from './tags.js';
 import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
-import { TEMPLATES, getTemplate } from '../../data/templates/index.js';
+import { listTemplates, getTemplate } from '../../data/templates/index.js';
 
 // Settle the program / setup level once, before anything reads it.
 initStudyProgram();
@@ -473,7 +473,17 @@ export default async function (app) {
     scheme: schemeOf(currentProgram()),
     termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name })),
     gradingScales: Object.values(GRADING_SCALES),
-    templates: Object.values(TEMPLATES).map((t) => ({ id: t.id, title: t.title, program: t.program, courses: t.courses.length })),
+    templates: listTemplates().map((t) => ({
+      id: t.id,
+      title: t.title,
+      program: t.program,
+      school: t.school || '',
+      start: t.start || '',
+      calendarHint: t.calendarHint || '',
+      ectsRequired: t.ectsRequired || null,
+      creditUnit: t.creditUnit || 'ECTS',
+      courses: t.courses.length,
+    })),
     level: getSetup(),
   }));
 

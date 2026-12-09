@@ -37,6 +37,9 @@
 
 export const TEMPLATE = {
   id: 'fhnw-uiw-hs25',
+  // For the degree list (see index.js).
+  school: 'FHNW · Hochschule für Life Sciences',
+  start: 'HS 2025',
   title: 'FHNW HLS · Umweltwissenschaften und Technologie – Umweltingenieurswesen (start HS 2025)',
   program: 'Umweltwissenschaften und Technologie - Spezialisierung Umweltingenieurswesen',
   // Minimum ECTS required to finish the degree (the ECTS card's target).

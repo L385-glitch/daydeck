@@ -42,7 +42,8 @@ function hasStudyData() {
 
 /** The program part of a template (everything but its course list). */
 function programOf(tpl) {
-  const { courses, renames, id, title, ...meta } = tpl;
+  // school / start / calendarHint only label the template in the degree list.
+  const { courses, renames, id, title, school, start, calendarHint, ...meta } = tpl;
   // The planner shows the program's semesters unless the template has its own list.
   const plannerSemesters = Object.keys(meta.plannerSemesters || {}).length ? meta.plannerSemesters : { ...(meta.semesters || {}) };
   return { template: id, title, ...meta, plannerSemesters };
