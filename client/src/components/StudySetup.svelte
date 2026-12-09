@@ -228,7 +228,11 @@
                     {#if current === 'plan' && d.versions.some((v) => v.id === options?.program?.template)}<span class="ml-1.5 text-[11px] text-zinc-500">current</span>{/if}
                   </span>
                   <span class="block text-xs text-zinc-500">
-                    {d.newest.courses} courses{#if d.newest.ectsRequired} · {d.newest.ectsRequired} {d.newest.creditUnit}{/if}{#if d.versions.length > 1} · plans for start {d.versions.map((v) => v.startYear).join(', ')}{/if}
+                    {[
+                      `${d.newest.courses} courses`,
+                      d.newest.ectsRequired ? `${d.newest.ectsRequired} ${d.newest.creditUnit}` : '',
+                      d.versions.length > 1 ? `plans for start ${d.versions.map((v) => v.startYear).join(', ')}` : '',
+                    ].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </button>

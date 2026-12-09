@@ -33,9 +33,9 @@
 
   // Cursor path per step (percent of the stage): from → to, then a click.
   const CURSOR = [
-    { x0: 60, y0: 70, x1: 15, y1: 63 },
-    { x0: 30, y0: 80, x1: 60, y1: 34 },
-    { x0: 62, y0: 36, x1: 80, y1: 62 },
+    { x0: 60, y0: 70, x1: 14, y1: 57 }, // Mein Stundenplan
+    { x0: 30, y0: 80, x1: 49, y1: 33 }, // Abonnieren
+    { x0: 49, y0: 36, x1: 86, y1: 55 }, // Kopieren
     null,
   ];
 </script>
