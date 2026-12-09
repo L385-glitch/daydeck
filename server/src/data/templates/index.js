@@ -5,7 +5,10 @@
 //    Study → ⚙ → Export program file and the AI prompt in the setup — plus a
 //    few fields for the list:
 //      school        heading the degree is listed under, e.g. "FHNW · Hochschule für Life Sciences"
-//      start         the plan's version, e.g. "HS 2025" (several start years can sit side by side)
+//      degree        key that ties the versions of one degree together (one entry in the
+//                    list; the start year picks the version), e.g. "fhnw-hls-bt"
+//      start         the plan's version = first semester, e.g. "HS 2025"
+//      calendarGuide which animated "find your timetable link" guide to show ("fhnw")
 //      calendarHint  where students of this degree find their timetable feed (shown in the
 //                    Study setup's timetable step)
 //      renames       { old course name: new name } when an updated plan renames courses
@@ -23,7 +26,7 @@ export const FHNW_TEMPLATE_ID = FHNW_UIW_HS25.id;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,80}$/;
-const LIST_FIELDS = { school: 120, start: 40, calendarHint: 600 };
+const LIST_FIELDS = { school: 120, degree: 80, start: 40, calendarHint: 600, calendarGuide: 20 };
 
 /** The JSON templates in `dir`, by id. */
 export function loadTemplateFiles(dir = HERE) {
