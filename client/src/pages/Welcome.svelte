@@ -4,17 +4,21 @@
   //   intro     how Daydeck works (short animated slides)
   //   mode      desktop app only: Standalone or Server display
   //   sections  pick the optional sections (saved right away)
-  //   study     how Study is set up, incl. the program-file guide (skippable:
-  //             the chooser still appears the first time Study is opened)
+  //   study     choose your degree from the list, or "Degree not found?" → import a
+  //             program file with a step-by-step guide (skippable: the chooser
+  //             still appears the first time Study is opened)
+  //   timetable add the course timetable feed Study runs on (only after the study
+  //             step; skipping Study skips it too)
   //   quests    only if Quests was picked: how it works (animated slides) and
   //             an optional first quest
-  //   extras    city for the weather, add a calendar
+  //   extras    city for the weather (+ add a calendar when there was no timetable step)
   // Afterwards a short tour (Tour.svelte) shows how to arrange Today and the sidebar.
   import Icon from '../components/Icon.svelte';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import ModePicker from '../components/ModePicker.svelte';
   import StudySetup from '../components/StudySetup.svelte';
+  import StudyTimetable from '../components/StudyTimetable.svelte';
   import QuestsIntro from '../components/QuestsIntro.svelte';
   import { QUEST_COLORS } from '../lib/quests.svelte.js';
   import { queueTour } from '../lib/tour.svelte.js';
@@ -41,6 +45,7 @@
       desktop && !isServerDisplay() ? { id: 'mode', label: 'Mode' } : null,
       { id: 'sections', label: 'Sections' },
       isEnabled('study') && !studyLevel ? { id: 'study', label: 'Study' } : null,
+      isEnabled('study') && !studyLevel ? { id: 'timetable', label: 'Timetable' } : null,
       isEnabled('quests') ? { id: 'quests', label: 'Quests' } : null,
       { id: 'extras', label: 'Extras' },
     ].filter(Boolean)
@@ -54,6 +59,23 @@
     if (next) stepId = next.id;
     window.scrollTo({ top: 0 });
   }
+
+  // Study step → timetable step: the chosen degree may say where its feed is.
+  let calendarHint = $state('');
+  let timetableSet = $state(false);
+  function studyDone(r) {
+    studySkipped = false;
+    calendarHint = r?.calendarHint || '';
+    go(1);
+  }
+  // Skipping Study skips its timetable step too.
+  let studySkipped = $state(false);
+  function skipStudy() {
+    studySkipped = true;
+    go(STEPS[stepIndex + 1]?.id === 'timetable' ? 2 : 1);
+  }
+  // The calendar card stays in Extras unless the timetable step was shown.
+  const hadTimetableStep = $derived(STEPS.some((s) => s.id === 'timetable') && !studySkipped);
 
   function toggle(id) {
     const next = new Set(picked);
@@ -118,7 +140,7 @@
 </script>
 
 <div class="min-h-screen flex items-start justify-center px-4 py-10 sm:items-center" style="padding-top: max(2.5rem, env(safe-area-inset-top, 0px))">
-  <div class="w-full {stepId === 'study' || stepId === 'quests' ? 'max-w-2xl' : 'max-w-xl'}">
+  <div class="w-full {stepId === 'study' || stepId === 'timetable' || stepId === 'quests' ? 'max-w-2xl' : 'max-w-xl'}">
     <div class="flex items-center gap-3">
       <img src="/logo.svg" alt="" class="w-10 h-10" />
       <h1 class="text-2xl font-semibold text-zinc-100">Welcome to Daydeck</h1>
@@ -202,18 +224,29 @@
       </div>
     {:else if stepId === 'study'}
       <p class="mt-4 text-sm text-zinc-400 leading-6">
-        Study keeps your courses, exams and grades. Pick how much it should know about your degree — the more it knows,
-        the more it can do (credits progress, requirement checks, a semester planner). Not a student? Skip this.
-      </p>
-      <p class="mt-2 text-xs text-zinc-500 leading-5">
-        Have your degree's study plan as a PDF? Pick <span class="text-zinc-300">Import a program file</span> — it explains how to
-        turn the PDF into a program file with an AI chat, with a prompt you can copy.
+        Study keeps your courses, exams and grades. Tell it your degree and it also tracks your credits, checks the
+        requirements and plans your semesters. Not a student? Skip this.
       </p>
       <div class="mt-5">
-        <StudySetup wide submitLabel="Save and continue" cancelLabel="Skip for now" onDone={() => go(1)} onCancel={() => go(1)} />
+        <StudySetup wide submitLabel="Save and continue" cancelLabel="Skip for now" onDone={studyDone} onCancel={skipStudy} />
       </div>
       <div class="mt-4">
         <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+      </div>
+    {:else if stepId === 'timetable'}
+      <p class="mt-4 text-sm text-zinc-400 leading-6">
+        Now add your course timetable — the calendar with your lectures from your university.
+      </p>
+      <div class="card mt-5 p-4 sm:p-5">
+        <StudyTimetable hint={calendarHint} onChange={() => (timetableSet = true)} />
+      </div>
+      <div class="mt-6 flex items-center justify-between">
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+        {#if timetableSet}
+          <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>Continue</button>
+        {:else}
+          <button type="button" class="btn btn-ghost text-xs" onclick={() => go(1)}>Skip for now — add it later in Calendar</button>
+        {/if}
       </div>
     {:else if stepId === 'quests'}
       <p class="mt-4 text-sm text-zinc-400 leading-6">
@@ -244,7 +277,7 @@
       </div>
     {:else}
       <p class="mt-4 text-sm text-zinc-400 leading-6">
-        Two optional extras — both can be done later in Settings and on the Calendar page.
+        {hadTimetableStep ? 'One optional extra — you can set it later in Settings.' : 'Two optional extras — both can be done later in Settings and on the Calendar page.'}
       </p>
 
       <div class="card mt-5 p-4">
@@ -255,6 +288,9 @@
         <div class="mt-3"><WeatherLocation /></div>
       </div>
 
+      {#if hadTimetableStep}
+        <p class="mt-4 text-xs text-zinc-500">Other calendars (Google, iCloud, …) can be added any time on the Calendar page.</p>
+      {:else}
       <div class="card mt-4 p-4 flex items-center justify-between gap-3">
         <div>
           <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
@@ -269,6 +305,7 @@
           Add calendar
         </button>
       </div>
+      {/if}
 
       <div class="mt-6 flex items-center justify-between">
         <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>

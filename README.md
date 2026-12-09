@@ -176,14 +176,28 @@ You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailsca
 
 ## Study setup
 
-The first time you open **Study** it asks how you want to use it:
+The first time you open **Study** (or in the first-launch screen) it asks one question: **choose your degree from
+the list**. The list holds the built-in templates (`server/src/data/templates/`), grouped by school; picking one
+sets up every course, the module groups and the credits you need.
 
-1. **Just track my courses** — add courses by hand or import them from a calendar; tasks, exams and grades work.
-2. **Set up my degree** — program name, total credits, semesters, term system (HS/FS, WS/SS, Fall/Spring) and
-   grading scale (Swiss 1–6, German 1–5, percent, GPA). Adds credit progress and a semester planner.
-3. **Import a program file** — a full study plan with module groups and requirements, from a built-in template
-   or a `.json` file. **Study settings → Export program file** writes one, so classmates can share a plan.
-   *Tip:* Claude can turn a study-plan PDF into this format (see the export of a template for the shape).
+**Degree not found?** leads to importing a **program file** (`.json`) instead, with a short animated guide: get the
+study plan PDF → paste the prompt into an AI chat (Claude, ChatGPT, …) together with the PDF → save the answer as
+`program.json` → choose it. **Study settings → Export program file** writes one, so classmates can share a plan.
+From there two fallbacks stay available: **set up the degree by hand** (program, total credits, semesters, term
+system HS/FS · WS/SS · Fall/Spring, grading scale Swiss 1–6 · German 1–5 · percent · GPA — credit progress and a
+semester planner, no module groups) or **just track courses** (no degree info).
+
+Right after that comes the **timetable**: most of Study runs on your course timetable as a calendar feed (it turns
+lectures into courses and knows which run this semester). Paste its ICS link and it's added and marked for Study
+in one go.
+
+### Adding a degree to the list
+
+Drop a program file into `server/src/data/templates/` as `<id>.json` (lower-case letters, digits, dashes; never
+rename it once released — installs remember the id). Besides the program-file fields it can have `school` (the
+heading it's listed under), `start` (e.g. `"HS 2025"`), `calendarHint` (where students find their timetable feed)
+and `renames` (`{ "old name": "new name" }` when a newer plan renames courses). Files that don't validate are
+skipped with a warning in the server log.
 
 Courses can carry **tags**; a course counts toward a module group whose name (or `tag`) matches one of its tags,
 which covers minors, language requirements or "≥ 5 courses tagged X" (a group with `"unit": "modules"`).

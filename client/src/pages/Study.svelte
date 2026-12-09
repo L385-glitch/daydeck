@@ -9,6 +9,7 @@
   import { DEFAULT_SCHEME, termKey, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
   import StudySettings from '../components/StudySettings.svelte';
   import StudySetup from '../components/StudySetup.svelte';
+  import StudyTimetable from '../components/StudyTimetable.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Modal from '../components/Modal.svelte';
   import StudyBriefing from '../components/StudyBriefing.svelte';
@@ -93,11 +94,10 @@
     }
   }
 
-  // No calendar is marked for Study yet: pick the university calendar right
-  // here (the same "Study" switch as in Calendar accounts). Hidden by
-  // "I'll add courses by hand" (per device).
+  // No calendar is marked for Study yet: pick or add the university timetable
+  // right here (StudyTimetable — the same "Study" switch as in Calendar
+  // accounts). Hidden by "I'll add courses by hand" (per device).
   const NO_IMPORT_KEY = 'daydeck.study.noCalendarImport';
-  let calendars = $state([]);
   let pickHidden = $state((() => {
     try {
       return localStorage.getItem(NO_IMPORT_KEY) === '1';
@@ -105,20 +105,7 @@
       return false;
     }
   })());
-  let picking = $state(null);
   const needsStudyCalendar = $derived(!loading && !!level && !syncInfo?.calendar && !pickHidden);
-  $effect(() => {
-    if (needsStudyCalendar) api.get('/api/calendars').then((c) => (calendars = c.filter((x) => !x.todos_only))).catch(() => {});
-  });
-  async function useForStudy(cal) {
-    picking = cal.id;
-    try {
-      await api.patch(`/api/calendars/${cal.id}`, { study: true });
-      await load(); // imports the courses
-    } finally {
-      picking = null;
-    }
-  }
   function hidePick() {
     pickHidden = true;
     try {
@@ -525,22 +512,8 @@
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon name="book" cls="w-5 h-5" /></span>
           <div class="min-w-0 flex-1">
             <h2 class="text-sm font-semibold text-zinc-100">Import your courses from your university timetable</h2>
-            {#if calendars.length}
-              <p class="mt-0.5 text-[13px] text-zinc-400">Which of your calendars is the timetable? Study turns its lectures into courses.</p>
-              <div class="mt-3 flex flex-wrap gap-2">
-                {#each calendars as cal (cal.id)}
-                  <button type="button" class="btn btn-ghost text-[13px] ring-1 ring-zinc-700 hover:ring-indigo-500/60" disabled={picking !== null} onclick={() => useForStudy(cal)}>
-                    <span class="h-2.5 w-2.5 rounded-full" style="background: {cal.color}"></span>{picking === cal.id ? 'Importing…' : cal.name}
-                  </button>
-                {/each}
-              </div>
-              <p class="mt-2 text-[11.5px] text-zinc-500">You can change it later: Calendar → Calendar accounts → “Study” next to a calendar.</p>
-            {:else}
-              <p class="mt-0.5 text-[13px] text-zinc-400">Add your timetable as a calendar first (its ICS link), then mark it with “Study”.</p>
-              <div class="mt-3 flex flex-wrap gap-2">
-                <a class="btn btn-primary text-[13px]" href="#/calendar?accounts=1">Add your timetable</a>
-              </div>
-            {/if}
+            <p class="mt-0.5 text-[13px] text-zinc-400">Study turns the lectures in your timetable into courses and keeps them up to date each semester.</p>
+            <div class="mt-3"><StudyTimetable intro={false} onChange={load} /></div>
           </div>
           <button type="button" class="btn btn-ghost shrink-0 !px-2 text-xs text-zinc-500" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand</button>
         </div>

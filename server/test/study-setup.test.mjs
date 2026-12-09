@@ -146,6 +146,45 @@ await t('bad files are rejected', async () => {
   }
   assert.equal((await call('POST', '/api/study/setup', { body: { level: 'nope' } })).__code, 400);
 });
+await t('the degree list: templates with school, start and course count', async () => {
+  const r = await call('GET', '/api/study/program');
+  const fhnw = r.templates.find((x) => x.id === 'fhnw-uiw-hs25');
+  assert.ok(fhnw, 'FHNW template listed');
+  assert.equal(fhnw.school, 'FHNW · Hochschule für Life Sciences');
+  assert.equal(fhnw.start, 'HS 2025');
+  assert.ok(fhnw.courses > 10);
+});
+await t('JSON templates in the folder are loaded; bad ones are skipped', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const { loadTemplateFiles } = await imp('data/templates/index.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-tpl-'));
+  const good = {
+    title: 'Test · BSc Chemistry (start HS 2026)',
+    program: 'BSc Chemistry',
+    school: 'Test School',
+    start: 'HS 2026',
+    calendarHint: 'Timetable portal → Export → ICS',
+    ectsRequired: 180,
+    groups: [{ name: 'Basics', required: 30 }],
+    courses: [{ name: 'Chemie I', group: 'Basics', sem: 1, ects: 6 }, { name: 'Physik I', group: 'Basics', sem: 1 }],
+  };
+  fs.writeFileSync(path.join(dir, 'test-bsc-chemistry.json'), JSON.stringify(good));
+  fs.writeFileSync(path.join(dir, 'Bad Name.json'), JSON.stringify(good));
+  fs.writeFileSync(path.join(dir, 'broken.json'), '{ nope');
+  fs.writeFileSync(path.join(dir, 'no-program.json'), JSON.stringify({ courses: [] }));
+  const warn = console.warn;
+  console.warn = () => {};
+  const got = loadTemplateFiles(dir);
+  console.warn = warn;
+  assert.deepEqual(Object.keys(got), ['test-bsc-chemistry']);
+  const tpl = got['test-bsc-chemistry'];
+  assert.equal(tpl.id, 'test-bsc-chemistry');
+  assert.equal(tpl.school, 'Test School');
+  assert.equal(tpl.calendarHint, 'Timetable portal → Export → ICS');
+  assert.equal(tpl.courses.length, 2);
+  assert.equal(tpl.courses[1].ects, 3); // default credits
+});
 await t('going back to "track" deletes nothing', async () => {
   const n = planCount();
   await call('POST', '/api/study/setup', { body: { level: 'track' } });
