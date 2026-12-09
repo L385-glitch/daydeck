@@ -4,7 +4,7 @@
   //   1. Sections   — the app is made of sections; optional ones switch on/off.
   //   2. Today      — every section feeds the Today page.
   //   3. Connected  — calendar → study → tasks → reminders; one place for data.
-  //   4. Quests     — the optional goals section; "Quests in detail" opens its
+  //   4. Quests     — the goals section (always on); "Quests in detail" opens its
   //                   own slides (QuestsIntro).
   // Animations are CSS/SMIL only and stop with "reduce motion".
   import Icon from './Icon.svelte';
@@ -19,7 +19,7 @@
   const SLIDES = [
     {
       title: 'Daydeck is made of sections',
-      text: 'Calendar, Tasks, Routines and Study are always there. Work, Notes and Quests are optional: switch them on when you need them. Switching one off only hides it — nothing is deleted.',
+      text: 'Calendar, Tasks, Routines, Study and Quests are always there. Work and Notes are optional: switch them on when you need them. Switching one off only hides it — nothing is deleted.',
     },
     {
       title: 'Everything lands on Today',
@@ -30,7 +30,7 @@
       text: 'Courses come from your university calendar, exams and deadlines become tasks, and anything due reaches you as a reminder. All data lives in one place — your server or this computer — so browser, phone and desktop show the same.',
     },
     {
-      title: 'Optional: Quests for your bigger goals',
+      title: 'Quests for your bigger goals',
       text: 'Quests turn where you want to be into today’s to-do list: areas with a five-year vision, goals, quests, tasks — ranked by what matters. Focus on one task at a time with a timer, see where your hours went, and review the week. Its own tour explains the tabs.',
     },
   ];

@@ -24,11 +24,10 @@ Everything you need to plan the day in one dark-mode, responsive web app:
 | **Quests** | Goals that group your tasks. **Home** (today's tasks with a timer), **Calendar** (the time log: edit, move, resize or delete blocks, log forgotten time), **Focus** (stopwatch or Pomodoro), **Quests** (progress, hours per week against a target; upcoming exams are suggested as quests that end on the exam day, keep their course, join a "Pass all exams this semester" goal and start with a "Learn the course" task), **Direction** (areas › goals › quests › tasks as one board), **Review** (the week in numbers, a short reflection whose top 3 become next week's tasks, a Sunday-evening reminder). One timer at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h. In the desktop app the running timer sits in the menu bar / tray, and **Ctrl/Cmd+Alt+T** stops it or starts the last task again. Only tasks are timed, and the task's quest lights up while it runs |
 | **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
 
-**Sections.** Today, Calendar, Tasks, Routines and Study are always on. **Work**, **Notes** and **Quests** are
+**Sections.** Today, Calendar, Tasks, Routines, Study and Quests are always on. **Work** and **Notes** are
 optional: a new install asks on first launch which ones you want, and you can switch them any time in
 **Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
-stays in the database and is back when you switch it on again. Existing installs keep every section on, except
-Quests, which is only ever switched on by you.
+stays in the database and is back when you switch it on again. Existing installs keep every section on.
 
 ## Architecture
 

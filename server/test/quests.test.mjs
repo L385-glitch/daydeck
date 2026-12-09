@@ -19,12 +19,20 @@ const on = () => mods.setEnabledModules([...CORE, 'quests']);
 const off = () => mods.setEnabledModules(CORE);
 
 console.log('section switch');
-await t('a new install starts with Quests off; its routes answer 404', async () => {
-  assert.ok(!mods.enabledModules().some((m) => m.id === 'quests'));
-  assert.equal((await call('GET', '/api/quests')).code, 404);
-  assert.equal((await call('POST', '/api/quests', { title: 'x' })).code, 404);
+await t('Quests is core: on for a new install, and switching it off is ignored', async () => {
+  assert.ok(mods.enabledModules().some((m) => m.id === 'quests'));
+  off();
+  assert.ok(mods.enabledModules().some((m) => m.id === 'quests'));
+  assert.equal((await call('GET', '/api/quests')).code, 200);
 });
-await t('Tasks works the same while Quests is off (quest_id stays empty)', async () => {
+// An existing install that had the (then optional) section off: its stored
+// list lacks 'quests', but core modules are on regardless.
+await t('an install whose saved list lacks quests still has it on', async () => {
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'enabled_modules'").run(JSON.stringify(['today', 'calendar', 'tasks']));
+  assert.ok(mods.isModuleEnabled('quests'));
+  off();
+});
+await t('tasks without a quest work as before (quest_id stays empty)', async () => {
   const r = await call('POST', '/api/tasks', { title: 'Plain task', due: '2026-12-01' });
   assert.equal(r.code, 200);
   assert.equal(r.body.title, 'Plain task');
@@ -141,13 +149,12 @@ await t('deleting a quest unlinks its tasks and keeps its time (without quest)',
   assert.equal((await call('DELETE', `/api/quests/${sport.id}`)).code, 404);
 });
 
-console.log('switching off');
-await t('off again: routes 404, data kept', async () => {
+console.log('core section');
+await t('a request to switch it off keeps everything there', async () => {
   off();
-  assert.equal((await call('GET', '/api/quests')).code, 404);
-  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM quests').get().n >= 2);
-  on();
+  assert.equal((await call('GET', '/api/quests')).code, 200);
   assert.ok((await call('GET', '/api/quests')).body.length >= 2);
+  on();
 });
 
 console.log('timer and log');
@@ -243,13 +250,10 @@ await t('a long-running timer gets one reminder, then stops itself after 12 h', 
   assert.match(stopped.note, /automatically/);
   assert.equal(timer.runningEntry(), null);
 });
-await t('reminders only while the section is on', async () => {
+await t('a long-running timer reminds (the section is always on)', async () => {
   await call('POST', '/api/quests/timer/start', { task_id: ta.id });
   db.prepare('UPDATE time_entries SET started_at = ? WHERE ended_at IS NULL').run(ago(4));
   assert.ok(mods.collectModuleNotifications({ now: Date.now(), today: '', dueStatus: () => null, dueLabel: String }).some((i) => i.key.startsWith('quests:timer:')));
-  off();
-  assert.ok(!mods.collectModuleNotifications({ now: Date.now(), today: '', dueStatus: () => null, dueLabel: String }).some((i) => i.key.startsWith('quests:')));
-  on();
   await call('POST', '/api/quests/timer/stop');
 });
 await t('delete an entry', async () => {
