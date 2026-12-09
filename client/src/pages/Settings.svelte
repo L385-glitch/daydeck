@@ -13,6 +13,7 @@
   import { runShortcut } from '../lib/shortcuts.js';
   import { startTourOnToday } from '../lib/tour.svelte.js';
   import { desktopInfo, isServerDisplay } from '../lib/desktopState.svelte.js';
+  import { feedback, loadFeedback, openFeedback, ownerName, OwnerName } from '../lib/feedback.svelte.js';
 
   // Desktop app in "Server display" mode: the settings that belong to the
   // server (ntfy, backup/restore) are hidden here — they are managed
@@ -150,6 +151,16 @@
     }
   }
 
+  // ---------- feedback to the developer (hidden without a feedback relay) ----------
+  loadFeedback();
+  const FB_LABEL = { bug: 'Bug', idea: 'Idea', other: 'Message', answer: 'Answer', reply: 'Reply', question: 'Question' };
+  const fbSummary = $derived.by(() => {
+    const pending = feedback.history.filter((m) => m.direction === 'out' && m.status === 'pending').length;
+    if (pending) return `${pending} waiting to be sent`;
+    if (feedback.inbox.length) return `${feedback.inbox.length} new from ${ownerName()} — on Today`;
+    return `Report a bug or suggest an idea — ${ownerName()} can answer`;
+  });
+
   function fmtWhen(iso) {
     if (!iso) return '—';
     const d = new Date(iso);
@@ -244,6 +255,44 @@
     </p>
     <div class="mt-3"><WeatherLocation /></div>
   </SettingsSection>
+
+  {#if feedback.enabled}
+  <SettingsSection id="feedback" title="Feedback" icon="message" summary={fbSummary}>
+    <p class="text-xs text-zinc-500 leading-5">
+      Found a bug, missing something, or just want to say something? It goes straight to {ownerName()} (via Telegram).
+      {OwnerName()}'s answers and the occasional question show up on your Today page.
+    </p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary text-xs" onclick={() => openFeedback({ kind: 'bug' })}><Icon name="bug" cls="w-3.5 h-3.5" />Report a bug</button>
+      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => openFeedback({ kind: 'idea' })}><Icon name="lightbulb" cls="w-3.5 h-3.5" />Suggest an idea</button>
+      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => openFeedback({ kind: 'other' })}><Icon name="message" cls="w-3.5 h-3.5" />Something else</button>
+    </div>
+    {#if feedback.history.length}
+      <h3 class="mt-5 text-xs font-semibold text-zinc-400">Messages</h3>
+      <ul class="mt-2 flex flex-col gap-2">
+        {#each feedback.history as m (m.id)}
+          {@const mine = m.direction === 'out'}
+          <li class="rounded-lg px-3 py-2 text-[13px] leading-5 ring-1 {mine ? 'ring-zinc-800' : 'bg-indigo-500/5 ring-indigo-500/25'}">
+            <div class="flex items-center gap-2 text-[11px] text-zinc-500">
+              <span class="font-medium {mine ? 'text-zinc-400' : 'text-indigo-300'}">{mine ? `You · ${FB_LABEL[m.kind]}` : `${OwnerName()} · ${FB_LABEL[m.kind]}`}</span>
+              <span>{fmtWhen(m.created_at)}</span>
+              {#if mine && m.status === 'pending'}<span class="text-amber-300" title={m.error || ''}>waiting to be sent</span>{/if}
+              {#if mine && m.status === 'failed'}<span class="text-rose-400" title={m.error || ''}>not sent: {m.error}</span>{/if}
+              {#if !mine && (m.read_at || m.answered_at) && m.kind === 'reply'}
+                <button type="button" class="ml-auto text-zinc-400 hover:text-zinc-200" onclick={() => openFeedback({ replyTo: m })}>Reply</button>
+              {/if}
+              {#if !mine && m.kind === 'question' && !m.answered_at && m.status !== 'closed'}
+                <button type="button" class="ml-auto text-zinc-400 hover:text-zinc-200" onclick={() => openFeedback({ replyTo: m })}>Answer</button>
+              {/if}
+            </div>
+            {#if m.quote}<p class="mt-0.5 truncate border-l-2 border-zinc-700 pl-2 text-xs text-zinc-500">{m.quote}</p>{/if}
+            <p class="mt-0.5 whitespace-pre-wrap text-zinc-300">{m.text}</p>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </SettingsSection>
+  {/if}
 
   {#if serverDisplay}
   <SettingsSection id="server" title="Server settings" icon="server" summary="Notifications and backups are set on the server">

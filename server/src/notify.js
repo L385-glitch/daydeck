@@ -7,6 +7,7 @@
 // NTFY_URL / NTFY_TOPIC environment variables (fallback).
 import { db, setting, setSetting, delSetting } from './db.js';
 import { collectModuleNotifications } from './modules/index.js';
+import { feedbackNotifications } from './feedback.js';
 
 const ENV_URL = (process.env.NTFY_URL || '').trim().replace(/\/+$/, '');
 const ENV_TOPIC = (process.env.NTFY_TOPIC || '').trim();
@@ -79,7 +80,9 @@ function dueStatus(due, today, now) {
  */
 export function collectDue(now = Date.now()) {
   const today = localToday();
-  return collectModuleNotifications({ today, now, dueStatus, dueLabel });
+  // + new replies / questions from the developer (Feedback), so they also
+  // reach the desktop app's native notifications and ntfy.
+  return [...collectModuleNotifications({ today, now, dueStatus, dueLabel }), ...feedbackNotifications()];
 }
 
 /** POST one message to the configured ntfy topic. */

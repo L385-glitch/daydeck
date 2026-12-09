@@ -544,6 +544,34 @@ CREATE INDEX IF NOT EXISTS idx_quest_plans_day ON quest_plans (day);
 `);
 }
 
+// Feedback (Settings → Feedback): what this install sent to the developer
+// through the feedback relay (direction 'out') and what came back — replies
+// and questions to everyone (direction 'in'). Outgoing rows wait as
+// 'pending' until the relay has them, so feedback written offline isn't
+// lost. See server/src/feedback.js. Additive and idempotent.
+{
+  db.exec(`
+CREATE TABLE IF NOT EXISTS feedback_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  direction   TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  text        TEXT NOT NULL,
+  name        TEXT,
+  client_id   TEXT,
+  remote_id   TEXT UNIQUE,
+  reply_to    TEXT,
+  quote       TEXT,
+  diag        TEXT,
+  status      TEXT,
+  error       TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  sent_at     TEXT,
+  read_at     TEXT,
+  answered_at TEXT
+);
+`);
+}
+
 // The study plan (program + its courses) is applied by the Study module
 // (modules/study/program.js), once, instead of being re-synced here on every
 // start.

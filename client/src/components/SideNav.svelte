@@ -14,6 +14,7 @@
     onNavModeToggle = null,
     onNavigate = null,
     onQuickAdd = null,
+    onFeedback = null,
     order = [],
     onReorder = null,
     rail = false,
@@ -97,6 +98,17 @@
     >
       <Icon name={navMode === 'sidebar' ? 'panelBottom' : 'panelLeft'} cls="w-[18px] h-[18px] shrink-0" />
       <span class={labelCls}>{navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}</span>
+    </button>
+  {/if}
+  {#if onFeedback}
+    <button
+      type="button"
+      onclick={onFeedback}
+      title={showLabels ? undefined : 'Send feedback'}
+      class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+    >
+      <Icon name="message" cls="w-[18px] h-[18px] shrink-0" />
+      <span class={labelCls}>Feedback</span>
     </button>
   {/if}
   <a

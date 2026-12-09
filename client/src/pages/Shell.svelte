@@ -12,6 +12,8 @@
   import LogWorkDialog from '../components/quests/LogWorkDialog.svelte';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
+  import FeedbackDialog from '../components/FeedbackDialog.svelte';
+  import { feedback, loadFeedback, openFeedback } from '../lib/feedback.svelte.js';
   import Tour from '../components/Tour.svelte';
   import TimerPill from '../components/quests/TimerPill.svelte';
   import ReviewNudge from '../components/quests/ReviewNudge.svelte';
@@ -185,6 +187,16 @@
   // Quick add (⌘K / Ctrl+K, also while typing): a task from any page. Pages
   // that list tasks reload when the dialog closes after something was added.
   let quickOpen = $state(false);
+
+  // Feedback to the developer: only shown when this server has a feedback
+  // relay. New replies/questions are fetched every half hour while open
+  // (the server polls too; Today asks when it opens).
+  loadFeedback();
+  $effect(() => {
+    const t = setInterval(() => feedback.enabled && loadFeedback({ check: true }), 30 * 60_000);
+    return () => clearInterval(t);
+  });
+  const onFeedback = $derived(feedback.enabled ? () => ((sideOpen = false), (drawerOpen = false), openFeedback()) : null);
   function quickClosed() {
     loadCounts();
     if (page === 'today' || page === 'tasks') syncSeq++;
@@ -285,7 +297,7 @@
           ? 'w-56 shadow-2xl shadow-black/60'
           : 'w-16'}"
       >
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onQuickAdd={() => (quickOpen = true)} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onQuickAdd={() => (quickOpen = true)} {onFeedback} />
       </div>
     </aside>
   {:else}
@@ -312,7 +324,7 @@
           <Icon name={sideOpen ? 'panelLeft' : 'menu'} cls="w-[18px] h-[18px] shrink-0" />
           <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">Close</span>
         </button>
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} {onFeedback} />
       </div>
     </aside>
   {/if}
@@ -450,6 +462,11 @@
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), (quickOpen = true))}>
                   <Icon name="plus" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Quick add task</span>
                 </button>
+                {#if feedback.enabled}
+                  <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), openFeedback())}>
+                    <Icon name="message" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Send feedback</span>
+                  </button>
+                {/if}
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => (editingTabs = true)}>
                   <Icon name="edit" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Edit tabs</span><Icon name="chevronRight" cls="w-4 h-4 text-zinc-600" />
                 </button>
@@ -494,6 +511,7 @@
           onNavModeToggle={toggleNavMode}
           onNavigate={() => (drawerOpen = false)}
           onQuickAdd={() => ((drawerOpen = false), (quickOpen = true))}
+          {onFeedback}
           order={navItems}
           onReorder={reorderNav}
         />
@@ -503,6 +521,7 @@
 </div>
 
 <QuickAdd bind:open={quickOpen} onclosed={quickClosed} />
+<FeedbackDialog />
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}
