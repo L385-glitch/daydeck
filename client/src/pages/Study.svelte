@@ -48,8 +48,11 @@
     { v: 'active', label: 'Active', color: '#6366f1' },
   ];
 
+  // Only the first load shows "Loading…". Reloads after a save keep the page
+  // on screen, so it doesn't jump back to the top after every input.
+  let loadedOnce = false;
   async function load() {
-    loading = true;
+    if (!loadedOnce) loading = true;
     try {
       try {
         syncInfo = await api.post('/api/study/courses/sync');
@@ -66,6 +69,7 @@
       ]);
     } finally {
       loading = false;
+      loadedOnce = true;
     }
   }
   load();
@@ -401,12 +405,19 @@
   async function setCourseGrade(c, value) {
     const grade = value === '' ? null : Number(value);
     if (grade !== null && !validGrade(grade)) return;
-    await api.patch(`/api/study/courses/${c.id}`, { grade });
+    await api.patch(`/api/study/courses/${c.id}`, gradePatch(grade));
     load();
   }
 
-  // Grades tab: save the grade typed into a row. A grade on an active course
-  // also settles it (passed or failed by the program's grading scale).
+  // A grade settles the course: passed or failed by the program's grading
+  // scale (Swiss scale: 4.0 or better passes). Clearing it keeps the status.
+  function gradePatch(grade) {
+    const patch = { grade };
+    if (grade !== null) patch.status = passes(scale, grade) ? 'passed' : 'failed';
+    return patch;
+  }
+
+  // Grades tab: save the grade typed into a row (settles the course, see gradePatch).
   async function gradeFromList(c, input) {
     const raw = input.value.trim().replace(',', '.');
     const grade = raw === '' ? null : Number(raw);
@@ -414,9 +425,7 @@
       input.value = c.grade ?? '';
       return;
     }
-    const patch = { grade };
-    if (grade !== null && c.status === 'active') patch.status = passes(scale, grade) ? 'passed' : 'failed';
-    await api.patch(`/api/study/courses/${c.id}`, patch);
+    await api.patch(`/api/study/courses/${c.id}`, gradePatch(grade));
     load();
   }
 
