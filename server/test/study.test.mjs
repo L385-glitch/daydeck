@@ -284,6 +284,26 @@ await t('courses follow the calendar marked for Study (untouched ones from anoth
   setSetting('study_calendar_id', '');
 });
 
+await t('every semester from the start of studies shows; finished active courses wait for a grade', async () => {
+  const { setSetting: set, setting } = await imp('db.js');
+  const prog = JSON.parse(setting('study_program'));
+  const saved = JSON.stringify(prog);
+  set('study_program', JSON.stringify({ ...prog, terms: 'hs-fs', semesters: { 1: 'HS 22', 2: 'FS 23' } }));
+  const past = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Old Course', 'FS 24', 'active', 'calendar')").run().lastInsertRowid);
+  const s = await call('GET', '/api/study/summary');
+  const labels = s.bySemester.map((x) => x.semester);
+  for (const l of ['HS 22', 'FS 23', 'HS 23', 'FS 24', 'HS 24', 'FS 25', 'HS 25']) assert.ok(labels.includes(l), `${l} is listed`);
+  assert.equal(s.bySemester.find((x) => x.semester === 'HS 22').total, 0, 'an empty past semester');
+  assert.equal(s.bySemester.find((x) => x.semester === 'HS 22').past, true);
+  const fs24 = s.bySemester.find((x) => x.semester === 'FS 24');
+  assert.equal(fs24.ungraded, 1);
+  assert.equal(fs24.active, 0);
+  assert.ok(s.ungraded >= 1);
+  const cur = s.bySemester.find((x) => x.semester === s.currentSemester);
+  assert.equal(cur.past, false, 'the current semester is not past');
+  db.prepare('DELETE FROM courses WHERE id = ?').run(past);
+  set('study_program', saved);
+});
 await t('older imported courses learn which calendar they came from (once)', async () => {
   const { backfillCourseCalendars } = await imp('modules/study/routes.js');
   const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Old import', 'x')").run().lastInsertRowid);
