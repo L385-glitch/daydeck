@@ -7,6 +7,7 @@
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
   import NowCard from '../components/NowCard.svelte';
+  import FeedbackInbox from '../components/FeedbackInbox.svelte';
   import { isEnabled } from '../modules/state.svelte.js';
   import { timer, watchTimer } from '../lib/quests.svelte.js';
   import { setTodayOrder } from '../lib/todayClaims.svelte.js';
@@ -387,6 +388,9 @@
       {editing ? 'Done' : 'Edit'}
     </button>
   </header>
+
+  <!-- the developer's replies and questions (Feedback); nothing while there are none -->
+  <FeedbackInbox />
 
   {#if editing}
     <section class="card p-4 mb-4">

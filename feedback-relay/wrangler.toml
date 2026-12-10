@@ -1,0 +1,19 @@
+# Daydeck feedback relay (Cloudflare Worker). Setup: README.md in this folder.
+name = "daydeck-feedback"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Your Telegram chat id: send /start to the bot after the first deploy, it tells you.
+OWNER_CHAT_ID = ""
+# Shown in the apps: "Luca replied", "Luca asks".
+OWNER_NAME = "Luca"
+
+[[kv_namespaces]]
+binding = "FEEDBACK"
+# Replace with the id that `npx wrangler kv namespace create FEEDBACK` prints.
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Secrets (not in this file):
+#   npx wrangler secret put BOT_TOKEN       ← from @BotFather
+#   npx wrangler secret put WEBHOOK_SECRET  ← any long random string

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
 import { startModuleJobs } from './modules/index.js';
+import { startFeedbackPoller } from './feedback.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -55,6 +56,7 @@ if (hasClient) {
 
 startModuleJobs(); // e.g. calendar polling
 startNotifyPoller();
+startFeedbackPoller(); // only when a feedback relay is configured
 
 try {
   await app.listen({ port: PORT, host: HOST });

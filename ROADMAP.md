@@ -462,6 +462,23 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 
 ---
 
+## Feedback from friends (Dec 2026)
+
+**Decision (Luca, 9 Dec):** friends' feedback goes to Luca's **Telegram**, and he answers from there. Most friends
+run the standalone desktop app, so their installs can't reach the NAS: a tiny **Cloudflare Worker** (`feedback-relay/`)
+sits in between and holds the bot token (a token built into the app could be pulled out of it). No usage analytics:
+only what people write, plus app info (version, platform, sections, device, last failed save) that the dialog shows them.
+
+- [x] Relay: `POST /v1/messages` → Telegram; Luca's reply to a message → that install's inbox; `/ask` → every install;
+      `/questions`, `/close`. Per-install random id, dedupe on retries, rate limit. Tests in `feedback-relay/test.mjs`.
+- [x] Daydeck: `feedback_messages` table (additive), sending with retry while offline, polling every 30 min,
+      Feedback dialog (sidebar, phone More, Settings → Feedback with the message history), replies and questions as
+      cards on Today (answer right there), and as native / ntfy notifications.
+- [ ] Deploy the Worker (`feedback-relay/README.md`), put its address into `RELAY_URL` (`server/src/feedback.js`),
+      release. Until then Feedback is hidden. Luca's own NAS: `DAYDECK_FEEDBACK_URL=off` hides his own questions there.
+
+---
+
 ## Repo & release layout
 
 One repo, one version, one release — no separate repos or branches per platform.

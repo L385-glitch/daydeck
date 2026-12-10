@@ -4,12 +4,14 @@
   // error, so a failed save is never silent.
   import Icon from './Icon.svelte';
   import { toasts, toast, dismiss } from '../lib/toast.svelte.js';
+  import { noteError } from '../lib/feedback.svelte.js';
 
   $effect(() => {
     const onReject = (e) => {
       const err = e.reason;
       if (!err || !err.apiWrite) return;
       e.preventDefault();
+      noteError(err.message); // sent along with feedback as app info
       toast({
         text: err.message === 'Offline' ? 'No connection — that change wasn’t saved' : `Couldn’t save: ${err.message}`,
         error: true,

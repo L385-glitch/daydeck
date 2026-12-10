@@ -8,17 +8,19 @@ async function registerRoutes(app) {
   // Cheap reachability probe for the client's online/offline dot.
   app.get('/api/ping', (req, reply) => reply.send({ ok: true, ts: Date.now() }));
 
-  // Shell routes (not part of any module): app info, modules, notification settings.
-  const [settings, modules, notifications, backup] = await Promise.all([
+  // Shell routes (not part of any module): app info, modules, notification settings, feedback.
+  const [settings, modules, notifications, backup, feedback] = await Promise.all([
     import('./settings.js'),
     import('./modules.js'),
     import('./notifications.js'),
     import('./backup.js'),
+    import('./feedback.js'),
   ]);
   await app.register(settings.default);
   await app.register(modules.default);
   await app.register(notifications.default);
   await app.register(backup.default);
+  await app.register(feedback.default);
 
   await registerModuleRoutes(app);
 }
