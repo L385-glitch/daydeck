@@ -24,8 +24,8 @@ function forgottenTimerJob() {
 
 export default {
   id: 'quests',
-  core: false,
-  optIn: true,
+  // Core since 2026-12-09: always on, like Study (was an opt-in section).
+  core: true,
   routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./direction.js'), () => import('./next.js')],
   jobs: [forgottenTimerJob],
   // Sunday 16:00: "How did your week go?" (review.js, reviewNudgeNotifications).

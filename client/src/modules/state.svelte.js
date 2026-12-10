@@ -24,8 +24,9 @@ function apply(s) {
 
 // Modules only the user switches on (server: `optIn`). Without an answer that
 // lists them — first start, or a cached answer from before they existed — they
-// count as off, so an update never flashes a new tab.
-const OPT_IN = new Set(['quests']);
+// count as off, so an update never flashes a new tab. (None right now: Quests
+// was the only one and became core.)
+const OPT_IN = new Set([]);
 
 /** Is the module switched on? Unknown ids and "no answer yet" count as on (opt-in modules: off). */
 export function isEnabled(id) {

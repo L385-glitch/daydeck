@@ -501,8 +501,8 @@ async function smokeTest() {
     const m = await (await get('/api/modules')).json();
     if (m.setup_done) throw new Error('setup_done should be false on a new install');
     const on = Object.fromEntries(m.modules.map((x) => [x.id, x.enabled]));
-    for (const id of ['today', 'calendar', 'tasks', 'routines', 'study']) if (!on[id]) throw new Error(`${id} should be on`);
-    for (const id of ['work', 'notes', 'quests']) if (on[id]) throw new Error(`${id} should be off`);
+    for (const id of ['today', 'calendar', 'tasks', 'routines', 'study', 'quests']) if (!on[id]) throw new Error(`${id} should be on`);
+    for (const id of ['work', 'notes']) if (on[id]) throw new Error(`${id} should be off`);
   });
   await check('new install: Study asks for a setup level, no plan seeded', async () => {
     const r = await (await get('/api/study/roadmap')).json();

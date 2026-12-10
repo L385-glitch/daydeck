@@ -69,7 +69,8 @@ await t('new install: new-install defaults, setup screen pending', () => {
   mods.initModules();
   assert.deepEqual(enabledIds(), mods.defaultModulesForNewInstall());
   assert.deepEqual(enabledIds(), CORE, 'new installs start with core only');
-  assert.ok(!enabledIds().includes('work') && !enabledIds().includes('notes') && !enabledIds().includes('quests'));
+  assert.ok(!enabledIds().includes('work') && !enabledIds().includes('notes'));
+  assert.ok(enabledIds().includes('quests'), 'Quests is core: on for new installs');
   assert.equal(mods.setupDone(), false);
 });
 await t('initModules is idempotent (keeps the stored choice)', () => {
@@ -83,7 +84,7 @@ await t('existing install (has data, no setting): everything on, no setup screen
   assert.equal(mods.hasExistingData(), true);
   mods.initModules();
   assert.deepEqual(enabledIds(), LEGACY);
-  assert.ok(!enabledIds().includes('quests'), 'opt-in Quests stays off after an update');
+  assert.ok(enabledIds().includes('quests'), 'Quests is core: on after an update too');
   assert.equal(mods.setupDone(), true);
 });
 await t('a missing or malformed setting means everything on (old behaviour)', () => {

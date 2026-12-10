@@ -135,11 +135,11 @@ t('at most one running timer; any number of finished entries', () => {
 });
 
 const { MODULES } = await import(pathToFileURL(path.join(src, 'modules/index.js')).href);
-t('the Quests module is registered as opt-in (never switched on by an update)', () => {
+t('the Quests module is registered as core (always on, like Study)', () => {
   const q = MODULES.find((m) => m.id === 'quests');
   assert.ok(q, 'registered');
-  assert.equal(q.core, false);
-  assert.equal(q.optIn, true);
+  assert.equal(q.core, true);
+  assert.ok(!q.optIn);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some failed' : ''}`);

@@ -79,7 +79,7 @@ restores all its data.
 | Work | optional | off for new installs |
 | ~~Health (KalTrack)~~ | removed 2026-11-30 | the bridge wasn't used enough; data and settings left untouched |
 | Notes | optional | off for new installs |
-| Quests (Phase 4) | optional | off for new installs |
+| Quests (Phase 4) | core (since 2026-12-09) | always on; was optional and opt-in before |
 
 ### Structure
 
@@ -285,6 +285,8 @@ Visual overview: the "Daydeck Phase 4 – Quests" whiteboard on claude.ai.
 - **One optional section, "Quests"**, picked on the first-launch screen or in Settings like Work or
   Notes. Off for new installs, and off on existing installs too (their saved `enabled_modules` list
   doesn't contain it). One sidebar entry; its six tabs sit across the top of the page.
+  **Changed 2026-12-09:** Quests is core now — always on, like Study (Luca's decision), also on existing
+  installs that had it off. Nothing was deleted while it was off, so their data simply shows again.
 - **Quests add a goal layer on top of Daydeck's tasks, not a second task list.** One `tasks` table;
   a task joins a quest via `tasks.quest_id`. A task finished in Quests → Home is done on Today too.
 - **Work stays separate.** It's for work shifts; quest time never counts toward the Work ledger.
