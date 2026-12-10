@@ -275,7 +275,10 @@ export default async function (app) {
       .prepare("SELECT COUNT(*) AS n FROM tasks WHERE source = 'study' AND done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?")
       .get(today, inWeek).n;
     const total = db.prepare("SELECT COUNT(*) AS n FROM courses WHERE source = 'calendar'").get().n;
-    const buckets = { active: 0, passed: 0, failed: 0 };
+    // An active course of a semester that's over isn't being taken any more:
+    // it's waiting for its grade ('ungraded'), which settles it as passed or failed.
+    const currentKey = semesterKey(currentSemesterLabel());
+    const buckets = { active: 0, ungraded: 0, passed: 0, failed: 0 };
     const semMap = new Map();
     for (const r of db
       .prepare(
@@ -283,15 +286,26 @@ export default async function (app) {
          FROM courses c WHERE source = 'calendar' GROUP BY status, semester`
       )
       .all()) {
-      if (r.status in buckets) buckets[r.status] += r.n;
       const key = semesterKey(r.semester);
-      if (!semMap.has(key)) semMap.set(key, { key, semester: r.semester || '', active: 0, passed: 0, failed: 0, total: 0, ects: 0 });
+      const status = r.status === 'active' && key < currentKey ? 'ungraded' : r.status;
+      if (status in buckets) buckets[status] += r.n;
+      if (!semMap.has(key)) semMap.set(key, { key, semester: r.semester || '', active: 0, ungraded: 0, passed: 0, failed: 0, total: 0, ects: 0 });
       const s = semMap.get(key);
-      if (r.status in s) s[r.status] += r.n;
+      if (status in s) s[status] += r.n;
       s.total += r.n;
       s.ects += r.ects || 0;
     }
+    // Every semester from the start of studies (set up in Study) to now shows,
+    // even without courses: university calendars often keep only the latest
+    // semesters, so earlier ones have to be added by hand.
+    const first = semesterKey((currentProgram().semesters || {})[1] || '');
+    if (first < 99998) {
+      for (let k = Math.max(first, currentKey - 40); k <= currentKey; k++) {
+        if (!semMap.has(k)) semMap.set(k, { key: k, semester: termLabelForKey(currentProgram().terms, k), active: 0, ungraded: 0, passed: 0, failed: 0, total: 0, ects: 0 });
+      }
+    }
     const bySemester = [...semMap.values()].sort((a, b) => a.key - b.key);
+    for (const s of bySemester) s.past = s.key < currentKey;
     const done = buckets.passed + buckets.failed;
     // ECTS: the credits of every passed module. A study-plan module counts as
     // passed if it — or a calendar course linked to it — is passed; passed

@@ -21,6 +21,8 @@
     onGrade,
     onTags = null,
     onUnassignSemester = null,
+    // Its semester is over and it's still active: show "Add your grade".
+    needsGrade = false,
     // Grading scale of the study program (FHNW: 1–6, 6 best).
     grading = { min: 1, max: 6, higherIsBetter: true },
   } = $props();
@@ -45,6 +47,9 @@
     >
       <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {color}"></span>
       <span class="text-sm font-semibold text-zinc-100 truncate group-hover:text-white transition-colors">{course.name}</span>
+      {#if needsGrade && !open}
+        <span class="chip shrink-0 ring-amber-500/30 text-amber-300 bg-amber-500/10">Add your grade</span>
+      {/if}
     </button>
     {#if open}
       <select class="input !py-1 text-xs" value={course.status} onchange={(e) => onStatus(e.target.value)} aria-label="Status">
@@ -90,6 +95,12 @@
         />
         <span class="text-[11px] text-zinc-600">{grading.min}–{grading.max} · {grading.higherIsBetter ? grading.max : grading.min} = best</span>
       </div>
+      {#if needsGrade}
+        <p class="px-4 pt-1.5 text-[11.5px] text-amber-300/80">
+          {course.semester} is over: add your grade and the course counts as passed or failed.
+          <button type="button" class="ml-1 text-zinc-400 underline decoration-zinc-700 hover:text-zinc-200" onclick={() => onStatus('passed')}>Passed without a grade</button>
+        </p>
+      {/if}
       {#if groups}
         <div class="flex items-center gap-2 px-4 pt-2.5">
           <label class="text-xs text-zinc-500 shrink-0" for="group-{course.id}">Module group</label>

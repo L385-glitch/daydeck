@@ -46,6 +46,7 @@
   const STATUS_META = [
     { v: 'passed', label: 'Passed', color: '#10b981' },
     { v: 'failed', label: 'Failed', color: '#ef4444' },
+    { v: 'ungraded', label: 'Grade missing', color: '#f59e0b' },
     { v: 'active', label: 'Active', color: '#6366f1' },
   ];
 
@@ -126,12 +127,19 @@
 
   const myCourses = $derived(courses.filter((c) => c.source !== 'roadmap'));
 
+  // A course of a semester that's over and still "active" was taken, but its
+  // grade is missing: entering one settles it as passed or failed.
+  const currentKey = $derived(semesterKey(summary?.currentSemester));
+  const isPastSemester = (label) => !!label && semesterKey(label) < currentKey;
+  const needsGrade = (c) => c.source !== 'roadmap' && c.status === 'active' && isPastSemester(c.semester);
+
   // ---- add a course by hand (also the empty states' main action) ----------------
   let newCourse = $state(null); // { name, semester } while the form is open
   let addingCourse = $state(false);
-  function openAddCourse() {
+  // semester: prefilled (an empty past semester's "Add a course"); else the current one.
+  function openAddCourse(semester) {
     view = 'courses';
-    newCourse = { name: '', semester: summary?.currentSemester || '' };
+    newCourse = { name: '', semester: typeof semester === 'string' ? semester : summary?.currentSemester || '' };
     setTimeout(() => document.getElementById('new-course-name')?.focus(), 0);
   }
   async function addOwnCourse() {
@@ -280,12 +288,17 @@
     });
   });
   // "My Courses": calendar courses grouped by semester, most recent first
+  // — plus every semester since the start of studies without courses (the
+  // summary lists them), so ones the university calendar no longer has show up.
   const mySemesters = $derived.by(() => {
     const map = new Map();
     for (const c of myCourses) {
       const key = semesterKey(c.semester);
       if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
       map.get(key).list.push(c);
+    }
+    for (const s of summary?.bySemester || []) {
+      if (s.semester && !map.has(s.key)) map.set(s.key, { key: s.key, label: s.semester, list: [] });
     }
     return [...map.values()]
       .sort((a, b) => b.key - a.key)
@@ -461,6 +474,7 @@
       onGroup: (g) => setCourseGroup(c, g),
       onGrade: (v) => setCourseGrade(c, v),
       onTags: (tags) => setCourseTags(c, tags),
+      needsGrade: needsGrade(c),
       grading: scale,
     };
   }
@@ -545,8 +559,8 @@
               <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13.5px] text-zinc-200">{c.name}</span>
-                <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : 'text-zinc-500'}">
-                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : 'Active'} · {c.ects ?? dc} {unit}
+                <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : needsGrade(c) ? 'text-amber-300/80' : 'text-zinc-500'}">
+                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : needsGrade(c) ? 'Add your grade' : 'Active'} · {c.ects ?? dc} {unit}
                 </span>
               </span>
             </button>
@@ -681,7 +695,10 @@
           {#each mySemesters as s (s.key)}
             <div>
               <div class="flex items-center gap-2 mb-2">
-                <p class="text-[11px] text-zinc-500 flex-1">{s.label} · {s.list.length}</p>
+                <p class="text-[11px] text-zinc-500 flex-1">
+                  {s.label} · {s.list.length}
+                  {#if s.list.some(needsGrade)}<span class="text-amber-300/80"> · {s.list.filter(needsGrade).length} without a grade</span>{/if}
+                </p>
                 <button
                   type="button"
                   class="btn btn-ghost px-1.5 -my-1"
@@ -718,6 +735,26 @@
                     {...cardProps(c)}
                     onUnassignSemester={editingSemester === s.label ? () => removeFromSemester(c) : null}
                   />
+                {:else}
+                  <div class="rounded-lg border border-dashed border-zinc-800 px-4 py-3">
+                    <p class="text-[13px] text-zinc-400">
+                      {#if isPastSemester(s.label)}
+                        No courses in {s.label}. University calendars often keep only the latest semesters, so add the courses you took then.
+                      {:else}
+                        No courses in {s.label} yet.
+                      {/if}
+                    </p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                      <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-zinc-700!" onclick={() => openAddCourse(s.label)}>
+                        <Icon name="plus" cls="w-3.5 h-3.5" /> Add a course
+                      </button>
+                      {#if showPlan && editingSemester !== s.label}
+                        <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" onclick={() => toggleSemesterEdit(s.label)}>
+                          Pick from your study plan
+                        </button>
+                      {/if}
+                    </div>
+                  </div>
                 {/each}
               </div>
             </div>
