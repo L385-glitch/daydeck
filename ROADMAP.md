@@ -474,8 +474,9 @@ only what people write, plus app info (version, platform, sections, device, last
 - [x] Daydeck: `feedback_messages` table (additive), sending with retry while offline, polling every 30 min,
       Feedback dialog (sidebar, phone More, Settings → Feedback with the message history), replies and questions as
       cards on Today (answer right there), and as native / ntfy notifications.
-- [ ] Deploy the Worker (`feedback-relay/README.md`), put its address into `RELAY_URL` (`server/src/feedback.js`),
-      release. Until then Feedback is hidden. Luca's own NAS: `DAYDECK_FEEDBACK_URL=off` hides his own questions there.
+- [x] Worker deployed (10 Dec 2026): `https://daydeck-feedback.luca-dd.workers.dev`, set as `RELAY_URL`
+      (`server/src/feedback.js`). Feedback shows from the release after 1.21.0. Luca's own NAS:
+      `DAYDECK_FEEDBACK_URL=off` hides his own questions there.
 
 ---
 
