@@ -12,10 +12,24 @@ const settings = (await imp('routes/settings.js')).default;
 const { app, call } = makeApp();
 await settings(app);
 
-await t('a device type without a saved layout gets null', async () => {
+const { DEFAULT_TODAY_LAYOUTS, applyDefaultLayoutOnce } = await imp('routes/settings.js');
+const fs = await import('node:fs');
+
+await t('starting the server applies the default layout once (desktop and phone)', async () => {
   for (const device of ['desktop', 'phone']) {
     const r = await call('GET', `/api/today/layout?device=${device}`);
-    assert.deepEqual(r.body, { device, layout: null });
+    assert.deepEqual(r.body, { device, layout: DEFAULT_TODAY_LAYOUTS[device] });
+  }
+  assert.ok(setting('today_layout_default_applied'));
+});
+
+await t('the server default matches the client default (lib/widgets.js)', () => {
+  const js = fs.readFileSync(new URL('../../client/src/lib/widgets.js', import.meta.url), 'utf8');
+  const block = js.slice(js.indexOf('const CURATED = {'), js.indexOf('};', js.indexOf('const CURATED = {')));
+  for (const device of ['desktop', 'phone']) {
+    const part = block.slice(block.indexOf(`${device}: [`), block.indexOf(']', block.indexOf(`${device}: [`)));
+    const list = [...part.matchAll(/\{ id: '([a-z0-9_-]+)', w: (\d+), h: (\d+) \}/g)].map((m) => ({ id: m[1], w: +m[2], h: +m[3] }));
+    assert.deepEqual(list, DEFAULT_TODAY_LAYOUTS[device], device);
   }
 });
 
@@ -27,6 +41,12 @@ await t('desktop and phone layouts are saved separately in the settings', async 
   assert.deepEqual((await call('GET', '/api/today/layout?device=desktop')).body.layout, desk);
   assert.deepEqual((await call('GET', '/api/today/layout?device=phone')).body.layout, phone);
   assert.deepEqual(JSON.parse(setting('today_layout_phone')), phone);
+});
+
+await t('only once: a layout saved afterwards is kept on the next start', async () => {
+  assert.equal(applyDefaultLayoutOnce(), false);
+  await settings(makeApp().app); // a restart registers the routes again
+  assert.deepEqual((await call('GET', '/api/today/layout?device=phone')).body.layout, [{ id: 'tasks', w: 12, h: 3 }]);
 });
 
 await t('the shape is cleaned: bad entries and duplicates are dropped, sizes rounded', async () => {

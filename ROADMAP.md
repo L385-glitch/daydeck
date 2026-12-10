@@ -268,6 +268,8 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       the original `fhnw-uiw-hs25.js`, which existing installs keep), made by `server/scripts/fhnw-studyplans/`
       from the official PDFs. The setup asks for the start of studies (picks the plan version, sets semesters and
       planner); the timetable step shows an animated "Mein Stundenplan → Abonnieren → copy" guide for FHNW.
+- [x] **Default Today layout** per device (desktop = Luca's own page; phone: tasks first), and applied once to
+      every existing install (server, marker `today_layout_default_applied`); layouts arranged afterwards are kept.
 - [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —
       Luca takes them, then they go next to the steps in `desktop/INSTALL.md`.
 
