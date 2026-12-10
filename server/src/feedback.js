@@ -48,6 +48,18 @@ export function installId() {
 
 export const ownerName = () => setting('feedback_owner') || 'the developer';
 
+// Introducing Feedback, once per install (not per device): 'new' → the
+// "You can give feedback now" notice was shown ('shown') → the person opened
+// Feedback once ('opened'), which also clears the blue dot on its button.
+const INTRO_STEPS = ['new', 'shown', 'opened'];
+export const introStep = () => (INTRO_STEPS.includes(setting('feedback_intro')) ? setting('feedback_intro') : 'new');
+/** Moves forward only. Returns false for an unknown step. */
+export function advanceIntro(step) {
+  if (!INTRO_STEPS.includes(step)) return false;
+  if (INTRO_STEPS.indexOf(step) > INTRO_STEPS.indexOf(introStep())) setSetting('feedback_intro', step);
+  return true;
+}
+
 const PLATFORMS = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
 
 /** App info sent along with every message (the dialog shows it under "show"). */

@@ -15,6 +15,7 @@
     onNavigate = null,
     onQuickAdd = null,
     onFeedback = null,
+    feedbackDot = false,
     order = [],
     onReorder = null,
     rail = false,
@@ -107,7 +108,10 @@
       title={showLabels ? undefined : 'Send feedback'}
       class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
     >
-      <Icon name="message" cls="w-[18px] h-[18px] shrink-0" />
+      <span class="relative shrink-0">
+        <Icon name="message" cls="w-[18px] h-[18px]" />
+        {#if feedbackDot}<span class="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-zinc-950" aria-label="New"></span>{/if}
+      </span>
       <span class={labelCls}>Feedback</span>
     </button>
   {/if}

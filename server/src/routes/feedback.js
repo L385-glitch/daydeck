@@ -11,6 +11,8 @@ import {
   inboxItems,
   history,
   dismiss,
+  introStep,
+  advanceIntro,
 } from '../feedback.js';
 
 const CLIENT_DIAG_KEYS = ['device', 'screen', 'last_error'];
@@ -22,6 +24,7 @@ function state() {
     name: setting('feedback_name') || '',
     diag: serverDiag(),
     checked_at: setting('feedback_checked_at') || null,
+    intro: introStep(),
     inbox: inboxItems(),
     history: history(),
   };
@@ -57,6 +60,14 @@ export default async function (app) {
     }
     const res = await sendFeedback({ kind: b.kind, text: b.text, name: b.name, diag, replyTo: b.reply_to });
     return { ...res, ...state() };
+  });
+
+  // { step: 'shown' | 'opened' }: the "you can give feedback now" notice was
+  // shown / Feedback was opened (clears the dot). Only moves forward.
+  app.post('/api/feedback/intro', (req, reply) => {
+    if (gate(reply)) return reply;
+    if (!advanceIntro(req.body?.step)) return reply.code(400).send({ error: 'step must be shown or opened' });
+    return { intro: introStep() };
   });
 
   app.post('/api/feedback/:id/dismiss', (req, reply) => {
