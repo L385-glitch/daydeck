@@ -20,7 +20,7 @@ import { enabledModules } from './modules/index.js';
 // The address of the deployed relay (feedback-relay/README.md, step 7).
 // Built into releases; empty = Feedback is hidden. A Docker install can set
 // or override it with DAYDECK_FEEDBACK_URL ("off" switches it off).
-export const RELAY_URL = '';
+export const RELAY_URL = 'https://daydeck-feedback.luca-dd.workers.dev';
 
 export const OUT_KINDS = ['bug', 'idea', 'other', 'answer', 'reply'];
 const MAX_TEXT = 3000;
