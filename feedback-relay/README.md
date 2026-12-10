@@ -10,14 +10,14 @@ and you can answer from Telegram:
 ```
 Daydeck app ──► its own Daydeck server ──► this Worker ──► Telegram bot ──► you
                 (stores, retries,      ◄── /v1/inbox  ◄── webhook     ◄── your replies, /ask
-                 polls every 30 min)
+                 polls every 2 min)
 ```
 
 The bot token lives only in the Worker. The apps only know the Worker's address, so nobody can pull
 the token out of the desktop app. Each install sends a random install id. That id is also how its
 replies are addressed: only that install can fetch them.
 
-Free tier is plenty: a check costs two KV reads, a message about five KV writes (free: 100 000 reads
+Free tier is plenty: a check (every 2 minutes per running app) costs two KV reads, about 1 440 a day; a message costs about five KV writes (free: 100 000 reads
 and 1 000 writes a day).
 
 ## Setup (once, ~15 minutes)
