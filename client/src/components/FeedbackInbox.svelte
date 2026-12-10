@@ -17,7 +17,7 @@
     if (!text || sending) return;
     sending = q.id;
     try {
-      const { delivered } = await sendFeedback({ kind: 'answer', text, reply_to: q.remote_id });
+      const { delivered } = await sendFeedback({ kind: 'answer', text, reply_to: q.remote_id, include_diag: true });
       delete answers[q.id];
       toast(delivered ? `Sent to ${ownerName()} — thank you!` : 'Saved — it goes out as soon as Daydeck is online again.');
     } catch (e) {
@@ -35,7 +35,7 @@
 {#if feedback.enabled && feedback.inbox.length}
   <div class="mb-4 flex flex-col gap-3">
     {#each feedback.inbox as item (item.id)}
-      <section class="card p-4 ring-1 ring-indigo-500/30" aria-label={item.kind === 'question' ? `Question from ${ownerName()}` : `Reply from ${ownerName()}`}>
+      <section class="card p-4 ring-indigo-500/40!" aria-label={item.kind === 'question' ? `Question from ${ownerName()}` : `Reply from ${ownerName()}`}>
         <div class="flex items-start gap-3">
           <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-indigo-300">
             <Icon name={item.kind === 'question' ? 'help' : 'message'} cls="w-4 h-4" />
@@ -70,7 +70,7 @@
             {:else}
               <div class="mt-3 flex justify-end gap-2">
                 <button type="button" class="btn btn-ghost text-xs" onclick={() => hide(item)}>OK</button>
-                <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => openFeedback({ replyTo: item })}>
+                <button type="button" class="btn btn-ghost text-xs ring-zinc-700!" onclick={() => openFeedback({ replyTo: item })}>
                   <Icon name="message" cls="w-3.5 h-3.5" />Reply
                 </button>
               </div>

@@ -16,7 +16,6 @@
   let kind = $state('bug');
   let text = $state('');
   let name = $state('');
-  let includeDiag = $state(true);
   let showDiag = $state(false);
   let sending = $state(false);
   let error = $state('');
@@ -37,7 +36,6 @@
       kind = feedbackUi.kind;
       text = '';
       name = feedback.name || '';
-      includeDiag = !answering; // answers rarely need it
       showDiag = false;
       error = '';
     }
@@ -50,7 +48,7 @@
     sending = true;
     error = '';
     try {
-      const body = { kind, text: text.trim(), include_diag: includeDiag };
+      const body = { kind, text: text.trim(), include_diag: true }; // app info always goes along
       if (!answering) body.name = name.trim();
       else body.reply_to = replyTo.remote_id;
       const { delivered } = await sendFeedback(body);
@@ -110,18 +108,15 @@
     {/if}
 
     <div class="mt-3 text-xs text-zinc-400">
-      <div class="flex items-center gap-2">
-        <label class="flex cursor-pointer select-none items-center gap-2">
-          <input type="checkbox" class="accent-indigo-500" bind:checked={includeDiag} />
-          Include app info
-        </label>
-        <button type="button" class="text-zinc-500 underline decoration-zinc-700 hover:text-zinc-300" onclick={() => (showDiag = !showDiag)} aria-expanded={showDiag}>
-          {showDiag ? 'hide' : 'what’s that?'}
+      <div class="flex items-center gap-2 text-zinc-500">
+        App info (version, platform, sections) is sent along.
+        <button type="button" class="underline decoration-zinc-700 hover:text-zinc-300" onclick={() => (showDiag = !showDiag)} aria-expanded={showDiag}>
+          {showDiag ? 'hide' : 'show'}
         </button>
       </div>
       {#if showDiag}
         <pre class="mt-2 whitespace-pre-wrap rounded-lg bg-zinc-950/60 px-3 py-2 font-mono text-[11px] leading-4 text-zinc-400 ring-1 ring-zinc-800">{diagLines.join('\n')}</pre>
-        <p class="mt-1 text-[11px] text-zinc-600">Only this is sent along — none of your tasks, notes or calendars.</p>
+        <p class="mt-1 text-[11px] text-zinc-600">Only this — none of your tasks, notes or calendars.</p>
       {/if}
     </div>
 

@@ -264,8 +264,8 @@
     </p>
     <div class="mt-3 flex flex-wrap gap-2">
       <button type="button" class="btn btn-primary text-xs" onclick={() => openFeedback({ kind: 'bug' })}><Icon name="bug" cls="w-3.5 h-3.5" />Report a bug</button>
-      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => openFeedback({ kind: 'idea' })}><Icon name="lightbulb" cls="w-3.5 h-3.5" />Suggest an idea</button>
-      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => openFeedback({ kind: 'other' })}><Icon name="message" cls="w-3.5 h-3.5" />Something else</button>
+      <button type="button" class="btn btn-ghost text-xs ring-zinc-700!" onclick={() => openFeedback({ kind: 'idea' })}><Icon name="lightbulb" cls="w-3.5 h-3.5" />Suggest an idea</button>
+      <button type="button" class="btn btn-ghost text-xs ring-zinc-700!" onclick={() => openFeedback({ kind: 'other' })}><Icon name="message" cls="w-3.5 h-3.5" />Something else</button>
     </div>
     {#if feedback.history.length}
       <h3 class="mt-5 text-xs font-semibold text-zinc-400">Messages</h3>

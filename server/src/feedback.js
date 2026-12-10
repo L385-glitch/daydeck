@@ -50,7 +50,7 @@ export const ownerName = () => setting('feedback_owner') || 'the developer';
 
 const PLATFORMS = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
 
-/** App info sent along when the person ticks "Include app info" (shown to them first). */
+/** App info sent along with every message (the dialog shows it under "show"). */
 export function serverDiag() {
   const v = versionInfo();
   let platform = PLATFORMS[process.platform] || process.platform;

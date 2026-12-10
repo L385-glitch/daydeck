@@ -465,7 +465,7 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 **Decision (Luca, 9 Dec):** friends' feedback goes to Luca's **Telegram**, and he answers from there. Most friends
 run the standalone desktop app, so their installs can't reach the NAS: a tiny **Cloudflare Worker** (`feedback-relay/`)
 sits in between and holds the bot token (a token built into the app could be pulled out of it). No usage analytics:
-only what people write, plus app info they can see and untick.
+only what people write, plus app info (version, platform, sections, device, last failed save) that the dialog shows them.
 
 - [x] Relay: `POST /v1/messages` → Telegram; Luca's reply to a message → that install's inbox; `/ask` → every install;
       `/questions`, `/close`. Per-install random id, dedupe on retries, rate limit. Tests in `feedback-relay/test.mjs`.

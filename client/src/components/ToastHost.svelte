@@ -11,7 +11,7 @@
       const err = e.reason;
       if (!err || !err.apiWrite) return;
       e.preventDefault();
-      noteError(err.message); // sent along with a bug report ("Include app info")
+      noteError(err.message); // sent along with feedback as app info
       toast({
         text: err.message === 'Offline' ? 'No connection — that change wasn’t saved' : `Couldn’t save: ${err.message}`,
         error: true,
