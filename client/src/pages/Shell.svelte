@@ -13,7 +13,8 @@
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
   import FeedbackDialog from '../components/FeedbackDialog.svelte';
-  import { feedback, loadFeedback, openFeedback } from '../lib/feedback.svelte.js';
+  import { feedback, loadFeedback, openFeedback, feedbackDot, markIntro } from '../lib/feedback.svelte.js';
+  import { toast } from '../lib/toast.svelte.js';
   import Tour from '../components/Tour.svelte';
   import TimerPill from '../components/quests/TimerPill.svelte';
   import ReviewNudge from '../components/quests/ReviewNudge.svelte';
@@ -192,7 +193,18 @@
   // relay. The server fetches new replies/questions every 2 minutes; this
   // re-reads what it has, so a card shows up without reloading the page
   // (Today also asks for a fresh check when it opens).
-  loadFeedback();
+  // The first time an install opens a version with Feedback, a notice says so
+  // (once per install; the blue dot stays on the button until it's opened).
+  loadFeedback().then(() => {
+    if (!feedback.enabled || feedback.intro !== 'new') return;
+    markIntro('shown');
+    if (tour.open) return; // a brand-new install is on the welcome tour: just the dot
+    toast({
+      text: 'You can give feedback now: report a bug or share an idea, right from Daydeck.',
+      action: { label: 'Try it', run: () => openFeedback() },
+      timeout: 12000,
+    });
+  });
   $effect(() => {
     const t = setInterval(() => feedback.enabled && loadFeedback(), 2 * 60_000);
     return () => clearInterval(t);
@@ -298,7 +310,7 @@
           ? 'w-56 shadow-2xl shadow-black/60'
           : 'w-16'}"
       >
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onQuickAdd={() => (quickOpen = true)} {onFeedback} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onQuickAdd={() => (quickOpen = true)} {onFeedback} feedbackDot={feedbackDot()} />
       </div>
     </aside>
   {:else}
@@ -325,7 +337,7 @@
           <Icon name={sideOpen ? 'panelLeft' : 'menu'} cls="w-[18px] h-[18px] shrink-0" />
           <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">Close</span>
         </button>
-        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} {onFeedback} />
+        <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} {onFeedback} feedbackDot={feedbackDot()} />
       </div>
     </aside>
   {/if}
@@ -395,6 +407,8 @@
             <Icon name="grid" cls="w-6 h-6" />
             {#if moreItems.some((i) => counts[i.id] > 0)}
               <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-500"></span>
+            {:else if feedbackDot()}
+              <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-blue-500" aria-label="New: Feedback"></span>
             {/if}
           </span>
           More
@@ -466,6 +480,7 @@
                 {#if feedback.enabled}
                   <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), openFeedback())}>
                     <Icon name="message" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Send feedback</span>
+                    {#if feedbackDot()}<span class="h-2 w-2 rounded-full bg-blue-500" aria-label="New"></span>{/if}
                   </button>
                 {/if}
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => (editingTabs = true)}>
@@ -512,7 +527,7 @@
           onNavModeToggle={toggleNavMode}
           onNavigate={() => (drawerOpen = false)}
           onQuickAdd={() => ((drawerOpen = false), (quickOpen = true))}
-          {onFeedback}
+          {onFeedback} feedbackDot={feedbackDot()}
           order={navItems}
           onReorder={reorderNav}
         />

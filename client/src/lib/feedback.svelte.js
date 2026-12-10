@@ -20,6 +20,7 @@ export const feedback = $state({
   inbox: [],
   history: [],
   checked_at: null,
+  intro: 'opened', // until loaded: no dot, no notice
 });
 
 export const feedbackUi = $state({ open: false, kind: 'bug', replyTo: null });
@@ -38,6 +39,7 @@ function apply(s) {
   feedback.inbox = s.inbox || [];
   feedback.history = s.history || [];
   feedback.checked_at = s.checked_at || null;
+  if (s.intro) feedback.intro = s.intro;
 }
 
 /** check: ask the server to fetch new replies/questions first (it does that at most every 2 minutes). */
@@ -62,7 +64,20 @@ export async function dismissFeedback(item) {
   apply(await api.post(`/api/feedback/${item.id}/dismiss`));
 }
 
+// ---- introducing the feature: one notice, and a blue dot until first opened ----
+const INTRO = ['new', 'shown', 'opened'];
+
+/** The blue "new" dot on the Feedback button(s). */
+export const feedbackDot = () => feedback.enabled && feedback.intro !== 'opened';
+
+export function markIntro(step) {
+  if (INTRO.indexOf(step) <= INTRO.indexOf(feedback.intro)) return;
+  feedback.intro = step;
+  api.post('/api/feedback/intro', { step }).catch(() => {});
+}
+
 export function openFeedback({ kind = 'bug', replyTo = null } = {}) {
+  markIntro('opened');
   feedbackUi.kind = replyTo ? (replyTo.kind === 'question' ? 'answer' : 'reply') : kind;
   feedbackUi.replyTo = replyTo;
   feedbackUi.open = true;

@@ -183,4 +183,12 @@ await t('dismissing something that isn’t an incoming message is a 404', async 
   assert.equal((await call('POST /api/feedback/:id/dismiss', { params: { id: String(out.id) } })).status, 404);
 });
 
+await t('the intro moves forward only: new → shown → opened', async () => {
+  assert.equal((await call('GET /api/feedback')).body.intro, 'new');
+  assert.equal((await call('POST /api/feedback/intro', { body: { step: 'opened' } })).body.intro, 'opened');
+  assert.equal((await call('POST /api/feedback/intro', { body: { step: 'shown' } })).body.intro, 'opened', 'never goes back');
+  assert.equal((await call('POST /api/feedback/intro', { body: { step: 'nope' } })).status, 400);
+  assert.equal((await call('GET /api/feedback')).body.intro, 'opened');
+});
+
 console.log(`\n${passed} passed`);
