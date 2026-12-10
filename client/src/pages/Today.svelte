@@ -1,7 +1,7 @@
 <script>
   import Icon from '../components/Icon.svelte';
   import Dashboard from '../components/Dashboard.svelte';
-  import { WIDGETS, DEFAULT_LAYOUT, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
+  import { WIDGETS, defaultLayoutFor, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery } from '../lib/util.js';
@@ -55,7 +55,7 @@
       /* ignore */
     }
   };
-  const defaultLayout = () => DEFAULT_LAYOUT.map((l) => ({ ...l }));
+  const defaultLayout = (dev) => defaultLayoutFor(dev);
 
   // Known widgets only, sizes in range. `fromV1`: the old local layout, which
   // still gets the one-time "Add to Study" step; saved layouts just drop "nextup".
@@ -81,7 +81,7 @@
     } catch {
       /* ignore */
     }
-    return defaultLayout();
+    return defaultLayout(dev);
   }
 
   const mobile = phoneQuery();
@@ -249,7 +249,7 @@
   }
 
   function resetLayout() {
-    layout = DEFAULT_LAYOUT.map((l) => ({ ...l }));
+    layout = defaultLayout(device);
     load();
   }
 

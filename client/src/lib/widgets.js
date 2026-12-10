@@ -28,9 +28,51 @@ export function widgetEnabled(id) {
   return !!w && isEnabled(w.module);
 }
 
-export const DEFAULT_LAYOUT = Object.keys(WIDGETS)
-  .filter((id) => !WIDGETS[id].autoOnly)
-  .map((id) => ({ id, ...WIDGETS[id].default }));
+// The default Today page (new installs, "Reset layout"), one per device type.
+// Desktop is a 12-column grid filled left to right without gaps being
+// back-filled, so each row's widths add up to 12 and its heights match:
+//   Schedule 8 | Tasks 4                       (6 rows)
+//   Quests 4   | Study 4      | Routines 4     (5 rows)
+//   Add to Study 4 | Work 4   | Notes 4        (4 rows; Work/Notes only when on)
+// Phone is one column: the order is what counts, the height is a maximum
+// (list widgets shrink to their content). Today's tasks first.
+// Widgets of switched-off sections stay in the layout but aren't shown, and a
+// widget that isn't listed here (a newer one) goes last with its own default.
+const CURATED = {
+  desktop: [
+    { id: 'schedule', w: 8, h: 6 },
+    { id: 'tasks', w: 4, h: 6 },
+    { id: 'quests', w: 4, h: 5 },
+    { id: 'study', w: 4, h: 5 },
+    { id: 'routines', w: 4, h: 5 },
+    { id: 'studyadd', w: 4, h: 4 },
+    { id: 'work', w: 4, h: 4 },
+    { id: 'notes', w: 4, h: 4 },
+  ],
+  phone: [
+    { id: 'tasks', w: 12, h: 6 },
+    { id: 'schedule', w: 12, h: 6 },
+    { id: 'quests', w: 12, h: 5 },
+    { id: 'routines', w: 12, h: 5 },
+    { id: 'study', w: 12, h: 4 },
+    { id: 'studyadd', w: 12, h: 4 },
+    { id: 'work', w: 12, h: 3 },
+    { id: 'notes', w: 12, h: 4 },
+  ],
+};
+
+/** A fresh copy of the default layout for 'desktop' or 'phone'. */
+export function defaultLayoutFor(device = 'desktop') {
+  const curated = (CURATED[device] || CURATED.desktop).filter((l) => WIDGETS[l.id]);
+  const listed = new Set(curated.map((l) => l.id));
+  const rest = Object.keys(WIDGETS)
+    .filter((id) => !listed.has(id) && !WIDGETS[id].autoOnly)
+    .map((id) => ({ id, ...WIDGETS[id].default }));
+  return [...curated, ...rest].map((l) => ({ ...l }));
+}
+
+/** @deprecated the desktop default; use defaultLayoutFor(device). */
+export const DEFAULT_LAYOUT = defaultLayoutFor('desktop');
 
 export const MIN_W = 3;
 export const MAX_W = 12;
