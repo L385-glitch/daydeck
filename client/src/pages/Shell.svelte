@@ -189,11 +189,12 @@
   let quickOpen = $state(false);
 
   // Feedback to the developer: only shown when this server has a feedback
-  // relay. New replies/questions are fetched every half hour while open
-  // (the server polls too; Today asks when it opens).
+  // relay. The server fetches new replies/questions every 2 minutes; this
+  // re-reads what it has, so a card shows up without reloading the page
+  // (Today also asks for a fresh check when it opens).
   loadFeedback();
   $effect(() => {
-    const t = setInterval(() => feedback.enabled && loadFeedback({ check: true }), 30 * 60_000);
+    const t = setInterval(() => feedback.enabled && loadFeedback(), 2 * 60_000);
     return () => clearInterval(t);
   });
   const onFeedback = $derived(feedback.enabled ? () => ((sideOpen = false), (drawerOpen = false), openFeedback()) : null);

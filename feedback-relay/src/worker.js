@@ -172,7 +172,7 @@ async function replyToInstall(env, chat, repliedTo, text) {
   const list = (await env.FEEDBACK.get(key, 'json')) || [];
   list.push({ id: crypto.randomUUID(), kind: 'reply', text: clip(text, MAX_TEXT), replyTo: target.id, at: new Date().toISOString() });
   await env.FEEDBACK.put(key, JSON.stringify(list.slice(-INBOX_KEEP)), { expirationTtl: INBOX_TTL });
-  await say(env, chat, `✓ ${esc(target.name || 'Their app')} gets this the next time Daydeck checks (about every half hour while it’s open).`);
+  await say(env, chat, `✓ ${esc(target.name || 'Their app')} gets this within about 2 minutes while Daydeck is open (otherwise the next time it opens).`);
 }
 
 async function command(env, chat, name, rest) {

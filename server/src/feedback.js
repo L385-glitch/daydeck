@@ -24,7 +24,7 @@ export const RELAY_URL = 'https://daydeck-feedback.luca-dd.workers.dev';
 
 export const OUT_KINDS = ['bug', 'idea', 'other', 'answer', 'reply'];
 const MAX_TEXT = 3000;
-const POLL_MINUTES = 30;
+const POLL_MINUTES = 2; // the relay costs 2 KV reads a check: ~1,440 a day per install (free tier: 100,000)
 const CHECK_AT_MOST_EVERY_MS = 2 * 60_000; // when a page asks for a fresh check
 const TIMEOUT_MS = 10_000;
 

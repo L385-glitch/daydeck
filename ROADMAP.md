@@ -473,7 +473,7 @@ only what people write, plus app info (version, platform, sections, device, last
 
 - [x] Relay: `POST /v1/messages` → Telegram; Luca's reply to a message → that install's inbox; `/ask` → every install;
       `/questions`, `/close`. Per-install random id, dedupe on retries, rate limit. Tests in `feedback-relay/test.mjs`.
-- [x] Daydeck: `feedback_messages` table (additive), sending with retry while offline, polling every 30 min,
+- [x] Daydeck: `feedback_messages` table (additive), sending with retry while offline, polling every 2 min,
       Feedback dialog (sidebar, phone More, Settings → Feedback with the message history), replies and questions as
       cards on Today (answer right there), and as native / ntfy notifications.
 - [x] Worker deployed (10 Dec 2026): `https://daydeck-feedback.luca-dd.workers.dev`, set as `RELAY_URL`
