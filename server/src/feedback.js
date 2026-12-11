@@ -24,8 +24,11 @@ export const RELAY_URL = 'https://daydeck-feedback.luca-dd.workers.dev';
 
 export const OUT_KINDS = ['bug', 'idea', 'other', 'answer', 'reply'];
 const MAX_TEXT = 3000;
-const POLL_MINUTES = 2; // the relay costs 2 KV reads a check: ~1,440 a day per install (free tier: 100,000)
-const CHECK_AT_MOST_EVERY_MS = 2 * 60_000; // when a page asks for a fresh check
+// Replies should feel instant. Each check is one Worker request and about one
+// KV read: 4,320 a day per install running around the clock, so ~16 such
+// installs stay under Cloudflare's free 100,000 a day.
+const POLL_SECONDS = 20;
+const CHECK_AT_MOST_EVERY_MS = POLL_SECONDS * 1000; // when a page asks for a fresh check
 const TIMEOUT_MS = 10_000;
 
 export function relayUrl() {
@@ -219,16 +222,21 @@ export async function checkSoon() {
 
 export function startFeedbackPoller() {
   if (!feedbackEnabled()) return;
+  // Offline, every check fails: log the first failure of a streak only.
+  let failing = false;
   const tick = async () => {
     try {
       await deliverPending();
       await checkInbox();
+      if (failing) console.log('[feedback] relay reachable again');
+      failing = false;
     } catch (e) {
-      console.error(`[feedback] check failed: ${e.message}`);
+      if (!failing) console.error(`[feedback] check failed: ${e.message} (retrying every ${POLL_SECONDS} s, quietly)`);
+      failing = true;
     }
   };
   const first = setTimeout(tick, 15_000);
-  const t = setInterval(tick, POLL_MINUTES * 60_000);
+  const t = setInterval(tick, POLL_SECONDS * 1000);
   for (const x of [first, t]) if (typeof x.unref === 'function') x.unref();
 }
 

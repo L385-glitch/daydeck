@@ -119,6 +119,21 @@ await t('/ask, /questions and /close', async () => {
   assert.deepEqual(box.questions, []);
 });
 
+await t('the open questions come from memory between checks (one KV read a check)', async () => {
+  let reads = 0;
+  const kv = fakeKv();
+  const e = { ...env, FEEDBACK: { ...kv, get: (k, ty) => (reads++, kv.get(k, ty)) } };
+  const inboxOf = async () => (await worker.fetch(new Request(`${BASE}/v1/inbox?install=${INSTALL}`), e)).json();
+  await inboxOf();
+  reads = 0;
+  for (let i = 0; i < 5; i++) await inboxOf();
+  assert.equal(reads, 5, 'one read per check (the inbox), questions from memory');
+  // /ask on this instance shows at once
+  const ask = (text) => worker.fetch(new Request(`${BASE}/telegram`, { method: 'POST', headers: { 'X-Telegram-Bot-Api-Secret-Token': 'sekret' }, body: JSON.stringify({ message: { chat: { id: 42 }, text } }) }), e);
+  await ask('/ask Fresh question?');
+  assert.deepEqual((await inboxOf()).questions.map((q) => q.text), ['Fresh question?']);
+});
+
 await t('an answer carries its question', async () => {
   await post({ install: INSTALL, clientId: 'c2', kind: 'answer', text: 'Mostly for exams', question: 'How do you use Study?', name: 'Anna' });
   assert.match(lastSaid(), /❓ Answer<\/b> · Anna\n<i>Q: How do you use Study\?<\/i>/);

@@ -13,7 +13,8 @@
 //                              /ask asks every install, /questions lists, /close ends one.
 //
 // Storage: one KV namespace (binding FEEDBACK). Per install one inbox key,
-// one key for all questions: an app's check is two KV reads.
+// one key for all questions (kept in memory for 30 s): an app's check is
+// about one KV read.
 //
 // Secrets: BOT_TOKEN, WEBHOOK_SECRET. Vars: OWNER_CHAT_ID, OWNER_NAME.
 
@@ -26,6 +27,12 @@ const DEDUPE_TTL = 7 * 86400;
 const QUESTIONS_KEEP = 30;
 const LIMIT_PER_INSTALL = 20; // messages per hour
 const LIMIT_PER_IP = 40;
+// Every app checks its inbox every 20 seconds. The open questions are the
+// same for everyone, so each Worker instance keeps them for this long instead
+// of reading KV on every check: a check then costs one KV read, which keeps
+// ~16 always-on installs under the free tier's 100,000 reads a day.
+// (The Cache API isn't available on workers.dev, so it's kept in memory.)
+const QUESTIONS_MEMO_MS = 30_000;
 
 const KINDS = {
   bug: '🐞 Bug',
@@ -120,16 +127,21 @@ function diagLines(d) {
 async function getInbox(url, env) {
   const install = url.searchParams.get('install') || '';
   if (!INSTALL_RE.test(install)) return json({ error: 'invalid install id' }, 400);
-  const [messages, questions] = await Promise.all([
-    env.FEEDBACK.get(`inbox:${install}`, 'json'),
-    env.FEEDBACK.get('questions', 'json'),
-  ]);
-  return json({
-    owner: env.OWNER_NAME || 'the developer',
-    messages: messages || [],
-    questions: (questions || []).filter((q) => q.open).map(({ id, text, at }) => ({ id, text, at })),
-  });
+  const [messages, questions] = await Promise.all([env.FEEDBACK.get(`inbox:${install}`, 'json'), openQuestions(env)]);
+  return json({ owner: env.OWNER_NAME || 'the developer', messages: messages || [], questions });
 }
+
+// One memo per KV namespace (so tests with separate fakes don't share it).
+const questionsMemo = new WeakMap();
+async function openQuestions(env) {
+  const memo = questionsMemo.get(env.FEEDBACK);
+  if (memo && Date.now() - memo.at < QUESTIONS_MEMO_MS) return memo.value;
+  const value = ((await env.FEEDBACK.get('questions', 'json')) || []).filter((q) => q.open).map(({ id, text, at }) => ({ id, text, at }));
+  questionsMemo.set(env.FEEDBACK, { at: Date.now(), value });
+  return value;
+}
+/** After /ask or /close: this instance forgets its copy (others catch up within QUESTIONS_MEMO_MS). */
+const forgetQuestions = (env) => questionsMemo.delete(env.FEEDBACK);
 
 // ---------- Telegram webhook (the owner talking to the bot) ----------
 
@@ -172,7 +184,7 @@ async function replyToInstall(env, chat, repliedTo, text) {
   const list = (await env.FEEDBACK.get(key, 'json')) || [];
   list.push({ id: crypto.randomUUID(), kind: 'reply', text: clip(text, MAX_TEXT), replyTo: target.id, at: new Date().toISOString() });
   await env.FEEDBACK.put(key, JSON.stringify(list.slice(-INBOX_KEEP)), { expirationTtl: INBOX_TTL });
-  await say(env, chat, `✓ ${esc(target.name || 'Their app')} gets this within about 2 minutes while Daydeck is open (otherwise the next time it opens).`);
+  await say(env, chat, `✓ ${esc(target.name || 'Their app')} gets this within about 20 seconds while Daydeck is open (otherwise the next time it opens).`);
 }
 
 async function command(env, chat, name, rest) {
@@ -184,6 +196,7 @@ async function command(env, chat, name, rest) {
     while (list.some((q) => q.id === id));
     list.push({ id, text: clip(rest, 500), at: new Date().toISOString(), open: true });
     await env.FEEDBACK.put('questions', JSON.stringify(list.slice(-QUESTIONS_KEEP)));
+    forgetQuestions(env);
     return say(env, chat, `✓ Asked everyone (id <code>${id}</code>). Answers arrive here. <code>/close ${id}</code> stops asking.`);
   }
   if (name === 'questions') {
@@ -197,6 +210,7 @@ async function command(env, chat, name, rest) {
     if (!q) return say(env, chat, 'No open question with that id. /questions lists them.');
     q.open = false;
     await env.FEEDBACK.put('questions', JSON.stringify(list));
+    forgetQuestions(env);
     return say(env, chat, `✓ Closed: ${esc(q.text)}\nApps that haven’t answered stop showing it at their next check.`);
   }
   return say(

@@ -1,6 +1,6 @@
 // Native OS notifications for the desktop app (ROADMAP Phase 2).
 //
-// Every few minutes the app asks its backend — the built-in server, or a
+// Every 20 seconds the app asks its backend — the built-in server, or a
 // Daydeck server it's connected to — what needs a reminder
 // (GET /api/notifications/due) and shows a native notification for each item
 // it hasn't shown yet. What was shown is remembered per computer and per
@@ -10,7 +10,9 @@ import { Notification } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EVERY_MS = 5 * 60 * 1000;
+// 20 s: replies from the developer (Feedback) should pop up right away. It's
+// a request to the app's own backend, so it costs nothing.
+const EVERY_MS = 20 * 1000;
 const FIRST_MS = 15 * 1000;
 const MAX_PER_ROUND = 5; // more than that → one summary notification
 const KEEP_DAYS = 90;
