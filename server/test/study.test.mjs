@@ -304,6 +304,63 @@ await t('every semester from the start of studies shows; finished active courses
   db.prepare('DELETE FROM courses WHERE id = ?').run(past);
   set('study_program', saved);
 });
+await t('failing a course puts one retry into the following semester', async () => {
+  const orig = Number(db.prepare("INSERT INTO courses (name, code, semester, status, source, ects, tags) VALUES ('Statistik', 'STAT', 'HS 25', 'active', 'calendar', 6, ?)").run('["Mathe"]').lastInsertRowid);
+  await call('PATCH', '/api/study/courses/:id', { params: { id: orig }, body: { grade: 3.2, status: 'failed' } });
+  const retry = db.prepare('SELECT * FROM courses WHERE retry_of = ?').get(orig);
+  assert.ok(retry, 'a retry was made');
+  assert.equal(retry.semester, 'FS 26');
+  assert.equal(retry.status, 'active');
+  assert.equal(retry.grade, null);
+  assert.deepEqual([retry.name, retry.code, retry.ects, retry.tags], ['Statistik', 'STAT', 6, '["Mathe"]']);
+  const o = db.prepare('SELECT semester, status, grade FROM courses WHERE id = ?').get(orig);
+  assert.deepEqual([o.semester, o.status, o.grade], ['HS 25', 'failed', 3.2], 'the failed attempt stays');
+
+  // failing the retry too: no third attempt
+  await call('PATCH', '/api/study/courses/:id', { params: { id: retry.id }, body: { grade: 3.5, status: 'failed' } });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM courses WHERE retry_of = ?').get(retry.id).n, 0);
+  assert.equal((await call('POST', '/api/study/courses/:id/retry', { params: { id: retry.id } })).__code, 400);
+
+  // "Not retrying", then "Add a retry" (into a later semester)
+  db.prepare('DELETE FROM courses WHERE id = ?').run(retry.id);
+  const again = await call('POST', '/api/study/courses/:id/retry', { params: { id: orig }, body: { semester: 'HS 26' } });
+  assert.equal(again.semester, 'HS 26');
+  assert.equal(again.retry_of, orig);
+  const same = await call('POST', '/api/study/courses/:id/retry', { params: { id: orig } });
+  assert.equal(same.id, again.id, 'never two retries');
+
+  // a corrected grade removes the untouched retry
+  await call('PATCH', '/api/study/courses/:id', { params: { id: orig }, body: { grade: 4.5, status: 'passed' } });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM courses WHERE retry_of = ?').get(orig).n, 0);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(orig);
+});
+await t('a failed course back in the calendar gets its retry; the failed attempt stays', async () => {
+  const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Uni', 'x')").run().lastInsertRowid);
+  const { userDay } = await imp('routes/helpers.js');
+  db.prepare('INSERT INTO events (uid, calendar_id, title, start) VALUES (?, ?, ?, ?)').run('r-1', cal, 'Physik Retake', `${userDay()}T10:00`);
+  setSetting('study_calendar_id', String(cal));
+  const orig = Number(db.prepare("INSERT INTO courses (name, semester, status, source, grade, calendar_id) VALUES ('Physik Retake', 'FS 24', 'failed', 'calendar', 3, ?)").run(cal).lastInsertRowid);
+  const list = await call('GET', '/api/study/courses');
+  const current = (await call('GET', '/api/study/summary')).currentSemester;
+  const physik = list.filter((c) => c.name === 'Physik Retake');
+  assert.equal(physik.length, 2);
+  const o = physik.find((c) => c.id === orig);
+  const r = physik.find((c) => c.retry_of === orig);
+  assert.deepEqual([o.semester, o.status], ['FS 24', 'failed'], 'the old attempt is not moved');
+  assert.deepEqual([r.semester, r.status], [current, 'active']);
+  await call('GET', '/api/study/courses'); // again: still one retry
+  // failed in the current semester (its events are still there): no retry from the calendar
+  const now = Number(db.prepare("INSERT INTO courses (name, semester, status, source, grade) VALUES ('Chemie Now', ?, 'failed', 'calendar', 3)").run(current).lastInsertRowid);
+  db.prepare('INSERT INTO events (uid, calendar_id, title, start) VALUES (?, ?, ?, ?)').run('r-2', cal, 'Chemie Now', `${userDay()}T12:00`);
+  await call('GET', '/api/study/courses');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM courses WHERE retry_of = ?').get(now).n, 0);
+  db.prepare("DELETE FROM courses WHERE name = 'Chemie Now'").run();
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM courses WHERE name = 'Physik Retake'").get().n, 2);
+  db.prepare("DELETE FROM courses WHERE name = 'Physik Retake'").run();
+  db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal);
+  db.prepare('DELETE FROM calendars WHERE id = ?').run(cal);
+  setSetting('study_calendar_id', '');
+});
 await t('older imported courses learn which calendar they came from (once)', async () => {
   const { backfillCourseCalendars } = await imp('modules/study/routes.js');
   const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Old import', 'x')").run().lastInsertRowid);

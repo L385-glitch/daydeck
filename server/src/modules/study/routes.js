@@ -219,10 +219,54 @@ export function currentSemesterLabel() {
   return semesterForDate(userDay());
 }
 
+// ---- retries ------------------------------------------------------------------------
+// Failing a course (FHNW: the exam can be retaken the following semester)
+// puts a retry into the following semester: a copy of the course without a
+// grade, linked by retry_of. The failed attempt stays where it was. One retry
+// at most: a failed retry gets none.
+
+/** The semester after `label` in the program's term system ("HS 25" → "FS 26"). */
+export function nextSemesterLabel(label) {
+  const k = semesterKey(label);
+  return k < 99998 ? termLabelForKey(currentProgram().terms, k + 1) : '';
+}
+
+/** The retry of a failed first attempt (creates it if missing). semester: where it goes. */
+export function ensureRetry(courseId, semester = null) {
+  const c = db.prepare("SELECT * FROM courses WHERE id = ? AND source = 'calendar'").get(courseId);
+  if (!c || c.status !== 'failed' || c.retry_of != null) return null;
+  const existing = db.prepare('SELECT id FROM courses WHERE retry_of = ?').get(c.id);
+  if (existing) return existing.id;
+  const sem = semester || nextSemesterLabel(c.semester) || currentSemesterLabel();
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_course_id, semester_manual, qsq, tags, offer, ects, retry_of)
+         VALUES (?, ?, ?, ?, 'active', 'calendar', ?, ?, 0, ?, ?, ?, ?, ?)`
+      )
+      .run(c.name, c.code, sem, c.color, c.module_group, c.roadmap_course_id, c.qsq, c.tags, c.offer, c.ects, c.id).lastInsertRowid
+  );
+}
+
+/** A course that no longer counts as failed loses its retry, if nothing was done with it yet. */
+export function dropUntouchedRetry(courseId) {
+  return db
+    .prepare(
+      `DELETE FROM courses
+        WHERE retry_of = ? AND status = 'active' AND grade IS NULL
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM study_items s WHERE s.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.course_id = courses.id)
+          AND NOT EXISTS (SELECT 1 FROM study_plan_slots p WHERE p.course_id = courses.id)`
+    )
+    .run(courseId).changes;
+}
+
 /**
  * Auto-detect the courses of the current semester:
- * - A failed course that has events in the current semester is a retake: it
- *   becomes active again and its semester is updated to the current one.
+ * - A failed first attempt that has events in the current semester is being
+ *   retaken: it gets its retry in the current semester (if it has none yet);
+ *   the failed attempt stays in its own semester. A failed retry stays failed.
  * - An active course whose events are in the current semester gets its stored
  *   semester refreshed.
  * Old courses keep their status until the user marks them passed or failed.
@@ -249,12 +293,17 @@ export function activateCurrentSemester() {
   const activate = db.prepare("UPDATE courses SET status = 'active', semester = ? WHERE id = ?");
   let n = 0;
   // semester_manual = 1 → the user set this by hand, so don't touch it.
-  for (const r of db.prepare("SELECT id, name, semester, status FROM courses WHERE source = 'calendar' AND semester_manual = 0").all()) {
+  // Per name, the newest attempt only: a retry's events belong to the retry.
+  const rows = db.prepare("SELECT id, name, semester, status, retry_of FROM courses WHERE source = 'calendar' AND semester_manual = 0").all();
+  const retried = new Set(rows.filter((r) => r.retry_of != null).map((r) => r.retry_of));
+  for (const r of rows) {
+    if (retried.has(r.id)) continue;
     const hasCurrent = (eventSems.get(r.name) || new Set()).has(key);
     const storedIsCurrent = semesterKey(r.semester) === key;
     if (r.status === 'failed') {
-      if (hasCurrent) {
-        activate.run(current, r.id);
+      // only a course failed in an earlier semester: one failed this semester still has this semester's events
+      if (hasCurrent && !storedIsCurrent && semesterKey(r.semester) < key && r.retry_of == null && !db.prepare('SELECT 1 FROM courses WHERE retry_of = ?').get(r.id)) {
+        ensureRetry(r.id, current);
         n++;
       }
     } else if (r.status !== 'passed' && hasCurrent && !storedIsCurrent) {
@@ -820,7 +869,22 @@ export default async function (app) {
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
+    // Failed → a retry in the following semester; no longer failed → the retry
+    // goes again if it's untouched (a corrected grade).
+    if (fields.status === 'failed' && cur.status !== 'failed') ensureRetry(id);
+    else if (fields.status && fields.status !== 'failed' && cur.status === 'failed') dropUntouchedRetry(id);
     return courseRow(id);
+  });
+
+  // "Add a retry" on a failed first attempt without one (e.g. failed before
+  // retries existed, or after "Not retrying"). → the retry course.
+  app.post('/api/study/courses/:id/retry', (req, reply) => {
+    const c = db.prepare("SELECT * FROM courses WHERE id = ? AND source = 'calendar'").get(Number(req.params.id));
+    if (!c) return reply.code(404).send({ error: 'not found' });
+    if (c.status !== 'failed') return reply.code(400).send({ error: 'Only a failed course can be retried' });
+    if (c.retry_of != null) return reply.code(400).send({ error: 'This is already the retry' });
+    const semester = req.body?.semester ? String(req.body.semester).trim() : null;
+    return courseRow(ensureRetry(c.id, semester));
   });
 
   app.delete('/api/study/courses/:id', (req, reply) => {

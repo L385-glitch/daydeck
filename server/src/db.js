@@ -307,6 +307,9 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('ects')) db.exec('ALTER TABLE courses ADD COLUMN ects INTEGER NOT NULL DEFAULT 3');
   // FHNW grade (1–6, 6 = best) the user enters for a completed course; NULL = no grade yet.
   if (!cols.has('grade')) db.exec('ALTER TABLE courses ADD COLUMN grade REAL');
+  // A retry of a failed course: the id of the failed attempt (the original).
+  // NULL = a first attempt. Study stops after one retry.
+  if (!cols.has('retry_of')) db.exec('ALTER TABLE courses ADD COLUMN retry_of INTEGER');
   // Tags (JSON array) replace the QSQ flag; the qsq column stays, kept in sync
   // with the "QSQ Digitalisierung" tag (older images still read it).
   if (!cols.has('tags')) {
