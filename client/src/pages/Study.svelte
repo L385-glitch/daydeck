@@ -6,7 +6,7 @@
   import CourseCard from '../components/CourseCard.svelte';
   import StudyPlanner from '../components/StudyPlanner.svelte';
   import { api } from '../lib/api.js';
-  import { DEFAULT_SCHEME, termKey, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
+  import { DEFAULT_SCHEME, termKey, termLabel, passes, inGroup as countsToward, hasGroupTag } from '../lib/terms.js';
   import StudySettings from '../components/StudySettings.svelte';
   import StudySetup from '../components/StudySetup.svelte';
   import StudyTimetable from '../components/StudyTimetable.svelte';
@@ -385,6 +385,32 @@
     load();
   }
 
+  // ---- retries (failing puts one into the following semester, see the server) ----
+  const retryOfCourse = (c) => (c.retry_of != null ? courses.find((x) => x.id === c.retry_of) || null : null);
+  const hasRetry = (c) => courses.some((x) => x.retry_of === c.id);
+  // A failed first attempt without a retry can get one ("Add a retry").
+  const canRetry = (c) => c.source !== 'roadmap' && c.status === 'failed' && c.retry_of == null && !hasRetry(c);
+  // Where a retry can go: the four semesters after the failed attempt.
+  function retrySemesters(c) {
+    const from = semesterKey(retryOfCourse(c)?.semester || c.semester);
+    if (from >= 99998) return [];
+    return [1, 2, 3, 4].map((i) => termLabel(scheme.terms, from + i));
+  }
+  async function addRetry(c) {
+    await api.post(`/api/study/courses/${c.id}/retry`, {});
+    load();
+  }
+  async function moveRetry(c, semester) {
+    await api.patch(`/api/study/courses/${c.id}`, { semester });
+    load();
+  }
+  async function notRetrying(c) {
+    const orig = retryOfCourse(c);
+    if (!(await confirmDialog({ title: 'Not retrying?', message: `The retry of “${c.name}” is removed, with its tasks and exams.${orig ? ` The failed ${orig.semester} attempt stays.` : ''}`, confirmLabel: 'Remove retry', danger: true }))) return;
+    await api.del(`/api/study/courses/${c.id}`);
+    load();
+  }
+
   async function setCourseStatus(c, status) {
     await api.patch(`/api/study/courses/${c.id}`, { status });
     load();
@@ -475,6 +501,12 @@
       onGrade: (v) => setCourseGrade(c, v),
       onTags: (tags) => setCourseTags(c, tags),
       needsGrade: needsGrade(c),
+      retryOf: retryOfCourse(c),
+      retrySemesters: c.retry_of != null ? retrySemesters(c) : [],
+      onRetrySemester: (sem) => moveRetry(c, sem),
+      onNoRetry: () => notRetrying(c),
+      onAddRetry: canRetry(c) ? () => addRetry(c) : null,
+      nextSemester: canRetry(c) ? retrySemesters(c)[0] || '' : '',
       grading: scale,
     };
   }
@@ -558,7 +590,10 @@
             <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left" onclick={() => openCourse(c)} title="Open {c.name}">
               <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13.5px] text-zinc-200">{c.name}</span>
+                <span class="flex items-center gap-1.5 truncate text-[13.5px] text-zinc-200">
+                  <span class="truncate">{c.name}</span>
+                  {#if c.retry_of != null}<span title="Retry of the {retryOfCourse(c)?.semester || 'failed'} attempt"><Icon name="retry" cls="w-3.5 h-3.5 shrink-0 text-zinc-400" /></span>{/if}
+                </span>
                 <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : needsGrade(c) ? 'text-amber-300/80' : 'text-zinc-500'}">
                   {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : needsGrade(c) ? 'Add your grade' : 'Active'} · {c.ects ?? dc} {unit}
                 </span>

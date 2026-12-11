@@ -19,6 +19,14 @@ export function termKey(label) {
   return 99998;
 }
 
+/** Label of a term key in the program's term system (mirrors the server's termLabelForKey). */
+export function termLabel(terms, key) {
+  const y = Math.floor(key / 2);
+  const yy = (n) => String(n % 100).padStart(2, '0');
+  if (key % 2) return terms?.id === 'ws-ss' ? `WS ${yy(y)}/${yy(y + 1)}` : `${terms?.autumn || 'HS'} ${yy(y)}`;
+  return `${terms?.spring || 'FS'} ${yy(y)}`;
+}
+
 /** 'HS' (autumn/winter term) or 'FS' (spring/summer term) — the stored offer codes. */
 export function termType(label) {
   const k = termKey(label);
