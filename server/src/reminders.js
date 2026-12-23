@@ -14,8 +14,8 @@
 // changes its task; ticking the task off ticks the reminder off (tasks route).
 // A reminder deleted on the server takes its still-open task with it.
 import { db, setting } from './db.js';
-import { parseDateValue, parseICS, expandEvents, tzParts } from './ics.js';
-import { resolveTz } from './tz.js';
+import { parseDateValue, parseICS, expandEvents, splitProp, tzParts } from './ics.js';
+import { resolveTz, fallbackTz } from './tz.js';
 
 // ---------- reading ----------------------------------------------------------
 
@@ -27,18 +27,7 @@ function unescapeValue(v) {
     .replace(/\\n/gi, '\n')
     .replace(/\\([,;\\])/g, '$1');
 }
-function parseLine(line) {
-  const colon = line.indexOf(':');
-  if (colon < 0) return null;
-  const head = line.slice(0, colon);
-  const segs = head.split(';');
-  const params = {};
-  for (const s of segs.slice(1)) {
-    const eq = s.indexOf('=');
-    if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
-  }
-  return { name: segs[0].toUpperCase().trim(), params, value: line.slice(colon + 1) };
-}
+const parseLine = (line) => (line.includes(':') ? splitProp(line) : null);
 
 /**
  * The to-dos in an iCalendar text: [{ uid, title, description, due, allDay,
@@ -244,18 +233,13 @@ function formatLike(prop, ms) {
     return `${d.getUTCFullYear()}${two(d.getUTCMonth() + 1)}${two(d.getUTCDate())}`;
   }
   if (/Z$/.test(v)) return fmtUtc(ms);
-  if (prop.params.TZID) {
-    const p = tzParts(ms, resolveTz(prop.params.TZID));
-    return `${p.y}${two(p.mo)}${two(p.d)}T${two(p.hh)}${two(p.mi)}${two(p.ss || 0)}`;
-  }
-  return fmtUtc(ms).replace(/Z$/, ''); // floating, read as UTC
+  const p = tzParts(ms, prop.params.TZID || fallbackTz()); // no zone: the user's, as parseDateValue reads it
+  return `${p.y}${two(p.mo)}${two(p.d)}T${two(p.hh)}${two(p.mi)}${two(p.ss || 0)}`;
 }
 
 /** The next due instant of a repeating to-do after its current one, or null. */
 function nextDue(dueProp, rrule) {
-  const doc = `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART${Object.entries(dueProp.params)
-    .map(([k, v]) => `;${k}=${v}`)
-    .join('')}:${dueProp.value}\nRRULE:${rrule}\nEND:VEVENT\nEND:VCALENDAR\n`;
+  const doc = `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\n${dueProp.head.replace(/^[^;:]+/, 'DTSTART')}:${dueProp.value}\nRRULE:${rrule}\nEND:VEVENT\nEND:VCALENDAR\n`;
   const [ev] = parseICS(doc);
   if (!ev) return null;
   const cur = Date.parse(ev.start);
@@ -305,7 +289,7 @@ function editTodo(ical, uid, fn, now = Date.now()) {
   const api = {
     get: (name) => {
       const i = at(name);
-      return i === undefined ? null : { ...parseLine(lines[i]), head: lines[i].slice(0, lines[i].indexOf(':')) };
+      return i === undefined ? null : parseLine(lines[i]);
     },
     set: (name, text) => {
       const i = at(name);

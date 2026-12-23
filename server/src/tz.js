@@ -195,7 +195,8 @@ export function isValidTz(name) {
   }
 }
 
-function fallbackTz() {
+/** The user's time zone (sent by the browser), else the server's: also for times without any zone. */
+export function fallbackTz() {
   const user = (setting('user_tz') || '').trim();
   if (isValidTz(user)) return user;
   const server = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -236,4 +237,59 @@ export function resolveTz(raw) {
   }
   cache.set(name, out);
   return out;
+}
+
+// ---------- wall clock ↔ instant ----------
+
+const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const formatters = new Map(); // building one is slow, and expanding a series needs hundreds
+
+/** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat. Never throws. */
+export function tzParts(instantMs, timeZone) {
+  const zone = resolveTz(timeZone);
+  let dtf = formatters.get(zone);
+  if (!dtf) {
+    dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      weekday: 'short',
+    });
+    formatters.set(zone, dtf);
+  }
+  const parts = {};
+  for (const p of dtf.formatToParts(new Date(instantMs))) parts[p.type] = p.value;
+  return {
+    y: +parts.year,
+    mo: +parts.month,
+    d: +parts.day,
+    hh: +parts.hour % 24,
+    mi: +parts.minute,
+    ss: +parts.second,
+    dow: DOW_NAMES.indexOf(parts.weekday),
+  };
+}
+
+/**
+ * Offset in minutes of a timezone at a given instant. Any calendar TZID works
+ * (Windows names like "W. Europe Standard Time" too).
+ */
+export function tzOffsetMinutes(timeZone, date) {
+  const ms = Math.floor(date.getTime() / 1000) * 1000;
+  if (Number.isNaN(ms)) return 0;
+  const p = tzParts(ms, timeZone);
+  return (Date.UTC(p.y, p.mo - 1, p.d, p.hh, p.mi, p.ss) - ms) / 60000;
+}
+
+/** UTC instant (ms) of a local wall-clock time in a timezone. */
+export function tzInstant(y, mo, d, hh, mi, ss, timeZone) {
+  const wall = Date.UTC(y, mo - 1, d, hh, mi, ss);
+  const guess = wall - tzOffsetMinutes(timeZone, new Date(wall)) * 60000;
+  // Close to a DST change the first guess can use the offset from the other side.
+  return wall - tzOffsetMinutes(timeZone, new Date(guess)) * 60000;
 }

@@ -5,8 +5,9 @@
 // into a tree, only the properties Daydeck owns are replaced, and everything
 // else is written back untouched.
 import crypto from 'node:crypto';
-import { parseDateValue, tzParts, tzOffsetMinutes, tzInstant } from './ics.js';
-import { resolveTz } from './tz.js';
+import { parseDateValue, splitProp } from './ics.js';
+import { resolveTz, fallbackTz, tzParts, tzOffsetMinutes, tzInstant } from './tz.js';
+import { shiftRRule } from './recurrence.js';
 
 // ---------- tree ------------------------------------------------------------------
 
@@ -79,26 +80,13 @@ export function propName(line) {
   return m ? m[1].toUpperCase().trim() : '';
 }
 
-function parseLine(line) {
-  const colon = line.indexOf(':');
-  const head = colon < 0 ? line : line.slice(0, colon);
-  const value = colon < 0 ? '' : line.slice(colon + 1);
-  const segs = head.split(';');
-  const params = {};
-  for (const s of segs.slice(1)) {
-    const eq = s.indexOf('=');
-    if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
-  }
-  return { name: segs[0].toUpperCase().trim(), params, value };
-}
-
 export function getProp(comp, name) {
   const line = comp.items.find((it) => typeof it === 'string' && propName(it) === name);
-  return line ? parseLine(line) : null;
+  return line ? splitProp(line) : null;
 }
 
 function getProps(comp, name) {
-  return comp.items.filter((it) => typeof it === 'string' && propName(it) === name).map(parseLine);
+  return comp.items.filter((it) => typeof it === 'string' && propName(it) === name).map(splitProp);
 }
 
 /** Replace every `name` line of comp with `lines` (string or array; empty removes). */
@@ -117,6 +105,8 @@ export function setProp(comp, name, lines) {
 export function escapeText(v) {
   return String(v).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
 }
+
+const unescapeText = (v) => String(v).replace(/\\([,;\\])/g, '$1');
 
 // ---------- dates -----------------------------------------------------------------
 
@@ -137,7 +127,8 @@ function utcStamp(ms) {
 }
 
 /**
- * How an instant is written: { kind: 'date' } | { kind: 'tz', tzid } | { kind: 'utc' }.
+ * How an instant is written: { kind: 'date' } | { kind: 'tz', tzid } | { kind: 'utc' }
+ * | { kind: 'floating', tzid } (no zone given: tzid is the user's, it isn't written).
  * Derived from an existing property so edits keep the event's own timezone.
  */
 export function styleOf(prop) {
@@ -145,6 +136,7 @@ export function styleOf(prop) {
   if (prop.params.VALUE === 'DATE' || /^\d{8}$/.test(prop.value.trim())) return { kind: 'date' };
   // Keeps the event's own TZID, Windows names included (computed via tz.js's IANA match).
   if (prop.params.TZID && validTz(resolveTz(prop.params.TZID))) return { kind: 'tz', tzid: prop.params.TZID };
+  if (!prop.params.TZID && !/Z$/.test(prop.value.trim())) return { kind: 'floating', tzid: fallbackTz() };
   return { kind: 'utc' };
 }
 
@@ -153,7 +145,7 @@ function formatValue(ms, style) {
     const d = new Date(ms);
     return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
   }
-  if (style.kind === 'tz') {
+  if (style.kind === 'tz' || style.kind === 'floating') {
     const p = tzParts(ms, style.tzid);
     return `${p.y}${pad(p.mo)}${pad(p.d)}T${pad(p.hh)}${pad(p.mi)}${pad(p.ss)}`;
   }
@@ -162,7 +154,7 @@ function formatValue(ms, style) {
 
 function paramsFor(style) {
   if (style.kind === 'date') return ';VALUE=DATE';
-  if (style.kind === 'tz') return `;TZID=${style.tzid}`;
+  if (style.kind === 'tz') return `;TZID=${/[:;,]/.test(style.tzid) ? `"${style.tzid}"` : style.tzid}`;
   return '';
 }
 
@@ -254,6 +246,7 @@ function rruleLine(rule, style) {
     const [y, m, d] = rule.until.split('-').map(Number);
     // UNTIL is a DATE for all-day series, otherwise the end of that day as UTC.
     if (style.kind === 'date') v += `;UNTIL=${rule.until.replace(/-/g, '')}`;
+    else if (style.kind === 'floating') v += `;UNTIL=${rule.until.replace(/-/g, '')}T235959`;
     else {
       const ms = style.kind === 'tz' ? tzInstant(y, m, d, 23, 59, 59, style.tzid) : Date.UTC(y, m - 1, d, 23, 59, 59);
       v += `;UNTIL=${utcStamp(ms)}`;
@@ -304,7 +297,7 @@ export function vtimezone(tzid, year = new Date().getUTCFullYear()) {
     name,
     items: [`DTSTART:${dtstart}`, `TZOFFSETFROM:${fmtOffset(from)}`, `TZOFFSETTO:${fmtOffset(to)}`, ...(rrule ? [rrule] : [])],
   });
-  const tz = { name: 'VTIMEZONE', items: [`TZID:${tzid}`] };
+  const tz = { name: 'VTIMEZONE', items: [`TZID:${escapeText(tzid)}`] };
   if (!transitions.length) {
     tz.items.push(comp('STANDARD', prev, prev, '19700101T000000'));
     return tz;
@@ -327,7 +320,7 @@ export function vtimezone(tzid, year = new Date().getUTCFullYear()) {
 
 function ensureVtimezone(cal, style) {
   if (style.kind !== 'tz') return;
-  const has = cal.items.some((c) => typeof c === 'object' && c.name === 'VTIMEZONE' && getProp(c, 'TZID')?.value === style.tzid);
+  const has = cal.items.some((c) => typeof c === 'object' && c.name === 'VTIMEZONE' && unescapeText(getProp(c, 'TZID')?.value ?? '') === style.tzid);
   if (has) return;
   const at = cal.items.findIndex((c) => typeof c === 'object');
   cal.items.splice(at < 0 ? cal.items.length : at, 0, vtimezone(style.tzid));
@@ -415,21 +408,24 @@ export function editOccurrence(ical, recurrenceMs, ev) {
   return serializeTree(cal);
 }
 
-/** Shift every value of a DATE/DATE-TIME line by deltaMs, keeping its params. */
-function shiftLine(line, deltaMs) {
-  const p = parseLine(line);
+const DAY = 86400000;
+
+/** Replace every value of a DATE/DATE-TIME line with move(instant), keeping its params. */
+function moveLine(line, move) {
+  const p = splitProp(line);
   const style = styleOf(p);
   const vals = p.value.split(',').map((raw) => {
     const ms = propMs(p, raw.trim());
-    return Number.isNaN(ms) ? raw : formatValue(ms + deltaMs, style);
+    return Number.isNaN(ms) ? raw : formatValue(move(ms), style);
   });
-  return line.slice(0, line.indexOf(':') + 1) + vals.join(',');
+  return `${p.head}:${vals.join(',')}`;
 }
 
 /**
  * Edit the whole series. The occurrence the user edited (recurrenceMs) moves
- * to ev.startMs; the series start, its exceptions and overrides shift by the
- * same amount so they stay aligned. Duration comes from the edit.
+ * to ev.startMs; the series start, its weekdays / day of the month (RRULE), its
+ * exceptions and overrides move by the same local days and time, so they stay
+ * aligned, also across a DST change. Duration comes from the edit.
  */
 export function editSeries(ical, recurrenceMs, ev) {
   const cal = parseTree(ical);
@@ -443,9 +439,6 @@ export function editSeries(ical, recurrenceMs, ev) {
     e.status = 400;
     throw e;
   }
-  const delta = ev.startMs - recurrenceMs;
-  const duration = ev.endMs - ev.startMs;
-  applyFields(master, { ...ev, startMs: masterStart + delta, endMs: masterStart + delta + duration }, style);
   if (ev.repeat === null) {
     // No longer repeating: a single event at the edited occurrence's time.
     for (const name of ['RRULE', 'RDATE', 'EXDATE', 'EXRULE']) setProp(master, name, null);
@@ -455,14 +448,32 @@ export function editSeries(ical, recurrenceMs, ev) {
     cleanCalendar(cal);
     return serializeTree(cal);
   }
+  // Local time as ms "as if UTC", and back.
+  const zone = style.tzid || 'UTC';
+  const wall = (ms) => {
+    const p = tzParts(ms, zone);
+    return Date.UTC(p.y, p.mo - 1, p.d, p.hh, p.mi, p.ss);
+  };
+  const [from, to] = [wall(recurrenceMs), wall(ev.startMs)];
+  const move = (ms) => {
+    if (from === to) return ms;
+    const d = new Date(wall(ms) + to - from);
+    return tzInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), zone);
+  };
+  const newStart = move(masterStart);
   if (ev.repeat) setProp(master, 'RRULE', rruleLine(ev.repeat, style));
-  if (delta !== 0) {
-    master.items = master.items.map((it) =>
-      typeof it === 'string' && (propName(it) === 'EXDATE' || propName(it) === 'RDATE') ? shiftLine(it, delta) : it
-    );
+  else if (from !== to) {
+    const rrule = getProp(master, 'RRULE');
+    const dayShift = Math.floor(to / DAY) - Math.floor(from / DAY);
+    if (rrule) setProp(master, 'RRULE', `${rrule.head}:${shiftRRule(rrule.value, wall(masterStart), wall(newStart), dayShift, zone)}`);
+  }
+  applyFields(master, { ...ev, startMs: newStart, endMs: newStart + ev.endMs - ev.startMs }, style);
+  if (from !== to) {
+    const dated = (it) => typeof it === 'string' && ['EXDATE', 'RDATE'].includes(propName(it)) && splitProp(it).params.VALUE !== 'PERIOD';
+    master.items = master.items.map((it) => (dated(it) ? moveLine(it, move) : it));
     for (const v of vevents(cal)) {
       const rid = v.items.findIndex((it) => typeof it === 'string' && propName(it) === 'RECURRENCE-ID');
-      if (rid >= 0) v.items[rid] = shiftLine(v.items[rid], delta);
+      if (rid >= 0) v.items[rid] = moveLine(v.items[rid], move);
     }
   }
   touch(master);

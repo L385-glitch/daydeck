@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
+import { isSeries } from './recurrence.js';
 import { rebuildReminders } from './reminders.js';
 import { newEventIcs, editSingle, editOccurrence, editSeries, deleteOccurrence, normalizeRepeat } from './icsedit.js';
 
@@ -536,8 +537,8 @@ export function rebuildFromItems(cal) {
       for (const ev of parsed) {
         const rr = seriesRule.get(ev.uid) || null;
         // Part of a series: an expanded occurrence or a modified one (RECURRENCE-ID).
-        const recurring = !!(ev.rrule && ev.rrule.freq) || !!ev.recurrenceId;
-        const occs = ev.rrule && ev.rrule.freq && !ev.recurrenceId ? expandEvents([ev], W0, W1) : [ev];
+        const recurring = isSeries(ev) || !!ev.recurrenceId;
+        const occs = isSeries(ev) ? expandEvents([ev], W0, W1) : [ev];
         for (const o of occs) {
           const rid = recurring ? o.recurrenceId : null;
           const existing = getById.get(cal.id, o.uid, rid) || getByStart.get(cal.id, o.uid, o.start);
