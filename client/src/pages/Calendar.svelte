@@ -5,6 +5,7 @@
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { onCalendarChange } from '../lib/live.js';
+  import { anyModalOpen } from '../lib/dialog.svelte.js';
   import EventDialog from '../components/EventDialog.svelte';
   import CalDavDialog from '../components/CalDavDialog.svelte';
   import CalendarGuide from '../components/cal/CalendarGuide.svelte';
@@ -295,8 +296,7 @@
   }
 
   function onKey(e) {
-    if (pendingMove && e.key === 'Escape') return (pendingMove = null);
-    if (dialogOpen || davOpen || briefingOpen || pendingMove || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (anyModalOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
     const k = e.key.toLowerCase();
     if (e.key === 'ArrowLeft') step(-1);

@@ -44,10 +44,20 @@
     if (t) form.quest_id = t.quest_id ?? null;
   }
 
+  // The fields only know minutes: times left as they were keep their exact
+  // length, so an entry of a few seconds doesn't turn into 24 hours.
   function range() {
-    const start = new Date(`${form.day}T${form.start}`);
+    let start = new Date(`${form.day}T${form.start}`);
+    if (entry?.id && entry.ended_at) {
+      const [s, e] = [new Date(entry.started_at), new Date(entry.ended_at)];
+      if (form.start === hm(s) && form.end === hm(e)) {
+        if (form.day === isoDate(s)) start = s;
+        return { start, end: new Date(start.getTime() + (e - s)) };
+      }
+    }
     let end = new Date(`${form.day}T${form.end}`);
-    if (end <= start) end = new Date(end.getTime() + 86400000); // past midnight
+    if (end.getTime() === start.getTime()) return { start, end };
+    if (end < start) end = new Date(end.getTime() + 86400000); // past midnight
     return { start, end };
   }
   const minutes = $derived.by(() => {
@@ -63,6 +73,10 @@
       return;
     }
     const { start, end } = range();
+    if (!running && !(isNew ? end > start : end >= start)) {
+      error = 'The start and the end are the same.';
+      return;
+    }
     saving = true;
     try {
       if (isNew) {

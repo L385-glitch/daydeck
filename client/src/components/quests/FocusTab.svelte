@@ -10,7 +10,8 @@
   import WhyLine from './WhyLine.svelte';
   import { loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
-  import { resolveId } from '../../lib/offline.js';
+  import { untrack } from 'svelte';
+  import { pomodoro, setPomodoro, startRound, pomodoroLeft } from '../../lib/pomodoro.svelte.js';
   import { fmtDuration, todayIso, taskTitle } from '../../lib/util.js';
   import {
     loadQuests,
@@ -27,7 +28,6 @@
   } from '../../lib/quests.svelte.js';
 
   const MODE_KEY = 'daydeck-focus-mode';
-  const POMO_KEY = 'daydeck-pomodoro'; // { entryId, phase: 'focus' | 'break', endsAt, focusMin, breakMin }
   const LEN_KEY = 'daydeck-pomodoro-lengths';
   const today = todayIso();
 
@@ -49,7 +49,6 @@
 
   let mode = $state(read(MODE_KEY, 'stopwatch'));
   let lengths = $state(read(LEN_KEY, { focus: 25, break: 5 }));
-  let pomo = $state(read(POMO_KEY, null));
   let tasks = $state([]);
   let entries = $state([]);
   let selected = $state(null); // task id
@@ -60,12 +59,10 @@
   let choosing = $state(null);
   let stepText = $state('');
   let busy = $state(false);
-  let notice = $state('');
 
   $effect(() => watchTimer());
   $effect(() => write(MODE_KEY, mode));
   $effect(() => write(LEN_KEY, lengths));
-  $effect(() => write(POMO_KEY, pomo));
 
   const hashParam = (k) => Number(new URLSearchParams(window.location.hash.split('?')[1] || '').get(k)) || null;
   const fromHash = () => hashParam('task');
@@ -144,63 +141,23 @@
   const pickValue = $derived(selected == null ? '' : String(selected));
   const onPick = (v) => pickTask(Number(v) || null);
 
-  // ---- Pomodoro ----
-  const remaining = $derived(pomo ? Math.max(0, Math.round((pomo.endsAt - timer.now) / 1000)) : 0);
-
-  function notify(title, body) {
-    notice = `${title} ${body}`;
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, silent: false });
-    } catch {
-      /* ignore */
-    }
-    try {
-      const ctx = new AudioContext();
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.15, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-      o.connect(g).connect(ctx.destination);
-      o.start();
-      o.stop(ctx.currentTime + 0.6);
-    } catch {
-      /* no audio */
-    }
-  }
-
-  // Is this the running entry? (One started offline gets its real id later.)
-  const isEntry = (id) => !!timer.running && resolveId(timer.running.id) === resolveId(id);
-
-  // Phase changes (also catches up after the page was closed).
+  // ---- Pomodoro (lib/pomodoro.svelte.js; it runs in the Shell) ----
+  const pomo = $derived(pomodoro.current);
+  // The timer started or stopped, also at the end of a round: reload the day's log.
+  let lastRunning;
   $effect(() => {
-    if (!pomo || timer.now < pomo.endsAt || busy) return;
-    if (pomo.phase === 'focus') {
-      const endsAt = pomo.endsAt;
-      const entryId = pomo.entryId;
-      pomo = { ...pomo, phase: 'break', endsAt: endsAt + pomo.breakMin * 60000 };
-      if (isEntry(entryId)) stopTimer(new Date(endsAt).toISOString()).then(load);
-      notify('Time for a break.', `${pomo.breakMin} minutes, then the next round.`);
-    } else {
-      pomo = null;
-      notify('Break over.', 'Ready for the next round?');
-    }
-  });
-  // A Pomodoro whose timer was stopped elsewhere ends too.
-  $effect(() => {
-    if (pomo?.phase === 'focus' && timer.loaded && !isEntry(pomo.entryId)) pomo = null;
+    const id = timer.running?.id ?? null;
+    if (lastRunning !== undefined && id !== lastRunning && !untrack(() => busy)) untrack(load);
+    lastRunning = id;
   });
 
   async function start() {
     if (!task) return;
     busy = true;
-    notice = '';
+    pomodoro.notice = '';
     try {
       const r = await startTimer({ task_id: task.id, source: 'focus' });
-      if (mode === 'pomodoro') {
-        if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-        pomo = { entryId: r.id, phase: 'focus', endsAt: Date.now() + lengths.focus * 60000, focusMin: lengths.focus, breakMin: lengths.break };
-      }
+      if (mode === 'pomodoro' && r) startRound(r.id, lengths);
       await load();
     } finally {
       busy = false;
@@ -211,7 +168,7 @@
     busy = true;
     try {
       await stopTimer();
-      pomo = null;
+      setPomodoro(null);
       await load();
     } finally {
       busy = false;
@@ -224,7 +181,7 @@
     try {
       if (timer.running?.task_id === task.id) await stopTimer();
       await api.patch(`/api/tasks/${task.id}`, { done: true });
-      pomo = null;
+      setPomodoro(null);
       selected = null;
       await load();
     } finally {
@@ -249,7 +206,7 @@
   });
 
   const clock = $derived(
-    pomo?.phase === 'break' ? fmtClock(remaining) : mode === 'pomodoro' && pomo ? fmtClock(remaining) : fmtClock(running ? runningSeconds() : 0)
+    pomo ? fmtClock(pomodoroLeft()) : fmtClock(running ? runningSeconds() : 0)
   );
   const quest = $derived(freeQuest ? questById(freeQuest) : task ? questById(task.quest_id) : null);
 </script>
@@ -309,7 +266,7 @@
     <select class="input w-full text-center" value={pickValue} onchange={(e) => onPick(e.currentTarget.value)} aria-label="Task to focus on" disabled={running || !!pomo}>
       {#if !tasks.length && !freeQuest}<option value="">No open tasks</option>{/if}
       {#each sorted() as t (t.id)}
-        <option value={String(t.id)}>{taskTitle(t)}{t.due && t.due.slice(0, 10) <= today ? ' · today' : ''}</option>
+        <option value={String(t.id)}>{taskTitle(t)}{!t.due || t.due.slice(0, 10) > today ? '' : t.due.slice(0, 10) < today ? ' · overdue' : ' · today'}</option>
       {/each}
     </select>
     {#if quest}<div class="mt-2 flex flex-col items-center gap-1"><QuestChip {quest} /><WhyLine questId={quest.id} /></div>{/if}
@@ -323,7 +280,7 @@
 
   <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
     {#if pomo?.phase === 'break'}
-      <button type="button" class="btn btn-ghost ring-1 ring-zinc-700" onclick={() => (pomo = null)}>Skip break</button>
+      <button type="button" class="btn btn-ghost ring-1 ring-zinc-700" onclick={() => setPomodoro(null)}>Skip break</button>
     {:else if running}
       <button type="button" class="btn bg-rose-500 text-white hover:bg-rose-400 px-6" onclick={stop} disabled={busy}><Icon name="stop" cls="w-4 h-4" /> Stop</button>
     {:else}
@@ -337,9 +294,9 @@
   {#if otherRunning}
     <p class="mt-4 text-xs text-amber-300">“{timer.running.title}” is being timed. Starting here stops it.</p>
   {/if}
-  {#if notice}<p class="mt-4 text-sm text-emerald-300" role="status">{notice}</p>{/if}
+  {#if pomodoro.notice}<p class="mt-4 text-sm text-emerald-300" role="status">{pomodoro.notice}</p>{/if}
 
   <p class="mt-10 text-xs text-zinc-500 tabular-nums">
-    {#if task}On this task today: {fmtDuration(todayFor(task.id) * 1000)} · {:else if freeQuest}On this quest (no task) today: {fmtDuration(todayForQuestOnly(freeQuest) * 1000)} · {/if}Focus time today: {fmtDuration(todayAll * 1000)}
+    {#if task}On this task today: {fmtDuration(todayFor(task.id) * 1000)} ·{' '}{:else if freeQuest}On this quest (no task) today: {fmtDuration(todayForQuestOnly(freeQuest) * 1000)} ·{' '}{/if}Focus time today: {fmtDuration(todayAll * 1000)}
   </p>
 </div>

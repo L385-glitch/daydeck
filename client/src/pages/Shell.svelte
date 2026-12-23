@@ -19,12 +19,14 @@
   import TimerPill from '../components/quests/TimerPill.svelte';
   import ReviewNudge from '../components/quests/ReviewNudge.svelte';
   import { tour, tourPending, openQueuedTour } from '../lib/tour.svelte.js';
+  import { runPomodoro } from '../lib/pomodoro.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import { anyModalOpen } from '../lib/dialog.svelte.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
   let { page } = $props();
+  if (isEnabled('quests')) runPomodoro();
   // The short tour after the first-launch screen: once Today is open, so it
   // never lies on top of another page's guide.
   $effect(() => {

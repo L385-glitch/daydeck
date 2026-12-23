@@ -2,9 +2,9 @@
   // The one dialog shell (ROADMAP Phase 3 "consistent dialogs"): backdrop,
   // centered card (bottom sheet on phones), title + close button, Escape and
   // backdrop click close it, focus moves in on open and back on close. Only
-  // the top-most modal reacts to Escape (see lib/dialog.svelte.js).
+  // the top-most modal reacts to Escape (see lib/modalLayer.js).
   import Icon from './Icon.svelte';
-  import { pushModal, isTopModal } from '../lib/dialog.svelte.js';
+  import { modalLayer } from '../lib/modalLayer.js';
 
   let {
     open = $bindable(false),
@@ -16,8 +16,6 @@
     footer = null,
   } = $props();
 
-  const id = Symbol('modal');
-  let card = $state(null);
   const WIDTH = { sm: 'sm:max-w-sm', md: 'sm:max-w-md', lg: 'sm:max-w-lg' };
 
   function close() {
@@ -25,28 +23,13 @@
     else open = false;
   }
 
-  $effect(() => {
-    if (!open) return;
-    const before = document.activeElement;
-    const pop = pushModal(id);
-    // Focus the first field (or the card) once it is rendered.
+  // Focus the first field (or the card) once it is rendered.
+  function focusFirst(node) {
     queueMicrotask(() => {
-      const first = card?.querySelector('[data-autofocus]') || card?.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button:not([data-close])');
-      (first || card)?.focus();
+      const first = node.querySelector('[data-autofocus]') || node.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button:not([data-close])');
+      (first || node).focus();
     });
-    const onKey = (e) => {
-      if (e.key === 'Escape' && dismissible && isTopModal(id)) {
-        e.stopPropagation();
-        close();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      pop();
-      if (before && typeof before.focus === 'function' && document.contains(before)) before.focus();
-    };
-  });
+  }
 </script>
 
 {#if open}
@@ -56,7 +39,8 @@
     onclick={(e) => dismissible && e.target === e.currentTarget && close()}
   >
     <div
-      bind:this={card}
+      use:modalLayer={{ onclose: close, dismissible }}
+      use:focusFirst
       class="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-zinc-900 p-5 shadow-2xl ring-1 ring-zinc-800 outline-none sm:rounded-2xl {WIDTH[size] || WIDTH.md}"
       style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px))"
       role="dialog"

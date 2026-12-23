@@ -242,6 +242,13 @@ await t('fix an entry; a running entry only moves its start', async () => {
   assert.equal(p.body.ended_at, null, 'still running');
   assert.ok(Math.abs(Date.parse(p.body.started_at) - (Date.now() - 1800000)) < 5000);
 });
+await t('an entry of 0 seconds can be renamed, but not made', async () => {
+  const at = ago(1).replace(/\.\d+Z$/, 'Z');
+  const id = Number(db.prepare("INSERT INTO time_entries (task_id, title, started_at, ended_at) VALUES (?, 'Oops', ?, ?)").run(ta.id, at, at).lastInsertRowid);
+  assert.equal((await call('PATCH', `/api/quests/entries/${id}`, { title: 'Short', started_at: at, ended_at: at })).body.title, 'Short');
+  assert.equal((await call('PATCH', `/api/quests/entries/${id}`, { started_at: ago(2), ended_at: ago(2) })).code, 400);
+  await call('DELETE', `/api/quests/entries/${id}`);
+});
 await t('time on a quest alone can be linked to a task afterwards', async () => {
   const e = (await call('POST', '/api/quests/entries', { title: 'Exploring', quest_id: qa.id, started_at: ago(2), ended_at: ago(1.5) })).body;
   assert.equal(e.task_id, null);

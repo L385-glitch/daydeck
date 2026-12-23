@@ -2,6 +2,7 @@
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { modalLayer } from '../lib/modalLayer.js';
   import { EVENT_COLORS } from '../lib/calLayout.js';
 
   // Event create/edit dialog. mode 'create' requires calendar selection;
@@ -292,12 +293,7 @@
     return `${day(event.start)}, ${time(event.start)} – ${time(event.end)}`;
   });
 
-  function onKey(e) {
-    if (e.key === 'Escape') open = false;
-  }
 </script>
-
-<svelte:window onkeydown={onKey} />
 
 {#snippet mapPreview(q)}
   <div class="relative border-t border-zinc-800">
@@ -318,14 +314,15 @@
 {/snippet}
 
 {#if open}
+  <!-- svelte-ignore a11y_click_events_have_key_events (Escape: modalLayer) -->
   <div
     class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
     role="dialog"
     aria-modal="true"
     aria-label={isCreate ? 'New event' : event?.title || 'Event'}
     onclick={(e) => e.target === e.currentTarget && (open = false)}
-    onkeydown={(e) => e.key === 'Escape' && (open = false)}
     tabindex="-1"
+    use:modalLayer={{ onclose: () => (open = false) }}
   >
     <div class="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-zinc-900 shadow-2xl ring-1 ring-zinc-800 sm:max-w-[440px] sm:rounded-2xl">
       <div class="flex items-start gap-3 px-5 pt-4">
