@@ -4,7 +4,7 @@
   import { WIDGETS, defaultLayoutFor, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
-  import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery } from '../lib/util.js';
+  import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery, dueLabel } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
   import NowCard from '../components/NowCard.svelte';
   import FeedbackInbox from '../components/FeedbackInbox.svelte';
@@ -327,11 +327,11 @@
       const rolled = (t.repeat || t.source === 'reminder') && r && !r.done && r.due;
       allTasks = rolled ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
       toast({
-        text: `“${t.title}” done`,
+        text: rolled ? `“${t.title}” done — next one ${dueLabel(r.due)}` : `“${t.title}” done`,
         action: {
           label: 'Undo',
           run: async () => {
-            await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due } : { done: false });
+            await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due, done: false } : { done: false });
             allTasks = await api.get('/api/tasks').catch(() => allTasks);
           },
         },

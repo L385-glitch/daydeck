@@ -17,5 +17,5 @@ A production instance runs on Luca's TrueNAS (`truenas.yaml`, image pinned to a 
 
 ## Tests
 
-`npm run test:caldav|test:notify|test:work|test:study|test:modules|test:backup|test:feedback|test:quests --workspace server` (each uses a temp `DATA_DIR`).
+`npm run test:caldav|test:notify|test:tasks|test:work|test:study|test:modules|test:backup|test:feedback|test:quests --workspace server` (each uses a temp `DATA_DIR`).
 `npm run test:offline --workspace client` (offline queue, no browser needed).

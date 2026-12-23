@@ -323,6 +323,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
 {
   const cols = new Set(db.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name));
   if (!cols.has('repeat')) db.exec('ALTER TABLE tasks ADD COLUMN repeat TEXT');
+  // Monthly tasks: the day they are meant for, when a short month moved the date (31st → 28 Feb). NULL = the due date's day.
+  if (!cols.has('repeat_day')) db.exec('ALTER TABLE tasks ADD COLUMN repeat_day INTEGER');
   if (!cols.has('kind')) db.exec("ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'task'");
   if (!cols.has('source')) db.exec("ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT ''");
   // Optional course link (set from the Today study widget); deleting a course

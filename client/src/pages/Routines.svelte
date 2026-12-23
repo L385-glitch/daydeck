@@ -24,7 +24,7 @@
   const today = todayIso();
   let due = $state([]);
   let all = $state([]);
-  let busy = $state(false);
+  let loading = $state(true); // only the first time: later the list stays while it reloads
 
   let form = $state({ name: '', description: '', frequency: 'daily', time_of_day: 'morning', weekday: 1, repeat_count: 1, repeat_period: 'week', quest_id: null });
   let editing = $state(null); // routine id being edited, or null
@@ -41,14 +41,13 @@
   ];
 
   async function load() {
-    busy = true;
     try {
       [due, all] = await Promise.all([
         api.get(`/api/routines/due?date=${today}`),
         api.get('/api/routines'),
       ]);
     } finally {
-      busy = false;
+      loading = false;
     }
   }
   load();
@@ -144,7 +143,7 @@
     {/if}
   </header>
 
-  {#if busy}
+  {#if loading}
     <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
   {:else}
     <div class="space-y-5">

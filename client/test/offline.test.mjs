@@ -113,7 +113,7 @@ await t('changes carry how long they waited, counted from the click', async () =
 });
 await t('two replays at once send everything once', async () => {
   for (let i = 0; i < 5; i++) await api.post('/api/tasks', { title: `T${i}` });
-  server = () => [200, { id: 1 }];
+  server = (m) => [200, m === 'GET' ? [] : { id: 1 }];
   await Promise.all([replayQueue(), replayQueue(), api.get('/api/tasks')]);
   assert.equal(sent.filter((s) => s.method === 'POST').length, 5);
 });
@@ -155,6 +155,29 @@ await t('quests timer: shows the task from the cached list', async () => {
   assert.equal((await api.get('/api/quests/timer')).running.title, 'Thesis chapter');
   await api.post('/api/quests/timer/stop', {});
   assert.equal((await api.get('/api/quests/timer')).running, null);
+});
+await t('tasks: added, ticked, edited and deleted ones show right away', async () => {
+  const list = [{ id: 1, title: 'A', display_title: 'A (Physics)', due: '2026-01-02', done: 0, priority: 0 }, { id: 2, title: 'B', due: null, done: 0, priority: 0 }, { id: 3, title: 'C', due: null, done: 0, priority: 0 }];
+  saveCache('/api/tasks', list);
+  saveCache('/api/tasks?all=1', list);
+  const { queued_id: tmp } = await api.post('/api/tasks', { title: 'New', due: '2026-01-01' });
+  await api.patch('/api/tasks/2', { done: true });
+  await api.patch('/api/tasks/1', { title: 'A2' });
+  await api.del('/api/tasks/3');
+  assert.deepEqual((await api.get('/api/tasks')).map((x) => x.display_title || x.title), ['New', 'A2']);
+  assert.deepEqual((await api.get('/api/tasks?all=1')).map((x) => [x.id, x.done]), [[tmp, 0], [1, 0], [2, 1]]);
+});
+await t('a timer on a task added offline; completing it stops the timer', async () => {
+  saveCache('/api/quests/timer', { running: null });
+  const { queued_id: tmp } = await api.post('/api/tasks', { title: 'New' });
+  await api.post('/api/quests/timer/start', { task_id: tmp });
+  assert.equal((await api.get('/api/quests/timer')).running.title, 'New');
+  await api.patch(`/api/tasks/${tmp}`, { done: true });
+  assert.equal((await api.get('/api/quests/timer')).running, null);
+  server = (m, u) => [200, u === '/api/tasks' ? { id: 9 } : {}];
+  await replayQueue();
+  assert.equal(sent[1].body.task_id, 9);
+  assert.equal(sent[2].url, '/api/tasks/9');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some failed' : ''}`);

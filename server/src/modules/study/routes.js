@@ -1,5 +1,6 @@
 import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
-import { userDay } from '../../routes/helpers.js';
+import { userDay, madeAt } from '../../routes/helpers.js';
+import { stopForTask } from '../quests/timer.js';
 import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
 import {
   initStudyProgram, currentProgram, applyTemplate, saveProgram, getProgram, blankProgram,
@@ -1022,7 +1023,8 @@ export default async function (app) {
     if ('notes' in body) fields.notes = String(body.notes ?? '').trim();
     if ('done' in body) {
       fields.done = body.done ? 1 : 0;
-      fields.completed_at = body.done ? new Date().toISOString() : null;
+      fields.completed_at = body.done ? new Date(madeAt(req)).toISOString() : null;
+      if (body.done) stopForTask(id, madeAt(req));
     }
     if ('course_id' in body) fields.course_id = body.course_id ? Number(body.course_id) : null;
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });

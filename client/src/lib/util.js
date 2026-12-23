@@ -48,15 +48,20 @@ export function fmtMonthYear(y, m) {
   return new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-export function relDay(iso) {
+/** "Today", "Tomorrow", "Wed, Dec 30" for a date, with or without a time ("2026-12-23T14:00"). */
+export function relDay(value) {
+  const iso = value.slice(0, 10);
   const today = todayIso();
   const t = addDays(new Date(), 1);
   const tm = addDays(new Date(), -1);
   if (iso === today) return 'Today';
   if (iso === localDayIso(t)) return 'Tomorrow';
   if (iso === localDayIso(tm)) return 'Yesterday';
-  return fmtDate(iso.slice(0, 10));
+  return fmtDate(iso);
 }
+
+/** A task's due date as its chip shows it, with the time when it has one: "Today 14:00". */
+export const dueLabel = (due) => (due.length > 10 ? `${relDay(due)} ${due.slice(11, 16)}` : relDay(due));
 
 export function fmtFullDate(d = new Date()) {
   return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });

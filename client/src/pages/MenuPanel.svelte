@@ -54,14 +54,15 @@
   async function completeTask(t) {
     try {
       const r = await api.patch(`/api/tasks/${t.id}`, { done: true });
-      allTasks = t.repeat && r?.due ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
+      const rolled = (t.repeat || t.source === 'reminder') && r && !r.done && r.due; // goes on to its next date
+      allTasks = rolled ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
       if (timer.running?.task_id === t.id) await stopTimer().catch(() => {});
       toast({
         text: `“${t.title}” done`,
         action: {
           label: 'Undo',
           run: async () => {
-            await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due } : { done: false });
+            await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due, done: false } : { done: false });
             load();
           },
         },

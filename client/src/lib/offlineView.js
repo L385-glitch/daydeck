@@ -1,7 +1,7 @@
 // What the screen should show while changes wait in the offline queue: the
 // server's (or cached) answer with those changes laid over it. Only for the
 // answers where a missing change would mislead: work start/stop, the Quests
-// timer and notes.
+// timer, tasks and notes.
 import { loadQueue, resolveId, cachedAnswers } from './offline.js';
 
 const SKEW_MS = 60_000; // same rule as the server: a stop from before the start isn't for this one
@@ -9,7 +9,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const ymd = (ms) => new Date(ms).toLocaleDateString('sv-SE');
 
 export function overlay(path, data, now = Date.now()) {
-  const apply = { '/api/work': work, '/api/quests/timer': questTimer, '/api/notes': notes }[path];
+  const apply = { '/api/work': work, '/api/quests/timer': questTimer, '/api/tasks': tasks, '/api/tasks?all=1': allTasks, '/api/notes': notes }[path];
   if (!apply || !data) return data;
   const queue = loadQueue();
   return queue.length ? apply(data, queue, now) : data;
@@ -66,11 +66,12 @@ function questTimer(data, queue) {
   for (const m of queue) {
     if (m.url === '/api/quests/timer/start') {
       if (running && Date.parse(running.started_at) > m.ts + SKEW_MS) continue;
-      const task = findCached('/api/tasks', m.body?.task_id);
+      const added = queue.find((x) => x.id === m.body?.task_id)?.body; // the task was added offline too
+      const task = added || findCached('/api/tasks', m.body?.task_id);
       const quest = task?.quest_id ? findCached('/api/quests', task.quest_id) : null;
       running = {
         id: m.id,
-        task_id: Number(m.body?.task_id) || null,
+        task_id: m.body?.task_id ?? null,
         quest_id: task?.quest_id ?? null,
         title: task?.title || 'Task',
         started_at: iso(m.ts),
@@ -83,10 +84,45 @@ function questTimer(data, queue) {
       };
     } else if (m.url === '/api/quests/timer/stop' && running && m.ts >= Date.parse(running.started_at) - SKEW_MS) {
       running = null;
+    } else if (running && m.method === 'PATCH' && m.body?.done && entryId(m, /^\/api\/(?:tasks|study\/items)\/([^/?]+)$/) === String(resolveId(running.task_id))) {
+      running = null; // completing a task stops its timer
     }
   }
   return { ...data, running };
 }
+
+/** The (real) id in a queued change's URL, as text; undefined when it is about something else. */
+const entryId = (m, re) => {
+  const id = m.url.match(re)?.[1];
+  return id && String(resolveId(id));
+};
+
+function allTasks(data, queue) {
+  let list = data;
+  for (const m of queue) {
+    if (m.method === 'POST' && m.url === '/api/tasks') {
+      list = [...list, { notes: '', due: null, priority: 0, repeat: null, kind: 'task', source: '', course_id: null, quest_id: null, ...m.body, id: m.id, done: 0, created_at: iso(m.ts) }];
+      continue;
+    }
+    const id = entryId(m, /^\/api\/(?:tasks|study\/items)\/([^/?]+)$/);
+    if (!id) continue;
+    if (m.method === 'DELETE') list = list.filter((t) => String(t.id) !== id);
+    else if (m.method === 'PATCH') {
+      list = list.map((t) => {
+        if (String(t.id) !== id) return t;
+        const next = { ...t, ...m.body };
+        if ('title' in m.body) delete next.display_title; // was made from the old title
+        // A repeating task moves on to its next date once the server has it.
+        if ('done' in m.body) Object.assign(next, { done: m.body.done ? 1 : 0, completed_at: m.body.done ? iso(m.ts) : null });
+        return next;
+      });
+    }
+  }
+  if (list === data) return data;
+  // Same order as the server's.
+  return [...list].sort((a, b) => !a.due - !b.due || a.done - b.done || String(a.due || '').localeCompare(String(b.due || '')) || b.priority - a.priority);
+}
+const tasks = (data, queue) => allTasks(data, queue).filter((t) => !t.done);
 
 function notes(data, queue) {
   let list = data;

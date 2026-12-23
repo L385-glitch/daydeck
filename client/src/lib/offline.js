@@ -125,6 +125,11 @@ export function resolvePath(url) {
   if (!url.includes('/tmp-')) return url;
   return url.replace(/\/(tmp-[\w-]+)/g, (_, id) => `/${resolveId(id)}`);
 }
+/** A timer started on a task that was itself added offline. */
+export function resolveBody(body) {
+  const id = body?.task_id;
+  return typeof id === 'string' && id.startsWith('tmp-') ? { ...body, task_id: resolveId(id) } : body;
+}
 function rememberId(tmp, id) {
   const ids = Object.entries({ ...read(IDS_KEY, {}), [tmp]: id }).slice(-100);
   write(IDS_KEY, Object.fromEntries(ids));
@@ -171,7 +176,7 @@ async function sendQueue() {
   try {
     // Read again every time: changes can be added while this runs.
     for (let m; (m = loadQueue().find((x) => !skipped.has(x.id))); ) {
-      if ([...skipped].some((id) => m.url.includes(id))) {
+      if ([...skipped].some((id) => m.url.includes(id) || m.body?.task_id === id)) {
         skipped.add(m.id); // about something that isn't created yet
         continue;
       }
@@ -185,7 +190,7 @@ async function sendQueue() {
             'X-Daydeck-Queued-Ms': String(Math.max(0, Date.now() - m.ts)),
             ...(m.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           },
-          body: m.body !== undefined ? JSON.stringify(m.body) : undefined,
+          body: m.body !== undefined ? JSON.stringify(resolveBody(m.body)) : undefined,
         });
       } catch {
         out.blocked = true; // still offline — keep the rest of the queue

@@ -1,6 +1,6 @@
 <script>
   import Icon from '../../components/Icon.svelte';
-  import { relDay } from '../../lib/util.js';
+  import { dueLabel } from '../../lib/util.js';
   import { isEnabled } from '../../modules/state.svelte.js';
   import { timer, watchTimer, startTimer, stopTimer, questById } from '../../lib/quests.svelte.js';
   import { claimedBefore, claimTasks, releaseTasks } from '../../lib/todayClaims.svelte.js';
@@ -79,7 +79,7 @@
           {#if t.due}
             <span class="chip {t.due < today ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'} flex items-center gap-1">
               {#if t.repeat}<Icon name="routines" cls="w-3 h-3" />{/if}
-              {relDay(t.due)}
+              {dueLabel(t.due)}
             </span>
           {/if}
         </div>

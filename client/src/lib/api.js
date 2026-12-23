@@ -1,4 +1,4 @@
-import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath } from './offline.js';
+import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath, resolveBody } from './offline.js';
 import { overlay } from './offlineView.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
@@ -35,7 +35,7 @@ async function req(path, opts = {}) {
     res = await fetch(path, {
       method,
       headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
-      body: hasBody ? JSON.stringify(opts.body) : undefined,
+      body: hasBody ? JSON.stringify(resolveBody(opts.body)) : undefined,
     });
   } catch {
     // No connection to the server (network failure, not an HTTP error).
