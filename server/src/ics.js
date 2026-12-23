@@ -410,6 +410,11 @@ async function syncIcsCalendar(cal) {
   const res = await fetchIcs(cal.url);
   if (!res.ok) throw new Error(`Calendar fetch failed: HTTP ${res.status}`);
   const text = await res.text();
+  // A login or error page sent with "200 OK" would read as an empty calendar
+  // and wipe the stored events: keep them and report it instead.
+  if (!/^\s*BEGIN:VCALENDAR\s*$/im.test(text)) {
+    throw new Error('The link did not return a calendar (maybe a login or error page). The events from the last sync are kept.');
+  }
   const parsed = parseICS(text);
   // Expand recurring events into occurrences over a window around now (a month
   // back, a year forward) so they appear in the calendar views.
@@ -418,7 +423,10 @@ async function syncIcsCalendar(cal) {
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal.id);
     const ins = db.prepare(
-      'INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      // The same event twice in one feed (same UID and start): the later one counts.
+      `INSERT INTO events (uid, calendar_id, title, description, location, start, end, all_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(calendar_id, uid, start) DO UPDATE SET title = excluded.title, description = excluded.description,
+         location = excluded.location, end = excluded.end, all_day = excluded.all_day`
     );
     for (const e of events) {
       ins.run(e.uid, cal.id, e.title, e.description, e.location, e.start, e.end, e.allDay ? 1 : 0);
@@ -432,16 +440,13 @@ async function syncIcsCalendar(cal) {
     console.error(`[calendar] reminders of "${cal.name}": ${e.message}`);
   }
   const now = new Date().toISOString();
-  db.prepare('UPDATE calendars SET event_count = ?, last_synced_at = ?, last_error = NULL WHERE id = ?').run(
-    events.length,
-    now,
-    cal.id,
-  );
+  const count = db.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').get(cal.id).n;
+  db.prepare('UPDATE calendars SET event_count = ?, last_synced_at = ?, last_error = NULL WHERE id = ?').run(count, now, cal.id);
   bumpCalendarVersion();
   setSetting('calendar_synced_at', now);
   setSetting('calendar_count', String(db.prepare('SELECT COUNT(*) AS n FROM events').get().n));
   delSetting('calendar_last_error');
-  return events.length;
+  return count;
 }
 
 /** Sync every enabled calendar (optionally only one kind); per-calendar errors are stored on the row. */

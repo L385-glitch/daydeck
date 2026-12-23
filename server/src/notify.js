@@ -85,6 +85,15 @@ export function collectDue(now = Date.now()) {
   return [...collectModuleNotifications({ today, now, dueStatus, dueLabel }), ...feedbackNotifications()];
 }
 
+/**
+ * HTTP headers only carry Latin-1 (an emoji makes fetch throw, umlauts arrive
+ * garbled), so any other title is sent RFC 2047-encoded, which ntfy decodes.
+ */
+function headerText(s) {
+  const text = String(s).replace(/\s+/g, ' ').trim();
+  return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`;
+}
+
 /** POST one message to the configured ntfy topic. */
 export async function sendNtfy(title, message, { tag = 'bell', priority = 3 } = {}) {
   const topic = ntfyTopic();
@@ -94,12 +103,16 @@ export async function sendNtfy(title, message, { tag = 'bell', priority = 3 } = 
     body: message,
     signal: AbortSignal.timeout(10_000),
     headers: {
-      Title: title,
+      Title: headerText(title),
       Priority: String(priority),
       ...(tag ? { Tags: tag } : {}),
     },
   });
-  if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`ntfy answered ${res.status}`);
+    err.badMessage = res.status === 400 || res.status === 413; // this message, not the server
+    throw err;
+  }
 }
 
 /** Drop dedupe rows older than the prune window so the table stays tiny. */
@@ -127,6 +140,7 @@ export async function runCheck() {
     } catch (e) {
       setSetting('ntfy_last_error', e.message);
       console.error(`[notify] failed to send "${n.title}": ${e.message}`);
+      if (e.badMessage) continue; // only this one is refused: the others still go out
       break; // ntfy unreachable — stop for this tick, retry on the next one
     }
   }
