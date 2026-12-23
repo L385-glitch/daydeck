@@ -82,6 +82,20 @@ t('groups whose modules are all Pflicht need all of them', () => {
   assert.equal(getTemplate('fhnw-hls-mt-hs26').groups.filter((g) => g.requirement.includes('sind Pflicht')).length, 6);
 });
 
+t('every degree tracks its assessment modules; Pflichtmodule where the plan has them', () => {
+  // Counted in the PDFs: bold tiles, double border (Studienrichtung), thick border (Spezialisierung).
+  const studienrichtung = { 'fhnw-hls-mt': 36, 'fhnw-hls-mi': 16, 'fhnw-hls-ch-synthese': 3, 'fhnw-hls-ch-nachhaltig': 3 };
+  const errors = [];
+  for (const tpl of fhnw) {
+    const by = (test) => tpl.groups.find((g) => g.unit === 'modules' && test(g.name))?.required;
+    const got = [by((n) => n === 'Assessmentmodule'), by((n) => n === 'Pflichtmodule Studienrichtung'), by((n) => /^Pflichtmodule (CH|UT) - /.test(n))];
+    const spez = tpl.degree.includes('-ch-') || (tpl.degree.includes('-ut-') && tpl.start !== 'HS 2024') ? 8 : undefined;
+    const want = [12, studienrichtung[tpl.degree], spez];
+    if (JSON.stringify(got) !== JSON.stringify(want)) errors.push(`${tpl.id}: ${got} instead of ${want}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 t('every course has a group of the plan, a unique name and a unique code', () => {
   each((tpl, err) => {
     const names = new Set();

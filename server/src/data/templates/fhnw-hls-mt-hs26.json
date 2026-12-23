@@ -89,6 +89,13 @@
       "unit": "modules",
       "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
       "color": "#b45309"
+    },
+    {
+      "name": "Pflichtmodule Studienrichtung",
+      "required": 36,
+      "unit": "modules",
+      "requirement": "Pflichtmodule Studienrichtung (im Musterstudienplan doppelt umrandet): alle 36 Module",
+      "color": "#0f766e"
     }
   ],
   "courses": [
@@ -99,7 +106,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -109,7 +117,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -131,7 +140,10 @@
       "code": "B-LS-BZ 001",
       "group": "Biologie und Medizin",
       "sem": 1,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Anatomie und Physiologie des Menschen",
@@ -140,7 +152,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -148,7 +161,10 @@
       "code": "B-LS-CH 047",
       "group": "Naturwissenschaft und Technik",
       "sem": 1,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Mechanik und Wärme",
@@ -157,7 +173,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -167,7 +184,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -177,7 +195,8 @@
       "sem": 1,
       "offer": "BEIDE",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -185,7 +204,10 @@
       "code": "B-LS-MI 002",
       "group": "Informatik",
       "sem": 1,
-      "offer": "BEIDE"
+      "offer": "BEIDE",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Statistik und Wahrscheinlichkeitsrechnung",
@@ -194,7 +216,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -204,7 +227,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -249,7 +273,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -259,7 +284,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -269,7 +295,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -279,7 +306,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -287,35 +315,50 @@
       "code": "B-LS-KT 026",
       "group": "Fachvertiefung",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Biokompatible Werkstoffe",
       "code": "B-LS-MT 009",
       "group": "Fachvertiefung",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Radiologie und Strahlenschutz in der Medizin",
       "code": "B-LS-MT 015",
       "group": "Fachvertiefung",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Physik",
       "code": "B-LS-MT 001",
       "group": "Praktika und Projektarbeiten",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Elektrotechnik",
       "code": "B-LS-MT 030",
       "group": "Praktika und Projektarbeiten",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Industrielle Automatisierungssysteme",
@@ -357,56 +400,80 @@
       "code": "B-LS-MT 002",
       "group": "Naturwissenschaft und Technik",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Dynamische Systeme",
       "code": "B-LS-MT 004",
       "group": "Naturwissenschaft und Technik",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Hardwarenahe Softwareentwicklung",
       "code": "B-LS-MI 009",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Medizinische Bildverarbeitung und Bildanalyse I",
       "code": "B-LS-MI 014",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Biosignalverarbeitung",
       "code": "B-LS-MT 005",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Biomechanik",
       "code": "B-LS-MT 013",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Therapeutische Systeme I",
       "code": "B-LS-MT 024",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Medizinische Messtechnik",
       "code": "B-LS-MT 031",
       "group": "Fachvertiefung",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Data Science I",
@@ -427,49 +494,70 @@
       "code": "B-LS-MT 006",
       "group": "Naturwissenschaft und Technik",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Mikrosystemtechnik",
       "code": "B-LS-MT 017",
       "group": "Naturwissenschaft und Technik",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Medizinische Automatisierungssysteme",
       "code": "B-LS-MT 012",
       "group": "Fachvertiefung",
       "sem": 5,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Medizinische Mikrosysteme",
       "code": "B-LS-MT 019",
       "group": "Fachvertiefung",
       "sem": 5,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Bionik",
       "code": "B-LS-MT 020",
       "group": "Fachvertiefung",
       "sem": 5,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Therapeutische Systeme II",
       "code": "B-LS-MT 025",
       "group": "Fachvertiefung",
       "sem": 5,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Medizintechnik",
       "code": "B-LS-MT 026",
       "group": "Praktika und Projektarbeiten",
       "sem": 5,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Projektarbeit MT",
@@ -477,7 +565,10 @@
       "group": "Praktika und Projektarbeiten",
       "sem": 5,
       "offer": "HS",
-      "ects": 6
+      "ects": 6,
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Medizinische Bildverarbeitung und Bildanalyse II",

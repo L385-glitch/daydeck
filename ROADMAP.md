@@ -272,6 +272,10 @@ make what's there easy to understand and less cluttered. Frontend only unless no
 - [x] All 30 FHNW plans checked against the official PDFs with a second, independent reader (23 Dec 2026). Fixed: UT 2024
       asked for 13 assessment modules (12 exist), PT 015 was listed twice, Technische Mechanik is FS, plan rules were
       cut off, Pflicht groups are named as such. `server/test/templates.test.mjs` guards the templates (in `test:study`).
+- [x] Module requirements: assessment, Pflicht and QSQ modules have their own progress bars below the module groups
+      (Overview and planner); new bar "Pflichtmodule Studienrichtung" for MT, MI and Chemie.
+- [x] Planner: "Max. courses per semester" next to the semester count (10 by default, up to 12), because 20 of the 30
+      official FHNW plans have a semester with 11 modules. Own setting, kept when the plan is re-applied or changed.
 - [x] **Default Today layout** per device (desktop = Luca's own page; phone: tasks first), and applied once to
       every existing install (server, marker `today_layout_default_applied`); layouts arranged afterwards are kept.
 - [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —

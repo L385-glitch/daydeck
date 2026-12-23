@@ -631,13 +631,36 @@ export default async function (app) {
     return { ok: true, ...applyTemplate(tpl), program: currentProgram() };
   });
 
-  // ---- Study planner: N semesters x 10 slots, independent of the schedule ----
+  // ---- Study planner: N semesters x M slots, independent of the schedule ----
   // Planner rows: see plannerLabels (6 if the program has none).
   // The count is changed with the planner's arrows (PUT /api/study/plan/semesters).
   const PLAN_MAX_SEMS = 20;
   const DEFAULT_PLAN_SEMS = 6;
   const planSems = () => Object.keys(plannerLabels()).length || DEFAULT_PLAN_SEMS;
-  const PLAN_SLOTS = 10;
+  // Slots (courses) per semester row, changed with the arrows next to it. Its own
+  // setting, not part of the program: re-applying or changing the plan keeps it.
+  const PLAN_DEFAULT_SLOTS = 10;
+  const PLAN_MAX_SLOTS = 12;
+  const PLAN_SLOTS_KEY = 'study_plan_slots_per_semester';
+  const planSlots = () => {
+    const n = Number(setting(PLAN_SLOTS_KEY));
+    return Number.isInteger(n) && n >= 1 && n <= PLAN_MAX_SLOTS ? n : PLAN_DEFAULT_SLOTS;
+  };
+
+  // { count } — how many courses fit in a semester (1–12). Slots can only be
+  // removed while they're empty in every semester, so no placement is dropped.
+  app.put('/api/study/plan/slots', (req, reply) => {
+    const count = Number(req.body?.count);
+    if (!Number.isInteger(count) || count < 1 || count > PLAN_MAX_SLOTS) {
+      return reply.code(400).send({ error: `Courses per semester must be between 1 and ${PLAN_MAX_SLOTS}` });
+    }
+    const full = db.prepare('SELECT semester FROM study_plan_slots WHERE slot + span - 1 > ? ORDER BY semester LIMIT 1').get(count);
+    if (full) {
+      return reply.code(409).send({ error: `Semester ${full.semester} has a module further right. Move it out first.` });
+    }
+    setSetting(PLAN_SLOTS_KEY, String(count));
+    return { slotsPerSemester: count };
+  });
 
   // { count } — how many semesters the planner shows (1–20). New rows continue
   // the term labels (HS 28, FS 29, …); a row can only be removed while it's
@@ -749,7 +772,7 @@ export default async function (app) {
     let changed = false;
     // First free slot of a row (6-ECTS modules need two adjacent ones), or null.
     const freeSlot = (sem, span) => {
-      for (let slot = 1; slot + span - 1 <= PLAN_SLOTS; slot++) {
+      for (let slot = 1; slot + span - 1 <= planSlots(); slot++) {
         if (Array.from({ length: span }, (_, i) => !occupied.has(`${sem}:${slot + i}`)).every(Boolean)) return slot;
       }
       return null;
@@ -785,6 +808,7 @@ export default async function (app) {
     }
     if (changed || setting(AUTOPLACED_KEY) == null) setSetting(AUTOPLACED_KEY, JSON.stringify([...remembered]));
     return {
+      slotsPerSemester: planSlots(),
       slots: db
         .prepare('SELECT semester, slot, course_id, span FROM study_plan_slots ORDER BY semester, slot')
         .all(),
@@ -800,18 +824,19 @@ export default async function (app) {
     const courseById = new Map(db.prepare(`SELECT c.id, ${effectiveEcts()} AS ects FROM courses c`).all().map((r) => [r.id, r]));
     const rows = [];
     const seen = new Set();
+    const maxSlot = planSlots();
     const occupied = new Set(); // "sem:slot" — entries overlapping an earlier one are dropped
     for (const s of body) {
       const sem = Number(s?.semester);
       const slot = Number(s?.slot);
       const cid = Number(s?.course_id);
       if (!Number.isInteger(sem) || sem < 1 || sem > planSems()) continue;
-      if (!Number.isInteger(slot) || slot < 1 || slot > PLAN_SLOTS) continue;
+      if (!Number.isInteger(slot) || slot < 1 || slot > maxSlot) continue;
       const course = courseById.get(cid);
       if (!course || seen.has(cid)) continue;
       // span is derived from the course (6 ECTS -> 2 slots), not trusted from the client
       const span = spanOf(course.ects);
-      if (slot + span - 1 > PLAN_SLOTS) continue;
+      if (slot + span - 1 > maxSlot) continue;
       const keys = Array.from({ length: span }, (_, i) => `${sem}:${slot + i}`);
       if (keys.some((k) => occupied.has(k))) continue;
       keys.forEach((k) => occupied.add(k));
