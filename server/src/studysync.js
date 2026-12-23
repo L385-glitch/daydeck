@@ -7,7 +7,7 @@
 import { db, setting, setSetting } from './db.js';
 import { tzInstant } from './ics.js';
 import { createEventIn, updateEventAt, deleteEventAt } from './caldav.js';
-import { courseTitle } from './routes/helpers.js';
+import { courseTitle, userDay } from './routes/helpers.js';
 
 const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
 const DEFAULT_MINUTES = { exam: 120, deadline: 30, task: 60 };
@@ -35,6 +35,12 @@ export function setStudyCalendar(value) {
   setSetting('study_calendar', value === 'off' ? 'off' : value === 'auto' || !value ? '' : String(Number(value)));
 }
 
+// A task's event is only reachable while its calendar is in Daydeck. After the
+// CalDAV account was changed or removed the link points nowhere: the task then
+// counts as not in a calendar (Daydeck shows it itself again).
+const hasCalendar = (task) => !!task.caldav_href && !!task.caldav_cal_id && !!db.prepare('SELECT 1 AS x FROM calendars WHERE id = ?').get(task.caldav_cal_id);
+export const LOST_LINK = 'caldav_href IS NOT NULL AND (caldav_cal_id IS NULL OR caldav_cal_id NOT IN (SELECT id FROM calendars))';
+
 const setLink = db.prepare('UPDATE tasks SET caldav_cal_id = ?, caldav_href = ? WHERE id = ?');
 
 function eventBody(task) {
@@ -60,18 +66,55 @@ function eventBody(task) {
 }
 
 /**
+ * The event a lost link was for, if its calendar is connected again (events are
+ * stored under a random name, <uuid>.ics, so the name is enough). Links it.
+ */
+function relink(task) {
+  const file = String(task.caldav_href || '').split('/').pop();
+  if (!/^[0-9a-f-]{36}\.ics$/i.test(file)) return null;
+  const hit = db
+    .prepare("SELECT i.calendar_id, i.href FROM caldav_items i JOIN calendars c ON c.id = i.calendar_id WHERE c.kind = 'caldav' AND substr(i.href, -?) = ?")
+    .get(file.length + 1, `/${file}`);
+  if (!hit) return null;
+  setLink.run(hit.calendar_id, hit.href, task.id);
+  return { ...task, caldav_cal_id: hit.calendar_id, caldav_href: hit.href };
+}
+
+/** Find the events of all lost links again. Returns how many. */
+export function relinkStudyTasks() {
+  return db.prepare(`SELECT * FROM tasks WHERE ${LOST_LINK}`).all().filter((t) => relink(t)).length;
+}
+
+/**
+ * After a CalDAV account was connected: study entries of the previous account
+ * get their events back, or new ones in the study calendar (open, today on).
+ * Only for entries whose account was removed (caldav_cal_id NULL).
+ */
+export async function restoreStudyEvents() {
+  relinkStudyTasks();
+  if (!resolveStudyCalendar()) return 0;
+  const tasks = db
+    .prepare("SELECT * FROM tasks WHERE source = 'study' AND done = 0 AND substr(due, 1, 10) >= ? AND caldav_href IS NOT NULL AND caldav_cal_id IS NULL")
+    .all(userDay());
+  let added = 0;
+  for (const t of tasks) if (!(await syncStudyTask(t))) added++;
+  return added;
+}
+
+/**
  * Bring a task's calendar event in line with the task. Never throws: returns
  * an error message (the task itself is saved either way).
  */
 export async function syncStudyTask(taskOrId) {
-  const task = typeof taskOrId === 'object' ? taskOrId : db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskOrId);
+  let task = typeof taskOrId === 'object' ? taskOrId : db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskOrId);
   if (!task) return null;
   try {
-    const linked = task.caldav_href && task.caldav_cal_id;
+    if (task.caldav_href && !hasCalendar(task)) task = relink(task) || task;
+    const linked = hasCalendar(task);
     const wanted = task.source === 'study' && !!task.due;
     if (!wanted) {
       if (linked) await deleteEventAt(task.caldav_cal_id, task.caldav_href).catch(() => {});
-      if (linked) setLink.run(null, null, task.id);
+      if (task.caldav_href) setLink.run(null, null, task.id);
       return null;
     }
     if (linked) {
@@ -98,17 +141,17 @@ export async function syncStudyTask(taskOrId) {
 
 /** Before a task is deleted: remove its event. */
 export async function unlinkStudyTask(task) {
-  if (!task?.caldav_href || !task.caldav_cal_id) return;
+  if (task?.caldav_href && !hasCalendar(task)) task = relink(task);
+  if (!task?.caldav_href) return;
   await deleteEventAt(task.caldav_cal_id, task.caldav_href).catch((e) => console.warn(`[study] could not delete event: ${e.message}`));
 }
 
 /** Add calendar events for open study entries that don't have one yet (today onwards). */
 export async function backfillStudyTasks() {
   if (!resolveStudyCalendar()) return 0;
-  const today = new Date().toISOString().slice(0, 10);
   const tasks = db
-    .prepare("SELECT * FROM tasks WHERE source = 'study' AND done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND caldav_href IS NULL")
-    .all(today);
+    .prepare("SELECT * FROM tasks WHERE source = 'study' AND done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND (caldav_href IS NULL OR (" + LOST_LINK + '))')
+    .all(userDay());
   let added = 0;
   for (const t of tasks) if (!(await syncStudyTask(t))) added++;
   return added;

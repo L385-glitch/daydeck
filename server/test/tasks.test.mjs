@@ -90,4 +90,43 @@ await t('completing a task stops its timer, and only its own', async () => {
   assert.equal(await running(), null, 'ticked in Study');
 });
 
+console.log('exam quests and routines');
+await t('moving an exam moves its quest and the exams goal', async () => {
+  const quest = (id) => db.prepare('SELECT * FROM quests WHERE id = ?').get(id);
+  const goal = (q) => db.prepare('SELECT target_date FROM quest_goals WHERE id = ?').get(quest(q).goal_id).target_date;
+  const make = async (due) => {
+    const exam = await add({ title: 'Exam', kind: 'exam', due });
+    return { exam: exam.id, quest: (await call('POST', `/api/quests/from-exam/${exam.id}`)).body.quest.id };
+  };
+  const [a, b] = [await make(`${day(20)}T09:00`), await make(day(30))];
+  await patch(a.exam, { due: `${day(25)}T14:00` });
+  assert.equal(quest(a.quest).ends_on, day(25));
+  assert.equal(goal(a.quest), day(30), 'the goal is about the latest exam');
+  await patch(b.exam, { due: day(40) });
+  assert.equal(goal(a.quest), day(40));
+  await patch(b.exam, { due: day(22) });
+  assert.equal(goal(a.quest), day(25), 'and comes back with it');
+  await patch(a.exam, { due: `${day(25)}T16:00` });
+  assert.equal(quest(a.quest).ends_on, day(25), 'only the time changed');
+  // An end set by hand stays; no date → no end.
+  await call('PATCH', `/api/quests/${b.quest}`, { ends_on: day(18) });
+  await patch(b.exam, { due: day(35) });
+  assert.equal(quest(b.quest).ends_on, day(18));
+  await patch(a.exam, { due: null });
+  assert.equal(quest(a.quest).ends_on, null);
+  await patch(a.exam, { due: day(28) });
+  assert.equal(quest(a.quest).ends_on, day(28));
+  // Also from a course card in Study.
+  const s = (await call('POST', '/api/study/items', { title: 'Oral', kind: 'exam', due: day(10) })).body;
+  const q = (await call('POST', `/api/quests/from-exam/${s.id}`)).body.quest.id;
+  await call('PATCH', `/api/study/items/${s.id}`, { due: day(12) });
+  assert.equal(quest(q).ends_on, day(12));
+});
+await t('a Sunday routine stays on Sunday when it is edited', async () => {
+  const r = (await call('POST', '/api/routines', { name: 'Review', frequency: 'weekly', weekday: 0 })).body;
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { name: 'Weekly review', weekday: 0 })).body.weekday, 0);
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { weekday: 3 })).body.weekday, 3);
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { weekday: null })).body.weekday, null);
+});
+
 summary();

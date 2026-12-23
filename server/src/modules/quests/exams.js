@@ -79,6 +79,28 @@ export function examsGoalFor(examDay) {
   );
 }
 
+/**
+ * An exam got another date (or none): its active quest ends on that day too,
+ * unless its end was set to something else by hand, and the semester's exams
+ * goal follows. `from` / `to` are the task's due before and after.
+ */
+export function moveExamQuest(taskId, from, to) {
+  const [old, day] = [from, to].map((v) => (v ? String(v).slice(0, 10) : null));
+  if (old === day) return;
+  const q = db.prepare("SELECT * FROM quests WHERE exam_task_id = ? AND status = 'active'").get(taskId);
+  if (!q || (q.ends_on && q.ends_on !== old)) return;
+  db.transaction(() => {
+    const starts = q.starts_on && day && q.starts_on > day ? day : q.starts_on;
+    db.prepare('UPDATE quests SET ends_on = ?, starts_on = ?, updated_at = ? WHERE id = ?').run(day, starts, nowIso(), q.id);
+    const g = q.goal_id && db.prepare("SELECT * FROM quest_goals WHERE id = ? AND kind = 'exams' AND status = 'active'").get(q.goal_id);
+    if (!g) return;
+    const last = db.prepare("SELECT MAX(ends_on) AS day FROM quests WHERE goal_id = ? AND status = 'active'").get(g.id).day;
+    // The goal's date is its latest exam: later exams push it, and it comes back when that exam does.
+    const target = g.target_date === old || !g.target_date || (last && last > g.target_date) ? last : g.target_date;
+    if (target !== g.target_date) db.prepare('UPDATE quest_goals SET target_date = ?, updated_at = ? WHERE id = ?').run(target, nowIso(), g.id);
+  })();
+}
+
 /** The default first task of an exam quest ("Learn the course", with the course). Inside a transaction. */
 export function addLearnTask(questId, courseId) {
   const title = courseId ? LEARN_TASK_TITLE : LEARN_TASK_NO_COURSE;

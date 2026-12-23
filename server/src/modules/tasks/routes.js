@@ -2,6 +2,7 @@ import { db } from '../../db.js';
 import { madeAt, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { questIdOrNull } from '../quests/lib.js';
 import { stopForTask } from '../quests/timer.js';
+import { moveExamQuest } from '../quests/exams.js';
 import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../../studysync.js';
 
 const castTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
@@ -152,6 +153,7 @@ export default async function (app) {
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     const stmt = db.prepare(`UPDATE tasks SET ${set} WHERE id = ?`);
     stmt.run(...Object.values(fields), id);
+    if ('due' in fields) moveExamQuest(id, cur.due, fields.due);
     const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     const touchesEvent = EVENT_FIELDS.some((c) => c in fields && fields[c] !== cur[c]);
     const calendar_error = touchesEvent && (updated.source === 'study' || updated.caldav_href) ? await syncStudyTask(updated) : null;

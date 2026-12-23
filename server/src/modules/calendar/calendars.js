@@ -2,6 +2,7 @@
 // events feed. Split out of routes/settings.js unchanged.
 import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextColor, studyCalendarId } from '../../db.js';
 import { syncCalendar, syncAll } from '../../ics.js';
+import { LOST_LINK } from '../../studysync.js';
 import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone, setReminderDue } from '../../reminders.js';
 
 export default async function (app) {
@@ -169,7 +170,7 @@ export default async function (app) {
         `SELECT id, title, notes, due
          FROM tasks
          WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?
-           AND caldav_href IS NULL
+           AND (caldav_href IS NULL OR (${LOST_LINK}))
            AND id NOT IN (SELECT task_id FROM reminders WHERE task_id IS NOT NULL)`
       )
       .all(from, to);

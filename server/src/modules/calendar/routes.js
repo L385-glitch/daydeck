@@ -11,6 +11,7 @@ import {
   deleteEvent,
   ensureCaldavFresh,
 } from '../../caldav.js';
+import { restoreStudyEvents } from '../../studysync.js';
 
 // Wrap CalDAV calls so failures become clean 4xx/5xx JSON errors.
 async function call(reply, fn) {
@@ -60,7 +61,10 @@ export default async function (app) {
         // Sync right away so events appear immediately.
         const { syncCaldavCalendar } = await import('../../caldav.js');
         const rows = db.prepare(`SELECT * FROM calendars WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
-        await Promise.allSettled(rows.map((r) => syncCaldavCalendar(r)));
+        const synced = await Promise.allSettled(rows.map((r) => syncCaldavCalendar(r)));
+        // Study entries of an account connected before (in the background). Only
+        // when every calendar was read: otherwise an event could be added twice.
+        if (synced.every((r) => r.status === 'fulfilled')) restoreStudyEvents().catch((e) => console.warn(`[study] calendar events not restored: ${e.message}`));
       }
       return {
         calendars: db.prepare("SELECT * FROM calendars WHERE kind = 'caldav' ORDER BY id").all(),

@@ -1,7 +1,8 @@
 import { db, getCalendar, studyCalendarId, setting, setSetting } from '../../db.js';
 import { userDay, madeAt } from '../../routes/helpers.js';
 import { stopForTask } from '../quests/timer.js';
-import { syncStudyTask, unlinkStudyTask, backfillStudyTasks } from '../../studysync.js';
+import { moveExamQuest } from '../quests/exams.js';
+import { syncStudyTask, unlinkStudyTask, backfillStudyTasks, relinkStudyTasks } from '../../studysync.js';
 import {
   initStudyProgram, currentProgram, applyTemplate, saveProgram, getProgram, blankProgram,
   getSetup, setSetup, exportProgram, programFromFile, withStart, SETUP_LEVELS,
@@ -299,6 +300,31 @@ export function dropUntouchedRetry(courseId) {
     .run(courseId).changes;
 }
 
+// ---- deleted courses ----------------------------------------------------------------
+// Courses come from the timetable on every Study page load, so a deleted one
+// has to be remembered (by name) or it would be back right away. Adding the
+// course again by hand, or "Bring back" in Study settings, forgets that.
+const DELETED_KEY = 'study_deleted_courses';
+const deletedCourses = () => {
+  try {
+    const list = JSON.parse(setting(DELETED_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const isDeletedCourse = (name) => deletedCourses().some((x) => sameName(x, name));
+const rememberDeleted = (name) => !isDeletedCourse(name) && setSetting(DELETED_KEY, JSON.stringify([...deletedCourses(), name]));
+const forgetDeleted = (name) => isDeletedCourse(name) && setSetting(DELETED_KEY, JSON.stringify(deletedCourses().filter((x) => !sameName(x, name))));
+/** The deleted ones that are in the study calendar, so they would be imported otherwise. */
+function deletedInTimetable() {
+  const calId = studyCalendarId();
+  if (!calId) return [];
+  const titles = new Set(db.prepare('SELECT DISTINCT title FROM events WHERE calendar_id = ?').all(calId).map((r) => cleanCourseTitle(r.title).toLowerCase()));
+  return deletedCourses().filter((n) => titles.has(n.toLowerCase()));
+}
+
 /**
  * Auto-detect the courses of the current semester:
  * - A failed first attempt that has events in the current semester is being
@@ -339,7 +365,7 @@ export function activateCurrentSemester() {
     const storedIsCurrent = semesterKey(r.semester) === key;
     if (r.status === 'failed') {
       // only a course failed in an earlier semester: one failed this semester still has this semester's events
-      if (hasCurrent && !storedIsCurrent && semesterKey(r.semester) < key && r.retry_of == null && !db.prepare('SELECT 1 FROM courses WHERE retry_of = ?').get(r.id)) {
+      if (hasCurrent && !storedIsCurrent && semesterKey(r.semester) < key && r.retry_of == null && !isDeletedCourse(r.name) && !db.prepare('SELECT 1 FROM courses WHERE retry_of = ?').get(r.id)) {
         ensureRetry(r.id, current);
         n++;
       }
@@ -452,6 +478,7 @@ export default async function (app) {
     const existing = new Set(
       db.prepare("SELECT name FROM courses WHERE source = 'calendar'").all().map((r) => r.name.toLowerCase())
     );
+    const deleted = new Set(deletedCourses().map((n) => n.toLowerCase()));
     const usedColors = new Set(db.prepare("SELECT color FROM courses WHERE source = 'calendar'").all().map((r) => r.color));
     const ins = db.prepare("INSERT INTO courses (name, semester, color, status, source, ects, calendar_id) VALUES (?, ?, ?, ?, 'calendar', ?, ?)");
     // A course of the same name imported from another calendar now belongs to this one.
@@ -463,6 +490,7 @@ export default async function (app) {
         claim.run(calId, calId, name);
         continue;
       }
+      if (deleted.has(name.toLowerCase())) continue;
       const starts = db
         .prepare('SELECT start FROM events WHERE calendar_id = ? AND title = ?')
         .all(calId, raw)
@@ -584,6 +612,7 @@ export default async function (app) {
   app.get('/api/study/program', () => ({
     program: currentProgram(),
     scheme: schemeOf(currentProgram()),
+    deletedCourses: deletedInTimetable(),
     termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name })),
     gradingScales: Object.values(GRADING_SCALES),
     templates: listTemplates().map((t) => ({
@@ -856,6 +885,7 @@ export default async function (app) {
   app.post('/api/study/courses', (req, reply) => {
     const name = String(req.body?.name ?? '').trim();
     if (!name) return reply.code(400).send({ error: 'name is required' });
+    if (req.body?.source !== 'roadmap') forgetDeleted(name);
     const r = db
       .prepare(
         'INSERT INTO courses (name, code, semester, color, status, source, module_group, roadmap_sem, ects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -884,6 +914,7 @@ export default async function (app) {
     if (!courseId || !semester) return reply.code(400).send({ error: 'course_id and semester are required' });
     const plan = db.prepare("SELECT * FROM courses WHERE id = ? AND source = 'roadmap'").get(courseId);
     if (!plan) return reply.code(404).send({ error: 'not found' });
+    forgetDeleted(plan.name);
     const inSem = db
       .prepare("SELECT * FROM courses WHERE source = 'calendar' AND semester = ? AND (roadmap_course_id = ? OR name = ?)")
       .get(semester, courseId, plan.name);
@@ -963,14 +994,26 @@ export default async function (app) {
     if (!c) return reply.code(404).send({ error: 'not found' });
     if (c.status !== 'failed') return reply.code(400).send({ error: 'Only a failed course can be retried' });
     if (c.retry_of != null) return reply.code(400).send({ error: 'This is already the retry' });
+    forgetDeleted(c.name);
     const semester = req.body?.semester ? String(req.body.semester).trim() : null;
     return courseRow(ensureRetry(c.id, semester));
   });
 
   app.delete('/api/study/courses/:id', (req, reply) => {
-    const r = db.prepare('DELETE FROM courses WHERE id = ?').run(Number(req.params.id));
-    if (!r.changes) return reply.code(404).send({ error: 'not found' });
+    const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(Number(req.params.id));
+    if (!c) return reply.code(404).send({ error: 'not found' });
+    db.transaction(() => {
+      db.prepare('DELETE FROM courses WHERE id = ?').run(c.id);
+      db.prepare('UPDATE courses SET retry_of = NULL WHERE retry_of = ?').run(c.id); // its retry is a course of its own then
+      if (c.source === 'calendar') rememberDeleted(c.name);
+    })();
     return { ok: true };
+  });
+
+  // Import a deleted course from the timetable again: { name }. The next Study load does it.
+  app.post('/api/study/courses/bring-back', (req) => {
+    forgetDeleted(String(req.body?.name ?? ''));
+    return { deletedCourses: deletedInTimetable() };
   });
 
   // Study items are tasks with source 'study' — the same entries the Today
@@ -1030,6 +1073,7 @@ export default async function (app) {
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE tasks SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
+    if ('due' in fields) moveExamQuest(id, cur.due, fields.due);
     // Completing keeps the calendar event; other changes update it.
     const touchesEvent = ['title', 'kind', 'due', 'due_end', 'notes', 'course_id'].some((k) => k in fields);
     const calendar_error = touchesEvent ? await syncStudyTask(id) : null;
@@ -1044,6 +1088,13 @@ export default async function (app) {
     db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
     return { ok: true };
   });
+
+  // Study entries whose calendar was removed and added again: find their events.
+  try {
+    relinkStudyTasks();
+  } catch (e) {
+    console.error('[study] finding calendar events failed:', e.message);
+  }
 
   // One-time: course items used to live in their own table, invisible to the
   // Today widget, the task list and the calendar. Move them to study tasks.

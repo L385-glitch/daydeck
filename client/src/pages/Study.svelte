@@ -425,9 +425,16 @@
     await api.patch(`/api/study/courses/${c.id}`, { semester });
     load();
   }
+  /** Deleting a course never deletes its tasks and exams. */
+  function itemsStay(c) {
+    const n = itemsFor(c.id).length;
+    if (!n) return '';
+    return n === 1 ? ' Its task or exam stays in Tasks, without a course.' : ` Its ${n} tasks and exams stay in Tasks, without a course.`;
+  }
+
   async function notRetrying(c) {
     const orig = retryOfCourse(c);
-    if (!(await confirmDialog({ title: 'Not retrying?', message: `The retry of “${c.name}” is removed, with its tasks and exams.${orig ? ` The failed ${orig.semester} attempt stays.` : ''}`, confirmLabel: 'Remove retry', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Not retrying?', message: `The retry of “${c.name}” is removed.${orig ? ` The failed ${orig.semester} attempt stays.` : ''}${itemsStay(c)}`, confirmLabel: 'Remove retry', danger: true }))) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
   }
@@ -497,7 +504,7 @@
   }
 
   async function removeCourse(c) {
-    if (!(await confirmDialog({ title: 'Delete this course?', message: `“${c.name}” and its tasks, exams and grade are deleted.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete this course?', message: `“${c.name}”${c.grade != null ? ' and its grade are' : ' is'} deleted.${itemsStay(c)}${c.calendar_id ? ' It isn’t imported from your timetable again; Study settings can bring it back.' : ''}`, confirmLabel: 'Delete', danger: true }))) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
   }
