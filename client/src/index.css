@@ -40,6 +40,15 @@
   --breakpoint-md: 43.75rem;
 }
 
+/* Grey text (and icons) lighter than the same grey as a border or surface:
+   zinc-500 and zinc-600 text would be under the readable 4.5:1 on our cards. */
+@theme {
+  --text-color-zinc-500: #95959f;
+  --text-color-zinc-600: #8a8a94;
+  --placeholder-color-zinc-500: #95959f;
+  --placeholder-color-zinc-600: #8a8a94;
+}
+
 @theme inline {
   --color-zinc-950: var(--dd-zinc-950);
   --color-zinc-900: var(--dd-zinc-900);
@@ -69,9 +78,9 @@
   --color-today: var(--dd-today);
 }
 
-/* Phone view: allow scrolling, but no pinch/double-tap zoom */
+/* Phone view: scrolling and pinch zoom; no zoom on a double tap (quick taps on small controls) */
 html {
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
 }
 
 body {

@@ -223,18 +223,20 @@
     <p class="mt-1 text-sm text-zinc-500">{groups.reduce((n, g) => n + (g.key === 'done' ? 0 : g.items.length), 0)} open · {tasks.filter((t) => t.done).length} done</p>
   </header>
 
-  <form class="card p-3 flex flex-col sm:flex-row sm:flex-wrap gap-2" onsubmit={add}>
-    <input id="new-task" class="input flex-1 sm:basis-full lg:basis-0" placeholder="Add a task…" bind:value={newTitle} />
-    <input class="input sm:w-40" type="date" bind:value={newDue} aria-label="Due date" />
-    <select class="input sm:w-32" bind:value={newRepeat} aria-label="Repeat">
+  <!-- Phones: the title and Add on one line, the details on a second one. -->
+  <form class="card p-3 flex flex-wrap gap-2" onsubmit={add}>
+    <input id="new-task" class="input min-w-0 flex-1 sm:basis-full lg:basis-0" placeholder="Add a task…" bind:value={newTitle} />
+    <button class="btn btn-primary sm:order-last sm:ml-auto lg:ml-0" type="submit">Add</button>
+    <span class="basis-full sm:hidden"></span>
+    <input class="input min-w-0 flex-1 max-sm:!px-2 sm:w-40 sm:flex-none" type="date" bind:value={newDue} aria-label="Due date" />
+    <select class="input min-w-0 flex-1 max-sm:!px-2 sm:w-32 sm:flex-none" bind:value={newRepeat} aria-label="Repeat">
       {#each REPEATS as r (r.v)}
         <option value={r.v}>{r.label}</option>
       {/each}
     </select>
     {#if questsOn && quests.list.some((q) => q.status === 'active')}
-      <QuestSelect bind:value={newQuest} cls="sm:w-40" />
+      <QuestSelect bind:value={newQuest} cls="min-w-0 flex-1 max-sm:!px-2 sm:w-40 sm:flex-none" />
     {/if}
-    <button class="btn btn-primary sm:ml-auto lg:ml-0" type="submit">Add</button>
   </form>
 
   {#if loading}

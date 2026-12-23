@@ -301,6 +301,8 @@ the icons simply don't show.
 
 Everything lives in **one file**: `data/app.db` (+ WAL side files). Back it up however you normally back up Scale data (snapshot / sync job / `rsync`). A cold copy is safe while the container is stopped; with WAL enabled, use `sqlite3 app.db ".backup backup.db"` if you must copy a live DB.
 
+**Settings → Data** downloads the same file from the app and restores one. A backup is not encrypted: it contains the CalDAV password and the private feed links, so keep it somewhere safe.
+
 ## Ops cheat sheet
 
 Apps-managed (Option A): use the TrueNAS UI — **Apps → Installed → daydeck**
