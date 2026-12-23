@@ -773,6 +773,111 @@ console.log('changing the account');
   });
 }
 
+console.log('calendar server away, renamed, moved');
+{
+  const routes = {};
+  const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = fn) });
+  await (await imp('modules/calendar/calendars.js')).default(app);
+  await (await imp('modules/calendar/routes.js')).default(app);
+  const call = async (route, req) => {
+    let code = 200;
+    const reply = { code: (c) => ((code = c), reply), send: (x) => x };
+    return { body: await routes[route](req, reply), code };
+  };
+  const day = new Date(base + 28 * DAY).toISOString().slice(0, 10);
+  const events = (title) => [...fake.cols.values()].flatMap((c) => [...c.items.values()]).filter((x) => x.ical.includes(`SUMMARY:${title}`));
+  const cals = () => db.prepare("SELECT * FROM calendars WHERE kind = 'caldav' ORDER BY id").all();
+  const setUrl = (url) => db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('caldav_url', ?)").run(url);
+  const away = (on) => {
+    for (const c of cals()) db.prepare('UPDATE calendars SET url = ? WHERE id = ?').run(on ? c.url.replace(fake.url, 'http://127.0.0.1:9') : c.url.replace('http://127.0.0.1:9', fake.url), c.id);
+    db.prepare(`UPDATE tasks SET caldav_href = replace(caldav_href, ?, ?)`).run(on ? fake.url : 'http://127.0.0.1:9', on ? 'http://127.0.0.1:9' : fake.url);
+    db.prepare(`UPDATE caldav_items SET href = replace(href, ?, ?)`).run(on ? fake.url : 'http://127.0.0.1:9', on ? 'http://127.0.0.1:9' : fake.url);
+    db.prepare(`UPDATE caldav_deletes SET href = replace(href, ?, ?)`).run(on ? fake.url : 'http://127.0.0.1:9', on ? 'http://127.0.0.1:9' : fake.url);
+  };
+  let clock = Date.now();
+  const retry = () => study.retryStudySync({ now: (clock += 2 * 3600_000) });
+  await t('study entries changed while the server was away are caught up, once each', async () => {
+    const old = task({ title: 'Lab report', due: day, kind: 'deadline' });
+    const gone = task({ title: 'Cancelled quiz', due: day, kind: 'exam' });
+    assert.equal(await study.syncStudyTask(old), null);
+    assert.equal(await study.syncStudyTask(gone), null);
+    away(true);
+    db.prepare("UPDATE tasks SET title = 'Lab report v2' WHERE id = ?").run(old);
+    assert.ok(await study.syncStudyTask(old), 'says that it failed');
+    const fresh = task({ title: 'New talk', due: day, kind: 'exam' });
+    assert.ok(await study.syncStudyTask(fresh));
+    await study.unlinkStudyTask(taskRow(gone));
+    db.prepare('DELETE FROM tasks WHERE id = ?').run(gone);
+    assert.equal(await retry(), 0, 'still away');
+    away(false);
+    assert.deepEqual([events('Lab report v2').length, events('New talk').length, events('Cancelled quiz').length], [0, 0, 1]);
+    assert.equal(await retry(), 3);
+    assert.deepEqual([events('Lab report v2').length, events('New talk').length, events('Cancelled quiz').length], [1, 1, 0]);
+    assert.equal(taskRow(fresh).caldav_retry, null);
+    assert.equal(await retry(), 0, 'nothing left');
+  });
+  await t('an event whose answer got lost is not added twice', async () => {
+    const id = task({ title: 'Oral exam', due: day, kind: 'exam' });
+    await study.syncStudyTask(id);
+    const uid = taskRow(id).caldav_href.split('/').pop().replace('.ics', '');
+    db.prepare('UPDATE tasks SET caldav_cal_id = NULL, caldav_href = NULL, caldav_retry = ? WHERE id = ?').run(uid, id); // as if the PUT had timed out
+    db.prepare("UPDATE tasks SET title = 'Oral exam (moved)' WHERE id = ?").run(id);
+    assert.equal(await retry(), 1);
+    assert.equal(events('Oral exam').length, 1);
+    assert.equal(events('Oral exam (moved)').length, 1);
+    assert.ok(taskRow(id).caldav_href.includes(uid));
+  });
+  await t('a wrong login is refused and the working one stays', async () => {
+    const r = await call('PUT /api/caldav', { body: { url: fake.url, user: fake.user, token: 'typo' } });
+    assert.equal(r.code, 400);
+    assert.match(r.body.error, /Authentication failed/);
+    assert.equal(setting('caldav_token'), fake.token);
+    const other = await call('PUT /api/caldav', { body: { url: 'http://127.0.0.1:9', user: fake.user } });
+    assert.equal(other.code, 400);
+    assert.match(other.body.error, /app password/, 'the saved password is not sent to another server');
+    assert.equal(setting('caldav_url'), fake.url);
+    assert.equal((await call('PUT /api/caldav', { body: { url: fake.url, user: fake.user } })).code, 200);
+  });
+  await t('a calendar renamed in Daydeck keeps its name', async () => {
+    const c = cals().find((x) => !x.todos_only);
+    assert.equal((await call('PATCH /api/calendars/:id', { params: { id: c.id }, body: { name: 'My week' } })).body.name, 'My week');
+    await dav.discoverCalendars();
+    assert.equal(cals().find((x) => x.id === c.id).name, 'My week');
+  });
+  await t('a new address for the same server: same calendars, colours and links; others go', async () => {
+    const before = cals();
+    const id = task({ title: 'Address test', due: day, kind: 'exam' });
+    await study.syncStudyTask(id);
+    // As if everything had been read from the old address.
+    away(true);
+    setUrl('http://127.0.0.1:9');
+    db.prepare("INSERT INTO calendars (name, url, kind) VALUES ('Only there', 'http://127.0.0.1:9/caldav/luca/only-there/', 'caldav')").run();
+    assert.equal((await call('PUT /api/caldav', { body: { url: fake.url, user: fake.user, token: fake.token } })).code, 200);
+    await dav.discoverCalendars();
+    assert.deepEqual(cals().map((c) => [c.id, c.url, c.color, c.name]), before.map((c) => [c.id, c.url, c.color, c.name]));
+    for (const c of cals()) await dav.syncCaldavCalendar(c);
+    db.prepare("UPDATE tasks SET title = 'Address test 2' WHERE id = ?").run(id);
+    assert.equal(await study.syncStudyTask(id), null);
+    assert.equal(events('Address test').length, 1);
+    assert.equal(events('Address test 2').length, 1);
+    assert.equal(setting('caldav_moved'), null);
+  });
+}
+
+console.log('other servers');
+await t('CDATA, hex and emoji entities in the answer', () => {
+  const xml = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/cal/a&#x2F;b.ics</d:href><d:propstat><d:prop><d:getetag>&quot;1&quot;</d:getetag><d:displayname>Uni &#x1F393; &amp;amp; &apos;Home&apos;</d:displayname><cal:calendar-data><![CDATA[BEGIN:VCALENDAR
+SUMMARY:A & B < C &amp; D
+END:VCALENDAR]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:sync-token><![CDATA[tok/1]]></d:sync-token></d:multistatus>`;
+  const { responses, syncToken } = dav.parseMultiStatus(xml);
+  assert.equal(responses.length, 1);
+  assert.equal(responses[0].href, '/cal/a/b.ics');
+  assert.equal(responses[0].etag, '"1"');
+  assert.equal(responses[0].displayname, "Uni 🎓 &amp; 'Home'");
+  assert.equal(responses[0].calendarData, 'BEGIN:VCALENDAR\nSUMMARY:A & B < C &amp; D\nEND:VCALENDAR');
+  assert.equal(syncToken, 'tok/1');
+});
+
 console.log('empty account');
 await t('new account without event calendars gets a Personal calendar in its home', async () => {
   for (const k of [...fake.cols.keys()]) fake.cols.delete(k);

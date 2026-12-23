@@ -54,7 +54,7 @@
         kind: form.kind,
         course_id: form.course_id ? Number(form.course_id) : null,
       });
-      if (task?.calendar_error) flash(`Saved, but not added to the calendar: ${task.calendar_error}`, true);
+      if (task?.calendar_error) flash(`Saved, but not in the calendar yet, Daydeck tries again: ${task.calendar_error}`, true);
       else if (task?.caldav_href && target?.calendar) flash(`Added to ${target.calendar.name}`);
       else flash(`Added “${title}”`);
       form = { kind: form.kind, title: '', due: '', time: '', endTime: '', course_id: form.course_id };

@@ -3,6 +3,7 @@
 // The Daydeck server is the only consumer — credentials live in the settings
 // table, calendars are stored in the CalDAV server itself (Radicale on openCloud).
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
 import { parseICS, expandEvents } from './ics.js';
 import { isSeries } from './recurrence.js';
@@ -15,10 +16,15 @@ const XMLNS_C = 'urn:ietf:params:xml:ns:caldav';
 
 // ---------- low level ---------------------------------------------------------
 
+// A new login while it is being checked: used for the requests of that check
+// only, the saved one keeps working for everything else.
+const trial = new AsyncLocalStorage();
+const login = () =>
+  trial.getStore() || { url: setting('caldav_url'), user: setting('caldav_user'), token: setting('caldav_token'), insecure: setting('caldav_insecure') === '1' };
+
 function authHeaders(extra = {}) {
   const headers = { 'User-Agent': 'Daydeck/1.0 (personal CalDAV sync)', Accept: '*/*', ...extra };
-  const user = setting('caldav_user');
-  const token = setting('caldav_token');
+  const { user, token } = login();
   if (user !== null && token) {
     headers.Authorization = 'Basic ' + Buffer.from(`${user}:${token}`).toString('base64');
   }
@@ -78,17 +84,23 @@ function rawDav(method, urlStr, body, headers, insecure) {
 }
 
 async function dav(method, url, body, headers = {}) {
-  const insecure = setting('caldav_insecure') === '1';
-  return rawDav(method, url, body, authHeaders(headers), insecure);
+  return rawDav(method, url, body, authHeaders(headers), login().insecure);
 }
 
+const ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
 function decodeEntities(s) {
+  return String(s).replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|quot|apos|amp));/gi, (all, hex, dec, name) => {
+    if (name) return ENTITIES[name.toLowerCase()];
+    const code = hex ? parseInt(hex, 16) : Number(dec);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+/** The text of an XML element: entities decoded, CDATA sections taken as they are. */
+function xmlText(s) {
   return String(s)
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d))
-    .replace(/&amp;/g, '&');
+    .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
+    .map((part) => (part.startsWith('<![CDATA[') ? part.slice(9, -3) : decodeEntities(part)))
+    .join('');
 }
 
 function escapeXml(s) {
@@ -98,7 +110,7 @@ function escapeXml(s) {
 // Split a multistatus XML body into one object per response element.
 // Radicale emits default-namespace XML (<response>), other servers <D:response>.
 // Match any (or no) namespace prefix everywhere.
-function parseMultiStatus(xml) {
+export function parseMultiStatus(xml) {
   const src = String(xml);
   const responses = [];
   const re = new RegExp(`<(?:[A-Za-z][\\w.-]*:)?response\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z][\\w.-]*:)?response>`, 'gi');
@@ -107,7 +119,7 @@ function parseMultiStatus(xml) {
     const tag = (name) => {
       const r = new RegExp(`<(?:[A-Za-z][\\w.-]*:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[A-Za-z][\\w.-]*:)?${name}>`, 'i');
       const mm = chunk.match(r);
-      return mm ? decodeEntities(mm[1]).trim() : null;
+      return mm ? xmlText(mm[1]).trim() : null;
     };
     // Response-level status (e.g. 404 for a removed item in sync-collection).
     // Statuses inside <propstat> only describe individual properties.
@@ -131,7 +143,7 @@ function parseMultiStatus(xml) {
   // after the last response, RFC 6578's examples too).
   const outside = src.replace(re, '');
   const syncToken = (outside.match(new RegExp(`<(?:[A-Za-z][\\w.-]*:)?sync-token[^>]*>([\\s\\S]*?)</(?:[A-Za-z][\\w.-]*:)?sync-token>`, 'i')) || [])[1];
-  return { responses, syncToken: syncToken ? decodeEntities(syncToken).trim() : null };
+  return { responses, syncToken: syncToken ? xmlText(syncToken).trim() : null };
 }
 
 function joinUrl(base, href) {
@@ -153,8 +165,40 @@ export function caldavAccount() {
   };
 }
 
+const cleanUrl = (url) => String(url).trim().replace(/\/+$/, '');
+const originOf = (url) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Does this login work? Throws a clear error if not; nothing is saved. Fields
+ * left out are the saved ones — but the saved password isn't sent to another server.
+ */
+export async function checkCaldavLogin({ url, user, token, insecure }) {
+  const now = login();
+  const next = {
+    url: url ? cleanUrl(url) : now.url,
+    user: user !== undefined ? String(user).trim() : now.user,
+    token: token ? String(token).trim() : now.token,
+    insecure: insecure !== undefined ? !!insecure : now.insecure,
+  };
+  if (!token && now.url && originOf(next.url) !== originOf(now.url)) {
+    throw davError(400, 'This is another server: enter its app password too');
+  }
+  await trial.run(next, () => resolveCalendarHome(next.url));
+}
+
 export function saveCaldavAccount({ url, user, token, insecure }) {
-  if (url) setSetting('caldav_url', String(url).trim().replace(/\/+$/, ''));
+  const old = login();
+  // Another server or another user: the next discovery replaces the calendars.
+  if (old.url && ((url && originOf(cleanUrl(url)) !== originOf(old.url)) || (user !== undefined && String(user).trim() !== old.user))) {
+    setSetting('caldav_moved', '1');
+  }
+  if (url) setSetting('caldav_url', cleanUrl(url));
   if (user !== undefined) setSetting('caldav_user', String(user).trim());
   if (token) setSetting('caldav_token', String(token).trim());
   if (insecure !== undefined) setSetting('caldav_insecure', insecure ? '1' : '0');
@@ -166,18 +210,38 @@ export function removeCaldavAccount() {
   delSetting('caldav_user');
   delSetting('caldav_token');
   delSetting('caldav_insecure');
-  const tx = db.transaction(() => {
-    for (const c of db.prepare("SELECT id FROM calendars WHERE kind = 'caldav'").all()) {
-      // Study entries keep the event's address, to find it if the same account comes back (studysync.js).
-      db.prepare('UPDATE tasks SET caldav_cal_id = NULL WHERE caldav_cal_id = ?').run(c.id);
-      db.prepare('DELETE FROM events WHERE calendar_id = ?').run(c.id);
-      db.prepare('DELETE FROM caldav_items WHERE calendar_id = ?').run(c.id);
-      db.prepare('DELETE FROM calendars WHERE id = ?').run(c.id);
-    }
-  });
-  tx();
+  delSetting('caldav_moved');
+  dropCalendars(db.prepare("SELECT id FROM calendars WHERE kind = 'caldav'").all());
   return { ok: true };
 }
+
+const dropCalendars = db.transaction((cals) => {
+  for (const c of cals) {
+    // Study entries keep the event's address, to find it if the same account comes back (studysync.js).
+    db.prepare('UPDATE tasks SET caldav_cal_id = NULL WHERE caldav_cal_id = ?').run(c.id);
+    db.prepare('DELETE FROM caldav_deletes WHERE calendar_id = ?').run(c.id);
+    db.prepare('DELETE FROM events WHERE calendar_id = ?').run(c.id);
+    db.prepare('DELETE FROM caldav_items WHERE calendar_id = ?').run(c.id);
+    db.prepare('DELETE FROM calendars WHERE id = ?').run(c.id);
+  }
+});
+
+/**
+ * The same calendar under the server's new address (a new domain, https): it
+ * keeps its row, so its colour, its Study switch and the courses stay. The next
+ * sync reads it from scratch.
+ */
+const moveCalendar = db.transaction((cal, url) => {
+  const from = cal.url;
+  const swap = (table, col, where, id) =>
+    db.prepare(`UPDATE ${table} SET ${col} = ? || substr(${col}, ?) WHERE ${where} = ? AND substr(${col}, 1, ?) = ?`).run(url, from.length + 1, id, from.length, from);
+  swap('caldav_items', 'href', 'calendar_id', cal.id);
+  swap('events', 'href', 'calendar_id', cal.id);
+  swap('reminders', 'href', 'calendar_id', cal.id);
+  swap('caldav_deletes', 'href', 'calendar_id', cal.id);
+  swap('tasks', 'caldav_href', 'caldav_cal_id', cal.id);
+  db.prepare("UPDATE calendars SET url = ?, sync_token = '', last_error = NULL WHERE id = ?").run(url, cal.id);
+});
 
 // ---------- discovery -----------------------------------------------------------
 
@@ -198,8 +262,8 @@ function davError(status, message) {
 function hrefInside(xml, name) {
   const m = String(xml).match(new RegExp(`<(?:[\\w.-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[\\w.-]+:)?${name}>`, 'i'));
   if (!m) return null;
-  const h = m[1].match(/<(?:[\w.-]+:)?href[^>]*>([\s\S]*?)</i);
-  return h ? decodeEntities(h[1]).trim() : null;
+  const h = m[1].match(/<(?:[\w.-]+:)?href[^>]*>([\s\S]*?)<\//i);
+  return h ? xmlText(h[1]).trim() : null;
 }
 
 const sameCollection = (a, b) => String(a).replace(/\/+$/, '') === String(b).replace(/\/+$/, '');
@@ -323,6 +387,9 @@ export async function discoverCalendars(allowCreate = true) {
   const getRow = db.prepare('SELECT * FROM calendars WHERE url = ?');
   const ins = db.prepare("INSERT INTO calendars (name, url, color, kind, todos_only) VALUES (?, ?, ?, 'caldav', ?)");
   const upd = db.prepare('UPDATE calendars SET name = ?, todos_only = ? WHERE id = ?');
+  // Another server or user since the last time: what isn't found again goes.
+  const moved = setting('caldav_moved') === '1';
+  const before = moved ? db.prepare("SELECT * FROM calendars WHERE kind = 'caldav'").all() : [];
   for (const r of responses) {
     if (!r.href || r.status >= 300) continue;
     if (!/<(?:[\w.-]+:)?calendar\s*\/?>/i.test(r.resourcetype)) continue;
@@ -332,9 +399,14 @@ export async function discoverCalendars(allowCreate = true) {
     if (!single && sameCollection(url, home)) continue;
     const seg = decodeURIComponent(r.href.replace(/\/+$/, '').split('/').pop() || 'Calendar');
     const name = r.displayname || decodeEntities(seg);
+    if (moved && !getRow.get(url)) {
+      const same = before.find((c) => originOf(c.url) !== originOf(url) && new URL(c.url).pathname === new URL(url).pathname);
+      if (same) moveCalendar(same, url);
+    }
     const existing = getRow.get(url);
     if (existing) {
-      if (existing.name !== name || !!existing.todos_only !== onlyTodos) upd.run(name, onlyTodos ? 1 : 0, existing.id);
+      const label = existing.name_own ? existing.name : name; // renamed in Daydeck: stays
+      if (existing.name !== label || !!existing.todos_only !== onlyTodos) upd.run(label, onlyTodos ? 1 : 0, existing.id);
       out.push(getRow.get(url));
     } else {
       const used = new Set(db.prepare('SELECT color FROM calendars').all().map((x) => x.color));
@@ -344,6 +416,12 @@ export async function discoverCalendars(allowCreate = true) {
       ins.run(name, url, color, onlyTodos ? 1 : 0);
       out.push(getRow.get(url));
     }
+  }
+  if (moved) {
+    const found = new Set(out.map((c) => c?.id));
+    dropCalendars(before.filter((c) => !found.has(c.id)));
+    delSetting('caldav_moved');
+    bumpCalendarVersion();
   }
   // Only reminder lists so far counts as "no event calendar yet".
   const eventCals = out.filter((c) => c && !c.todos_only);
@@ -696,12 +774,17 @@ function storeItem(cal, href, ical, etag) {
 }
 
 /** Create a new event on a CalDAV calendar; returns the stored item href. */
-export async function createEvent(calendarId, body) {
+export async function createEvent(calendarId, body, uidWanted = null) {
   const cal = requireEditable(calendarId);
   const ev = normalizeEventInput(body);
-  const { uid, ical } = newEventIcs(ev);
+  const { uid, ical } = newEventIcs({ ...ev, uid: uidWanted });
   const href = `${cal.url.replace(/\/+$/, '')}/${uid}.ics`;
   const { res, text } = await dav('PUT', href, ical, { ...ICS_TYPE, 'If-None-Match': '*' });
+  // A second try whose first one did arrive: it's there (a sync brings it in).
+  if (res.status === 412 && uidWanted) {
+    await syncCaldavCalendar(cal);
+    return { ok: true, href, existed: true };
+  }
   if (!(res.status === 201 || res.status === 204)) {
     throw davError(502, `Create failed: HTTP ${res.status} ${String(text).slice(0, 160)}`.trim());
   }
@@ -764,10 +847,8 @@ export async function deleteEvent(eventId, scope = 'this') {
 
 // ---------- direct access by object (used by the study sync) -------------------------
 
-/** Create an event in a calendar; returns its href. */
-export async function createEventIn(calendarId, body) {
-  return (await createEvent(calendarId, body)).href;
-}
+/** Create an event in a calendar under this UID; returns { href, existed }. */
+export const createEventIn = (calendarId, body, uid) => createEvent(calendarId, body, uid);
 
 /** Replace the fields of a non-recurring event addressed by its href. */
 export async function updateEventAt(calendarId, href, body) {

@@ -59,6 +59,26 @@ await t('an event listed twice: the later one counts, the rest still syncs', asy
   assert.equal(cal(feed).last_error, null);
 });
 
+await t('a new link that does not work leaves the old one in place', async () => {
+  const routes = {};
+  const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = fn) });
+  await (await imp('modules/calendar/calendars.js')).default(app);
+  const patch = async (body) => {
+    let code = 200;
+    const reply = { code: (c) => ((code = c), reply), send: (x) => x };
+    return { body: await routes['PATCH /api/calendars/:id']({ params: { id: feed }, body }, reply), code };
+  };
+  answer = (req, res) => (req.url === '/new.ics' ? send(vcal(vevent('n', 'New term', 3)))(req, res) : send('nope', 404)(req, res));
+  const bad = await patch({ url: `${base}/typo.ics` });
+  assert.equal(bad.code, 400);
+  assert.match(bad.body.error, /old one stays/);
+  assert.equal(cal(feed).url, `${base}/feed.ics`);
+  const good = await patch({ url: `${base}/new.ics`, name: 'Uni 2027' });
+  assert.equal(good.code, 200);
+  assert.deepEqual([good.body.name, good.body.url], ['Uni 2027', `${base}/new.ics`]);
+  assert.deepEqual(titles(feed), ['New term']);
+});
+
 console.log('caldav connection');
 caldav.saveCaldavAccount({ url: base, user: 'u', token: 't' });
 const dav = db.prepare("INSERT INTO calendars (name, url, kind) VALUES ('Dav', ?, 'caldav')").run(`${base}/cal/`).lastInsertRowid;

@@ -1,6 +1,6 @@
 <script>
   import { onRefresh } from '../lib/refresh.js';
-  import { toast } from '../lib/toast.svelte.js';
+  import { toast, deferred } from '../lib/toast.svelte.js';
   import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
@@ -77,6 +77,7 @@
       api.get('/api/study/items'),
       api.get('/api/study/roadmap'),
     ]);
+    items = items.filter((i) => !removedItems.has(i.id));
   }
   load();
   $effect(() => onRefresh(fetchAll));
@@ -388,9 +389,21 @@
     await api.patch(`/api/study/items/${i.id}`, { done: !!i.done });
   }
 
-  async function removeItem(i) {
-    await api.del(`/api/study/items/${i.id}`);
-    load();
+  // Deleting waits for the notice to go away, so it can be undone.
+  const removedItems = new Set();
+  function removeItem(i) {
+    removedItems.add(i.id);
+    items = items.filter((x) => x.id !== i.id);
+    const back = () => (removedItems.delete(i.id), fetchAll().catch(() => {}));
+    deferred({
+      text: `Deleted “${i.title}”`,
+      commit: () =>
+        api.del(`/api/study/items/${i.id}`).catch((e) => {
+          back(); // still there
+          throw e;
+        }),
+      undo: back,
+    });
   }
 
   // ---- retries (failing puts one into the following semester, see the server) ----

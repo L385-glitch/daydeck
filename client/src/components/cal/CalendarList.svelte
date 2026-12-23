@@ -17,7 +17,8 @@
   const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#71717a', '#64748b'];
 
   let calendars = $state([]);
-  let pickerFor = $state(null);
+  let pickerFor = $state(null); // the calendar being edited: name, link, colour
+  let edit = $state({ name: '', url: '' });
   let syncingId = $state(null);
   let msg = $state(null); // { text, error }
   let feed = $state({ name: feedName, url: '', color: COLORS[1] });
@@ -49,6 +50,30 @@
     cal.color = color;
     pickerFor = null;
     patch(cal, { color }, () => (cal.color = old));
+  }
+  function openEdit(cal) {
+    pickerFor = pickerFor === cal.id ? null : cal.id;
+    edit = { name: cal.name, url: cal.url };
+    msg = null;
+  }
+  async function saveEdit(e, cal) {
+    e.preventDefault();
+    const body = {};
+    if (edit.name.trim() && edit.name.trim() !== cal.name) body.name = edit.name.trim();
+    if (cal.kind !== 'caldav' && edit.url.trim() && edit.url.trim() !== cal.url) body.url = edit.url.trim();
+    if (!Object.keys(body).length) return (pickerFor = null);
+    busy = true;
+    try {
+      await api.patch(`/api/calendars/${cal.id}`, body);
+      pickerFor = null;
+      say(body.url ? 'Link changed' : 'Saved');
+      await load();
+      await onchange();
+    } catch (err) {
+      say(err.message, true);
+    } finally {
+      busy = false;
+    }
   }
   function toggle(cal) {
     cal.enabled = cal.enabled ? 0 : 1;
@@ -135,10 +160,17 @@
             style="background: {cal.color}"
             title="Change colour"
             aria-label="Change colour of {cal.name}"
-            onclick={() => (pickerFor = pickerFor === cal.id ? null : cal.id)}
+            onclick={() => openEdit(cal)}
           ></button>
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[13px] text-zinc-200">{cal.name}</p>
+            <button
+              type="button"
+              class="group flex max-w-full items-center gap-1.5 text-left text-[13px] text-zinc-200 hover:text-white"
+              title={cal.kind === 'caldav' ? 'Rename' : 'Rename or change the link'}
+              aria-label="Edit {cal.name}"
+              aria-expanded={pickerFor === cal.id}
+              onclick={() => openEdit(cal)}
+            ><span class="truncate">{cal.name}</span><Icon name="edit" cls="w-3 h-3 shrink-0 text-zinc-500 group-hover:text-zinc-300" /></button>
             <p class="truncate text-[11px] {cal.last_error ? 'text-red-400' : 'text-zinc-500'}">
               {cal.last_error || (cal.todos_only ? 'Reminders' : `${cal.event_count ?? 0} event${cal.event_count === 1 ? '' : 's'}${cal.kind === 'caldav' ? '' : ', view only'}`)}
             </p>
@@ -163,6 +195,22 @@
           </button>
         </div>
         {#if pickerFor === cal.id}
+          <form class="space-y-2 px-3 pb-2.5" onsubmit={(e) => saveEdit(e, cal)}>
+            <label class="block space-y-1 text-xs text-zinc-400">
+              Name
+              <input class="input w-full !py-1.5" bind:value={edit.name} required maxlength="120" />
+            </label>
+            {#if cal.kind !== 'caldav'}
+              <label class="block space-y-1 text-xs text-zinc-400">
+                Calendar link
+                <input class="input w-full !py-1.5 font-mono text-xs" bind:value={edit.url} required />
+              </label>
+            {/if}
+            <div class="flex justify-end gap-2">
+              <button type="button" class="btn btn-ghost !py-1.5 text-xs" onclick={() => (pickerFor = null)}>Cancel</button>
+              <button class="btn btn-primary !py-1.5 text-xs" disabled={busy || !edit.name.trim()}>{busy ? 'Checking…' : 'Save'}</button>
+            </div>
+          </form>
           <div class="flex flex-wrap gap-1.5 px-3 pb-2.5">
             {#each COLORS as c (c)}
               <button

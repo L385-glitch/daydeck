@@ -40,8 +40,10 @@
 
   let width = $state(0);
   const GUT = 38;
-  const MIN_COL = 104;
-  const narrow = $derived(width > 0 && width < GUT + 7 * MIN_COL);
+  const MIN_COL = 104; // while scrolling sideways
+  const FIT_COL = 78; // narrower than this the week doesn't fit any more
+  const narrow = $derived(width > 0 && width < GUT + 7 * FIT_COL);
+  const roomy = $derived(width >= GUT + 7 * MIN_COL); // room for the temperature next to the weather icon
 
   const range = $derived(fitRange(shownEvents, days));
 
@@ -91,7 +93,7 @@
   {#if w}
     <span class="flex items-center gap-1" title="{w.label}, {weather[iso].tmin}–{weather[iso].tmax} °C">
       <Icon name={w.icon} cls="w-4 h-4 {w.color}" />
-      {#if !narrow}<span class="text-[11px] tabular-nums text-zinc-400">{weather[iso].tmax}°</span>{/if}
+      {#if roomy}<span class="text-[11px] tabular-nums text-zinc-400">{weather[iso].tmax}°</span>{/if}
     </span>
   {/if}
 {/snippet}
