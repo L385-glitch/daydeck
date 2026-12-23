@@ -58,6 +58,10 @@ function rawDav(method, urlStr, body, headers, insecure) {
         res.setEncoding('utf8');
         res.on('data', (c) => (text += c));
         res.on('end', () => resolve({ res: new DavResponse(res.statusCode, res.headers), text }));
+        // Connection lost (or timed out) in the middle of the answer: 'end'
+        // never comes and req gets no 'error' any more. Without this the
+        // promise stays open and every later sync waits for it.
+        res.on('error', (e) => reject(e.code === 'ECONNRESET' ? new Error('The calendar server closed the connection in the middle of its answer') : e));
       }
     );
     req.on('error', (e) => {
