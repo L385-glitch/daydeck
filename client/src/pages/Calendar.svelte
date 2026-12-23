@@ -334,7 +334,7 @@ String(anchorDate.getFullYear())
     <h1 class="flex items-baseline gap-2">
       <span class="text-2xl font-bold capitalize tracking-tight text-zinc-100">{titleMain}</span>
       <span class="text-2xl font-normal capitalize tracking-tight text-zinc-500">{titleSub}</span>
-      {#if view === 'week'}<span class="ml-1 text-sm tabular-nums text-zinc-500">KW {isoWeek(anchorDate)}</span>{/if}
+      {#if view === 'week'}<span class="ml-1 text-sm tabular-nums text-zinc-500">Week {isoWeek(anchorDate)}</span>{/if}
     </h1>
 
     <div class="flex flex-wrap items-center gap-2">

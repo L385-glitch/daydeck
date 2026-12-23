@@ -30,7 +30,7 @@
         <span class="line-clamp-2 block text-sm leading-snug {r.done ? 'text-zinc-400 line-through' : 'font-medium text-zinc-100'}" title={r.name}>{r.name}</span>
       </span>
       {#if r.streak > 0}
-        <span class="chip bg-amber-500/10 text-amber-300 ring-amber-500/30" title={`${r.streak}-day streak`}>{r.streak}d</span>
+        <span class="chip bg-amber-500/10 text-amber-300 ring-amber-500/30" title={`${r.streak}-${r.frequency === 'weekly' ? 'week' : 'day'} streak`}>{r.streak}{r.frequency === 'weekly' ? 'w' : 'd'}</span>
       {/if}
       {#if r.week}
         <span class="flex shrink-0 items-center gap-[3px]" title="This week (Mon–Sun)">

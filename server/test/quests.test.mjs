@@ -334,7 +334,7 @@ await t('the week in numbers', async () => {
   ins.run(null, q.id, 'Old', '2026-11-10T08:00:00Z', '2026-11-10T12:00:00Z'); // 2 weeks before
   db.prepare("INSERT INTO tasks (title, done, completed_at) VALUES ('Finished', 1, '2026-11-24T10:00:00.000Z')").run();
   db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Exam stats', '2026-12-03', 'exam')").run();
-  const rid = db.prepare("INSERT INTO routines (name, frequency) VALUES ('Stretch', 'daily')").run().lastInsertRowid;
+  const rid = db.prepare("INSERT INTO routines (name, frequency, created_at) VALUES ('Stretch', 'daily', '2026-01-01T00:00:00Z')").run().lastInsertRowid;
   for (const d of ['2026-11-23', '2026-11-24', '2026-11-25']) db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(rid, d);
   const r = (await call('GET', `/api/quests/review?from=${from}&to=${to}&week=2026-11-23&today=2026-11-29`)).body;
   const row = r.quests.find((x) => x.id === q.id);
@@ -354,6 +354,33 @@ await t('the week in numbers', async () => {
   assert.deepEqual([st.due, st.done], [7, 3]);
   assert.equal(r.review, null);
   assert.equal((await call('GET', '/api/quests/review?week=2026-11-23')).code, 400);
+});
+await t('routines count from the day they were made', async () => {
+  const mk = (name, frequency, extra = '') =>
+    db.prepare(`INSERT INTO routines (name, frequency, repeat_count, repeat_period, created_at) VALUES (?, ?, ${extra || 'NULL, NULL'}, '2026-11-27T09:00:00Z')`).run(name, frequency).lastInsertRowid; // Friday
+  const a = mk('Floss', 'daily');
+  const b = mk('Swim', 'custom', "5, 'week'");
+  db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(a, '2026-11-26'); // ticked for the day before
+  const r = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23&today=2026-11-29')).body.routines.rows;
+  assert.deepEqual([r.find((x) => x.id === a).due, r.find((x) => x.id === a).done], [4, 1]);
+  assert.equal(r.find((x) => x.id === b).due, 3);
+  const before = (await call('GET', '/api/quests/review?from=2026-11-16T00:00:00Z&to=2026-11-23T00:00:00Z&week=2026-11-16&today=2026-11-29')).body.routines.rows;
+  assert.ok(!before.some((x) => x.id === a || x.id === b));
+  db.prepare('DELETE FROM routines WHERE id IN (?, ?)').run(a, b);
+});
+await t('a week in which the clocks change has its days at the right hour', async () => {
+  const { setSetting } = await imp('db.js');
+  setSetting('user_tz', 'Europe/Zurich');
+  const id = db.prepare('INSERT INTO time_entries (title, started_at, ended_at) VALUES (?, ?, ?)').run('Late', '2027-03-28T21:15:00Z', '2027-03-28T21:45:00Z').lastInsertRowid; // Sunday 23:15 summer time
+  const mon = db.prepare('INSERT INTO time_entries (title, started_at, ended_at) VALUES (?, ?, ?)').run('Early', '2027-03-28T22:15:00Z', '2027-03-28T22:45:00Z').lastInsertRowid; // Monday 00:15
+  const r = (await call('GET', '/api/quests/review?from=2027-03-21T23:00:00Z&to=2027-03-28T22:00:00Z&week=2027-03-22&today=2027-03-28')).body;
+  assert.equal(r.daily[6], 1800);
+  const next = (await call('GET', '/api/quests/review?from=2027-03-28T22:00:00Z&to=2027-04-04T22:00:00Z&week=2027-03-29&today=2027-03-29')).body;
+  assert.equal(next.daily[0], 1800);
+  assert.equal(next.trend[10].total_seconds, 1800, 'the week before, without the hour of the next one');
+  assert.equal(next.trend[11].total_seconds, 1800);
+  db.prepare('DELETE FROM time_entries WHERE id IN (?, ?)').run(id, mon);
+  setSetting('user_tz', '');
 });
 await t('saving the reflection turns the top 3 into next Monday’s tasks, once', async () => {
   const q = db.prepare("SELECT id FROM quests WHERE title = 'Review quest'").get();
@@ -416,6 +443,7 @@ await t('routines can join a quest and count toward it in the review', async () 
   assert.equal(r.quest_id, q.id);
   const plain = (await call('POST', '/api/routines', { name: 'Read', frequency: 'daily', quest_id: 9999 })).body;
   assert.equal(plain.quest_id, null, 'unknown quest ids are dropped');
+  db.prepare("UPDATE routines SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(r.id);
   for (const d of ['2026-11-23', '2026-11-24']) db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(r.id, d);
   const rv = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23&today=2026-11-29')).body;
   assert.deepEqual(rv.quests.find((x) => x.id === q.id).routines, { due: 7, done: 2 });
@@ -673,7 +701,10 @@ await t('next up: deadlines first, then one step per quest in the order of the t
 
   // Review → coherence: a goal without quests has no path
   const lonely = (await call('POST', '/api/quests/goals', { title: 'Learn Italian', area_id: A.id })).body;
-  const coh = (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body.coherence;
+  const coherence = async () => (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body.coherence;
+  assert.ok(!(await coherence()).quiet.some((g) => g.id === gA.id), 'a new goal has not been quiet for weeks');
+  db.prepare("UPDATE quest_goals SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(gA.id);
+  const coh = await coherence();
   assert.ok(coh.no_path.some((g) => g.id === lonely.id), 'no path');
   assert.ok(coh.quiet.some((g) => g.id === gA.id), 'a goal whose quests got no time is quiet');
   assert.ok(coh.unlinked_quests >= 1, 'the loose quest');

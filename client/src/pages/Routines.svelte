@@ -64,6 +64,12 @@
   load();
   $effect(() => onRefresh(load));
 
+  // A routine for one weekday is done once a week: its streak counts weeks.
+  const streakLabel = (r) => {
+    const unit = r.frequency === 'weekly' ? 'week' : 'day';
+    return `${r.streak} ${unit}${r.streak === 1 ? '' : 's'}`;
+  };
+
   async function toggleMissed(r) {
     const done = !r.done;
     ticked.add(r.id);
@@ -204,7 +210,7 @@
                       {r.period_count}/{r.period_target} {r.repeat_period === 'month' ? 'this month' : 'this week'}
                     </span>
                   {:else if r.streak > 0}
-                    <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title="Current streak">{r.streak} days</span>
+                    <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title="Current streak">{streakLabel(r)}</span>
                   {/if}
                 </button>
               {/each}

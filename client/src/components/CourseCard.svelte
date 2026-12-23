@@ -37,8 +37,8 @@
 
   const KINDS = [
     { v: 'task', label: 'Task', cls: 'ring-zinc-700 text-zinc-400 bg-zinc-800/50' },
-    { v: 'deadline', label: 'Deadline', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
-    { v: 'exam', label: 'Exam', cls: 'ring-amber-500/30 text-amber-300 bg-amber-500/10' },
+    { v: 'deadline', label: 'Deadline', cls: 'ring-amber-500/30 text-amber-300 bg-amber-500/10' },
+    { v: 'exam', label: 'Exam', cls: 'ring-rose-500/30 text-rose-300 bg-rose-500/10' },
   ];
   const kind = (v) => KINDS.find((k) => k.v === v) || KINDS[0];
 
@@ -96,15 +96,13 @@
         <label class="text-xs text-zinc-500 shrink-0" for="grade-{course.id}">Grade</label>
         <input
           id="grade-{course.id}"
-          type="number"
-          min={grading.min}
-          max={grading.max}
-          step={grading.max > 10 ? 1 : 0.5}
+          type="text"
+          inputmode="decimal"
           class="input !py-1 text-xs w-20"
           value={course.grade ?? ''}
           placeholder="–"
           aria-label="Grade ({grading.min}–{grading.max})"
-          onchange={(e) => onGrade(e.target.value)}
+          onchange={(e) => onGrade(e.currentTarget)}
         />
         <span class="text-[11px] text-zinc-600">{grading.min}–{grading.max} · {grading.higherIsBetter ? grading.max : grading.min} = best</span>
       </div>

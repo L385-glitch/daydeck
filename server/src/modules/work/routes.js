@@ -35,7 +35,7 @@ const LEGACY_DAYS_PER_WEEK = 2;
 const LEGACY_LEDGER_START = '2026-W40';
 const LEDGER_KEY = 'work_ledger_start';
 const WEEK_RE = /^\d{4}-W\d{2}$/;
-const MAX_BLOCK_HOURS = 24;
+const MAX_BLOCK_HOURS = 24 * 7; // longer than a week is a mistake
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n) => String(n).padStart(2, '0');
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -308,7 +308,7 @@ function cleanBlocks(blocks) {
     if (!start || Number.isNaN(start.getTime())) return { error: 'A block has an invalid start time' };
     if (stop && Number.isNaN(stop.getTime())) return { error: 'A block has an invalid end time' };
     if (stop && stop <= start) return { error: 'A block must end after it starts' };
-    if (stop && stop - start > MAX_BLOCK_HOURS * 3600000) return { error: 'A block can be at most 24 hours long' };
+    if (stop && stop - start > MAX_BLOCK_HOURS * 3600000) return { error: 'A block can be at most 7 days long' };
     if (!stop && start > new Date()) return { error: 'A running block cannot start in the future' };
     out.push({ start: start.toISOString(), stop: stop ? stop.toISOString() : null });
   }

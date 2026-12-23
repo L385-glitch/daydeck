@@ -18,7 +18,7 @@
     dayExtra = null, // snippet(iso) rendered in the day header, e.g. weather
     range = null, // [startHour, endHour] to show only part of the day
     fit = false, // stretch the hours to the available height (no vertical scroll)
-    cornerLabel = '', // text in the top-left corner, e.g. "KW 46"
+    cornerLabel = '', // text in the top-left corner, e.g. "W46"
     onMove = null, // (ev, { days, minutes }) => void — an event was dragged
   } = $props();
 

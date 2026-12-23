@@ -359,9 +359,9 @@
     const out = [];
     for (const [n, label] of Object.entries(roadmap?.semesters || {})) {
       const list = roadmapCourses.filter((c) => c.roadmap_sem === Number(n)).sort(byName);
-      out.push({ label: `${n}. Sem · ${label}`, list });
+      out.push({ label: `Semester ${n} · ${label}`, list });
     }
-    out.push({ label: 'Weitere Module', list: roadmapCourses.filter((c) => !c.roadmap_sem).sort(byName) });
+    out.push({ label: 'Other modules', list: roadmapCourses.filter((c) => !c.roadmap_sem).sort(byName) });
     return out.filter((s) => s.list.length > 0);
   });
 
@@ -474,9 +474,14 @@
     load();
   }
 
-  async function setCourseGrade(c, value) {
-    const grade = value === '' ? null : Number(value);
-    if (grade !== null && !validGrade(grade)) return;
+  async function setCourseGrade(c, input) {
+    const raw = input.value.trim().replace(',', '.');
+    const grade = raw === '' ? null : Number(raw);
+    if (grade !== null && !validGrade(grade)) {
+      badGrade(input.value);
+      input.value = c.grade ?? ''; // the saved one
+      return;
+    }
     await api.patch(`/api/study/courses/${c.id}`, gradePatch(grade));
     load();
   }
@@ -489,11 +494,14 @@
     return patch;
   }
 
+  const badGrade = (raw) => toast({ text: `“${raw}” isn’t a grade: they go from ${scale.min} to ${scale.max}`, error: true });
+
   // Grades tab: save the grade typed into a row (settles the course, see gradePatch).
   async function gradeFromList(c, input) {
     const raw = input.value.trim().replace(',', '.');
     const grade = raw === '' ? null : Number(raw);
     if (grade !== null && !validGrade(grade)) {
+      badGrade(input.value);
       input.value = c.grade ?? '';
       return;
     }

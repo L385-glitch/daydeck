@@ -60,7 +60,7 @@
       const wk = weekly?.weeks.find((w) => d.day >= w.monday && d.day <= w.sunday);
       const key = wk?.week || mondayOf(d.day);
       let g = groups.find((x) => x.key === key);
-      if (!g) groups.push((g = { key, label: wk ? `KW ${Number(wk.week.slice(6))}` : '', range: wk ? rangeLabel(wk.monday, wk.sunday) : '', days: [] }));
+      if (!g) groups.push((g = { key, label: wk ? `Week ${Number(wk.week.slice(6))}` : '', range: wk ? rangeLabel(wk.monday, wk.sunday) : '', days: [] }));
       g.days.push(d);
     }
     return groups;
@@ -122,7 +122,16 @@
   const overnight = (b) => b.stop && mins(b.stop) <= mins(b.start);
   function draftMinutes(b) {
     if (!b.start || !b.stop) return null;
-    return mins(b.stop) - mins(b.start) + (overnight(b) ? 24 * 60 : 0);
+    return mins(b.stop) - mins(b.start) + endDay(b) * 24 * 60;
+  }
+  /** Days between a block's start and its end: 0 = the same day. `extra`: full days on top (a timer left running). */
+  const endDay = (b) => (overnight(b) ? 1 : 0) + (b.extra || 0);
+  const endDayLabel = (n) => (n === 0 ? 'same day' : n === 1 ? 'next day' : `${n} days later`);
+  function extraDays(b) {
+    if (!b.stop) return 0;
+    const at = (iso) => new Date(new Date(iso).setHours(12, 0, 0, 0)).getTime();
+    const over = isoToTime(b.stop) <= isoToTime(b.start) ? 1 : 0;
+    return Math.max(0, Math.round((at(b.stop) - at(b.start)) / 864e5) - over);
   }
 
   let editingDay = $state(null);
@@ -134,8 +143,8 @@
     const d = data.days.find((x) => x.day === day);
     editingDay = day;
     editError = null;
-    draft = (d?.blocks || []).map((b) => ({ key: ++seq, start: isoToTime(b.start), stop: isoToTime(b.stop), running: !b.stop && !stale }));
-    if (!draft.length) draft = [{ key: ++seq, start: '08:00', stop: '12:00', running: false }];
+    draft = (d?.blocks || []).map((b) => ({ key: ++seq, start: isoToTime(b.start), stop: isoToTime(b.stop), running: !b.stop && !stale, extra: extraDays(b), long: !b.stop && stale }));
+    if (!draft.length) draft = [{ key: ++seq, start: '08:00', stop: '12:00', running: false, extra: 0 }];
   }
   function closeEditor() {
     editingDay = null;
@@ -145,7 +154,7 @@
   function addBlock() {
     const last = draft[draft.length - 1];
     const start = last?.stop ? `${pad(Math.min(23, Number(last.stop.slice(0, 2)) + 1))}:00` : '13:00';
-    draft = [...draft, { key: ++seq, start, stop: `${pad(Math.min(23, Number(start.slice(0, 2)) + 4))}:00`, running: false }];
+    draft = [...draft, { key: ++seq, start, stop: `${pad(Math.min(23, Number(start.slice(0, 2)) + 4))}:00`, running: false, extra: 0 }];
   }
   const draftTotal = $derived(draft.reduce((s, b) => s + (draftMinutes(b) || 0), 0));
 
@@ -157,7 +166,7 @@
     }
     const blocks = draft.map((b) => ({
       start: timeToIso(editingDay, b.start),
-      stop: b.stop ? timeToIso(editingDay, b.stop, overnight(b) ? 1 : 0) : null,
+      stop: b.stop ? timeToIso(editingDay, b.stop, endDay(b)) : null,
     }));
     busy = true;
     try {
@@ -349,7 +358,7 @@
         {@const pct = Math.min(100, (thisWeekLoggedH / thisWeek.target_hours) * 100)}
         {@const left = thisWeek.target_hours - thisWeekLoggedH}
         <div class="flex min-w-0 flex-col gap-3 border-r border-zinc-800 p-4 md:gap-4 md:p-5">
-          <p class="text-[13px] text-zinc-400">This week <span class="text-zinc-500">· KW {Number(thisWeek.week.slice(6))}</span></p>
+          <p class="text-[13px] text-zinc-400">This week <span class="text-zinc-500">· Week {Number(thisWeek.week.slice(6))}</span></p>
           <div>
             <p class="text-2xl font-semibold tabular-nums tracking-tight text-zinc-50 md:text-4xl">{fmtH(thisWeekLoggedH)}</p>
             <p class="mt-1 text-[13px] text-zinc-500">of {fmtH(thisWeek.target_hours)}</p>
@@ -441,7 +450,7 @@
               {@const pct = Math.min(100, (logged / w.target_hours) * 100)}
               <li class="rounded-lg px-3 py-2.5 {w.current ? 'bg-zinc-800/30' : ''}">
                 <div class="flex items-baseline gap-2">
-                  <span class="text-[13px] font-medium tabular-nums text-zinc-200">KW {Number(w.week.slice(6))}</span>
+                  <span class="text-[13px] font-medium tabular-nums text-zinc-200">Week {Number(w.week.slice(6))}</span>
                   <span class="text-xs text-zinc-500">{rangeLabel(w.monday, w.sunday)}</span>
                   <span class="ml-auto text-[13px] font-medium tabular-nums {w.current ? 'text-zinc-400' : logged > 0 ? tone(w.overtime_hours) : 'text-zinc-600'}">
                     {#if w.current}
@@ -484,7 +493,11 @@
         {:else}
           <input type="time" class="input !w-auto !py-1.5" bind:value={b.stop} aria-label="End" />
         {/if}
-        {#if overnight(b)}<span class="text-[11px] text-amber-300">next day</span>{/if}
+        {#if b.stop && (overnight(b) || b.extra || b.long)}
+          <select class="input !w-auto !py-1.5 !text-xs text-amber-300" bind:value={b.extra} aria-label="Day it ended">
+            {#each { length: 7 - (overnight(b) ? 1 : 0) } as _, n (n)}<option value={n}>{endDayLabel(n + (overnight(b) ? 1 : 0))}</option>{/each}
+          </select>
+        {/if}
         <span class="ml-auto text-xs tabular-nums text-zinc-500">{m ? fmtDuration(m * 60000) : ''}</span>
         <button type="button" class="btn btn-ghost !p-1.5 hover:!text-rose-300" aria-label="Remove block {i + 1}" onclick={() => (draft = draft.filter((x) => x.key !== b.key))}>
           <Icon name="trash" cls="w-3.5 h-3.5" />
