@@ -248,7 +248,44 @@ export function ensureRetry(courseId, semester = null) {
   );
 }
 
-/** A course that no longer counts as failed loses its retry, if nothing was done with it yet. */
+// ---- planner rows + what it placed itself (used by the planner routes and retries) ----
+
+/** Planner rows, { 1: "HS 25", … }: the program's planner semesters, else its semesters. */
+const plannerLabels = () => {
+  const p = currentProgram();
+  if (Object.keys(p.plannerSemesters || {}).length) return p.plannerSemesters;
+  return p.semesters || {};
+};
+
+// Courses placed by the planner itself are remembered, so one the user takes
+// out of the grid stays out (the first time this runs, everything already in
+// the grid counts as placed before).
+const AUTOPLACED_KEY = 'study_plan_autoplaced';
+const autoplaced = () => {
+  try {
+    const v = JSON.parse(setting(AUTOPLACED_KEY) || 'null');
+    if (Array.isArray(v)) return new Set(v.map(Number));
+  } catch {
+    /* malformed → start over */
+  }
+  return new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
+};
+
+/**
+ * A retry moved to another semester: if its planner tile still sits in the old
+ * semester's row, take it out, so the planner places it again in the new one.
+ * A tile the user dragged elsewhere (or took out) is left alone.
+ */
+function releaseRetryTile(retryId, oldSemester) {
+  const tile = db.prepare('SELECT semester FROM study_plan_slots WHERE course_id = ?').get(retryId);
+  if (!tile || plannerLabels()[tile.semester] !== oldSemester) return;
+  const remembered = autoplaced();
+  remembered.delete(retryId);
+  db.prepare('DELETE FROM study_plan_slots WHERE course_id = ?').run(retryId);
+  setSetting(AUTOPLACED_KEY, JSON.stringify([...remembered]));
+}
+
+/** A course that no longer counts as failed loses its retry (and its planner tile), if nothing was done with it yet. */
 export function dropUntouchedRetry(courseId) {
   return db
     .prepare(
@@ -256,8 +293,7 @@ export function dropUntouchedRetry(courseId) {
         WHERE retry_of = ? AND status = 'active' AND grade IS NULL
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.course_id = courses.id)
           AND NOT EXISTS (SELECT 1 FROM study_items s WHERE s.course_id = courses.id)
-          AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.course_id = courses.id)
-          AND NOT EXISTS (SELECT 1 FROM study_plan_slots p WHERE p.course_id = courses.id)`
+          AND NOT EXISTS (SELECT 1 FROM quests q WHERE q.course_id = courses.id)`
     )
     .run(courseId).changes;
 }
@@ -308,6 +344,7 @@ export function activateCurrentSemester() {
       }
     } else if (r.status !== 'passed' && hasCurrent && !storedIsCurrent) {
       activate.run(current, r.id);
+      if (r.retry_of != null) releaseRetryTile(r.id, r.semester);
       n++;
     }
   }
@@ -595,15 +632,10 @@ export default async function (app) {
   });
 
   // ---- Study planner: N semesters x 10 slots, independent of the schedule ----
-  // Planner rows: the program's planner semesters, else its semesters, else 6.
+  // Planner rows: see plannerLabels (6 if the program has none).
   // The count is changed with the planner's arrows (PUT /api/study/plan/semesters).
   const PLAN_MAX_SEMS = 20;
   const DEFAULT_PLAN_SEMS = 6;
-  const plannerLabels = () => {
-    const p = currentProgram();
-    if (Object.keys(p.plannerSemesters || {}).length) return p.plannerSemesters;
-    return p.semesters || {};
-  };
   const planSems = () => Object.keys(plannerLabels()).length || DEFAULT_PLAN_SEMS;
   const PLAN_SLOTS = 10;
 
@@ -639,20 +671,6 @@ export default async function (app) {
     return { plannerSemesters: labels };
   });
 
-  // Courses placed by the planner itself are remembered, so one the user takes
-  // out of the grid stays out (the first time this runs, everything already in
-  // the grid counts as placed before).
-  const AUTOPLACED_KEY = 'study_plan_autoplaced';
-  const autoplaced = () => {
-    try {
-      const v = JSON.parse(setting(AUTOPLACED_KEY) || 'null');
-      if (Array.isArray(v)) return new Set(v.map(Number));
-    } catch {
-      /* malformed → start over */
-    }
-    return new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
-  };
-
   app.get('/api/study/plan', () => {
     // Prefill the grid from what is known (each course once, first empty slot of
     // its semester row; persisted, so later manual moves survive):
@@ -660,7 +678,9 @@ export default async function (app) {
     //     calendar course's semester, else their own, else the recommended one);
     //  2. "My Courses" (the calendar/timetable courses, active or passed) in the
     //     semester they belong to, through their linked plan module. Without a
-    //     plan (setup "degree"), the calendar courses themselves.
+    //     plan (setup "degree"), the calendar courses themselves;
+    //  3. a retried course in both semesters: the plan module stands for the
+    //     failed attempt, the retry (its calendar course) gets its own tile.
     // So past and current semesters fill themselves; only future ones are planned
     // by hand. Courses whose semester isn't a planner row stay in the pool.
     const labelToSem = Object.fromEntries(
@@ -669,9 +689,24 @@ export default async function (app) {
     const placedIds = new Set(db.prepare('SELECT course_id FROM study_plan_slots').all().map((r) => r.course_id));
     const remembered = autoplaced();
     const occupied = new Set(
-      db.prepare('SELECT semester, slot FROM study_plan_slots').all().map((r) => `${r.semester}:${r.slot}`)
+      db
+        .prepare('SELECT semester, slot, span FROM study_plan_slots')
+        .all()
+        .flatMap((r) => Array.from({ length: r.span }, (_, i) => `${r.semester}:${r.slot + i}`))
     );
     const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+    // Retries whose two attempts are both planner rows (with a plan: linked to the same module).
+    const retries = db
+      .prepare(
+        `SELECT r.id, r.semester, o.semester AS first_semester, p.id AS plan_id, p.ects
+         FROM courses r JOIN courses o ON o.id = r.retry_of
+         JOIN courses p ON p.id = r.roadmap_course_id AND p.id = o.roadmap_course_id
+         WHERE p.source = 'roadmap' ORDER BY r.id`
+      )
+      .all()
+      .map((r) => ({ id: r.id, planId: r.plan_id, ects: r.ects, sem: labelToSem[r.semester], firstSem: labelToSem[r.first_semester] }))
+      .filter((r) => r.sem && r.firstSem && r.sem !== r.firstSem);
+    const firstSemOf = new Map(retries.map((r) => [r.planId, r.firstSem]));
     const passed = db
       .prepare(
         `SELECT c.id, c.name, c.roadmap_sem, c.ects,
@@ -689,46 +724,64 @@ export default async function (app) {
       )
       .all()
       .sort(byName)
-      .map((c) => ({ id: c.id, ects: c.ects, sem: labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null }));
+      .map((c) => ({ id: c.id, ects: c.ects, sem: firstSemOf.get(c.id) || labelToSem[String(c.passed_sem || '').trim()] || c.roadmap_sem || null }));
     const hasPlan = !!db.prepare("SELECT 1 AS x FROM courses WHERE source = 'roadmap' LIMIT 1").get();
+    // Failed courses are left out, unless they are being (or were) retried.
+    const isTaken = (t) =>
+      `(${t}.status IN ('active', 'passed') OR (${t}.status = 'failed' AND (${t}.retry_of IS NOT NULL OR EXISTS (SELECT 1 FROM courses r WHERE r.retry_of = ${t}.id))))`;
     const taken = (
       hasPlan
         ? db
             .prepare(
               `SELECT p.id, p.name, p.ects, l.semester FROM courses l JOIN courses p ON p.id = l.roadmap_course_id
-               WHERE l.source = 'calendar' AND p.source = 'roadmap' AND l.status IN ('active', 'passed') AND l.semester <> ''`
+               WHERE l.source = 'calendar' AND p.source = 'roadmap' AND ${isTaken('l')} AND l.semester <> ''`
             )
             .all()
         : db
             .prepare(
-              "SELECT id, name, ects, semester FROM courses WHERE source = 'calendar' AND status IN ('active', 'passed') AND semester <> ''"
+              `SELECT c.id, c.name, c.ects, c.semester FROM courses c WHERE c.source = 'calendar' AND ${isTaken('c')} AND c.semester <> ''`
             )
             .all()
     )
       .sort(byName)
-      .map((c) => ({ id: c.id, ects: c.ects, sem: labelToSem[String(c.semester).trim()] || null }));
+      .map((c) => ({ id: c.id, ects: c.ects, sem: firstSemOf.get(c.id) || labelToSem[String(c.semester).trim()] || null }));
     const ins = db.prepare('INSERT INTO study_plan_slots (semester, slot, course_id, span) VALUES (?, ?, ?, ?)');
     let changed = false;
+    // First free slot of a row (6-ECTS modules need two adjacent ones), or null.
+    const freeSlot = (sem, span) => {
+      for (let slot = 1; slot + span - 1 <= PLAN_SLOTS; slot++) {
+        if (Array.from({ length: span }, (_, i) => !occupied.has(`${sem}:${slot + i}`)).every(Boolean)) return slot;
+      }
+      return null;
+    };
+    const place = (id, sem, span) => {
+      const slot = freeSlot(sem, span);
+      if (slot == null) return false;
+      ins.run(sem, slot, id, span);
+      for (let i = 0; i < span; i++) occupied.add(`${sem}:${slot + i}`);
+      placedIds.add(id);
+      remembered.add(id);
+      return (changed = true);
+    };
     for (const c of [...passed, ...taken]) {
       if (placedIds.has(c.id) || remembered.has(c.id)) continue;
-      const sem = c.sem;
-      if (!sem || sem < 1 || sem > planSems()) continue;
-      // 6-ECTS modules occupy two adjacent slots; find the first free pair.
-      const span = spanOf(c.ects);
-      let placedAt = null;
-      for (let slot = 1; slot + span - 1 <= PLAN_SLOTS; slot++) {
-        const free = Array.from({ length: span }, (_, i) => !occupied.has(`${sem}:${slot + i}`)).every(Boolean);
-        if (free) {
-          placedAt = slot;
-          break;
-        }
+      if (!c.sem || c.sem < 1 || c.sem > planSems()) continue;
+      place(c.id, c.sem, spanOf(c.ects));
+    }
+    for (const r of retries) {
+      if (placedIds.has(r.id) || remembered.has(r.id)) continue;
+      const tile = db.prepare('SELECT semester, slot, span FROM study_plan_slots WHERE course_id = ?').get(r.planId);
+      if (tile?.semester !== r.sem) {
+        place(r.id, r.sem, spanOf(r.ects));
+        continue;
       }
-      if (placedAt == null) continue;
-      ins.run(sem, placedAt, c.id, span);
-      for (let i = 0; i < span; i++) occupied.add(`${sem}:${placedAt + i}`);
-      placedIds.add(c.id);
-      remembered.add(c.id);
-      changed = true;
+      // The module already sits in the retry's semester: that tile becomes the
+      // retry, and the module moves to the semester of the failed attempt.
+      if (freeSlot(r.firstSem, tile.span) == null) continue;
+      db.prepare('UPDATE study_plan_slots SET course_id = ? WHERE semester = ? AND slot = ?').run(r.id, tile.semester, tile.slot);
+      placedIds.add(r.id);
+      remembered.add(r.id);
+      place(r.planId, r.firstSem, tile.span);
     }
     if (changed || setting(AUTOPLACED_KEY) == null) setSetting(AUTOPLACED_KEY, JSON.stringify([...remembered]));
     return {
@@ -744,7 +797,7 @@ export default async function (app) {
   app.put('/api/study/plan', (req, reply) => {
     const body = Array.isArray(req.body?.slots) ? req.body.slots : null;
     if (!body) return reply.code(400).send({ error: 'slots array is required' });
-    const courseById = new Map(db.prepare('SELECT id, ects FROM courses').all().map((r) => [r.id, r]));
+    const courseById = new Map(db.prepare(`SELECT c.id, ${effectiveEcts()} AS ects FROM courses c`).all().map((r) => [r.id, r]));
     const rows = [];
     const seen = new Set();
     const occupied = new Set(); // "sem:slot" — entries overlapping an earlier one are dropped
@@ -869,6 +922,7 @@ export default async function (app) {
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE courses SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
+    if (cur.retry_of != null && 'semester' in fields && fields.semester !== cur.semester) releaseRetryTile(id, cur.semester);
     // Failed → a retry in the following semester; no longer failed → the retry
     // goes again if it's untouched (a corrected grade).
     if (fields.status === 'failed' && cur.status !== 'failed') ensureRetry(id);

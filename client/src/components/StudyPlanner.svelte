@@ -100,15 +100,16 @@
   // Modules worth twice the default credits (6 ECTS with 3-credit modules)
   // occupy two adjacent planner slots (one wide tile).
   const spanOf = (c) => (c && c.ects === 2 * scheme.defaultCredits ? 2 : 1);
-  const ectsOf = (c) => c.ects || scheme.defaultCredits;
+  const ectsOf = (c) => c?.ects || scheme.defaultCredits;
   const groupColor = $derived(Object.fromEntries(groups.map((g) => [g.name, g.color])));
   const colorOf = (c) => groupColor[c.module_group] || c.color || '#6366f1';
 
   // Semester type of a planner row (HS 25 / WS 25/26 / Fall 25 -> 'HS', FS 26 / SS 26 / Spring 26 -> 'FS').
   const semType = (sem) => termType(semesters[sem]) || 'FS';
   // A module may only be planned in a semester type it is actually offered in
-  // (offer: 'HS' | 'FS' | 'BEIDE'; '' = unknown, e.g. calendar courses).
-  const offerOk = (c, sem) => !c.offer || c.offer === 'BEIDE' || c.offer === semType(sem);
+  // (offer: 'HS' | 'FS' | 'BEIDE'; '' = unknown, e.g. calendar courses). A retry
+  // fits anywhere: the exam can be retaken in the semester after.
+  const offerOk = (c, sem) => c.retryOf != null || !c.offer || c.offer === 'BEIDE' || c.offer === semType(sem);
   const offerLabel = (c) => offerName(scheme.terms, c.offer);
 
   let hint = $state('');
@@ -128,6 +129,14 @@
   }
 
   const placedIds = $derived(new Set(Object.values(placed)));
+  // A retried module has a tile per attempt, but its credits count once: in the
+  // semester of the retry. module id -> its retry, if that is in the grid.
+  const placedRetry = $derived(
+    new Map(courses.filter((c) => c.retryOf != null && placedIds.has(c.id)).map((c) => [c.retryOf, c]))
+  );
+  const countedCourses = $derived(
+    [...placedIds].filter((id) => !placedRetry.has(id)).map((id) => courseById.get(id)).filter(Boolean)
+  );
   // Pool ordering: by module group (plan order, default) or by the semester
   // the module sits in within the Musterstudienplan (unplaced extras last).
   // The pool renders as labelled sections per group/semester.
@@ -292,7 +301,8 @@
     for (let s = 1; s <= SLOTS; s++) if (placed[key(sem, s)] != null) n++;
     return n;
   };
-  // ECTS of a semester row: each course counted once (wide tiles = one course).
+  // ECTS of a semester row: each course counted once (wide tiles = one course),
+  // a failed attempt with a retry in the grid not at all.
   const semEcts = (sem) => {
     let sum = 0;
     const seen = new Set();
@@ -300,7 +310,7 @@
       const cid = placed[key(sem, s)];
       if (cid != null && !seen.has(cid)) {
         seen.add(cid);
-        sum += ectsOf(courseById.get(cid));
+        if (!placedRetry.has(cid)) sum += ectsOf(courseById.get(cid));
       }
     }
     return sum;
@@ -311,10 +321,9 @@
   // Dual membership via tags: a module tagged like a group (e.g. QSQ
   // Digitalisierung) counts toward it in addition to its primary module group.
   const groupStats = $derived.by(() => {
-    const placedCourses = [...placedIds].map((id) => courseById.get(id)).filter(Boolean);
     const inGroup = (c, g) => countsToward(c, g);
     return groups.map((g) => {
-      const members = placedCourses.filter((c) => inGroup(c, g));
+      const members = countedCourses.filter((c) => inGroup(c, g));
       const n = members.length;
       const cp = g.unit === 'modules' ? n : members.reduce((s, c) => s + ectsOf(c), 0);
       const req = g.required || 1;
@@ -322,9 +331,7 @@
     });
   });
   const metCount = $derived(groupStats.filter((g) => g.met).length);
-  const totalCp = $derived(
-    [...placedIds].reduce((s, id) => s + ectsOf(courseById.get(id)), 0)
-  );
+  const totalCp = $derived(countedCourses.reduce((s, c) => s + ectsOf(c), 0));
 </script>
 
 <div class="flex items-center gap-2 mb-4">
@@ -333,7 +340,7 @@
   </button>
   <h2 class="text-sm font-semibold text-zinc-200">Study-Planer</h2>
   <span class="text-[11px] text-zinc-500">
-    {placedIds.size} modules · {totalCp}/{ectsRequired} {unit} planned
+    {countedCourses.length} modules · {totalCp}/{ectsRequired} {unit} planned
   </span>
   {#if saving}
     <span class="text-[11px] text-zinc-600">Saving…</span>
@@ -397,6 +404,9 @@
         {/if}
         {#if c.offer}
           <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
+        {/if}
+        {#if c.retryOf != null}
+          <span class="ml-1 text-[9px] font-semibold opacity-60">Retry</span>
         {/if}
       </button>
       {/each}
@@ -484,6 +494,11 @@
             <span class="line-clamp-3 pr-3">{c.name}</span>
             {#if c.offer}
               <span class="absolute bottom-0.5 left-1 text-[9px] font-semibold text-zinc-900/50">{offerLabel(c)}</span>
+            {/if}
+            {#if c.retryOf != null}
+              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50">Retry</span>
+            {:else if placedRetry.get(cid)?.firstFailed}
+              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50" title="The {unit} count in the semester of the retry">Failed</span>
             {/if}
             <button
               type="button"
