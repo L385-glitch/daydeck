@@ -168,6 +168,8 @@ export function removeCaldavAccount() {
   delSetting('caldav_insecure');
   const tx = db.transaction(() => {
     for (const c of db.prepare("SELECT id FROM calendars WHERE kind = 'caldav'").all()) {
+      // Study entries keep the event's address, to find it if the same account comes back (studysync.js).
+      db.prepare('UPDATE tasks SET caldav_cal_id = NULL WHERE caldav_cal_id = ?').run(c.id);
       db.prepare('DELETE FROM events WHERE calendar_id = ?').run(c.id);
       db.prepare('DELETE FROM caldav_items WHERE calendar_id = ?').run(c.id);
       db.prepare('DELETE FROM calendars WHERE id = ?').run(c.id);

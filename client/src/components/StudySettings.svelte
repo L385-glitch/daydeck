@@ -76,6 +76,18 @@
     }
   }
 
+  async function bringBack(name) {
+    msg = null;
+    try {
+      const r = await api.post('/api/study/courses/bring-back', { name });
+      if (r?.deletedCourses) data.deletedCourses = r.deletedCourses;
+      msg = { text: `“${name}” is back in your courses.` };
+      onsaved();
+    } catch (e) {
+      msg = { text: e.message, error: true };
+    }
+  }
+
   const template = $derived(data?.templates?.find((t) => t.id === data?.program?.template) || null);
 
   async function reapply() {
@@ -146,6 +158,21 @@
             <button class="btn btn-ghost !py-1.5 text-xs ring-1 ring-zinc-700" onclick={exportFile}>Export program file</button>
           </div>
         </section>
+
+        {#if data.deletedCourses?.length}
+          <section class="space-y-2 border-t border-zinc-800 pt-4">
+            <h3 class="text-[13px] font-semibold text-zinc-200">Deleted courses</h3>
+            <p class="text-xs text-zinc-500">Still in your timetable, but not imported because you deleted them.</p>
+            <ul class="space-y-1">
+              {#each data.deletedCourses as name (name)}
+                <li class="flex items-center gap-2 text-[13px] text-zinc-300">
+                  <span class="min-w-0 flex-1 truncate">{name}</span>
+                  <button class="btn btn-ghost shrink-0 !py-1 text-xs ring-1 ring-zinc-700" onclick={() => bringBack(name)} aria-label="Bring back {name}">Bring back</button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
 
         {#if template}
           <section class="space-y-2 border-t border-zinc-800 pt-4">

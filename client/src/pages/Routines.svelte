@@ -70,13 +70,16 @@
     load();
   }
 
+  // A weekly routine without a stored weekday is due on Sundays (older versions lost the 0 when editing).
+  const weekdayOf = (r) => r.weekday ?? (r.frequency === 'weekly' ? 0 : null);
+
   function startEdit(r) {
     draft = {
       name: r.name,
       description: r.description,
       frequency: r.frequency,
       time_of_day: r.time_of_day,
-      weekday: r.weekday ?? 1,
+      weekday: weekdayOf(r) ?? 1,
       repeat_count: r.repeat_count ?? 1,
       repeat_period: r.repeat_period ?? 'week',
       quest_id: r.quest_id ?? null,
@@ -85,7 +88,7 @@
   }
 
   function freqLabel(r) {
-    if (r.frequency === 'weekly') return `every ${WEEKDAYS_FULL[r.weekday ?? 1]}`;
+    if (r.frequency === 'weekly') return `every ${WEEKDAYS_FULL[weekdayOf(r)]}`;
     if (r.frequency === 'custom') return `${r.repeat_count}× per ${r.repeat_period === 'month' ? 'month' : 'week'}`;
     return r.frequency;
   }

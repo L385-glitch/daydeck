@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 const src = process.argv[2] || new URL('../src', import.meta.url).pathname;
 const imp = (f) => import(pathToFileURL(path.join(src, f)).href);
-const { db, setSetting } = await imp('db.js');
+const { db, setSetting, studyCalendarId: studyCal } = await imp('db.js');
 setSetting('study_calendar', 'off'); // no CalDAV in this test
 
 // An old course item, as stored before the move.
@@ -439,5 +439,51 @@ await t('older imported courses learn which calendar they came from (once)', asy
   db.prepare('DELETE FROM courses WHERE id IN (?, ?)').run(c, lone);
   db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal);
   db.prepare('DELETE FROM calendars WHERE id = ?').run(cal);
+});
+await t('a deleted course is not imported from the timetable again, until it is brought back', async () => {
+  const before = studyCal();
+  const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Timetable', 'tt')").run().lastInsertRowid);
+  const start = new Date().toISOString();
+  for (const x of ['Weihnachtsapero', 'Hydrology']) db.prepare('INSERT INTO events (uid, calendar_id, title, start) VALUES (?, ?, ?, ?)').run(x, cal, x, start);
+  setSetting('study_calendar_id', String(cal));
+  const sync = () => call('POST', '/api/study/courses/sync');
+  const find = (name) => db.prepare("SELECT * FROM courses WHERE source = 'calendar' AND name = ?").all(name);
+  const gone = async () => (await call('GET', '/api/study/program')).deletedCourses;
+  await sync();
+  const item = await call('POST', '/api/study/items', { body: { title: 'Bring cake', course_id: find('Weihnachtsapero')[0].id } });
+  await call('DELETE', '/api/study/courses/:id', { params: { id: find('Weihnachtsapero')[0].id } });
+  assert.equal((await sync()).added, 0);
+  assert.equal(find('Weihnachtsapero').length, 0);
+  assert.equal(find('Hydrology').length, 1);
+  assert.equal(db.prepare('SELECT course_id FROM tasks WHERE id = ?').get(item.id).course_id, null, 'its tasks stay');
+  assert.deepEqual(await gone(), ['Weihnachtsapero']);
+  assert.deepEqual((await call('POST', '/api/study/courses/bring-back', { body: { name: 'weihnachtsapero' } })).deletedCourses, []);
+  assert.equal((await sync()).added, 1);
+  // Adding it by hand counts as wanting it, too.
+  await call('DELETE', '/api/study/courses/:id', { params: { id: find('Weihnachtsapero')[0].id } });
+  const own = await call('POST', '/api/study/courses', { body: { name: 'Weihnachtsapero' } });
+  assert.deepEqual(await gone(), []);
+
+  // "Not retrying?": the retry stays away although the timetable has the course this semester.
+  const h = find('Hydrology')[0].id;
+  db.prepare("UPDATE courses SET semester = 'HS 20', status = 'failed' WHERE id = ?").run(h);
+  const retry = () => db.prepare('SELECT * FROM courses WHERE retry_of = ?').get(h);
+  await call('GET', '/api/study/courses');
+  assert.ok(retry(), 'retaken: gets its retry');
+  await call('DELETE', '/api/study/courses/:id', { params: { id: retry().id } });
+  await call('GET', '/api/study/courses');
+  await sync();
+  assert.equal(retry(), undefined);
+  const again = await call('POST', '/api/study/courses/:id/retry', { params: { id: h }, body: {} });
+  assert.equal(again.retry_of, h);
+  // Without the failed attempt, the retry is a course of its own.
+  await call('DELETE', '/api/study/courses/:id', { params: { id: h } });
+  assert.equal(db.prepare('SELECT retry_of FROM courses WHERE id = ?').get(again.id).retry_of, null);
+
+  for (const id of [again.id, own.id]) await call('DELETE', '/api/study/courses/:id', { params: { id } });
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(item.id);
+  db.prepare('DELETE FROM events WHERE calendar_id = ?').run(cal);
+  db.prepare('DELETE FROM calendars WHERE id = ?').run(cal);
+  setSetting('study_calendar_id', before ? String(before) : '');
 });
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

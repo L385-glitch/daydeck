@@ -51,6 +51,13 @@ function clampCount(v, period) {
   return Math.min(period === 'month' ? 28 : 7, n);
 }
 
+/** 0 = Sunday … 6 = Saturday, or null. */
+function castWeekday(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) ? Math.min(6, Math.max(0, n)) : null;
+}
+
 function sanitize(body) {
   const frequency = FREQS.has(body?.frequency) ? body.frequency : 'daily';
   const period = frequency === 'custom' ? (body?.repeat_period === 'month' ? 'month' : 'week') : null;
@@ -59,7 +66,7 @@ function sanitize(body) {
     description: String(body?.description ?? '').trim(),
     frequency,
     time_of_day: TODS.has(body?.time_of_day) ? body.time_of_day : 'morning',
-    weekday: Number.isInteger(Number(body?.weekday)) && body.weekday !== undefined ? Math.min(6, Math.max(0, Number(body.weekday))) : null,
+    weekday: castWeekday(body?.weekday),
     repeat_count: frequency === 'custom' ? clampCount(body?.repeat_count, period) : null,
     repeat_period: period,
     sort: Number.isInteger(Number(body?.sort)) ? Number(body.sort) : 0,
@@ -143,7 +150,7 @@ export default async function (app) {
     if ('description' in body) fields.description = String(body.description ?? '').trim();
     if ('frequency' in body && FREQS.has(body.frequency)) fields.frequency = body.frequency;
     if ('time_of_day' in body && TODS.has(body.time_of_day)) fields.time_of_day = body.time_of_day;
-    if ('weekday' in body) fields.weekday = body.weekday ? Number(body.weekday) : null;
+    if ('weekday' in body) fields.weekday = castWeekday(body.weekday);
     if ('repeat_count' in body) {
       fields.repeat_count = body.repeat_count
         ? clampCount(body.repeat_count, body.repeat_period || cur.repeat_period || 'week')

@@ -702,6 +702,55 @@ console.log('reminders');
   });
 }
 
+console.log('changing the account');
+{
+  const routes = {};
+  const app = new Proxy({}, { get: (_, m) => (url, fn) => (routes[`${m.toUpperCase()} ${url}`] = fn) });
+  await (await imp('modules/calendar/calendars.js')).default(app);
+  await (await imp('modules/calendar/routes.js')).default(app);
+  const reply = { code: () => reply, send: (x) => x };
+  const day = new Date(base + 26 * DAY).toISOString().slice(0, 10);
+  const shown = (id) => routes['GET /api/events']({ query: { from: day, to: day } }).filter((e) => e.title.startsWith('Thesis talk')).map((e) => e.id === `task-${id}`);
+  const count = (title) => [...fake.cols.values()].flatMap((c) => [...c.items.values()]).filter((x) => x.ical.includes(`SUMMARY:${title}`)).length;
+  const connect = async (account) => {
+    dav.saveCaldavAccount(account);
+    await routes['POST /api/caldav/discover']({}, reply);
+    await new Promise((r) => setTimeout(r, 300)); // study entries follow in the background
+  };
+  const same = { url: fake.url, user: fake.user, token: fake.token };
+  let id;
+  await t('removed: study entries show from Daydeck itself; the same account back: same event, no copy', async () => {
+    id = task({ title: 'Thesis talk', due: day, kind: 'deadline' });
+    await study.syncStudyTask(id);
+    const href = taskRow(id).caldav_href;
+    assert.deepEqual(shown(id), [false], 'the calendar event');
+    dav.removeCaldavAccount();
+    assert.deepEqual(shown(id), [true], 'the task');
+    assert.equal(await study.syncStudyTask(id), null, 'editing it works without an account');
+    await connect(same);
+    assert.equal(taskRow(id).caldav_href, href);
+    assert.deepEqual(shown(id), [false]);
+    assert.equal(count('Thesis talk'), 1);
+  });
+  await t('another account: open entries get an event there, past ones do not', async () => {
+    const past = task({ title: 'Thesis talk (last year)', due: '2020-01-01', kind: 'deadline' });
+    db.prepare('UPDATE tasks SET caldav_cal_id = NULL, caldav_href = ? WHERE id = ?').run('https://old.example/cal/0b0e7a52-0000-4000-8000-000000000001.ics', past);
+    dav.removeCaldavAccount();
+    fake.del(fake.personal, taskRow(id).caldav_href.split('/').pop()); // that account never had it
+    await connect(same);
+    assert.ok(taskRow(id).caldav_cal_id);
+    assert.equal(count('Thesis talk'), 1);
+    assert.deepEqual(shown(id), [false]);
+    assert.equal(taskRow(past).caldav_cal_id, null);
+  });
+  await t('links broken by an older version: the event is found again', async () => {
+    const { caldav_cal_id: calId, caldav_href: href } = taskRow(id);
+    db.prepare('UPDATE tasks SET caldav_cal_id = 99999 WHERE id = ?').run(id);
+    assert.equal(study.relinkStudyTasks(), 1);
+    assert.deepEqual([taskRow(id).caldav_cal_id, taskRow(id).caldav_href], [calId, href]);
+  });
+}
+
 console.log('empty account');
 await t('new account without event calendars gets a Personal calendar in its home', async () => {
   for (const k of [...fake.cols.keys()]) fake.cols.delete(k);
