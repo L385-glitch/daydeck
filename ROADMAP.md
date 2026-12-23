@@ -181,7 +181,8 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
       backend). Settings → This computer → Data; unreachable server at launch → Try again / use this
       computer's data / Quit; menu fallback for older servers.
 - [x] Add mac + windows jobs to `release.yml` (via the reusable `desktop.yml`, which also builds
-      and smoke-tests every branch/PR).
+      and smoke-tests the Windows app on every branch/PR; the Mac app only on releases or by hand,
+      because GitHub's Mac runners are often unavailable).
 
 **Friend install flow (document in README with screenshots / a short video):**
 - macOS: direct link `…/releases/latest/download/Daydeck.dmg` → drag to Applications → open → "Done"

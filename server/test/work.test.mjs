@@ -44,16 +44,17 @@ console.log('work');
 await t('stop after midnight closes a block started the day before', async () => {
   clear();
   const start = Date.now() - 3 * H; // e.g. 22:00 yesterday
-  block('2026-11-11', start, null);
+  const day = zurichDay(Date.now() - 24 * H); // yesterday; older blocks are pruned once stopped
+  block(day, start, null);
   let w = await call('GET', '/api/work');
-  assert.equal(w.open_block.day, '2026-11-11');
+  assert.equal(w.open_block.day, day);
   await call('POST', '/api/work/start');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM work_blocks WHERE stop IS NULL').get().n, 1, 'start does not open a second block');
   await call('POST', '/api/work/stop');
   w = await call('GET', '/api/work');
   assert.equal(w.open_block, null);
   const b = db.prepare('SELECT * FROM work_blocks').get();
-  assert.equal(b.day, '2026-11-11');
+  assert.equal(b.day, day);
   assert.ok(Math.abs(new Date(b.stop) - new Date(b.start) - 3 * H) < 5000);
 });
 await t("start uses the user's day, not the server's", async () => {

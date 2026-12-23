@@ -322,19 +322,24 @@ await t('VTIMEZONE for Europe/Zurich has the EU DST rules', () => {
   assert.match(utc, /TZOFFSETFROM:\+0000/);
 });
 await t('weekly event, 10 times, stays at 18:00 local across the DST change', async () => {
-  // Starts 2 weeks before the last Sunday of March 2027 → crosses into summer time.
-  const start = Date.parse('2027-03-15T17:00:00Z'); // 18:00 CET, Monday
+  // Starts on the Monday 13 days before the next last Sunday of March → crosses into summer time.
+  const choirStart = (y) => {
+    const mar31 = Date.parse(`${y}-03-31T17:00:00Z`); // 18:00 CET
+    return mar31 - (new Date(mar31).getUTCDay() + 13) * DAY;
+  };
+  const thisYear = new Date(now).getUTCFullYear();
+  const start = choirStart(choirStart(thisYear) > now ? thisYear : thisYear + 1);
   const { href } = await dav.createEvent(cal.id, {
     title: 'Choir', start: new Date(start).toISOString(), end: new Date(start + 5400000).toISOString(),
     tz: 'Europe/Zurich', repeat: { freq: 'weekly', count: 10 },
   });
   const ics = icsOf(href);
-  assert.match(ics, /DTSTART;TZID=Europe\/Zurich:20270315T180000/);
+  assert.match(ics, new RegExp(`DTSTART;TZID=Europe/Zurich:${ymd(start)}T180000`));
   assert.match(ics, /RRULE:FREQ=WEEKLY;COUNT=10/);
   assert.match(ics, /BEGIN:VTIMEZONE\r\nTZID:Europe\/Zurich/);
   const occ = parseICS(ics);
   const { expandEvents } = await imp('ics.js');
-  const all = expandEvents(occ, Date.parse('2027-01-01'), Date.parse('2028-01-01'));
+  const all = expandEvents(occ, start - 30 * DAY, start + 300 * DAY);
   assert.equal(all.length, 10);
   const local = all.map((o) => new Date(o.start).toLocaleTimeString('de-CH', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' }));
   assert.deepEqual([...new Set(local)], ['18:00']);
@@ -347,7 +352,8 @@ await t('weekdays until a date; series rows carry the rule', async () => {
     title: 'Standup', start: new Date(s0).toISOString(), end: new Date(s0 + 900000).toISOString(), tz: 'Europe/Zurich',
     repeat: { freq: 'weekly', byday: ['MO', 'TU', 'WE', 'TH', 'FR'], until },
   });
-  assert.match(icsOf(href), /RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=\d{8}T225959Z/);
+  // UNTIL is 23:59:59 in Zurich: 22:59:59 UTC in winter, 21:59:59 in summer.
+  assert.match(icsOf(href), /RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=\d{8}T2[12]5959Z/);
   const r = rows().filter((x) => x.title === 'Standup');
   assert.ok(r.length >= 11 && r.length <= 13, `got ${r.length}`);
   assert.ok(r.every((x) => x.rrule && x.rrule.startsWith('FREQ=WEEKLY;BYDAY=MO')));
@@ -376,7 +382,7 @@ await t('change a series from weekly to every 2 weeks', async () => {
   const before = rows().filter((x) => x.title === 'Standup').length;
   const until = new Date(base + 30 * DAY).toISOString().slice(0, 10);
   await dav.updateEvent(st.id, { scope: 'all', title: 'Standup', start: st.start, end: st.end, repeat: { freq: 'weekly', interval: 2, until } });
-  assert.match(item(st.href.split('/').pop()), /RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=\d{8}T225959Z\r\n/);
+  assert.match(item(st.href.split('/').pop()), /RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=\d{8}T2[12]5959Z\r\n/);
   assert.ok(rows().filter((x) => x.title === 'Standup').length < before);
   await dav.deleteEvent(rows().find((x) => x.title === 'Standup').id, 'all');
 });
