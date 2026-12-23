@@ -15,7 +15,8 @@
 // A reminder deleted on the server takes its still-open task with it.
 import { db, setting } from './db.js';
 import { parseDateValue, parseICS, expandEvents, splitProp, tzParts } from './ics.js';
-import { resolveTz, fallbackTz } from './tz.js';
+import { resolveTz, fallbackTz, tzInstant } from './tz.js';
+import { escapeText } from './icsedit.js';
 import { stopForTask } from './modules/quests/timer.js';
 
 // ---------- reading ----------------------------------------------------------
@@ -382,6 +383,56 @@ export function setTodoDue(ical, uid, due, now = Date.now()) {
     },
     now
   ).ical;
+}
+
+/**
+ * The iCalendar text with its to-do `uid` changed to a task's title and/or due
+ * (a task's form: YYYY-MM-DD, or local YYYY-MM-DDTHH:MM; null = no date).
+ */
+export function setTodoFromTask(ical, uid, { title, due }, now = Date.now()) {
+  let out = ical;
+  if (due) {
+    const [y, m, d] = due.slice(0, 10).split('-').map(Number);
+    const [hh, mi] = due.slice(11, 16).split(':').map(Number);
+    const to = due.length > 10 ? new Date(tzInstant(y, m, d, hh, mi, 0, userTz())).toISOString() : due;
+    out = editTodo(
+      out,
+      uid,
+      (api) => {
+        const cur = api.get('DUE') || api.get('DTSTART');
+        const wasDay = cur && !!parseDateValue(cur.params, cur.value)?.allDay;
+        if (!cur || wasDay === (due.length <= 10)) return;
+        // From a day to a time or back: a new value, DTSTART in the same form.
+        const value = due.length > 10 ? `:${fmtUtc(Date.parse(to))}` : `;VALUE=DATE:${due.replace(/-/g, '')}`;
+        for (const name of ['DUE', 'DTSTART']) if (api.get(name)) api.set(name, name + value);
+      },
+      now
+    ).ical;
+    out = setTodoDue(out, uid, to, now);
+  }
+  return editTodo(
+    out,
+    uid,
+    (api) => {
+      if (title !== undefined) api.set('SUMMARY', `SUMMARY:${escapeText(title)}`);
+      if (due === null) {
+        if (api.get('RRULE')) throw new Error('This reminder repeats, so it needs a date');
+        api.drop('DUE');
+        api.drop('DTSTART');
+      }
+    },
+    now
+  ).ical;
+}
+
+/** A task made from a reminder was renamed or moved: the reminder follows, so the phone shows the same. */
+export async function updateReminderFromTask(taskId, change) {
+  const r = db.prepare(`${SELECT} AND r.task_id = ?`).get(taskId);
+  if (!r || r.calendar_kind !== 'caldav' || !r.href) return; // none, or from a read-only feed
+  const { storedItem, writeItem } = await import('./caldav.js');
+  const item = storedItem(r.calendar_id, r.href);
+  if (!item) throw new Error('Not found on the calendar server any more — sync and try again');
+  await writeItem(r.calendar_id, r.href, setTodoFromTask(item.ical, r.uid, change));
 }
 
 /** Move a reminder to another day / time (dragged in the calendar) — written back. */

@@ -8,6 +8,8 @@
 import { db, setting, setSetting, delSetting } from './db.js';
 import { collectModuleNotifications } from './modules/index.js';
 import { feedbackNotifications } from './feedback.js';
+import { userDay } from './routes/helpers.js';
+import { fallbackTz, tzInstant, tzParts } from './tz.js';
 
 const ENV_URL = (process.env.NTFY_URL || '').trim().replace(/\/+$/, '');
 const ENV_TOPIC = (process.env.NTFY_TOPIC || '').trim();
@@ -29,11 +31,9 @@ export function isEnabled() {
   return setting('ntfy_enabled') === '1';
 }
 
-/** Today's date (YYYY-MM-DD) in the container's local timezone. */
-function localToday() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+/** From when on a day its date-only tasks are announced (HH:MM, Settings → Notifications). */
+export const DEFAULT_FROM = '08:00';
+export const notifyFrom = () => (/^\d{2}:\d{2}$/.test(setting('notify_from') || '') ? setting('notify_from') : DEFAULT_FROM);
 
 function dueLabel(due) {
   const day = String(due).slice(0, 10);
@@ -47,28 +47,23 @@ function dueLabel(due) {
  *  - 'soon'    — time-specific due date within the next hour
  *  - 'today'   — date-only due date is today
  *  - null      — not yet (or not applicable)
+ * Date-only ones wait for the morning (notifyFrom) instead of coming at
+ * midnight. Days and times are the user's, whatever zone the server runs in.
  */
-function dueStatus(due, today, now) {
+export function dueStatus(due, today, now) {
   const s = String(due);
   const day = s.slice(0, 10);
-  if (day < today) return 'overdue';
-  if (day > today) {
-    if (s.length > 10) {
-      const ms = Date.parse(s);
-      if (!Number.isNaN(ms) && ms <= now + SOON_MS) return 'soon';
-    }
-    return null;
-  }
-  // Due day is today
   if (s.length > 10) {
-    const ms = Date.parse(s);
-    if (!Number.isNaN(ms)) {
-      if (ms < now) return 'overdue';
-      if (ms <= now + SOON_MS) return 'soon';
-      return null; // later today — reminded when the hour approaches
-    }
+    const [y, mo, d] = day.split('-').map(Number);
+    const [hh, mi] = s.slice(11, 16).split(':').map(Number);
+    const at = tzInstant(y, mo, d, hh, mi, 0, fallbackTz());
+    if (Number.isNaN(at)) return null;
+    return at < now ? 'overdue' : at <= now + SOON_MS ? 'soon' : null;
   }
-  return 'today';
+  if (day > today) return null;
+  const p = tzParts(now, fallbackTz());
+  if (`${String(p.hh).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}` < notifyFrom()) return null;
+  return day < today ? 'overdue' : 'today';
 }
 
 /**
@@ -79,7 +74,7 @@ function dueStatus(due, today, now) {
  * date forward gets one fresh reminder.
  */
 export function collectDue(now = Date.now()) {
-  const today = localToday();
+  const today = userDay(new Date(now));
   // + new replies / questions from the developer (Feedback), so they also
   // reach the desktop app's native notifications and ntfy.
   return [...collectModuleNotifications({ today, now, dueStatus, dueLabel }), ...feedbackNotifications()];

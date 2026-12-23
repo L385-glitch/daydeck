@@ -1,5 +1,5 @@
 import { setting, setSetting, delSetting } from '../db.js';
-import { ntfyUrl, ntfyTopic, isEnabled, DEFAULT_URL, runCheck, sendTest, collectDue } from '../notify.js';
+import { ntfyUrl, ntfyTopic, isEnabled, DEFAULT_URL, runCheck, sendTest, collectDue, notifyFrom } from '../notify.js';
 
 export default async function (app) {
   app.get('/api/notifications', () => ({
@@ -11,6 +11,7 @@ export default async function (app) {
     env_topic: process.env.NTFY_TOPIC || null,
     effective_url: ntfyUrl(),
     effective_topic: ntfyTopic() || null,
+    from: notifyFrom(), // when tasks due today are announced
     last_sent: setting('ntfy_last_sent') || null,
     last_error: setting('ntfy_last_error') || null,
   }));
@@ -31,6 +32,10 @@ export default async function (app) {
       const topic = String(body.topic ?? '').trim();
       if (!topic) delSetting('ntfy_topic');
       else setSetting('ntfy_topic', topic);
+    }
+    if ('from' in body) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.from))) return reply.code(400).send({ error: 'The time must be HH:MM' });
+      setSetting('notify_from', String(body.from));
     }
     return { ok: true };
   });

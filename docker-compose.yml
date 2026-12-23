@@ -6,7 +6,7 @@ services:
       # Reach via <truenas-tailscale-ip>:3000
       - "3000:3000"
     environment:
-      - TZ=Europe/Vienna            # adjust to your timezone (cosmetic, logs only)
+      - TZ=Europe/Vienna            # adjust to your timezone (logs, and until a browser told Daydeck its timezone)
       - CAL_SYNC_MINUTES=5
       # Weather forecast location (Open-Meteo, no API key)
       # e.g. Zurich: 47.3769 / 8.5417. Empty = no weather shown
