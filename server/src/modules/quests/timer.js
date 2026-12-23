@@ -6,12 +6,12 @@
 // the log keeps its history when a task is moved or deleted.
 import { db } from '../../db.js';
 import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
-import { courseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
+import { courseTitle, TASK_COURSE_JOIN, madeAt, SKEW_MS } from '../../routes/helpers.js';
 
 export const REMIND_AFTER_MS = 3 * 3600 * 1000; // "still running?" reminder
 export const AUTO_STOP_AFTER_MS = 12 * 3600 * 1000; // forgotten timers end here
 const MAX_ENTRY_MS = 24 * 3600 * 1000;
-const SKEW_MS = 60 * 1000; // clocks of phone/laptop/server differ a little
+const AUTO_STOP_NOTE = 'Stopped automatically after 12 h — adjust it in the log';
 
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const getEntry = (id) => db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id);
@@ -51,7 +51,7 @@ export function autoStopForgotten(now = Date.now()) {
   const cur = runningEntry();
   if (!cur || now - Date.parse(cur.started_at) < AUTO_STOP_AFTER_MS) return null;
   const end = Date.parse(cur.started_at) + AUTO_STOP_AFTER_MS;
-  db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), 'Stopped automatically after 12 h — adjust it in the log', cur.id);
+  db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), AUTO_STOP_NOTE, cur.id);
   console.log(`[quests] stopped a forgotten timer (${cur.title})`);
   return getEntry(cur.id);
 }
@@ -106,7 +106,10 @@ export default async function (app) {
     const s = subject(req.body);
     if (s.error) return reply.code(400).send({ error: s.error });
     const source = req.body?.source === 'focus' ? 'focus' : 'timer';
-    const now = Date.now();
+    const now = madeAt(req);
+    // Pressed offline, and a timer was started on another device since: that one stays.
+    const newer = runningEntry();
+    if (newer && Date.parse(newer.started_at) > now + SKEW_MS) return { running: withInfo(newer) };
     const entry = db.transaction(() => {
       stopRunning(now);
       const r = db
@@ -119,8 +122,22 @@ export default async function (app) {
 
   // Optional { ended_at } (e.g. the end of a Pomodoro round), never in the future.
   app.post('/api/quests/timer/stop', (req) => {
-    const at = instantOrNull(req.body?.ended_at);
-    return { stopped: withInfo(stopRunning(at ? Date.parse(at) : Date.now())), running: null };
+    const ended = instantOrNull(req.body?.ended_at);
+    const pressed = madeAt(req);
+    const at = ended ? Date.parse(ended) : pressed;
+    const cur = runningEntry();
+    // Pressed offline before this timer was started (on another device): not for this one.
+    if (cur && pressed < Date.parse(cur.started_at) - SKEW_MS) return { stopped: null, running: withInfo(cur) };
+    if (!cur) {
+      // Pressed offline, but the timer ran into the 12 h limit before that arrived: end it when it was pressed.
+      const auto = db
+        .prepare('SELECT * FROM time_entries WHERE note = ? AND started_at <= ? AND ended_at > ? ORDER BY id DESC LIMIT 1')
+        .get(AUTO_STOP_NOTE, iso(at), iso(at));
+      if (!auto) return { stopped: null, running: null };
+      db.prepare("UPDATE time_entries SET ended_at = ?, note = '' WHERE id = ?").run(iso(at), auto.id);
+      return { stopped: withInfo(getEntry(auto.id)), running: null };
+    }
+    return { stopped: withInfo(stopRunning(at)), running: null };
   });
 
   // The log: entries overlapping [from, to) (ISO instants).

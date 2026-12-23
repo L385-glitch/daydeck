@@ -57,8 +57,8 @@
     busy = true;
     try {
       const r = await api.post(open ? '/api/work/stop' : '/api/work/start');
-      if (r?.queued) error = 'Offline — it will be saved when the connection is back.';
       await load();
+      if (r?.queued) error = 'Offline — it will be saved when the connection is back.';
     } catch (e) {
       error = e.message;
     } finally {

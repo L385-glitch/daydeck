@@ -20,7 +20,7 @@ export function makeApp() {
   }
   const root = makeScope([]);
 
-  async function call(method, url, body) {
+  async function call(method, url, body, headers = {}) {
     const [p, qs] = url.split('?');
     // Static routes win over :param ones (like Fastify).
     const candidates = routes.filter((r) => r.method === method && r.re.test(p));
@@ -31,7 +31,7 @@ export function makeApp() {
     let code = 200;
     let sent;
     const reply = { code: (c) => ((code = c), reply), send: (x) => ((sent = x), reply) };
-    const req = { body, query: Object.fromEntries(new URLSearchParams(qs || '')), params };
+    const req = { body, headers, query: Object.fromEntries(new URLSearchParams(qs || '')), params };
     for (const h of route.hooks) {
       await h(req, reply);
       if (sent !== undefined) return { code, body: sent };

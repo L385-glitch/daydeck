@@ -192,6 +192,31 @@ await t('stop (also at a given earlier time, never before the start)', async () 
   assert.equal((await call('GET', '/api/quests/timer')).body.last.id, run.id, 'last = the one just stopped');
   assert.equal((await call('POST', '/api/quests/timer/stop')).body.stopped, null, 'nothing running → null');
 });
+await t('start and stop pressed offline count from when they were pressed', async () => {
+  const queued = (h) => ({ 'x-daydeck-queued-ms': String(h * 3600000) });
+  const near = (v, h) => assert.ok(Math.abs(Date.parse(v) - (Date.now() - h * 3600000)) < 5000, `${v} is not ${h} h ago`);
+  const start = (h) => call('POST', '/api/quests/timer/start', { task_id: ta.id }, queued(h));
+  const stop = (h) => call('POST', '/api/quests/timer/stop', {}, queued(h));
+  const ids = [];
+  ids.push((await start(4)).body.running.id);
+  const s = (await stop(3)).body.stopped;
+  near(s.started_at, 4);
+  near(s.ended_at, 3);
+  // A timer started later on another device isn't touched by older clicks.
+  const now = (await start(0)).body.running;
+  ids.push(now.id);
+  assert.equal((await stop(1)).body.running.id, now.id);
+  assert.equal((await start(1)).body.running.id, now.id);
+  await stop(0);
+  // The 12 h limit ended the timer before the offline stop arrived.
+  ids.push((await start(14)).body.running.id);
+  timer.autoStopForgotten();
+  const late = (await stop(10)).body.stopped;
+  near(late.ended_at, 10);
+  assert.equal(late.note, '');
+  assert.equal(timer.runningEntry(), null);
+  for (const id of ids) await call('DELETE', `/api/quests/entries/${id}`);
+});
 await t('log time by hand: validated', async () => {
   const bad = [
     { task_id: ta.id, started_at: ago(2), ended_at: ago(3) },

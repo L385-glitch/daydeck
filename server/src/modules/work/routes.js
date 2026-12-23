@@ -1,4 +1,5 @@
 import { db, setting, setSetting } from '../../db.js';
+import { madeAt, SKEW_MS } from '../../routes/helpers.js';
 
 // Work time logger: "Start work" / "Stop work" record work blocks (start ->
 // stop). Blocks are kept for ~5 weeks and can be edited per day or wiped.
@@ -342,16 +343,22 @@ export default async function (app) {
   });
 
   // Start work: open a block for today (no-op if one is running, from any day).
-  app.post('/api/work/start', () => {
+  app.post('/api/work/start', (req) => {
     if (openBlock()) return { ok: true };
-    db.prepare('INSERT INTO work_blocks (day, start, stop) VALUES (?, ?, NULL)').run(dayOf(), new Date().toISOString());
+    // Pressed offline: count from then, but not into time already logged since.
+    const lastStop = db.prepare('SELECT MAX(stop) AS stop FROM work_blocks').get().stop;
+    const start = new Date(Math.max(madeAt(req), Math.min(Date.parse(lastStop) || 0, Date.now())));
+    db.prepare('INSERT INTO work_blocks (day, start, stop) VALUES (?, ?, NULL)').run(dayOf(start), start.toISOString());
     return { ok: true };
   });
 
   // Stop work: close the running block, also when it started before midnight.
-  app.post('/api/work/stop', () => {
+  app.post('/api/work/stop', (req) => {
     const open = openBlock();
-    if (open) db.prepare('UPDATE work_blocks SET stop = ? WHERE id = ?').run(new Date().toISOString(), open.id);
+    const at = madeAt(req);
+    // Pressed offline before this block was started (on another device): not for this one.
+    if (!open || at < Date.parse(open.start) - SKEW_MS) return { ok: true };
+    db.prepare('UPDATE work_blocks SET stop = ? WHERE id = ?').run(new Date(Math.max(at, Date.parse(open.start))).toISOString(), open.id);
     return { ok: true };
   });
 
