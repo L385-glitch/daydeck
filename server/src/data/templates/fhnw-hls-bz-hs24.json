@@ -32,7 +32,7 @@
     {
       "name": "Vertiefung Biochemie und Bioanalytik",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 168 Credits. VIER Module (12 Credits) müssen aus den Modulgruppen \"Vertiefungen\" oder \"Digitalisierung\" gewählt werden. Keine Grundlagenmodule zulässig.",
       "color": "#b8e8c0"
     },
     {
@@ -44,7 +44,7 @@
     {
       "name": "Vertiefung Molekular- und Mikrobiologie",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 168 Credits. VIER Module (12 Credits) müssen aus den Modulgruppen \"Vertiefungen\" oder \"Digitalisierung\" gewählt werden. Keine Grundlagenmodule zulässig.",
       "color": "#78c890"
     },
     {
@@ -56,7 +56,7 @@
     {
       "name": "Vertiefung Zellbiologie und Pharmakologie",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Hinweis: Das Erfüllen der Modulgruppen ergibt 168 Credits. VIER Module (12 Credits) müssen aus den Modulgruppen \"Vertiefungen\" oder \"Digitalisierung\" gewählt werden. Keine Grundlagenmodule zulässig.",
       "color": "#78c8bc"
     },
     {

@@ -48,9 +48,21 @@ DEGREES = {
     'UT_Umweltwissenschaften': ('fhnw-hls-ut-uws', 'fhnw-hls-ut-uws'),
 }
 # The grid names the Praxisprojekt "Medizininformatikprojekt" (2024 plan).
-MANUAL_TILES = {('MI', 'Medizininformatikprojekt'): 'B-LS-MI 026'}
-# Modules with a tile in the grid but missing from the groups page.
-EXTRA_FROM_TILE = {('PT', 'Pr. Parenteralia u biol. Wirkstoffe'): 'Praktikum Parenteralia und biologische Wirkstoffe'}
+# PT 015 is listed as "Praktikum Reinraumtechnik und Sterilproduktion" on the
+# groups page and as "Pr. Parenteralia u biol. Wirkstoffe" in the grid: one
+# module, see NAMES.
+MANUAL_TILES = {
+    ('MI', 'Medizininformatikprojekt'): 'B-LS-MI 026',
+    ('PT', 'Pr. Parenteralia u biol. Wirkstoffe'): 'B-LS-PT 015',
+}
+# Names the groups page has wrong. PT 015: the FHNW Modulkatalog PT 2024/25
+# (code + title, 5. Sem) and the Studienführer PT 2026/27 (7 Vertiefungspraktika).
+NAMES = {('PT', 'B-LS-PT 015'): 'Praktikum Parenteralia und biologische Wirkstoffe'}
+# Offers of modules a plan only lists as Interdisziplinär (no semester row there).
+# MT 006: 4. Sem in every plan with a tile; BZ 046: 2. Sem in the FHNW Modulkatalog
+# 2024/25. The planner refuses a module in a semester it isn't offered in, so
+# leave an offer out rather than guess.
+OFFERS = {'B-LS-MT 006': 'FS', 'B-LS-BZ 046': 'FS'}
 ASSESS_COLOR = '#b45309'
 PFLICHT_COLOR = '#64748b'
 QSQ_COLOR = '#1f5fa8'
@@ -192,6 +204,9 @@ def build_year(stem, gp, pp, offers_hint, notes):
             continue
         tile_mod[ti] = (code, s)
         mod_tile[code] = ti
+    for (s, code), name in NAMES.items():
+        if s == stem and code in by_code:
+            by_code[code]['name'] = name
     issues = []
     for ti, t in enumerate(real_tiles):
         if ti not in tile_mod:
@@ -205,7 +220,9 @@ def build_year(stem, gp, pp, offers_hint, notes):
         base = re.sub(r'(\d{3})[a-z]$', r'\1', c)
         return base if base in by_code else c
     lists_by_title = {l['title']: [fixcode(m['code']) for m in l['modules']] for l in lists}
-    assess = next((v for k, v in lists_by_title.items() if k.lower().startswith('assessment')), [])
+    # dict.fromkeys: the list may name both variants of a module (KT 029 in HS and
+    # KT 029a in FS, UT 2024). That's one module to pass, not two.
+    assess = list(dict.fromkeys(next((v for k, v in lists_by_title.items() if k.lower().startswith('assessment')), [])))
     pflicht_title = next((k for k in lists_by_title if k.lower().startswith('pflicht')), None)
     pflicht = lists_by_title.get(pflicht_title, []) if pflicht_title else []
     other_lists = {k: v for k, v in lists_by_title.items() if k not in (pflicht_title,) and not k.lower().startswith('assessment')}
@@ -252,12 +269,6 @@ def build_year(stem, gp, pp, offers_hint, notes):
         if tags:
             c['tags'] = tags
         courses.append(c)
-    for ti, t in enumerate(real_tiles):
-        name = EXTRA_FROM_TILE.get((stem, t['abbr']))
-        if name and ti not in tile_mod:
-            g = group_of_color.get(t['color'])
-            courses.append(dict(name=name, group=g, sem=t['sem'], offer='HS' if t['sem'] % 2 else 'FS'))
-            issues[:] = [i for i in issues if t['abbr'] not in i]
     missing_qsq = [c for c in qsq if c not in by_code]
     if missing_qsq:
         issues.append(f'QSQ codes not in any group: {missing_qsq}')
@@ -285,10 +296,16 @@ def build_year(stem, gp, pp, offers_hint, notes):
         else:
             issues.append(f'group {g["name"]}: no minimum in {g["req"]!r}')
         req = g['req']
+        if g['mandatory']:
+            total = sum(c.get('ects', 3) for c in courses if c['group'] == g['name'])
+            if total != d.get('required'):
+                issues.append(f'group {g["name"]}: marked as Pflicht, but its modules are {total} of {d.get("required")} CP')
+            req += '. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht'
         for n in notes:
             low = n.lower()
             gl = g['name'].lower()
-            if f'"{gl}"' in low or f'modulgruppe {gl}' in low:
+            # BZ: '"Vertiefungen"' means its three groups "Vertiefung …"
+            if f'"{gl}"' in low or f'modulgruppe {gl}' in low or (gl.startswith('vertiefung ') and '"vertiefungen"' in low):
                 req += f'. Hinweis: {n}' if req else n
             elif (gl.startswith('interdisz') and 'interdisziplinären' in low) or (gl.startswith('betriebswirt') and 'ethik' in low):
                 req += f'. {n}' if req else n
@@ -308,12 +325,8 @@ def build_year(stem, gp, pp, offers_hint, notes):
         if not n:
             issues.append('QSQ count not found, using 5')
             n = 5
-        text_qsq = True
-        qnote = next((x for x in notes if 'DIGITALISIERUNG' in x), None)
-        qreq = qnote or f'Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von {n} entsprechenden Modulen plus Ausrichtung der Bachelorarbeit'
         qword = mq.group(1) if mq else str(n)
-        if not qnote:
-            qreq = f'Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von {qword} entsprechenden Modulen plus Ausrichtung der Bachelorarbeit'
+        qreq = f'Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von {qword} entsprechenden Modulen plus Ausrichtung der Bachelorarbeit'
         gs.append(dict(name='QSQ Digitalisierung', required=n, unit='modules', requirement=qreq, color=QSQ_COLOR))
     # notes no group picked up
     for n in notes:
@@ -361,7 +374,7 @@ def find_pdf(pdf_dir, stem):
 if __name__ == '__main__':
     pdf_dir = sys.argv[1] if len(sys.argv) > 1 else '.'
     out_dir = sys.argv[2] if len(sys.argv) > 2 else 'out'
-    hint = offers_from_existing()
+    hint = {**offers_from_existing(), **OFFERS}
     plans = {}
     paths = {stem: find_pdf(pdf_dir, stem) for stem in DEGREES}
     for stem in DEGREES:

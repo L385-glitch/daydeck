@@ -20,19 +20,19 @@
     {
       "name": "Mathematik",
       "required": 12,
-      "requirement": "mind. 12 CP",
+      "requirement": "mind. 12 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#fae898"
     },
     {
       "name": "Fachvertiefung",
       "required": 39,
-      "requirement": "mind. 39 CP",
+      "requirement": "mind. 39 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#a8cc78"
     },
     {
       "name": "Praktika und Projektarbeiten",
       "required": 15,
-      "requirement": "mind. 15 CP",
+      "requirement": "mind. 15 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#d0b8e8"
     },
     {
@@ -62,19 +62,19 @@
     {
       "name": "Biologie und Medizin",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#a8e4da"
     },
     {
       "name": "Naturwissenschaft und Technik",
       "required": 27,
-      "requirement": "mind. 27 CP",
+      "requirement": "mind. 27 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#eed090"
     },
     {
       "name": "Informatik",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#c8c8a8"
     },
     {
@@ -526,7 +526,8 @@
       "name": "Praktikum Zellbiologie I für nicht BZ",
       "code": "B-LS-BZ 046",
       "group": "Interdisziplinär",
-      "sem": null
+      "sem": null,
+      "offer": "FS"
     },
     {
       "name": "Praktikum Automatisierung von Prozessanlagen für nicht CB",

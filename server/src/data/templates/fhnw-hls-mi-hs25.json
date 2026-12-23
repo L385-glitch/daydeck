@@ -20,7 +20,7 @@
     {
       "name": "Fachgrundlagen",
       "required": 27,
-      "requirement": "mind. 27 CP",
+      "requirement": "mind. 27 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#cce4a8"
     },
     {
@@ -50,13 +50,13 @@
     {
       "name": "Mathematik",
       "required": 12,
-      "requirement": "mind. 12 CP",
+      "requirement": "mind. 12 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#fae898"
     },
     {
       "name": "Praktika und Projektarbeiten",
       "required": 15,
-      "requirement": "mind. 15 CP",
+      "requirement": "mind. 15 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#d0b8e8"
     },
     {
@@ -524,7 +524,7 @@
       "code": "B-LS-MT 006",
       "group": "Interdisziplinär",
       "sem": null,
-      "offer": "HS"
+      "offer": "FS"
     },
     {
       "name": "Materialien und Werkstoffe",

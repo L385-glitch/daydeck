@@ -32,7 +32,7 @@
     {
       "name": "Grundlagen Praktika",
       "required": 9,
-      "requirement": "mind. 9 CP",
+      "requirement": "mind. 9 CP. Pflichtmodule Studienrichtung: alle Module dieser Gruppe sind Pflicht",
       "color": "#f4b8d4"
     },
     {
@@ -107,7 +107,7 @@
       "name": "QSQ Digitalisierung",
       "required": 5,
       "unit": "modules",
-      "requirement": "Die Querschnittsqualikation DIGITALISIERUNG kann durch entsprechende Modulwahl plus Ausrichtung der Bachelorarbeit erworben werden.",
+      "requirement": "Erwerb der Querschnittsqualifikation DIGITALISIERUNG: Belegung von fünf entsprechenden Modulen plus Ausrichtung der Bachelorarbeit",
       "color": "#1f5fa8"
     }
   ],

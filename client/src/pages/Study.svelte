@@ -857,10 +857,11 @@
           <div class="space-y-5">
             {#each roadmapGroups as g (g.name)}
               <div>
-                <div class="flex items-center gap-2 mb-2">
+                <!-- the rule in full (it wraps): it can say which groups the missing credits must come from -->
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mb-2">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
                   <span class="text-xs font-semibold text-zinc-300">{g.name}</span>
-                  <span class="text-[11px] text-zinc-600 truncate">{g.requirement}</span>
+                  <span class="text-[11px] text-zinc-500 min-w-0">{g.requirement}</span>
                 </div>
                 <div class="space-y-2">
                   {#each g.list as c (c.id)}
