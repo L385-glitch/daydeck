@@ -65,6 +65,8 @@ NAMES = {('PT', 'B-LS-PT 015'): 'Praktikum Parenteralia und biologische Wirkstof
 OFFERS = {'B-LS-MT 006': 'FS', 'B-LS-BZ 046': 'FS'}
 ASSESS_COLOR = '#b45309'
 PFLICHT_COLOR = '#64748b'
+STUDIENRICHTUNG = 'Pflichtmodule Studienrichtung'  # double border in the plan
+STUDIENRICHTUNG_COLOR = '#0f766e'
 QSQ_COLOR = '#1f5fa8'
 NUMWORDS = {'eins': 1, 'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8}
 
@@ -234,6 +236,7 @@ def build_year(stem, gp, pp, offers_hint, notes):
         if k != qsq_key and 'interdiszipl' not in k.lower():
             issues.append(f'other grid list: {k}')
 
+    mandatory = {g['name'] for g in groups if g['mandatory']}
     courses = []
     for code, m in by_code.items():
         ti = mod_tile.get(code)
@@ -262,6 +265,8 @@ def build_year(stem, gp, pp, offers_hint, notes):
         tags = []
         if code in assess:
             tags.append('Assessmentmodule')
+        if gname in mandatory:
+            tags.append(STUDIENRICHTUNG)
         if code in pflicht:
             tags.append(pflicht_title)
         if code in qsq:
@@ -314,6 +319,9 @@ def build_year(stem, gp, pp, offers_hint, notes):
         gs.append(d)
     if assess:
         gs.append(dict(name='Assessmentmodule', required=len(assess), unit='modules', requirement=f'Assessmentmodule (im Musterstudienplan fett): alle {len(assess)} Module der Liste', color=ASSESS_COLOR))
+    n_mand = sum(STUDIENRICHTUNG in c.get('tags', []) for c in courses)
+    if n_mand:
+        gs.append(dict(name=STUDIENRICHTUNG, required=n_mand, unit='modules', requirement=f'Pflichtmodule Studienrichtung (im Musterstudienplan doppelt umrandet): alle {n_mand} Module', color=STUDIENRICHTUNG_COLOR))
     if pflicht:
         gs.append(dict(name=pflicht_title, required=len(pflicht), unit='modules', requirement=f'Pflicht für Spezialisierung (alle {len(pflicht)} {pflicht_title})', color=PFLICHT_COLOR))
     if qsq:

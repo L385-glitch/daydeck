@@ -3,8 +3,8 @@
   import { api } from '../lib/api.js';
   import { DEFAULT_SCHEME, termType, offerLabel as offerName, inGroup as countsToward } from '../lib/terms.js';
 
-  // Study planner: N semesters x 10 slots (6 by default, changed with the arrows
-  // in the header), Musterstudienplan style. Modules come
+  // Study planner: N semesters x M slots (6 x 10 by default, both changed with the
+  // arrows in the header), Musterstudienplan style. Modules come
   // from the study-plan catalog (roadmap courses); the grid is stored server-side
   // in study_plan_slots and is independent of the "My Courses" schedule.
   let {
@@ -37,7 +37,22 @@
       semBusy = false;
     }
   }
-  const SLOTS = 10;
+  // Slots (courses) per semester; some official plans have a semester with 11.
+  const MAX_SLOTS = 12;
+  let SLOTS = $state(10);
+  // Rightmost used slot in any semester: fewer slots than that isn't possible.
+  const usedSlots = $derived(Math.max(0, ...Object.keys(placed).filter((k) => placed[k] != null).map((k) => Number(k.split(':')[1]))));
+  async function setSlotCount(n) {
+    if (n < 1 || n > MAX_SLOTS || n === SLOTS || n < usedSlots || semBusy) return;
+    semBusy = true;
+    try {
+      SLOTS = (await api.put('/api/study/plan/slots', { count: n })).slotsPerSemester;
+    } catch (e) {
+      showHint(e.message || "Couldn't change the courses per semester.");
+    } finally {
+      semBusy = false;
+    }
+  }
 
   let placed = $state({}); // "sem:slot" -> course id
   let selected = $state(null); // tap-to-place: pool course picked by tap
@@ -186,6 +201,7 @@
 
   async function loadPlan() {
     const r = await api.get('/api/study/plan');
+    SLOTS = r.slotsPerSemester || 10;
     const next = {};
     for (const s of r.slots) {
       next[key(s.semester, s.slot)] = s.course_id;
@@ -195,7 +211,7 @@
   }
   loadPlan();
 
-  // Persist the whole grid after every change (80 slots max — cheap and race-free).
+  // Persist the whole grid after every change (a few dozen slots — cheap and race-free).
   async function save() {
     saving = true;
     saveError = false;
@@ -330,7 +346,8 @@
       return { ...g, n, cp, req, met: cp >= req };
     });
   });
-  const metCount = $derived(groupStats.filter((g) => g.met).length);
+  const creditStats = $derived(groupStats.filter((g) => g.unit !== 'modules'));
+  const moduleStats = $derived(groupStats.filter((g) => g.unit === 'modules'));
   const totalCp = $derived(countedCourses.reduce((s, c) => s + ectsOf(c), 0));
 </script>
 
@@ -352,6 +369,21 @@
 {#if hint}
   <div class="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">{hint}</div>
 {/if}
+
+{#snippet stepper(label, value, o)}
+  <div class="flex items-center gap-2">
+    <span class="text-[11px] text-zinc-500">{label}</span>
+    <div class="flex items-center rounded-md ring-1 ring-zinc-700">
+      <button type="button" class="btn btn-ghost !px-1.5 !py-1" aria-label={o.less} title={o.lessTitle} disabled={semBusy || o.noLess} onclick={() => o.set(value - 1)}>
+        <Icon name="chevronLeft" cls="w-3.5 h-3.5" />
+      </button>
+      <span class="w-6 text-center text-xs tabular-nums text-zinc-200" aria-live="polite">{value}</span>
+      <button type="button" class="btn btn-ghost !px-1.5 !py-1" aria-label={o.more} title={o.more} disabled={semBusy || o.noMore} onclick={() => o.set(value + 1)}>
+        <Icon name="chevronRight" cls="w-3.5 h-3.5" />
+      </button>
+    </div>
+  </div>
+{/snippet}
 
 <!-- Module pool: drag a tile into a slot (or tap tile, then tap a slot) -->
 <div
@@ -421,33 +453,25 @@
   </p>
 </div>
 
-<!-- N semesters x 10 slots -->
+<!-- N semesters x M slots -->
 <div class="card p-3 overflow-x-auto">
-  <div class="flex items-center gap-2 mb-2">
-    <span class="text-[11px] text-zinc-500">Semesters</span>
-    <div class="flex items-center rounded-md ring-1 ring-zinc-700">
-      <button
-        type="button"
-        class="btn btn-ghost !px-1.5 !py-1"
-        aria-label="One semester less"
-        title={semCount(SEMS) > 0 ? `${SEMS}. Sem still has modules` : 'One semester less'}
-        disabled={semBusy || SEMS <= 1 || semCount(SEMS) > 0}
-        onclick={() => setSemCount(SEMS - 1)}
-      >
-        <Icon name="chevronLeft" cls="w-3.5 h-3.5" />
-      </button>
-      <span class="w-6 text-center text-xs tabular-nums text-zinc-200" aria-live="polite">{SEMS}</span>
-      <button
-        type="button"
-        class="btn btn-ghost !px-1.5 !py-1"
-        aria-label="One semester more"
-        title="One semester more"
-        disabled={semBusy || SEMS >= MAX_SEMS}
-        onclick={() => setSemCount(SEMS + 1)}
-      >
-        <Icon name="chevronRight" cls="w-3.5 h-3.5" />
-      </button>
-    </div>
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mb-2">
+    {@render stepper('Semesters', SEMS, {
+      less: 'One semester less',
+      lessTitle: semCount(SEMS) > 0 ? `${SEMS}. Sem still has modules` : 'One semester less',
+      noLess: SEMS <= 1 || semCount(SEMS) > 0,
+      more: 'One semester more',
+      noMore: SEMS >= MAX_SEMS,
+      set: setSemCount,
+    })}
+    {@render stepper('Max. courses per semester', SLOTS, {
+      less: 'One course per semester less',
+      lessTitle: usedSlots >= SLOTS ? `Slot ${SLOTS} still has a module` : 'One course per semester less',
+      noLess: SLOTS <= 1 || usedSlots >= SLOTS,
+      more: 'One course per semester more',
+      noMore: SLOTS >= MAX_SLOTS,
+      set: setSlotCount,
+    })}
   </div>
   {#each Array(SEMS) as _, si (si)}
     {@const sem = si + 1}
@@ -456,7 +480,7 @@
     <div class="{activeCourse && !offerOk(activeCourse, sem) && 'opacity-40'}">
     <div class="flex items-center gap-2 mt-3 first:mt-0 mb-1.5 min-w-fit">
       <span class="text-xs font-semibold text-zinc-300">{sem}. Sem · {semesters[sem] || ''}</span>
-      <span class="text-[11px] text-zinc-600">{n}/10 · {semEcts(sem)} {unit}</span>
+      <span class="text-[11px] text-zinc-600">{n}/{SLOTS} · {semEcts(sem)} {unit}</span>
     </div>
     <div class="grid gap-1.5 mb-1 min-w-fit" style="grid-template-columns: repeat({SLOTS}, minmax(92px, 1fr))">
       {#each Array(SLOTS) as _, sl (sl)}
@@ -540,30 +564,42 @@
 <div class="card p-5 mt-5">
   <div class="flex items-baseline gap-2">
     <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
-    <span class="text-[11px] text-zinc-500">planned {unit} per group · {metCount}/{groupStats.length} fulfilled</span>
+    <span class="text-[11px] text-zinc-500">planned {unit} per group · {creditStats.filter((g) => g.met).length}/{creditStats.length} fulfilled</span>
   </div>
   <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
-    {#each groupStats as g (g.name)}
-      <div class="flex items-center gap-2.5">
-        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
-        <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.requirement ? `${g.name}: ${g.requirement}` : g.name}>{g.name}</span>
-        <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
-          <div
-            class="h-full rounded-full"
-            style="width: {Math.min(1, g.cp / g.req) * 100}%; background: {g.color}"
-            title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : unit} required"
-          ></div>
-        </div>
-        <span class="text-[11px] tabular-nums shrink-0 w-10 text-right {g.met ? 'text-emerald-300' : 'text-zinc-400'}">
-          {g.cp}/{g.req}
-        </span>
-        {#if g.met}
-          <Icon name="check" cls="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-        {/if}
-      </div>
-    {/each}
+    {#each creditStats as g (g.name)}{@render bar(g)}{/each}
   </div>
+  {#if moduleStats.length}
+    <!-- Assessment, Pflicht, QSQ …: lists of modules on top of the credit groups -->
+    <div class="mt-5 border-t border-zinc-800 pt-4 flex items-baseline gap-2">
+      <h3 class="text-sm font-semibold text-zinc-200">Module requirements</h3>
+      <span class="text-[11px] text-zinc-500">planned modules · {moduleStats.filter((g) => g.met).length}/{moduleStats.length} fulfilled</span>
+    </div>
+    <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
+      {#each moduleStats as g (g.name)}{@render bar(g)}{/each}
+    </div>
+  {/if}
 </div>
+
+{#snippet bar(g)}
+  <div class="flex items-center gap-2.5">
+    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
+    <span class="text-xs text-zinc-300 flex-1 min-w-0 {g.unit === 'modules' ? 'break-words' : 'truncate'}" title={g.requirement ? `${g.name}: ${g.requirement}` : g.name}>{g.name}</span>
+    <div class="w-20 sm:w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
+      <div
+        class="h-full rounded-full"
+        style="width: {Math.min(1, g.cp / g.req) * 100}%; background: {g.color}"
+        title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : unit} required"
+      ></div>
+    </div>
+    <span class="text-[11px] tabular-nums shrink-0 w-10 text-right {g.met ? 'text-emerald-300' : 'text-zinc-400'}">
+      {g.cp}/{g.req}
+    </span>
+    {#if g.met}
+      <Icon name="check" cls="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+    {/if}
+  </div>
+{/snippet}
 
 <!-- Floating ghost tile that follows the finger during touch drag -->
 {#if touchDrag}

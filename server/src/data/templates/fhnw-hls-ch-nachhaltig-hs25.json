@@ -97,6 +97,13 @@
       "color": "#b45309"
     },
     {
+      "name": "Pflichtmodule Studienrichtung",
+      "required": 3,
+      "unit": "modules",
+      "requirement": "Pflichtmodule Studienrichtung (im Musterstudienplan doppelt umrandet): alle 3 Module",
+      "color": "#0f766e"
+    },
+    {
       "name": "Pflichtmodule CH - Nachhaltige Chemie",
       "required": 8,
       "unit": "modules",
@@ -193,7 +200,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -201,14 +209,20 @@
       "code": "B-LS-CH 014",
       "group": "Grundlagen Praktika",
       "sem": 1,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Organische Chemie I",
       "code": "B-LS-CH 015",
       "group": "Grundlagen Praktika",
       "sem": 1,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Basic English",

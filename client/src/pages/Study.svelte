@@ -255,6 +255,8 @@
       })
       .filter((g) => g.total > 0);
   });
+  // Groups that count modules (Assessment, Pflicht, QSQ) get their own bars below the credit groups.
+  const requiredModules = $derived(groupProgress.filter((g) => g.unit === 'modules'));
 
   // Chronological sort key: FS yy (Feb–Jul) comes before HS yy (Aug–Jan), so
   // FS 26 < HS 26 < FS 27 < HS 27 < …
@@ -987,20 +989,22 @@
         <span class="text-xs text-zinc-500">credits passed of required</span>
       </div>
       <div class="mt-4 grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
-        {#each groupProgress as g (g.name)}
-          {@const done = g.passedCp >= g.req}
-          <div class="flex items-center gap-3">
-            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {g.color}"></span>
-            <span class="min-w-0 flex-1 truncate text-[13px] text-zinc-300" title={g.name}>{g.name}</span>
-            <div class="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : unit}">
-              <div class="h-full rounded-full" style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"></div>
-            </div>
-            <span class="w-14 shrink-0 text-right text-xs tabular-nums {done ? 'text-emerald-300' : 'text-zinc-400'}">{g.passedCp}/{g.req}</span>
-          </div>
+        {#each groupProgress.filter((g) => g.unit !== 'modules') as g (g.name)}
+          {@render groupBar(g)}
         {:else}
           <p class="text-sm text-zinc-500">No module groups yet.</p>
         {/each}
       </div>
+      {#if requiredModules.length}
+        <!-- Assessment, Pflicht, QSQ …: lists of modules on top of the credit groups -->
+        <div class="mt-5 flex items-baseline gap-2 border-t border-zinc-800 pt-4">
+          <h3 class="text-[13px] font-semibold text-zinc-200">Module requirements</h3>
+          <span class="text-xs text-zinc-500">modules passed of required</span>
+        </div>
+        <div class="mt-4 grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
+          {#each requiredModules as g (g.name)}{@render groupBar(g)}{/each}
+        </div>
+      {/if}
     </section>
     {/if}
 
@@ -1020,3 +1024,15 @@
     changingSetup = true;
   }}
 />
+
+{#snippet groupBar(g)}
+  {@const done = g.passedCp >= g.req}
+  <div class="flex items-center gap-3">
+    <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {g.color}"></span>
+    <span class="min-w-0 flex-1 text-[13px] text-zinc-300 {g.unit === 'modules' ? 'break-words' : 'truncate'}" title={g.requirement ? `${g.name}: ${g.requirement}` : g.name}>{g.name}</span>
+    <div class="h-1.5 w-20 sm:w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : unit}">
+      <div class="h-full rounded-full" style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"></div>
+    </div>
+    <span class="w-10 sm:w-14 shrink-0 text-right text-xs tabular-nums {done ? 'text-emerald-300' : 'text-zinc-400'}">{g.passedCp}/{g.req}</span>
+  </div>
+{/snippet}

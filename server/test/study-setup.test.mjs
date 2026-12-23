@@ -135,6 +135,25 @@ await t('the planner semester count changes with the arrows (labels continue, fi
   assert.equal((await call('PUT', '/api/study/plan', { body: { slots: [{ semester: 4, slot: 1, course_id: a }] } })).count, 0, 'rows past the count are refused');
   for (const count of [0, 21, 2.5, 'x']) assert.equal((await call('PUT', '/api/study/plan/semesters', { body: { count } })).__code, 400);
 });
+await t('courses per semester: 10 by default, up to 12, used slots stay, the plan can change', async () => {
+  const a = db.prepare("SELECT id FROM courses WHERE source = 'roadmap' AND name = 'Intro A'").get().id;
+  const put = (slot) => call('PUT', '/api/study/plan', { body: { slots: [{ semester: 1, slot, course_id: a }] } });
+  assert.equal((await call('GET', '/api/study/plan')).slotsPerSemester, 10);
+  assert.equal((await put(11)).count, 0, 'slot 11 is refused with 10 slots');
+  assert.equal((await call('PUT', '/api/study/plan/slots', { body: { count: 12 } })).slotsPerSemester, 12);
+  assert.equal((await put(12)).count, 1);
+  assert.equal((await call('PUT', '/api/study/plan/slots', { body: { count: 11 } })).__code, 409, 'slot 12 is in use');
+  const { applyTemplate } = await imp('modules/study/program.js');
+  const prev = JSON.parse(setting('study_program'));
+  applyTemplate({ id: 'x', title: 'X', program: 'X', groups: [], courses: [], semesters: { 1: 'Fall 25' } });
+  const plan = await call('GET', '/api/study/plan');
+  assert.equal(plan.slotsPerSemester, 12, 'another plan keeps it');
+  assert.ok(plan.slots.some((s) => s.slot === 12 && s.course_id === a), 'and the tile');
+  (await imp('modules/study/program.js')).saveProgram(prev);
+  await put(1);
+  assert.equal((await call('PUT', '/api/study/plan/slots', { body: { count: 10 } })).slotsPerSemester, 10);
+  for (const count of [0, 13, 2.5, 'x']) assert.equal((await call('PUT', '/api/study/plan/slots', { body: { count } })).__code, 400);
+});
 await t('a program without semester labels: new planner rows start at the current term', async () => {
   const { saveProgram, blankProgram } = await imp('modules/study/program.js');
   const { currentSemesterLabel } = await imp('modules/study/routes.js');

@@ -83,6 +83,13 @@
       "unit": "modules",
       "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
       "color": "#b45309"
+    },
+    {
+      "name": "Pflichtmodule Studienrichtung",
+      "required": 16,
+      "unit": "modules",
+      "requirement": "Pflichtmodule Studienrichtung (im Musterstudienplan doppelt umrandet): alle 16 Module",
+      "color": "#0f766e"
     }
   ],
   "courses": [
@@ -93,7 +100,8 @@
       "sem": 1,
       "offer": "BEIDE",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -103,7 +111,8 @@
       "sem": 1,
       "offer": "BEIDE",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -164,7 +173,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -174,7 +184,8 @@
       "sem": 1,
       "offer": "HS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -191,7 +202,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -201,7 +213,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -209,7 +222,10 @@
       "code": "B-LS-MI 008",
       "group": "Fachgrundlagen",
       "sem": 2,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Humanbiologie",
@@ -257,7 +273,10 @@
       "code": "B-LS-KT 023",
       "group": "Mathematik",
       "sem": 2,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Analysis II",
@@ -266,7 +285,8 @@
       "sem": 2,
       "offer": "FS",
       "tags": [
-        "Assessmentmodule"
+        "Assessmentmodule",
+        "Pflichtmodule Studienrichtung"
       ]
     },
     {
@@ -281,21 +301,30 @@
       "code": "B-LS-MI 004",
       "group": "Fachgrundlagen",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Programmieren II",
       "code": "B-LS-MI 007",
       "group": "Fachgrundlagen",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Software Engineering",
       "code": "B-LS-MI 021",
       "group": "Fachgrundlagen",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Physik",
@@ -331,14 +360,20 @@
       "group": "Praktika und Projektarbeiten",
       "sem": 3,
       "offer": "HS",
-      "ects": 6
+      "ects": 6,
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Praktikum Elektrotechnik",
       "code": "B-LS-MT 030",
       "group": "Praktika und Projektarbeiten",
       "sem": 3,
-      "offer": "HS"
+      "offer": "HS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Spoken Academic English",
@@ -352,7 +387,10 @@
       "code": "B-LS-MI 110",
       "group": "Fachgrundlagen",
       "sem": 4,
-      "offer": "FS"
+      "offer": "FS",
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "Molekularbiologie",
@@ -486,7 +524,10 @@
       "group": "Praktika und Projektarbeiten",
       "sem": 5,
       "offer": "HS",
-      "ects": 6
+      "ects": 6,
+      "tags": [
+        "Pflichtmodule Studienrichtung"
+      ]
     },
     {
       "name": "IELTS or TOEFL Preparation",
