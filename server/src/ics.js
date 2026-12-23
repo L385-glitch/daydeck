@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { db, setting, setSetting, delSetting, bumpCalendarVersion } from './db.js';
-import { resolveTz } from './tz.js';
+import { resolveTz, fallbackTz, tzInstant, tzOffsetMinutes, tzParts } from './tz.js';
+import { parseRRule, expandRecurrence, isSeries } from './recurrence.js';
+
+export { tzInstant, tzOffsetMinutes, tzParts };
 
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -9,31 +12,6 @@ function fetchIcs(url) {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { 'User-Agent': 'Daydeck/1.0 (personal iCal sync)' },
   });
-}
-
-/**
- * Offset in minutes of a timezone at a given instant. Any calendar TZID works
- * (Windows names like "W. Europe Standard Time" too, see tz.js).
- */
-export function tzOffsetMinutes(timeZone, date) {
-  try {
-    const dtf = new Intl.DateTimeFormat('en-US', {
-      timeZone: resolveTz(timeZone),
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    const parts = {};
-    for (const p of dtf.formatToParts(date)) parts[p.type] = p.value;
-    const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour % 24), +parts.minute, +parts.second);
-    return (asUTC - date.getTime()) / 60000;
-  } catch {
-    return 0;
-  }
 }
 
 function utcIso(y, mo, d, hh, mm, ss, offsetMinutes) {
@@ -62,13 +40,51 @@ export function parseDateValue(params, raw) {
   if (m[7] === 'Z') {
     return { allDay: false, start: utcIso(y, mo, d, hh, mi, ss, 0) };
   }
-  const wallMs = Date.UTC(y, mo - 1, d, hh, mi, ss);
-  if (params.TZID) {
-    const off = tzOffsetMinutes(params.TZID, new Date(wallMs));
-    return { allDay: false, start: new Date(wallMs - off * 60000).toISOString() };
+  // Without a zone ("floating") it means that time wherever the user is.
+  return { allDay: false, start: new Date(tzInstant(y, mo, d, hh, mi, ss, params.TZID || fallbackTz())).toISOString() };
+}
+
+/** Length in ms of a DURATION value ("PT1H30M", "P2D", "P1W"), or null. */
+export function parseDuration(value) {
+  const m = String(value).trim().match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i);
+  if (!m) return null;
+  const [w, d, h, mi, s] = m.slice(2).map((x) => Number(x || 0));
+  return (m[1] === '-' ? -1 : 1) * ((((w * 7 + d) * 24 + h) * 60 + mi) * 60 + s) * 1000;
+}
+
+/**
+ * Split a property line into { name, params, value, head } (head = everything
+ * before the value's colon). Quoted parameters may contain colons, semicolons
+ * and commas: DTSTART;TZID="(UTC+01:00) Amsterdam, Berlin":20260108T090000
+ */
+export function splitProp(line) {
+  const segs = [];
+  let quoted = false;
+  let from = 0;
+  let colon = -1;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') quoted = !quoted;
+    else if (!quoted && (c === ';' || c === ':')) {
+      segs.push(line.slice(from, i));
+      from = i + 1;
+      if (c === ':') {
+        colon = i;
+        break;
+      }
+    }
   }
-  // Floating time: assume UTC
-  return { allDay: false, start: new Date(wallMs).toISOString() };
+  if (colon < 0) {
+    // A stray quote (or no value at all): split at the first colon.
+    colon = line.indexOf(':');
+    segs.splice(0, segs.length, ...(colon < 0 ? line : line.slice(0, colon)).split(';'));
+  }
+  const params = {};
+  for (const s of segs.slice(1)) {
+    const eq = s.indexOf('=');
+    if (eq > 0) params[s.slice(0, eq).toUpperCase().trim()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
+  }
+  return { name: segs[0].toUpperCase().trim(), params, value: colon < 0 ? '' : line.slice(colon + 1), head: colon < 0 ? line : line.slice(0, colon) };
 }
 
 function unescapeIcsValue(v) {
@@ -78,207 +94,11 @@ function unescapeIcsValue(v) {
     .replace(/\\"/g, '"');
 }
 
-// --- Recurrence (RRULE) expansion -------------------------------------------
-// Recurring events are expanded into individual occurrences over a window around
-// "now" so they show up in the calendar views. Only the common cases are handled
-// (DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, COUNT,
-// UNTIL); exotic rules degrade gracefully to the first occurrence.
-
-const BYDAY_MAP = { MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6 };
-const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Local date/time parts (in a timezone) of a UTC instant. dow: 0=Sun..6=Sat. Never throws. */
-export function tzParts(instantMs, timeZone) {
-  let zone = resolveTz(timeZone);
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-  } catch {
-    zone = 'UTC';
-  }
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    weekday: 'short',
-  });
-  const parts = {};
-  for (const p of dtf.formatToParts(new Date(instantMs))) parts[p.type] = p.value;
-  return {
-    y: +parts.year,
-    mo: +parts.month,
-    d: +parts.day,
-    hh: +parts.hour % 24,
-    mi: +parts.minute,
-    ss: +parts.second,
-    dow: DOW_NAMES.indexOf(parts.weekday),
-  };
-}
-
-/** UTC instant (ms) of a local wall-clock time in a timezone. */
-export function tzInstant(y, mo, d, hh, mi, ss, timeZone) {
-  const guess = Date.UTC(y, mo - 1, d, hh, mi, ss);
-  return guess - tzOffsetMinutes(timeZone, new Date(guess)) * 60000;
-}
-
-/** Add n days to a local date (DST-agnostic), keeping the time. */
-function addLocalDays(p, n) {
-  const dt = new Date(Date.UTC(p.y, p.mo - 1, p.d + n));
-  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate(), hh: p.hh, mi: p.mi, ss: p.ss };
-}
-
-/** Add n months to a local date, clamping the day to the month length. */
-function addLocalMonths(p, n) {
-  const total = p.y * 12 + (p.mo - 1) + n;
-  const y = Math.floor(total / 12);
-  const mo = (total % 12) + 1;
-  const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  return { y, mo, d: Math.min(p.d, dim), hh: p.hh, mi: p.mi, ss: p.ss };
-}
-
-function parseRRule(value) {
-  const rule = { freq: null, interval: 1, byday: [], bymonthday: [], bymonth: [], count: null, until: null };
-  for (const part of String(value).split(';')) {
-    const eq = part.indexOf('=');
-    if (eq < 0) continue;
-    const key = part.slice(0, eq).toUpperCase().trim();
-    const val = part.slice(eq + 1).trim();
-    if (key === 'FREQ') rule.freq = val.toUpperCase();
-    else if (key === 'INTERVAL') rule.interval = Math.max(1, parseInt(val, 10) || 1);
-    else if (key === 'BYDAY')
-      rule.byday = val
-        .split(',')
-        .map((s) => s.trim().toUpperCase().replace(/^[+-]?\d/, ''))
-        .filter((s) => s in BYDAY_MAP);
-    else if (key === 'BYMONTHDAY')
-      rule.bymonthday = val.split(',').map((s) => parseInt(s, 10)).filter((n) => !isNaN(n));
-    else if (key === 'BYMONTH') rule.bymonth = val.split(',').map((s) => parseInt(s, 10)).filter((n) => !isNaN(n));
-    else if (key === 'COUNT') rule.count = parseInt(val, 10);
-    else if (key === 'UNTIL') rule.until = val;
-  }
-  return rule;
-}
-
-/** Parse an UNTIL value (date or datetime) into a UTC ms (end-of-day for dates). */
-function parseUntil(value) {
-  const v = String(value).trim();
-  const md = v.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (md) return Date.UTC(+md[1], +md[2] - 1, +md[3]) + 86399999;
-  const mdt = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
-  if (mdt) return Date.UTC(+mdt[1], +mdt[2] - 1, +mdt[3], +mdt[4], +mdt[5], +mdt[6]);
-  return null;
-}
-
-/** Expand one recurring event into occurrence events within [windowStartMs, windowEndMs]. */
-function expandRecurrence(base, rule, windowStartMs, windowEndMs) {
-  const startMs = Date.parse(base.start);
-  const durationMs = Date.parse(base.end) - startMs;
-  const tz = base.tz || 'UTC';
-  const exdates = new Set((base.exdates || []).map((s) => Date.parse(s)));
-  const untilMs = rule.until ? parseUntil(rule.until) : null;
-  const out = [];
-  let guard = 0;
-  let total = 0;
-  const MAX = 4000;
-
-  const emit = (ms) => {
-    if (ms < startMs || (untilMs != null && ms > untilMs)) return;
-    // COUNT applies to the RRULE set before EXDATE exclusions (RFC 5545 §3.8.5.3).
-    total++;
-    if (rule.count != null && total > rule.count) return;
-    if (exdates.has(ms)) return;
-    if (ms < windowStartMs || ms > windowEndMs) return;
-    out.push({
-      ...base,
-      uid: `${base.uid}@${ms}`,
-      recurrenceId: new Date(ms).toISOString(),
-      start: new Date(ms).toISOString(),
-      end: new Date(ms + durationMs).toISOString(),
-    });
-  };
-  const reachedCount = () => rule.count != null && total >= rule.count;
-
-  const sp = tzParts(startMs, tz);
-  const at = (p) => tzInstant(p.y, p.mo, p.d, p.hh, p.mi, p.ss, tz);
-
-  if (rule.freq === 'DAILY') {
-    let p = { ...sp };
-    while (guard++ < MAX) {
-      emit(at(p));
-      if (reachedCount()) break;
-      p = addLocalDays(p, rule.interval);
-      if (at(p) > windowEndMs) break;
-    }
-  } else if (rule.freq === 'WEEKLY') {
-    let dows = rule.byday.length ? rule.byday.map((b) => BYDAY_MAP[b]) : [(sp.dow + 6) % 7];
-    dows.sort((a, b) => a - b);
-    const back = (sp.dow + 6) % 7;
-    let week = addLocalDays({ ...sp, hh: 0, mi: 0, ss: 0 }, -back);
-    while (guard++ < MAX) {
-      let stop = false;
-      for (const dow of dows) {
-        const p = { y: week.y, mo: week.mo, d: week.d + dow, hh: sp.hh, mi: sp.mi, ss: sp.ss };
-        emit(at(p));
-        if (reachedCount()) {
-          stop = true;
-          break;
-        }
-      }
-      if (stop) break;
-      week = addLocalDays(week, 7 * rule.interval);
-      if (tzInstant(week.y, week.mo, week.d, 0, 0, 0, tz) > windowEndMs) break;
-    }
-  } else if (rule.freq === 'MONTHLY') {
-    const days = (rule.bymonthday.length ? rule.bymonthday : [sp.d]).sort((a, b) => a - b);
-    let p = { y: sp.y, mo: sp.mo, d: 1 };
-    while (guard++ < MAX) {
-      let stop = false;
-      for (const day of days) {
-        const dp = { y: p.y, mo: p.mo, d: day, hh: sp.hh, mi: sp.mi, ss: sp.ss };
-        emit(at(dp));
-        if (reachedCount()) {
-          stop = true;
-          break;
-        }
-      }
-      if (stop) break;
-      p = addLocalMonths(p, rule.interval);
-      if (tzInstant(p.y, p.mo, 1, 0, 0, 0, tz) > windowEndMs) break;
-    }
-  } else if (rule.freq === 'YEARLY') {
-    const months = rule.bymonth.length ? rule.bymonth : [sp.mo];
-    const days = rule.bymonthday.length ? rule.bymonthday : [sp.d];
-    let y = sp.y;
-    while (guard++ < MAX) {
-      let stop = false;
-      for (const mo of months) {
-        for (const day of days) {
-          emit(at({ y, mo, d: day, hh: sp.hh, mi: sp.mi, ss: sp.ss }));
-          if (reachedCount()) {
-            stop = true;
-            break;
-          }
-        }
-        if (stop) break;
-      }
-      if (stop) break;
-      y += rule.interval;
-      if (tzInstant(y, 1, 1, 0, 0, 0, tz) > windowEndMs) break;
-    }
-  }
-
-  return out;
-}
-
 /** Expand all recurring events; non-recurring events pass through unchanged. */
 export function expandEvents(events, windowStartMs, windowEndMs) {
   const out = [];
   for (const ev of events) {
-    if (ev.rrule && ev.rrule.freq) out.push(...expandRecurrence(ev, ev.rrule, windowStartMs, windowEndMs));
+    if (isSeries(ev) && !ev.recurrenceId) out.push(...expandRecurrence(ev, windowStartMs, windowEndMs));
     else out.push(ev);
   }
   return out;
@@ -305,22 +125,28 @@ function finalizeEvent(props) {
       }
     }
   }
-  if (!end) {
-    end = new Date(Date.parse(start.start) + 3600000).toISOString();
+  const duration = !end && props.DURATION ? parseDuration(props.DURATION.value) : null;
+  if (duration != null && duration >= 0) {
+    // All-day: "P1D" is that one day, up to its last second (like DTEND above).
+    end = new Date(Date.parse(start.start) + Math.max(duration - (start.allDay ? 1000 : 0), 0)).toISOString();
   }
+  if (!end) end = start.allDay ? start.end : new Date(Date.parse(start.start) + 3600000).toISOString();
 
   // Recurrence: the event's timezone (for expanding at the same local time), the
   // RRULE if present, and any EXDATE exclusions.
   // Stored as an IANA name: Windows names from Outlook are translated (tz.js).
-  const tz = props.DTSTART.params.TZID ? resolveTz(props.DTSTART.params.TZID) : 'UTC';
+  const floating = !start.allDay && !props.DTSTART.params.TZID && !/Z$/.test(String(props.DTSTART.value).trim());
+  const tz = props.DTSTART.params.TZID ? resolveTz(props.DTSTART.params.TZID) : floating ? fallbackTz() : 'UTC';
   const rrule = props.RRULE ? parseRRule(props.RRULE.value) : null;
-  const exdates = [];
-  for (const ex of props.__exdates || []) {
-    for (const raw of String(ex.value).split(',')) {
-      const p = parseDateValue(ex.params, raw.trim());
-      if (p) exdates.push(p.start);
-    }
-  }
+  const dates = (list) =>
+    (list || []).flatMap((x) =>
+      String(x.value)
+        .split(',')
+        .map((raw) => parseDateValue(x.params, raw.trim().split('/')[0])?.start) // RDATE may be a period: start/end
+        .filter(Boolean)
+    );
+  const exdates = dates(props.__exdates);
+  const rdates = dates(props.__rdates);
   // RECURRENCE-ID marks a modified single occurrence of a recurring series.
   let recurrenceId = null;
   if (props['RECURRENCE-ID']) {
@@ -332,7 +158,7 @@ function finalizeEvent(props) {
   const rruleRaw = props.RRULE ? String(props.RRULE.value).trim() : null;
   // RFC 7986 COLOR: a CSS colour name set on this event (overrides the calendar's).
   const color = props.COLOR ? String(props.COLOR.value).trim().toLowerCase() : null;
-  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, rruleRaw, color, exdates, recurrenceId, cancelled };
+  return { uid, title, description, location, allDay: start.allDay, start: start.start, end, tz, rrule, rruleRaw, color, exdates, rdates, recurrenceId, cancelled };
 }
 
 /**
@@ -367,18 +193,10 @@ export function parseICS(text) {
       continue;
     }
     if (!cur || stack[stack.length - 1] !== 'VEVENT') continue;
-    const colon = line.indexOf(':');
-    if (colon < 0) continue;
-    const head = line.slice(0, colon);
-    const value = line.slice(colon + 1);
-    const segs = head.split(';');
-    const name = segs[0].toUpperCase().trim();
-    const params = {};
-    for (const s of segs.slice(1)) {
-      const eq = s.indexOf('=');
-      if (eq > 0) params[s.slice(0, eq).toUpperCase()] = s.slice(eq + 1).replace(/^"(.*)"$/, '$1');
-    }
+    if (!line.includes(':')) continue;
+    const { name, params, value } = splitProp(line);
     if (name === 'EXDATE') (cur.__exdates ||= []).push({ params, value });
+    else if (name === 'RDATE') (cur.__rdates ||= []).push({ params, value });
     else if (!(name in cur)) cur[name] = { params, value };
   }
 
@@ -391,7 +209,7 @@ export function parseICS(text) {
     overridden.get(ev.uid).push(ev.recurrenceId);
   }
   for (const ev of events) {
-    if (ev.rrule && !ev.recurrenceId && overridden.has(ev.uid)) ev.exdates = [...ev.exdates, ...overridden.get(ev.uid)];
+    if (isSeries(ev) && !ev.recurrenceId && overridden.has(ev.uid)) ev.exdates = [...ev.exdates, ...overridden.get(ev.uid)];
   }
   return events.filter((ev) => !ev.cancelled);
 }
