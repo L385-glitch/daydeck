@@ -5,7 +5,7 @@
   import { api } from '../lib/api.js';
   import { toast, deferred } from '../lib/toast.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
-  import { todayIso, relDay, taskTitle } from '../lib/util.js';
+  import { todayIso, relDay, dueLabel, taskTitle } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
   import QuestChip from '../components/quests/QuestChip.svelte';
@@ -32,7 +32,7 @@
     examDialogOpen = true;
   }
   let expanded = $state(null);
-  let draft = $state({ title: '', notes: '', due: '', priority: 0, repeat: '', kind: 'task', quest_id: null });
+  let draft = $state({ title: '', notes: '', due: '', time: '', priority: 0, repeat: '', kind: 'task', quest_id: null });
 
   const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
   const KIND_CHIP = {
@@ -61,10 +61,16 @@
   // #/tasks?id=12 (e.g. a task clicked on Today) opens that task for editing.
   const linkedId = Number((window.location.hash.match(/[?&]id=(\d+)/) || [])[1]) || null;
 
+  // Deleted here, but only removed on the server once their Undo notice is gone.
+  const removed = new Set();
+  let loads = 0;
+  // The list stays on screen while it reloads, so ticking a task doesn't jump
+  // to the top. Several quick ticks: only the latest answer counts.
   async function load() {
-    loading = true;
+    const mine = ++loads;
     try {
-      tasks = await api.get('/api/tasks?all=1');
+      const all = await api.get('/api/tasks?all=1');
+      if (mine === loads) tasks = all.filter((t) => !removed.has(t.id));
     } finally {
       loading = false;
     }
@@ -79,12 +85,13 @@
     history.replaceState(null, '', '#/tasks');
   });
 
+  const day = (t) => t.due?.slice(0, 10); // without the time, if it has one
   const groups = $derived.by(() => {
     const open = tasks.filter((t) => !t.done);
     return [
-      { key: 'overdue', label: 'Overdue', items: open.filter((t) => t.due && t.due < today), tone: 'text-rose-300' },
-      { key: 'today', label: 'Due today', items: open.filter((t) => t.due === today), tone: 'text-amber-300' },
-      { key: 'upcoming', label: 'Upcoming', items: open.filter((t) => t.due && t.due > today).sort((a, b) => a.due.localeCompare(b.due)), tone: 'text-zinc-300' },
+      { key: 'overdue', label: 'Overdue', items: open.filter((t) => t.due && day(t) < today), tone: 'text-rose-300' },
+      { key: 'today', label: 'Due today', items: open.filter((t) => day(t) === today), tone: 'text-amber-300' },
+      { key: 'upcoming', label: 'Upcoming', items: open.filter((t) => t.due && day(t) > today).sort((a, b) => a.due.localeCompare(b.due)), tone: 'text-zinc-300' },
       { key: 'none', label: 'No date', items: open.filter((t) => !t.due), tone: 'text-zinc-300' },
       { key: 'done', label: 'Completed', items: tasks.filter((t) => t.done), tone: 'text-zinc-500' },
     ];
@@ -126,11 +133,11 @@
         // date back; a normal one is simply reopened.
         const title = taskTitle(t);
         toast({
-          text: t.repeat && r?.due ? `“${title}” done — next one ${relDay(r.due)}` : `“${title}” done`,
+          text: t.repeat && r?.due ? `“${title}” done — next one ${dueLabel(r.due)}` : `“${title}” done`,
           action: {
             label: 'Undo',
             run: async () => {
-              await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: before.due } : { done: false });
+              await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: before.due, done: false } : { done: false });
               load();
             },
           },
@@ -147,16 +154,22 @@
   // Deleting waits for the notice to go away, so it can be undone.
   function remove(t) {
     expanded = null;
+    removed.add(t.id);
     tasks = tasks.filter((x) => x.id !== t.id);
+    const back = () => (removed.delete(t.id), load());
     deferred({
       text: `Deleted “${taskTitle(t)}”`,
-      commit: () => api.del(`/api/tasks/${t.id}`),
-      undo: () => load(),
+      commit: () =>
+        api.del(`/api/tasks/${t.id}`).catch((e) => {
+          back(); // still there
+          throw e;
+        }),
+      undo: back,
     });
   }
 
   function openEdit(t) {
-    draft = { title: t.title, notes: t.notes, due: t.due || '', priority: t.priority, repeat: t.repeat || '', kind: t.kind || 'task', quest_id: t.quest_id ?? null };
+    draft = { title: t.title, notes: t.notes, due: day(t) || '', time: t.due?.slice(11, 16) || '', priority: t.priority, repeat: t.repeat || '', kind: t.kind || 'task', quest_id: t.quest_id ?? null };
     expanded = expanded === t.id ? null : t.id;
   }
 
@@ -166,17 +179,28 @@
       e.preventDefault();
       e.stopPropagation();
       expanded = null;
-    } else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'date') {
+    } else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !['date', 'time'].includes(e.target.type)) {
       e.preventDefault();
       saveEdit(t);
     }
   }
 
+  const mins = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  /** Study entries can have an end time: it moves along with the start. */
+  function movedEnd(t, time) {
+    const was = t.due?.slice(11, 16);
+    if (!time || !was) return null;
+    const end = Math.min(23 * 60 + 59, mins(t.due_end) + mins(time) - mins(was));
+    return end > mins(time) ? `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` : null;
+  }
+
   async function saveEdit(t) {
+    const time = draft.due ? draft.time : '';
     await api.patch(`/api/tasks/${t.id}`, {
       title: draft.title.trim() || t.title,
       notes: draft.notes,
-      due: draft.due || null,
+      due: draft.due ? `${draft.due}${time ? `T${time}` : ''}` : null,
+      ...(t.due_end ? { due_end: movedEnd(t, time) } : {}),
       priority: draft.priority,
       repeat: draft.repeat || null,
       kind: draft.kind,
@@ -276,8 +300,8 @@
                       </span>
                     {/if}
                     {#if t.due}
-                      <span class="chip {t.due < today && !t.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
-                        {relDay(t.due)}
+                      <span class="chip {day(t) < today && !t.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
+                        {dueLabel(t.due)}
                       </span>
                     {/if}
                     {#if t.priority > 0}
@@ -299,6 +323,7 @@
                       <textarea class="input min-h-20 resize-y" bind:value={draft.notes} placeholder="Notes…"></textarea>
                       <div class="flex flex-wrap gap-2">
                         <input class="input" type="date" bind:value={draft.due} aria-label="Due date" />
+                        {#if draft.due}<input class="input" type="time" bind:value={draft.time} aria-label="Time (optional)" title="Time (optional)" />{/if}
                         <select class="input" bind:value={draft.priority} aria-label="Priority">
                           {#each PRIORITY as p (p.v)}
                             <option value={p.v}>{p.label}</option>

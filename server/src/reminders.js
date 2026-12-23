@@ -16,6 +16,7 @@
 import { db, setting } from './db.js';
 import { parseDateValue, parseICS, expandEvents, splitProp, tzParts } from './ics.js';
 import { resolveTz, fallbackTz } from './tz.js';
+import { stopForTask } from './modules/quests/timer.js';
 
 // ---------- reading ----------------------------------------------------------
 
@@ -121,6 +122,7 @@ function linkTask(row, prev) {
     if (prev && !!prev.done !== !!row.done) Object.assign(set, { done: row.done ? 1 : 0, completed_at: row.done ? row.completed_at || new Date().toISOString() : null });
     const keys = Object.keys(set).filter((k) => set[k] !== task[k]);
     if (keys.length) db.prepare(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => set[k]), task.id);
+    if (set.done && !task.done) stopForTask(task.id); // ticked off on the phone or in the calendar
     return;
   }
   if (row.task_made || row.done || !row.due) return;

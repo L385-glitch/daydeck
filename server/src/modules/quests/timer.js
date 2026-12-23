@@ -35,6 +35,12 @@ export function stopRunning(endMs = Date.now(), note = null) {
   return getEntry(cur.id);
 }
 
+/** A task was completed: its timer, if it's the running one, ends then too. */
+export function stopForTask(taskId, at = Date.now()) {
+  const cur = runningEntry();
+  if (cur?.task_id === Number(taskId) && at >= Date.parse(cur.started_at) - SKEW_MS) stopRunning(at);
+}
+
 /** Task/quest/title of a new entry: from the task when one is given. */
 function subject(body) {
   const taskId = body?.task_id ? Number(body.task_id) : null;

@@ -1,6 +1,6 @@
 <script>
   import Icon from './Icon.svelte';
-  import { relDay } from '../lib/util.js';
+  import { dueLabel } from '../lib/util.js';
 
   let {
     course,
@@ -191,7 +191,7 @@
             <span class="chip {kind(i.kind).cls}">{kind(i.kind).label}</span>
             {#if i.due}
               <span class="chip {i.due < today && !i.done ? 'ring-rose-500/30 text-rose-300 bg-rose-500/10' : 'ring-zinc-700 text-zinc-400 bg-zinc-800/50'}">
-                {relDay(i.due)}
+                {dueLabel(i.due)}
               </span>
             {/if}
             <button class="btn btn-danger px-1.5 -my-1" aria-label="Delete item" onclick={() => onRemoveItem(i)}>

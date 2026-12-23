@@ -24,6 +24,7 @@ jobs:
       - run: npm run test:offline --workspace client
       - run: npm run test:caldav --workspace server
       - run: npm run test:notify --workspace server
+      - run: npm run test:tasks --workspace server
       - run: npm run test:work --workspace server
       - run: npm run test:study --workspace server
       - run: npm run test:modules --workspace server

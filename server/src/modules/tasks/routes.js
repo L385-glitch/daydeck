@@ -1,6 +1,7 @@
 import { db } from '../../db.js';
-import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
+import { madeAt, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { questIdOrNull } from '../quests/lib.js';
+import { stopForTask } from '../quests/timer.js';
 import { syncStudyTask, unlinkStudyTask, studyCalendarSetting, resolveStudyCalendar, setStudyCalendar, backfillStudyTasks } from '../../studysync.js';
 
 const castTime = (v) => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null);
@@ -43,27 +44,39 @@ function sanitize(body) {
   };
 }
 
-/** Monthly occurrence: anchor day clamped to the month's length (31st in Feb -> 28th/29th) */
-function monthOccurrence(y, m0, anchor) {
-  const daysInMonth = new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m0, Math.min(anchor, daysInMonth)));
+const DAY = 86400000;
+const daysInMonth = (y, m0) => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * The date after `due` for a repeating task done on `today`: the next one in
+ * its own rhythm (a Monday task stays on Mondays) that isn't over yet. Done
+ * early, it skips the date it was done for. `day` = a monthly task's day; in a
+ * month without it, the last day. Dates are YYYY-MM-DD[THH:mm].
+ */
+export function nextDue(repeat, due, today, day = null) {
+  const from = (due || today).slice(0, 10);
+  const time = due && due.length > 10 ? due.slice(10) : '';
+  if (repeat === 'monthly') {
+    const [y, m, d] = from.split('-').map(Number);
+    for (let k = 1; ; k++) {
+      const first = new Date(Date.UTC(y, m - 1 + k, 1));
+      const [ny, nm] = [first.getUTCFullYear(), first.getUTCMonth()];
+      const next = isoDay(Date.UTC(ny, nm, Math.min(day || d, daysInMonth(ny, nm))));
+      if (next > today) return next + time;
+    }
+  }
+  const step = (repeat === 'weekly' ? 7 : 1) * DAY;
+  const start = Date.parse(from);
+  const late = Math.max(0, Date.parse(today) - start); // whole steps that are over already
+  return isoDay(start + (Math.floor(late / step) + 1) * step) + time;
 }
 
-/** Next occurrence (YYYY-MM-DD[THH:mm]) strictly after `today` (YYYY-MM-DD) */
-function nextDue(repeat, today, due) {
-  const [y, m, d] = today.split('-').map(Number);
-  const time = due && due.length > 10 ? due.slice(10) : '';
-  let date;
-  if (repeat === 'weekly') {
-    date = new Date(Date.UTC(y, m - 1, d + 7));
-  } else if (repeat === 'monthly') {
-    const anchor = due ? Number(due.slice(8, 10)) || d : d;
-    date = monthOccurrence(y, m - 1, anchor);
-    if (date.getTime() <= Date.UTC(y, m - 1, d)) date = monthOccurrence(y, m, anchor);
-  } else {
-    date = new Date(Date.UTC(y, m - 1, d + 1));
-  }
-  return date.toISOString().slice(0, 10) + time;
+/** A monthly task's day after its date was set by hand: kept when the date only was the short month's last day. */
+function keepRepeatDay(day, due) {
+  if (!day || !due) return null;
+  const [y, m, d] = due.slice(0, 10).split('-').map(Number);
+  return Math.min(day, daysInMonth(y, m - 1)) === d ? day : null;
 }
 
 export default async function (app) {
@@ -114,16 +127,22 @@ export default async function (app) {
       }
     }
     if ('done' in body) {
+      const at = madeAt(req); // when it was ticked, also when that was offline
       if (body.done && cur.repeat) {
         // Recurring task: complete it by rolling the due date to the next occurrence
+        const today = userDay(new Date(at));
         fields.done = 0;
         fields.completed_at = null;
-        fields.due = nextDue(cur.repeat, nowIso().slice(0, 10), cur.due);
+        fields.due = nextDue(cur.repeat, cur.due, today, cur.repeat_day);
+        if (cur.repeat === 'monthly') fields.repeat_day = cur.repeat_day || Number((cur.due || today).slice(8, 10));
       } else {
         fields.done = body.done ? 1 : 0;
-        fields.completed_at = body.done ? nowIso() : null;
+        fields.completed_at = body.done ? new Date(at).toISOString() : null;
       }
+      if (body.done) stopForTask(id, at);
     }
+    if ('repeat' in fields && fields.repeat !== cur.repeat) fields.repeat_day = null;
+    else if ('due' in body && !('repeat_day' in fields)) fields.repeat_day = keepRepeatDay(cur.repeat_day, fields.due);
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     // Pushed to a later day by hand (a repeat rolling over doesn't count).
     if ('due' in body && fields.due && cur.due && !cur.done && !('done' in body) && fields.due.slice(0, 10) > cur.due.slice(0, 10)) {

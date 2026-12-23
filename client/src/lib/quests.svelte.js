@@ -93,6 +93,10 @@ export async function loadTimer() {
   return timer.running;
 }
 
+// Completing a task stops its timer (on the server): show that right away.
+const onTaskChanged = (e) => timer.running && /^\/api\/(tasks|study\/items|reminders)\//.test(e.detail?.path || '') && loadTimer();
+const onQueued = () => (timer.running = overlay('/api/quests/timer', { running: timer.running }).running); // offline
+
 /**
  * Keep `timer.now` ticking every second and the running state fresh every
  * 20 s while something on screen shows the timer. Returns a stop function
@@ -104,12 +108,16 @@ export function watchTimer() {
     loadTimer();
     tickHandle = setInterval(() => (timer.now = Date.now()), 1000);
     pollHandle = setInterval(() => !document.hidden && loadTimer(), 20_000);
+    window.addEventListener('daydeck:changed', onTaskChanged);
+    window.addEventListener('daydeck:queue', onQueued);
   }
   return () => {
     users--;
     if (users === 0) {
       clearInterval(tickHandle);
       clearInterval(pollHandle);
+      window.removeEventListener('daydeck:changed', onTaskChanged);
+      window.removeEventListener('daydeck:queue', onQueued);
     }
   };
 }
