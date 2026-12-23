@@ -1,11 +1,12 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import { tick } from 'svelte';
   import { registerShortcut } from '../lib/shortcuts.js';
   import EmptyState from '../components/EmptyState.svelte';
   import { confirmDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
-  import { todayIso, WEEKDAYS_FULL } from '../lib/util.js';
+  import { todayIso, isoDate, addDays, WEEKDAYS_FULL } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
   import QuestChip from '../components/quests/QuestChip.svelte';
@@ -22,7 +23,12 @@
   };
 
   const today = todayIso();
+  const yesterday = isoDate(addDays(new Date(), -1));
   let due = $state([]);
+  // Yesterday's open check-ins, for ticking off what was done but forgotten.
+  // One ticked here stays in the list until the page is left.
+  let missed = $state([]);
+  const ticked = new Set();
   let all = $state([]);
   let loading = $state(true); // only the first time: later the list stays while it reloads
 
@@ -42,15 +48,29 @@
 
   async function load() {
     try {
-      [due, all] = await Promise.all([
+      let before;
+      [due, all, before] = await Promise.all([
         api.get(`/api/routines/due?date=${today}`),
         api.get('/api/routines'),
+        api.get(`/api/routines/due?date=${yesterday}`).catch(() => []),
       ]);
+      missed = before.filter(
+        (r) => ticked.has(r.id) || (!r.done && !r.period_satisfied && (!r.created_at || isoDate(new Date(r.created_at)) <= yesterday))
+      );
     } finally {
       loading = false;
     }
   }
   load();
+  $effect(() => onRefresh(load));
+
+  async function toggleMissed(r) {
+    const done = !r.done;
+    ticked.add(r.id);
+    await api.post(`/api/routines/${r.id}/log`, { date: yesterday, done });
+    r.done = done;
+    load().catch(() => {}); // the streak follows
+  }
 
   async function toggle(r) {
     const done = !r.done;
@@ -207,6 +227,27 @@
           Nothing due today.
           {#if !manage}<button type="button" class="text-indigo-300 hover:text-indigo-200" onclick={() => (manage = true)}>Manage routines</button>{/if}
         </p>
+      {/if}
+      {#if missed.length}
+        <section class="card p-4">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Yesterday</h2>
+          <p class="mb-2 mt-0.5 text-xs text-zinc-500">Done but not ticked off? Add it here, the streak continues.</p>
+          <div class="flex flex-wrap gap-2">
+            {#each missed as r (r.id)}
+              <button
+                type="button"
+                class="tap flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm ring-1 {r.done ? 'text-zinc-400 ring-emerald-500/40' : 'text-zinc-300 ring-zinc-700 hover:ring-zinc-500'}"
+                aria-pressed={r.done}
+                onclick={() => toggleMissed(r)}
+              >
+                <span class="grid h-4 w-4 shrink-0 place-items-center rounded-full ring-1 {r.done ? 'bg-emerald-500/20 text-emerald-400 ring-emerald-500/60' : 'text-transparent ring-zinc-600'}">
+                  <Icon name="check" cls="w-2.5 h-2.5" />
+                </span>
+                <span class="truncate">{r.name}</span>
+              </button>
+            {/each}
+          </div>
+        </section>
       {/if}
     </div>
 

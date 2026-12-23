@@ -1,4 +1,5 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import { toast } from '../lib/toast.svelte.js';
   import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
@@ -63,18 +64,22 @@
       } catch {
         syncInfo = null; // offline/course-catalog unreachable — load from cache anyway
       }
-      [summary, courses, items, roadmap] = await Promise.all([
-        api.get('/api/study/summary'),
-        api.get('/api/study/courses'),
-        api.get('/api/study/items'),
-        api.get('/api/study/roadmap'),
-      ]);
+      await fetchAll();
     } finally {
       loading = false;
       loadedOnce = true;
     }
   }
+  async function fetchAll() {
+    [summary, courses, items, roadmap] = await Promise.all([
+      api.get('/api/study/summary'),
+      api.get('/api/study/courses'),
+      api.get('/api/study/items'),
+      api.get('/api/study/roadmap'),
+    ]);
+  }
   load();
+  $effect(() => onRefresh(fetchAll));
 
   // "How Study works": opens by itself the first time Study is opened on this
   // device (after the setup, not on top of it), and from the ? button next to

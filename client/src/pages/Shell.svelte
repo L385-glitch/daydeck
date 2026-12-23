@@ -1,5 +1,5 @@
 <script>
-  import { onDayChange } from '../lib/live.js';
+  import { refresh, onRefresh, watchChanges, hasDraft } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
@@ -192,8 +192,8 @@
   // Calendar page handles its own N) · / search (Notes).
   let helpOpen = $state(false);
   $effect(() => registerShortcut('help', () => (helpOpen = true)));
-  // Quick add (⌘K / Ctrl+K, also while typing): a task from any page. Pages
-  // that list tasks reload when the dialog closes after something was added.
+  // Quick add (⌘K / Ctrl+K, also while typing): a task from any page. The page
+  // refreshes when the dialog closes after something was added.
   let quickOpen = $state(false);
 
   // Feedback to the developer: only shown when this server has a feedback
@@ -217,10 +217,8 @@
     return () => clearInterval(t);
   });
   const onFeedback = $derived(feedback.enabled ? () => ((sideOpen = false), (drawerOpen = false), openFeedback()) : null);
-  function quickClosed() {
-    loadCounts();
-    if (page === 'today' || page === 'tasks') syncSeq++;
-  }
+  $effect(() => onRefresh(loadCounts));
+  $effect(() => watchChanges()); // from other devices
   function onGlobalKey(e) {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && !anyModalOpen()) {
       e.preventDefault();
@@ -249,10 +247,20 @@
   let online = $state(navigator.onLine);
   let queued = $state(queueSize());
   let syncNote = $state('');
-  let syncSeq = $state(0); // bump to remount the current page after a sync
-  // A new day remounts the page, so a Daydeck left open overnight shows today.
+  // A new day rebuilds the page, so a Daydeck left open overnight shows today —
+  // but not under someone's fingers: a filled-in form stays until it's done.
   let day = $state(todayIso());
-  $effect(() => onDayChange((d) => (day = d)));
+  $effect(() => {
+    const check = () => {
+      if (todayIso() !== day && !hasDraft()) day = todayIso();
+    };
+    const t = setInterval(check, 20_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  });
 
   async function checkNet() {
     try {
@@ -272,10 +280,7 @@
     if (synced) {
       syncNote = `Synced ${synced} change${synced === 1 ? '' : 's'}`;
       setTimeout(() => (syncNote = ''), 4000);
-      // Remount the page so fresh server data replaces the cache. Notes updates
-      // itself: someone may be typing there.
-      if (page !== 'notes') syncSeq++;
-      loadCounts();
+      refresh(); // fresh server data replaces the cache
     }
     if (refused.length) {
       const names = refused.map((r) => r.body?.title).filter(Boolean);
@@ -392,7 +397,7 @@
         ? 'px-3 pb-6 pt-3 sm:px-4 md:px-5 md:py-5'
         : 'px-3 pb-[calc(env(safe-area-inset-bottom,0px)_+_5rem)] pt-[calc(env(safe-area-inset-top,0px)_+_2.25rem)] sm:px-4 md:px-5 md:py-5'} md:pt-[calc(env(safe-area-inset-top,0px)_+_1.25rem)] md:pb-[calc(env(safe-area-inset-bottom,0px)_+_1.25rem)]"
     >
-      {#key `${page}:${syncSeq}:${day}`}
+      {#key `${page}:${day}`}
         <PageComponent />
       {/key}
     </main>
@@ -559,7 +564,7 @@
   {/if}
 </div>
 
-<QuickAdd bind:open={quickOpen} onclosed={quickClosed} />
+<QuickAdd bind:open={quickOpen} onclosed={refresh} />
 <FeedbackDialog />
 <svelte:window onkeydown={onGlobalKey} />
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />

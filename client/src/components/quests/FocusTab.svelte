@@ -5,6 +5,7 @@
   // (focus rounds with short breaks). The time itself is the server-side timer,
   // so it survives reloads and shows on other devices; the Pomodoro phase is
   // kept on this device.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import QuestChip from './QuestChip.svelte';
   import WhyLine from './WhyLine.svelte';
@@ -102,6 +103,7 @@
     firstLoad = false;
   }
   load();
+  $effect(() => onRefresh(load));
 
   // Today's and overdue tasks first, then the rest.
   const sorted = () => {

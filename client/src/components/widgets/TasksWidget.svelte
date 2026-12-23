@@ -1,6 +1,7 @@
 <script>
   import Icon from '../../components/Icon.svelte';
   import { dueLabel } from '../../lib/util.js';
+  import { parseQuickTask } from '../../lib/quickDate.js';
   import { isEnabled } from '../../modules/state.svelte.js';
   import { timer, watchTimer, startTimer, stopTimer, questById } from '../../lib/quests.svelte.js';
   import { claimedBefore, claimTasks, releaseTasks } from '../../lib/todayClaims.svelte.js';
@@ -41,7 +42,9 @@
     const t = newTask.trim();
     if (!t) return;
     newTask = '';
-    await onAdd(t);
+    // A date at the end counts, as in Quick add; without one it's for today.
+    const { title, due } = parseQuickTask(t);
+    if ((await onAdd(title, due)) === false && !newTask) newTask = t;
   }
 </script>
 

@@ -5,6 +5,7 @@
   // Quests on) and tick it off without opening the app. Shown in a small
   // frameless window (desktop/main.mjs → createPanel); without the desktop
   // bridge it's just a compact page.
+  import { onRefresh, watchChanges } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import TasksWidget from '../components/widgets/TasksWidget.svelte';
   import { api } from '../lib/api.js';
@@ -35,6 +36,8 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
+  $effect(() => watchChanges());
   // The panel window stays around hidden: reload whenever it drops down again.
   $effect(() => desktop?.onPanelShown?.(() => load()));
 

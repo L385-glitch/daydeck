@@ -5,6 +5,7 @@
   // the recent weeks as columns with a 3-week average, and below: tasks done,
   // tasks that kept moving, routines. Read-only — the reflection form and
   // the "coming up" list were taken out (saved reviews stay in the database).
+  import { onRefresh } from '../../lib/refresh.js';
   import { reviewOpened } from '../../lib/reviewNudge.svelte.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
@@ -39,6 +40,7 @@
     week;
     load();
   });
+  $effect(() => onRefresh(load));
 
   const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
   const fmtShort = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

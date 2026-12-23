@@ -9,6 +9,9 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { CLIENT_HEADER } from '../lib/client.js';
+  import { onRefresh } from '../lib/refresh.js';
+  import { toast } from '../lib/toast.svelte.js';
   import { queueMutation, queueSize, resolveId, resolvePath } from '../lib/offline.js';
   import { createNoteEditor, getMarkdown, getTitle, isEmptyNote, noteMarkdown, snippetOf } from '../lib/noteEditor.js';
 
@@ -41,6 +44,7 @@
     return list.filter((n) => `${n.title}\n${n.body}`.toLowerCase().includes(q));
   });
 
+  const byDate = (a, b) => b.pinned - a.pinned || String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
   const stamp = (n) => n.deleted_at || n.updated_at || n.created_at;
   function groupLabel(iso) {
     const d = new Date(iso);
@@ -93,6 +97,11 @@
   let editorEl = $state(null);
   let editor = $state.raw(null);
   let loadedId = null;
+  // The version of the open note this device started from (its updated_at on the
+  // server). Sent along with a save: when the note was changed on another device
+  // in the meantime, the server keeps that text as a note of its own.
+  let base = null;
+  let gone = false; // the page was left
   let dirty = false;
   let saveTimer = null;
   let ui = $state(0); // bumped on editor transactions, for toolbar states
@@ -120,6 +129,7 @@
       onSelection: () => queueMicrotask(() => ui++),
     });
     loadedId = note.id;
+    base = note.updated_at ?? null;
     ui++;
   }
 
@@ -135,9 +145,14 @@
     const now = new Date().toISOString();
     notes = notes
       .map((n) => (n.id === id ? { ...n, title, body, updated_at: now } : n))
-      .sort((a, b) => b.pinned - a.pinned || String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
+      .sort(byDate);
     try {
-      await api.patch(`/api/notes/${id}`, { title, body });
+      const r = await api.patch(`/api/notes/${id}`, { title, body, base });
+      if (r?.updated_at) {
+        if (loadedId === id) base = r.updated_at;
+        notes = notes.map((n) => (n.id === id ? { ...n, updated_at: r.updated_at } : n));
+      }
+      keptOther(r);
       if (!dirty) status = '';
     } catch {
       status = 'error';
@@ -145,6 +160,21 @@
       clearTimeout(saveTimer);
       if (editor) saveTimer = setTimeout(save, RETRY_DELAY);
     }
+  }
+
+  // Drops an empty note, unless another device has written in it since.
+  const emptyUrl = (id) => `/api/notes/${id}?permanent=1&base=${encodeURIComponent(base ?? '')}`;
+
+  /** The note was edited on another device too: that text is a note of its own now. */
+  function keptOther(r) {
+    const other = r?.other_version;
+    if (!other) return;
+    if (!notes.some((n) => n.id === other.id)) notes = [...notes, other].sort(byDate);
+    toast({
+      text: `This note was also changed on another device. That text is kept as “${other.title}”.`,
+      action: { label: 'Open', run: () => (gone ? (window.location.hash = `#/notes?id=${other.id}`) : open(other)) },
+      timeout: 15_000,
+    });
   }
 
   /** Save now, and drop the note if it was left empty (as Apple Notes does). */
@@ -155,7 +185,7 @@
       clearTimeout(saveTimer);
       dirty = false;
       notes = notes.filter((n) => n.id !== id);
-      await api.del(`/api/notes/${id}?permanent=1`).catch(() => {});
+      await api.del(emptyUrl(id)).catch(() => {});
       return;
     }
     await save();
@@ -203,7 +233,7 @@
     await api.patch(`/api/notes/${n.id}`, { pinned: !!pinned });
     notes = notes
       .map((x) => (x.id === n.id ? { ...x, pinned } : x))
-      .sort((a, b) => b.pinned - a.pinned || String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
+      .sort(byDate);
   }
   async function toggleWidget(n) {
     const widget = n.widget ? 0 : 1;
@@ -282,7 +312,7 @@
   function takeUnsaved() {
     if (!editor || !dirty || loadedId == null) return null;
     dirty = false;
-    return { url: `/api/notes/${loadedId}`, body: { title: getTitle(editor) || 'New Note', body: getMarkdown(editor) } };
+    return { url: `/api/notes/${loadedId}`, body: { title: getTitle(editor) || 'New Note', body: getMarkdown(editor), base } };
   }
   function flushOnUnload() {
     const u = takeUnsaved();
@@ -291,7 +321,7 @@
     const body = JSON.stringify(u.body);
     if (!navigator.onLine || queueSize() || new Blob([body]).size > KEEPALIVE_MAX) return later();
     // keepalive lets the request finish while the page closes
-    fetch(resolvePath(u.url), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(later);
+    fetch(resolvePath(u.url), { method: 'PATCH', headers: { ...CLIENT_HEADER, 'Content-Type': 'application/json' }, body, keepalive: true }).catch(later);
   }
   // Coming back to the tab: pick up edits made on another device.
   async function refreshOnFocus() {
@@ -301,7 +331,12 @@
     const cur = fresh.find((n) => n.id === loadedId);
     const old = notes.find((n) => n.id === loadedId);
     notes = fresh;
-    if (cur && old && !dirty && cur.updated_at !== old.updated_at && editor && !editor.isFocused) mountEditor(cur);
+    if (!cur || !old || cur.updated_at === base || cur.body === old.body || !editor) return;
+    // Changed elsewhere while it's open here without unsaved text: show that,
+    // with the cursor where it was.
+    const at = editor.isFocused ? editor.state.selection.anchor : null;
+    await mountEditor(cur);
+    if (at != null) editor?.commands.focus(Math.min(at, editor.state.doc.content.size));
   }
 
   // Offline changes were sent: notes created offline have their real id now.
@@ -331,13 +366,19 @@
     }
   });
   onDestroy(() => {
+    gone = true;
     document.removeEventListener('visibilitychange', flushOnHide);
     document.removeEventListener('visibilitychange', refreshOnFocus);
     window.removeEventListener('pagehide', flushOnUnload);
     window.removeEventListener('daydeck:synced', onSynced);
-    // Another page of Daydeck: a normal save, which is queued when offline.
+    // Another page of Daydeck. A note left empty goes, as when picking another one.
+    if (editor && loadedId != null && isEmptyNote(editor) && !selectedIsDeleted(loadedId)) {
+      dirty = false;
+      api.del(emptyUrl(loadedId)).catch(() => {});
+    }
+    // A normal save, which is queued when offline.
     const u = takeUnsaved();
-    if (u) api.patch(u.url, u.body);
+    if (u) api.patch(u.url, u.body).then(keptOther);
     clearTimeout(saveTimer);
     editor?.destroy();
   });
@@ -351,6 +392,7 @@
   }
 
   // N: new note · /: search
+  $effect(() => onRefresh(refreshOnFocus));
   $effect(() => registerShortcut('new', newNote));
   $effect(() => registerShortcut('search', () => document.getElementById('notes-search')?.focus()));
 </script>

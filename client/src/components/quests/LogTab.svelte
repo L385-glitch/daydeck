@@ -6,6 +6,7 @@
   // Click a block to edit or delete it, drag it to move it, drag its lower edge
   // to change its end, click an empty slot to log time you forgot to track.
   // The list under the grid has every entry of the week with Edit / Delete.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import WeekGrid from './WeekGrid.svelte';
   import EntryDialog from './EntryDialog.svelte';
@@ -51,6 +52,7 @@
     range;
     load();
   });
+  $effect(() => onRefresh(load));
   // A timer started or stopped elsewhere shows up here.
   let lastRunning;
   $effect(() => {

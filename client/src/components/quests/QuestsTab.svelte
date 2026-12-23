@@ -5,6 +5,7 @@
   // add tasks. Active / Completed switch between the two lists. Exams that
   // could be quests sit in a small dropdown and, when there's a Study area,
   // as cards in that area's group.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import QuestDialog from './QuestDialog.svelte';
@@ -55,6 +56,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   const suggestedExams = $derived(visibleExams());
   const toAdd = (questId) => examSuggestions.add_tasks.find((x) => x.quest_id === questId)?.tasks || [];

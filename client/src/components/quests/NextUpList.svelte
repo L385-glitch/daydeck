@@ -6,6 +6,7 @@
   // to plan it for today without changing its date. With `claimAs` (on Today)
   // tasks already shown by a widget above are skipped and the list fills up
   // with the next ones (lib/todayClaims).
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, relDay, taskTitle } from '../../lib/util.js';
@@ -40,6 +41,7 @@
     reload;
     load();
   });
+  $effect(() => onRefresh(load));
 
   async function play(t) {
     if (timer.running?.task_id === t.id) await stopTimer();

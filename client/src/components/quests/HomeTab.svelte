@@ -8,6 +8,7 @@
   // Adding here plans the new task for today: it gets no date of its own, so
   // nothing appears in the Calendar section (Quests is a layer over it).
   // Top / Bottom put it first or last in today's list.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import QuestChip from './QuestChip.svelte';
@@ -78,6 +79,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   // Reload the day's log whenever a timer starts or stops (here or elsewhere).
   let lastRunning;

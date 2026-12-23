@@ -10,6 +10,7 @@
   // "Exams to plan" column (exams that aren't quests yet). Goals without an
   // area and quests linked to nothing sit in a "No area" group at the end.
   // Only tasks can be timed — never a quest or anything above it.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
   import DirectionDialog from './DirectionDialog.svelte';
@@ -51,6 +52,7 @@
     ]);
   }
   load();
+  $effect(() => onRefresh(load));
   $effect(() => watchTimer());
 
   const activeQuests = $derived(quests.list.filter((q) => q.status === 'active'));

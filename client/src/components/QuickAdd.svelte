@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
   import { parseQuickTask } from '../lib/quickDate.js';
-  import { relDay } from '../lib/util.js';
+  import { dueLabel } from '../lib/util.js';
 
   // onclosed: called when the dialog closes after at least one task was added.
   let { open = $bindable(false), onclosed = () => {} } = $props();
@@ -73,7 +73,7 @@
       {#if text.trim()}
         {#if due}
           <span class="chip flex items-center gap-1 bg-indigo-500/10 text-indigo-200 ring-indigo-500/40">
-            <Icon name="calendar" cls="w-3 h-3" /> Due {relDay(due)}
+            <Icon name="calendar" cls="w-3 h-3" /> Due {dueLabel(due)}
             <button type="button" class="-mr-1 ml-0.5 rounded p-0.5 hover:bg-indigo-500/20" aria-label="No date — keep the text as typed" title="No date — keep the text as typed" onclick={() => (ignoreDate = true)}>
               <Icon name="x" cls="w-3 h-3" />
             </button>
@@ -82,7 +82,7 @@
           <span class="chip bg-zinc-800/50 text-zinc-400 ring-zinc-700">No date</span>
         {/if}
       {:else}
-        <span>End with a date — <span class="text-zinc-400">tomorrow</span>, <span class="text-zinc-400">fri</span>, <span class="text-zinc-400">in 3 days</span>, <span class="text-zinc-400">12.1.</span> — to set when it's due.</span>
+        <span>End with a date — <span class="text-zinc-400">tomorrow 14:00</span>, <span class="text-zinc-400">fri</span>, <span class="text-zinc-400">in 3 days</span>, <span class="text-zinc-400">12.1.</span> — to set when it's due.</span>
       {/if}
     </div>
     {#if error}<p class="mt-2 text-xs text-rose-400" role="alert">{error}</p>{/if}
@@ -92,7 +92,7 @@
           <li class="flex items-center gap-2 text-[13px] text-zinc-400">
             <Icon name="check" cls="w-3.5 h-3.5 shrink-0 text-emerald-400" />
             <span class="min-w-0 flex-1 truncate">{a.title}</span>
-            {#if a.due}<span class="shrink-0 text-[11px] text-zinc-500">{relDay(a.due)}</span>{/if}
+            {#if a.due}<span class="shrink-0 text-[11px] text-zinc-500">{dueLabel(a.due)}</span>{/if}
           </li>
         {/each}
       </ul>

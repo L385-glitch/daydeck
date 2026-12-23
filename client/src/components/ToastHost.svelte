@@ -40,7 +40,7 @@
         role={t.error ? 'alert' : 'status'}
       >
         {#if t.error}<Icon name="alert" cls="w-4 h-4 shrink-0 text-rose-400" />{/if}
-        <span class="min-w-0 flex-1 truncate">{t.text}</span>
+        <span class="line-clamp-4 min-w-0 flex-1 break-words leading-snug">{t.text}</span>
         {#if t.action}
           <button type="button" class="tap shrink-0 rounded-lg px-2.5 py-1 font-semibold text-indigo-300 hover:bg-zinc-700/70 hover:text-indigo-200" onclick={() => act(t)}>
             {t.action.label}

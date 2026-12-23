@@ -1,7 +1,32 @@
 import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
+import { clientOf } from '../../changes.js';
 
 const KEEP_DELETED_DAYS = 30;
+
+// Which open Daydeck last wrote each note (in memory): its own next save is
+// never a conflict, whatever order its requests arrive in.
+const lastWriter = new Map();
+const changedByOther = (cur, base, client) =>
+  String(base || '') !== String(cur.updated_at || '') && !(client && lastWriter.get(cur.id) === client);
+
+/**
+ * The same note was edited on two devices: the text about to be replaced is
+ * kept as a note of its own. `base` = the updated_at of the version the editor
+ * started from. Returns the kept note, or null when nothing would be lost.
+ */
+function keepOtherVersion(cur, body, client) {
+  if (!('body' in body) || !('base' in body)) return null;
+  if (!changedByOther(cur, body.base, client)) return null;
+  const theirs = String(cur.body).trim();
+  if (!theirs || theirs === '#' || String(body.body ?? '').includes(theirs)) return null;
+  const title = `${cur.title} (other version)`;
+  // The first line of a note is its title (Notes editor).
+  const first = String(cur.body).split('\n', 1)[0];
+  const text = first.replace(/^#+\s*/, '').trim() === cur.title ? `# ${title}${String(cur.body).slice(first.length)}` : cur.body;
+  const r = db.prepare('INSERT INTO notes (title, body, updated_at) VALUES (?, ?, ?)').run(title, text, cur.updated_at || cur.created_at);
+  return db.prepare('SELECT * FROM notes WHERE id = ?').get(r.lastInsertRowid);
+}
 
 export default async function (app) {
   // ?deleted=1 lists Recently Deleted (purging notes deleted over 30 days ago).
@@ -20,6 +45,7 @@ export default async function (app) {
     const title = String(req.body?.title ?? '').trim() || 'Untitled';
     const body = String(req.body?.body ?? '');
     const r = db.prepare('INSERT INTO notes (title, body) VALUES (?, ?)').run(title, body);
+    lastWriter.set(Number(r.lastInsertRowid), clientOf(req));
     return db.prepare('SELECT * FROM notes WHERE id = ?').get(r.lastInsertRowid);
   });
 
@@ -34,10 +60,16 @@ export default async function (app) {
     if ('pinned' in body) fields.pinned = body.pinned ? 1 : 0;
     if ('widget' in body) fields.widget = body.widget ? 1 : 0;
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
-    fields.updated_at = nowIso();
+    // "Edited" is about the text: pinning a note doesn't change it.
+    const edited = ('title' in fields && fields.title !== cur.title) || ('body' in fields && fields.body !== cur.body);
+    const kept = edited ? keepOtherVersion(cur, body, clientOf(req)) : null;
+    if (edited) {
+      fields.updated_at = nowIso();
+      lastWriter.set(id, clientOf(req));
+    }
     const set = Object.keys(fields).map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE notes SET ${set} WHERE id = ?`).run(...Object.values(fields), id);
-    return db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
+    return { ...db.prepare('SELECT * FROM notes WHERE id = ?').get(id), ...(kept ? { other_version: kept } : {}) };
   });
 
   // Interactive checklist: checkbox lines in the body are addressed by their
@@ -79,8 +111,13 @@ export default async function (app) {
   });
 
   // Delete moves a note to Recently Deleted; ?permanent=1 removes it for good.
+  // With &base= (a note left empty) only when no other device wrote in it since.
   app.delete('/api/notes/:id', (req, reply) => {
     const id = Number(req.params.id);
+    if (req.query?.permanent && req.query.base !== undefined) {
+      const cur = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
+      if (cur && changedByOther(cur, req.query.base, clientOf(req))) return { ok: true, kept: true };
+    }
     const r = req.query?.permanent
       ? db.prepare('DELETE FROM notes WHERE id = ?').run(id)
       : db.prepare('UPDATE notes SET deleted_at = ?, widget = 0 WHERE id = ? AND deleted_at IS NULL').run(nowIso(), id);

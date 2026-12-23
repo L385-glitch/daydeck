@@ -18,6 +18,7 @@ import { parseDateValue, parseICS, expandEvents, splitProp, tzParts } from './ic
 import { resolveTz, fallbackTz, tzInstant } from './tz.js';
 import { escapeText } from './icsedit.js';
 import { stopForTask } from './modules/quests/timer.js';
+import { noteChange } from './changes.js';
 
 // ---------- reading ----------------------------------------------------------
 
@@ -122,7 +123,10 @@ function linkTask(row, prev) {
     }
     if (prev && !!prev.done !== !!row.done) Object.assign(set, { done: row.done ? 1 : 0, completed_at: row.done ? row.completed_at || new Date().toISOString() : null });
     const keys = Object.keys(set).filter((k) => set[k] !== task[k]);
-    if (keys.length) db.prepare(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => set[k]), task.id);
+    if (keys.length) {
+      db.prepare(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => set[k]), task.id);
+      noteChange(); // open pages reload their tasks
+    }
     if (set.done && !task.done) stopForTask(task.id); // ticked off on the phone or in the calendar
     return;
   }
@@ -133,6 +137,7 @@ function linkTask(row, prev) {
     db.prepare("INSERT INTO tasks (title, notes, due, kind, source) VALUES (?, ?, ?, 'task', 'reminder')").run(row.title, row.description || '', due).lastInsertRowid
   );
   db.prepare('UPDATE reminders SET task_id = ?, task_made = 1 WHERE id = ?').run(id, row.id);
+  noteChange();
 }
 
 function store(calendarId, list) {

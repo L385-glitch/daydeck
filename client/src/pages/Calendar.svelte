@@ -2,6 +2,7 @@
   // Calendar page, modelled on Apple Calendar: Day / Week / Month views,
   // red for today and now, events tinted with their calendar's colour.
   // Keys: ← → previous/next, T today, D / W / M switch view, N new event.
+  import { onRefresh } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { onCalendarChange } from '../lib/live.js';
@@ -164,6 +165,7 @@
     load().catch(() => {});
   });
   $effect(() => onCalendarChange(() => load().catch(() => {})));
+  $effect(() => onRefresh(load));
 
   // Keep the address in sync so a reload or a shared link returns here.
   $effect(() => {
