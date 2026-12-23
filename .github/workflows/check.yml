@@ -1,11 +1,14 @@
 name: Build check
 
-# Branches and pull requests: make sure the client builds and the CalDAV tests
-# pass before anything reaches main (main itself is built by the Docker workflow).
+# The client builds and all tests pass: for every pull request, again on main
+# after a merge, and before a release (release.yml calls this). The Docker check
+# is for pull requests only; main and releases build their own image.
 on:
   push:
-    branches-ignore: [main]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -40,6 +43,7 @@ jobs:
   # The release builds amd64 + arm64 images; make sure both still build
   # (and the server starts) before anything is merged. Nothing is pushed.
   docker:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
