@@ -309,10 +309,10 @@
                     {/if}
                     </div>
                     <!-- Phones: tapping the title opens these (Save/Delete below). -->
-                    <button class="btn btn-ghost px-1.5 -my-1 hidden sm:inline-flex" aria-label="Edit" onclick={() => openEdit(t)}>
+                    <button class="btn btn-ghost px-1.5 -my-1 max-sm:!hidden" aria-label="Edit" onclick={() => openEdit(t)}>
                       <Icon name="chevronRight" cls="w-3.5 h-3.5 {expanded === t.id ? 'rotate-90' : ''}" />
                     </button>
-                    <button class="btn btn-danger px-1.5 -my-1 hidden sm:inline-flex" aria-label="Delete" onclick={() => remove(t)}>
+                    <button class="btn btn-danger px-1.5 -my-1 max-sm:!hidden" aria-label="Delete" onclick={() => remove(t)}>
                       <Icon name="trash" cls="w-3.5 h-3.5" />
                     </button>
                   </div>

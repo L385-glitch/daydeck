@@ -178,7 +178,7 @@
       </p>
     </div>
     <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-      <button type="button" class="btn btn-ghost hidden text-xs ring-1 ring-zinc-700 md:inline-flex" onclick={() => runShortcut('help')} title="Or press ?">
+      <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700 max-md:!hidden" onclick={() => runShortcut('help')} title="Or press ?">
         <kbd class="rounded bg-zinc-800 px-1 font-mono text-[10px] text-zinc-300">?</kbd> Shortcuts
       </button>
       <button type="button" class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={() => (introOpen = true)}>

@@ -8,6 +8,7 @@ import { db, setting, setSetting } from './db.js';
 import { tzInstant } from './ics.js';
 import { createEventIn, updateEventAt, deleteEventAt } from './caldav.js';
 import { courseTitle, userDay } from './routes/helpers.js';
+import { fallbackTz } from './tz.js';
 
 const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
 const DEFAULT_MINUTES = { exam: 120, deadline: 30, task: 60 };
@@ -43,26 +44,29 @@ export const LOST_LINK = 'caldav_href IS NOT NULL AND (caldav_cal_id IS NULL OR 
 
 const setLink = db.prepare('UPDATE tasks SET caldav_cal_id = ?, caldav_href = ? WHERE id = ?');
 
+/** When a task with a due date is in the calendar: all day, or from its time (local, in the user's zone) on. */
+export function taskTimes(task) {
+  const due = String(task.due);
+  const day = due.slice(0, 10);
+  if (due.length <= 10) return { all_day: true, start: day, end: day };
+  const tz = fallbackTz();
+  const at = (hhmm) => {
+    const [y, m, d] = day.split('-').map(Number);
+    const [hh, mi] = hhmm.split(':').map(Number);
+    return tzInstant(y, m, d, hh, mi, 0, tz);
+  };
+  const startMs = at(due.slice(11, 16));
+  const until = /^\d{2}:\d{2}$/.test(task.due_end || '') ? at(task.due_end) : 0;
+  const endMs = until > startMs ? until : startMs + (DEFAULT_MINUTES[task.kind] || 60) * 60000;
+  return { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), tz };
+}
+
 function eventBody(task) {
   const course = task.course_id ? db.prepare('SELECT name FROM courses WHERE id = ?').get(task.course_id)?.name : null;
   const kind = KIND_LABEL[task.kind] || 'Task';
   const title = courseTitle(task.title, course);
   const description = [`${kind}${course ? ` for ${course}` : ''}, added in Daydeck`, task.notes].filter(Boolean).join('\n\n');
-  const base = { title, description, categories: ['Study', kind] };
-  const due = String(task.due);
-  if (due.length <= 10) return { ...base, all_day: true, start: due.slice(0, 10), end: due.slice(0, 10) };
-  // A due time is local wall time in the user's zone.
-  const tz = setting('user_tz') || 'UTC';
-  const [y, m, d] = due.slice(0, 10).split('-').map(Number);
-  const [hh, mi] = due.slice(11, 16).split(':').map(Number);
-  const startMs = tzInstant(y, m, d, hh, mi, 0, tz);
-  let endMs = startMs + (DEFAULT_MINUTES[task.kind] || 60) * 60000;
-  if (/^\d{2}:\d{2}$/.test(task.due_end || '')) {
-    const [eh, em] = task.due_end.split(':').map(Number);
-    const e = tzInstant(y, m, d, eh, em, 0, tz);
-    if (e > startMs) endMs = e;
-  }
-  return { ...base, start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), tz };
+  return { title, description, categories: ['Study', kind], ...taskTimes(task) };
 }
 
 /**

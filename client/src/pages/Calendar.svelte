@@ -16,7 +16,7 @@
   import AgendaList from '../components/cal/AgendaList.svelte';
   import MiniMonth from '../components/cal/MiniMonth.svelte';
   import FullDayToggle from '../components/cal/FullDayToggle.svelte';
-  import { eventDays, fitRange } from '../lib/calLayout.js';
+  import { eventDays, fitRange, taskLink } from '../lib/calLayout.js';
   import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS, phoneQuery } from '../lib/util.js';
 
   const VIEWS = [
@@ -57,7 +57,15 @@
 
   let events = $state([]);
   let calendars = $state([]);
-  let hidden = $state(new Set());
+  // Calendars switched off below the grid stay off, on this device.
+  const HIDDEN_KEY = 'daydeck.calendar.hidden';
+  let hidden = $state((() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'));
+    } catch {
+      return new Set();
+    }
+  })());
   let loaded = $state(false);
 
   let dialogOpen = $state(false);
@@ -188,6 +196,8 @@
   let reminderOpen = $state(false);
   let reminderEvent = $state(null);
   function openEvent(ev) {
+    const task = taskLink(ev);
+    if (task) return void (window.location.hash = task); // Back returns to this day
     if (ev.reminder) {
       reminderEvent = ev;
       reminderOpen = true;
@@ -277,6 +287,11 @@
     if (next.has(id)) next.delete(id);
     else next.add(id);
     hidden = next;
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
+    } catch {
+      /* private mode */
+    }
   }
 
   function onKey(e) {

@@ -22,6 +22,12 @@
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   });
+  // Phones: the tabs scroll sideways, so bring the open one into view.
+  let tabBar = $state(null);
+  $effect(() => {
+    const on = tabBar?.querySelector(`[href="#/quests/${tab}"]`);
+    if (on) tabBar.scrollLeft = on.offsetLeft - tabBar.offsetLeft - (tabBar.clientWidth - on.offsetWidth) / 2;
+  });
   const Current = $derived(QUEST_TABS.find((t) => t.id === tab)?.component);
 
   const SEEN_KEY = 'daydeck.quests.layersBriefingSeen';
@@ -53,7 +59,7 @@
   </header>
 
   <div class="mb-5 flex items-center gap-2">
-  <nav class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 pb-1" aria-label="Quests tabs">
+  <nav bind:this={tabBar} class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 pb-1" aria-label="Quests tabs">
     {#each QUEST_TABS as t (t.id)}
       {@const on = t.id === tab}
       <a

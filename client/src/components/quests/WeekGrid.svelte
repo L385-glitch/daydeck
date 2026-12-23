@@ -224,7 +224,8 @@
   <div class="grid shrink-0 border-b border-zinc-800/70 pl-11" style="grid-template-columns: {cols}">
     {#each days as d (d.getTime())}
       {@const iso = isoDate(d)}
-      <div class="flex items-center justify-center gap-1.5 px-1 py-2 text-[11px] {iso === todayIso ? 'text-today font-semibold' : 'text-zinc-500'}">
+      <!-- A week on a phone: the weekday above its number, side by side they overlap. -->
+      <div class="flex min-w-0 items-center justify-center gap-1.5 px-1 py-2 text-[11px] {days.length > 1 ? 'max-sm:flex-col max-sm:gap-0.5 max-sm:px-0 max-sm:py-1.5' : ''} {iso === todayIso ? 'text-today font-semibold' : 'text-zinc-500'}">
         <span>{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
         <span class="grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs tabular-nums {iso === todayIso ? 'bg-today text-white' : 'text-zinc-300'}">{d.getDate()}</span>
       </div>

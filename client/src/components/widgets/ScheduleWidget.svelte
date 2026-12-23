@@ -8,7 +8,7 @@
   import Icon from '../../components/Icon.svelte';
   import TimeGrid from '../cal/TimeGrid.svelte';
   import EmptyState from '../EmptyState.svelte';
-  import { eventDays, fitRange } from '../../lib/calLayout.js';
+  import { eventDays, fitRange, taskLink } from '../../lib/calLayout.js';
   import { weekDays, isoWeek, addDays, isoDate } from '../../lib/util.js';
   import { api } from '../../lib/api.js';
   import { weatherFor } from '../../lib/weather.js';
@@ -46,7 +46,7 @@
   const range = $derived(fitRange(shownEvents, days));
 
   const openDay = (iso) => (window.location.hash = `#/calendar?date=${iso}&view=day`);
-  const openEvent = (ev) => openDay(eventDays(ev).first);
+  const openEvent = (ev) => (taskLink(ev) ? (window.location.hash = taskLink(ev)) : openDay(eventDays(ev).first));
 
   // Reminders due today, and open ones from before (overdue).
   let reminders = $state([]);
