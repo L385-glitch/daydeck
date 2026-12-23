@@ -5,7 +5,7 @@
   //
   // It starts with one question: "Choose your degree from the list" (the
   // built-in templates, server/src/data/templates). Below the list,
-  // "Degree not found?" leads to importing a program file, with an animated
+  // "Degree not listed?" leads to importing a program file, with an animated
   // step-by-step guide (ProgramFileGuide). From there two fallbacks stay
   // reachable: set the degree up by hand (one short form) or just track
   // courses. Moving between levels never deletes anything.
@@ -23,7 +23,8 @@
 
   let { current = null, onDone = () => {}, onCancel = null, cancelLabel = 'Cancel', submitLabel = null, wide = false } = $props();
 
-  // 'list' (choose a degree) | 'file' (import a program file) | 'degree' (by hand) | 'track' (just courses)
+  // 'list' (choose a degree) | 'other' (not listed: pick one of the next three) |
+  // 'file' (import a program file) | 'degree' (by hand) | 'track' (just courses)
   let view = $state(current === 'degree' ? 'degree' : current === 'track' ? 'track' : 'list');
   let options = $state(null); // GET /api/study/program
   let saving = $state(false);
@@ -63,7 +64,7 @@
         if (m) startYear = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]);
         startTerm = cur.startTerm || 'autumn';
       }
-      if (!options.templates.length && view === 'list') view = 'file';
+      if (!options.templates.length && view === 'list') view = 'other';
     } catch (e) {
       error = e.message;
     }
@@ -179,21 +180,25 @@
     }
   }
 
+  const OTHER = [
+    { id: 'track', icon: 'checklist', title: 'Just my courses', text: 'The quickest way. Tasks, exams and grades work right away.' },
+    { id: 'degree', icon: 'edit', title: 'Enter the basics', text: 'Credits, semesters and grading. Takes a minute.' },
+    { id: 'file', icon: 'sparkles', title: 'Import the full study plan', text: 'All courses and requirements, with the help of an AI chat. Takes about five minutes.' },
+  ];
+
   const SAVE_LABEL = { list: 'Use this degree', file: 'Import', degree: 'Save', track: 'Start' };
 </script>
 
 <section class="card p-5 {wide ? '' : 'mx-auto max-w-2xl'}">
-  {#if view !== 'list' && templates.length}
-    <button type="button" class="mb-3 inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200" onclick={() => show('list')}>
-      <Icon name="chevronLeft" cls="w-3.5 h-3.5" /> Back to the degree list
+  {#if view === 'other' ? templates.length : view !== 'list'}
+    <button type="button" class="mb-3 inline-flex items-center gap-1 text-[13px] text-zinc-400 hover:text-zinc-200" onclick={() => show(view === 'other' ? 'list' : 'other')}>
+      <Icon name="chevronLeft" cls="w-4 h-4" /> {view === 'other' ? 'Back to the degree list' : 'Back'}
     </button>
   {/if}
 
   {#if view === 'list'}
-    <h2 class="text-[15px] font-semibold text-zinc-100">Choose your degree from the list</h2>
-    <p class="mt-1 text-xs text-zinc-500">
-      Daydeck then knows every course, the credits you need and the module groups — for the progress, the requirement checks and the semester planner.
-    </p>
+    <h2 class="text-base font-semibold text-zinc-100">Choose your degree</h2>
+    <p class="mt-1 text-[13px] text-zinc-400">Daydeck then knows your courses and how many credits you need.</p>
 
     {#if templates.length > 6}
       <label class="relative mt-4 block">
@@ -231,7 +236,6 @@
                     {[
                       `${d.newest.courses} courses`,
                       d.newest.ectsRequired ? `${d.newest.ectsRequired} ${d.newest.creditUnit}` : '',
-                      d.versions.length > 1 ? `plans for start ${d.versions.map((v) => v.startYear).join(', ')}` : '',
                     ].filter(Boolean).join(' · ')}
                   </span>
                 </span>
@@ -257,31 +261,44 @@
             {#each yearOptions as y (y)}<option value={y}>{y}</option>{/each}
           </select>
         </div>
-        <p class="mt-1.5 text-[11.5px] leading-snug text-zinc-500">
-          Your semesters and the planner start there.
-          {#if chosen && chosenDegree.versions.length > 1}
-            Uses the study plan for students who started in {chosen.start || chosen.startYear}{#if chosen.startYear !== Number(startYear)} (the closest one there is){/if}.
-          {/if}
-        </p>
+        {#if chosen && chosenDegree.versions.length > 1 && chosen.startYear !== Number(startYear)}
+          <p class="mt-1.5 text-xs leading-snug text-zinc-400">There’s no study plan for exactly that start. Daydeck uses the closest one ({chosen.start || chosen.startYear}).</p>
+        {/if}
       </div>
     {/if}
 
     <button
       type="button"
       class="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-700 px-3 py-2.5 text-[13px] text-zinc-300 hover:border-indigo-500/60 hover:text-zinc-100"
-      onclick={() => show('file')}
+      onclick={() => show('other')}
     >
-      <Icon name="help" cls="w-4 h-4 text-indigo-400" /> Degree not found?
+      <Icon name="help" cls="w-4 h-4 text-indigo-400" /> My degree isn’t listed
     </button>
     {#if current === 'plan'}
       <p class="mt-2 text-[11px] text-zinc-500">Courses of your current plan that aren't in the new one stay where they are.</p>
     {/if}
+  {:else if view === 'other'}
+    <h2 class="text-base font-semibold text-zinc-100">How do you want to set it up?</h2>
+    <p class="mt-1 text-[13px] text-zinc-400">You can change this later in Study. Nothing gets lost.</p>
+    <div class="mt-4 grid gap-2">
+      {#each OTHER as o (o.id)}
+        <button
+          type="button"
+          class="flex items-center gap-3 rounded-xl px-3.5 py-3 text-left ring-1 ring-zinc-700 transition-colors hover:bg-zinc-800/60 hover:ring-indigo-500/60"
+          onclick={() => show(o.id)}
+        >
+          <Icon name={o.icon} cls="w-5 h-5 shrink-0 text-indigo-300" />
+          <span class="flex-1">
+            <span class="block text-sm font-medium text-zinc-100">{o.title}</span>
+            <span class="mt-0.5 block text-xs leading-[1.1rem] text-zinc-400">{o.text}</span>
+          </span>
+          <Icon name="chevronRight" cls="w-4 h-4 shrink-0 text-zinc-500" />
+        </button>
+      {/each}
+    </div>
   {:else if view === 'file'}
-    <h2 class="text-[15px] font-semibold text-zinc-100">Import your study plan</h2>
-    <p class="mt-1 text-xs text-zinc-500">
-      {templates.length ? 'Your degree isn’t in the list yet?' : 'No degrees are built in yet.'} Turn its official study plan into a
-      program file with an AI chat — it takes about five minutes.
-    </p>
+    <h2 class="text-base font-semibold text-zinc-100">Import your study plan</h2>
+    <p class="mt-1 text-[13px] text-zinc-400">An AI chat turns your study plan into a file Daydeck can read. It takes about five minutes.</p>
 
     <div class="mt-4"><ProgramFileGuide /></div>
 
@@ -292,23 +309,16 @@
         <span class="text-[11px] text-zinc-500">Choose another file</span>
       {:else}
         <span class="text-[13px] text-zinc-200">Choose your program file (.json)</span>
-        <span class="text-[11px] text-zinc-500">Step 4 of the guide above</span>
+        <span class="text-xs text-zinc-400">Step 4 above</span>
       {/if}
       <input type="file" accept=".json,application/json" class="sr-only" onchange={pickFile} />
     </label>
     {#if current === 'plan'}
       <p class="mt-2 text-[11px] text-zinc-500">Courses of your current plan that aren't in the new one stay where they are.</p>
     {/if}
-
-    <p class="mt-4 text-[11.5px] leading-5 text-zinc-500">
-      No study plan at hand?
-      <button type="button" class="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100" onclick={() => show('degree')}>Set up your degree by hand</button>
-      (credits, semesters, grading — no module groups) or
-      <button type="button" class="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100" onclick={() => show('track')}>just track your courses</button>.
-    </p>
   {:else if view === 'degree'}
-    <h2 class="text-[15px] font-semibold text-zinc-100">Set up your degree by hand</h2>
-    <p class="mt-1 text-xs text-zinc-500">Credits progress, grade average and a semester planner with free slots — without module groups or requirement checks.</p>
+    <h2 class="text-base font-semibold text-zinc-100">Set up your degree by hand</h2>
+    <p class="mt-1 text-[13px] text-zinc-400">You get your credits, your average and a semester planner.</p>
     <div class="mt-4 grid gap-3 sm:grid-cols-2">
       <label class="block space-y-1 text-[12px] text-zinc-400 sm:col-span-2">
         Program
@@ -346,19 +356,18 @@
       </div>
     </div>
   {:else}
-    <h2 class="text-[15px] font-semibold text-zinc-100">Just track my courses</h2>
-    <p class="mt-1 text-xs leading-5 text-zinc-500">
-      No degree info: courses come from your timetable or are added by hand, and tasks, exams and grades work as usual.
-      You can pick your degree later in Study → ⚙ → Change setup — nothing is lost.
-    </p>
+    <h2 class="text-base font-semibold text-zinc-100">Just my courses</h2>
+    <p class="mt-1 text-[13px] leading-5 text-zinc-400">Courses with tasks, exams and grades, without credits or a planner. You can add your degree later in Study → ⚙ → Change setup.</p>
   {/if}
 
   {#if error}<p class="mt-3 text-xs text-rose-400">{error}</p>{/if}
   <div class="mt-5 flex items-center justify-end gap-2">
     {#if onCancel}<button type="button" class="btn btn-ghost text-xs" onclick={onCancel} disabled={saving}>{cancelLabel}</button>{/if}
-    <button type="button" class="btn btn-primary" onclick={save} disabled={saving || !canSave}>
-      <Icon name="check" cls="w-4 h-4" />
-      {saving ? 'Saving…' : submitLabel || SAVE_LABEL[view]}
-    </button>
+    {#if view !== 'other'}
+      <button type="button" class="btn btn-primary" onclick={save} disabled={saving || !canSave}>
+        <Icon name="check" cls="w-4 h-4" />
+        {saving ? 'Saving…' : submitLabel || SAVE_LABEL[view]}
+      </button>
+    {/if}
   </div>
 </section>

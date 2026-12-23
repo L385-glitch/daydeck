@@ -430,6 +430,14 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       without a task gets a done task); Today's Reminders strip leaves out the ones with a task (they're in Tasks).
 - [x] Reminders can be dragged in the Calendar like events (week/day grid and month): the due date moves on the server
       (all-day stays all-day, a TZID stays, DTSTART moves along — `setTodoDue`), and the linked task's date follows.
+- [x] Simpler guides and setup (23 Dec): the animated guides had 6–8 px text, 30–60 words a slide and up to 28 slides for
+      a new user, with Quests explained twice. Now one slide player and one step player (`components/guide/`): one idea
+      per slide, at most about 25 words, text in pictures from 11 px, a fixed height (Next stays put), animations that
+      play once. How Daydeck works 4 → 3 slides, Study 5 → 4, tour 3 → 2. `QuestsIntro` and `LayersBriefing` became one
+      guide, "How Quests works" (4 slides, everyday use first, areas and goals last), shown on the first Quests visit;
+      the Quests step is gone from the first launch. "How to add a calendar" asks which calendar you use and shows only
+      those steps (`CalendarGuide`), then opens the right form. Calendar accounts: your calendars first, then "Add a
+      calendar link" or "Connect an account". Study setup: "My degree isn't listed" offers three ways.
 - Widget ideas for later (brainstorm 2026-12-02): empty widgets fold to one line; time-aware widgets (morning
   routines, Work on work days); free slots in Schedule with ▶ for Next up; exam readiness in Study (hours logged vs
   days left, "Make it a quest"); a Sunday-evening review card; Quests widget grouped by goal.
@@ -449,6 +457,8 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] Study planner prefills from My Courses: calendar courses (active or passed) go into their semester's row through
       their linked plan module (without a plan: the calendar course itself), next to the passed modules it already
       placed. Each course is placed once (`study_plan_autoplaced`), so one taken out by hand stays out.
+      A retried module has a tile in both semesters: the plan module for the failed attempt, the retry's calendar course
+      for the retry; its credits count once, in the retry's semester.
 - [x] Assessment modules as a group: the FHNW template tags the plan's 12 Assessmentmodule (tag group, 12 modules);
       the AI prompt for study-plan PDFs looks for assessment / orientation courses and adds such a group if the plan has one.
 - [x] Today layout in the DB: one layout for desktops and one for phones (`today_layout_desktop|phone` settings,

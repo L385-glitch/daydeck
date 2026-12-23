@@ -86,7 +86,7 @@
       Forecast for {location.lat}, {location.lon} (from <code class="text-zinc-300">WEATHER_LAT</code> /
       <code class="text-zinc-300">WEATHER_LON</code>). Pick a city to override.
     {:else}
-      No location set — no weather is shown.
+      No city chosen yet.
     {/if}
   </p>
   <div class="relative mt-2">

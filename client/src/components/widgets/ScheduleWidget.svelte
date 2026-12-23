@@ -101,7 +101,7 @@
     compact
     icon="calendar"
     title="Your week shows up here"
-    text="Add a calendar — a feed from Google, iCloud or your university, or a CalDAV account."
+    text="Add your Google, Outlook, iCloud or university calendar."
     action={{ label: 'Add a calendar', href: '#/calendar?accounts=1' }}
   />
 {:else}

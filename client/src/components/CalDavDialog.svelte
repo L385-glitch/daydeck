@@ -5,8 +5,15 @@
   import { api } from '../lib/api.js';
   import CalendarList from './cal/CalendarList.svelte';
 
-  // CalDAV connection setup (openCloud + Radicale with an app token, or any CalDAV server).
-  let { open = $bindable(false), onsaved = () => {} } = $props();
+  // Calendar accounts: the calendars you have, and two ways to add one — paste
+  // a link (ICS feed, view only) or connect an account (CalDAV: openCloud +
+  // Radicale with an app token, Nextcloud, or any CalDAV server).
+  //   start   { start: 'feed' | 'account', name } opens that form right away
+  //   onhelp  opens the "How to add a calendar" guide
+  let { open = $bindable(false), onsaved = () => {}, start = null, onhelp = null } = $props();
+
+  let addingFeed = $state(false);
+  let accountOpen = $state(false);
 
   let status = $state(null);
   let form = $state({ url: '', user: '', token: '', insecure: false });
@@ -27,6 +34,8 @@
     if (open) {
       error = '';
       info = '';
+      addingFeed = start?.start === 'feed';
+      accountOpen = start?.start === 'account';
       load();
     }
   });
@@ -40,7 +49,8 @@
       if (form.token.trim()) body.token = form.token.trim();
       await api.put('/api/caldav', body);
       const res = await api.post('/api/caldav/discover');
-      info = `Connected — ${res.found} calendar${res.found === 1 ? '' : 's'} found.`;
+      info = `Connected. ${res.found} calendar${res.found === 1 ? '' : 's'} found.`;
+      accountOpen = false;
       await load();
       await onsaved();
     } catch (e) {
@@ -68,49 +78,74 @@
 </script>
 
 <Modal bind:open title="Calendar accounts" size="lg">
-    <div class="space-y-3">
+  <div class="space-y-4">
+    <CalendarList onchange={onsaved} bind:adding={addingFeed} feedName={start?.name || ''} version={status?.calendars} {onhelp} />
 
-      {#if status?.configured}
-        <p class="text-xs text-zinc-400">
-          Connected as <span class="text-zinc-200">{status.user}</span>
-          ({status.url}) — {status.calendars} calendar{status.calendars === 1 ? '' : 's'} synced.
+    {#if !addingFeed && !accountOpen}
+      <div class="grid gap-2 sm:grid-cols-2">
+        <button type="button" class="flex items-start gap-3 rounded-xl px-3.5 py-3 text-left ring-1 ring-zinc-700 transition-colors hover:bg-zinc-800/60 hover:ring-indigo-500/60" onclick={() => (addingFeed = true)}>
+          <Icon name="link" cls="mt-0.5 w-5 h-5 shrink-0 text-indigo-300" />
+          <span>
+            <span class="block text-sm font-medium text-zinc-100">Add a calendar link</span>
+            <span class="mt-0.5 block text-xs leading-[1.1rem] text-zinc-400">Google, Outlook, iCloud, university. You can see events, not change them.</span>
+          </span>
+        </button>
+        {#if !status?.configured}
+          <button type="button" class="flex items-start gap-3 rounded-xl px-3.5 py-3 text-left ring-1 ring-zinc-700 transition-colors hover:bg-zinc-800/60 hover:ring-indigo-500/60" onclick={() => (accountOpen = true)}>
+            <Icon name="cloud" cls="mt-0.5 w-5 h-5 shrink-0 text-indigo-300" />
+            <span>
+              <span class="block text-sm font-medium text-zinc-100">Connect an account</span>
+              <span class="mt-0.5 block text-xs leading-[1.1rem] text-zinc-400">Nextcloud, openCloud or another CalDAV server. You can also change events.</span>
+            </span>
+          </button>
+        {/if}
+      </div>
+    {/if}
+
+    {#if status?.configured && !accountOpen}
+      <div class="rounded-xl bg-zinc-800/40 px-3.5 py-3 ring-1 ring-zinc-800">
+        <p class="flex items-start gap-2 text-[13px] text-zinc-300">
+          <Icon name="cloud" cls="mt-0.5 w-4 h-4 shrink-0 text-indigo-300" />
+          <span class="min-w-0 break-words">Connected as <span class="text-zinc-100">{status.user}</span> <span class="text-zinc-400">({status.url}), {status.calendars} calendar{status.calendars === 1 ? '' : 's'}</span></span>
         </p>
-        <div class="flex gap-2">
-          <button class="btn btn-primary text-xs" onclick={connect} disabled={saving}>Re-discover calendars</button>
-          <button class="btn btn-ghost text-xs text-red-400 hover:text-red-300 ml-auto" onclick={disconnect} disabled={saving}>Disconnect</button>
+        <div class="mt-2 flex flex-wrap gap-1">
+          <button type="button" class="btn btn-ghost !px-2.5 !py-1.5 text-xs" onclick={connect} disabled={saving}>{saving ? 'Looking…' : 'Look for new calendars'}</button>
+          <button type="button" class="btn btn-ghost !px-2.5 !py-1.5 text-xs" onclick={() => (accountOpen = true)} disabled={saving}>Change login</button>
+          <button type="button" class="btn btn-ghost ml-auto !px-2.5 !py-1.5 text-xs text-red-400 hover:text-red-300" onclick={disconnect} disabled={saving}>Disconnect</button>
         </div>
-      {/if}
+      </div>
+    {/if}
 
-      <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); connect(); }}>
-        <label class="block text-[11px] text-zinc-500 space-y-1">
-          Server URL
+    {#if accountOpen}
+      <form class="space-y-3 rounded-xl bg-zinc-800/40 p-3.5 ring-1 ring-zinc-700" onsubmit={(e) => { e.preventDefault(); connect(); }}>
+        <label class="block space-y-1 text-xs font-medium text-zinc-300">
+          Server address
           <input class="input w-full" placeholder="https://cloud.example.com" bind:value={form.url} required />
-          <span class="block text-[10px] text-zinc-600">For openCloud just the server address — calendars are found automatically. A full CalDAV calendar or principal URL also works.</span>
         </label>
-        <label class="block text-[11px] text-zinc-500 space-y-1">
+        <label class="block space-y-1 text-xs font-medium text-zinc-300">
           Username
           <input class="input w-full" autocomplete="username" bind:value={form.user} required />
         </label>
-        <label class="block text-[11px] text-zinc-500 space-y-1">
-          App token{status?.configured ? ' (leave empty to keep current)' : ''}
-          <span class="block text-[10px] text-zinc-600">Create one in openCloud under your account settings → App Tokens. Your normal password won't work.</span>
+        <label class="block space-y-1 text-xs font-medium text-zinc-300">
+          App password{status?.configured ? ' (leave empty to keep the current one)' : ''}
           <input class="input w-full" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
+          <span class="block text-xs font-normal leading-[1.1rem] text-zinc-400">Create one in your account settings: “App Tokens” in openCloud, “Security” in Nextcloud. Your normal password won’t work.</span>
         </label>
-        <label class="flex items-center gap-2 text-[11px] text-zinc-500">
-          <input type="checkbox" class="accent-indigo-500" checked={!!status?.insecure} onchange={(e) => (form.insecure = e.target.checked)} />
-          <span>Allow self-signed certificate <span class="text-zinc-600">(insecure TLS — for homelab certs)</span></span>
-        </label>
-        {#if error}<p class="text-xs text-red-400">{error}</p>{/if}
-        {#if info}<p class="text-xs text-emerald-400">{info}</p>{/if}
-        <button class="btn btn-primary text-xs w-full" type="submit" disabled={saving}>
-          {saving ? 'Connecting…' : status?.configured ? 'Save & re-discover' : 'Connect'}
-        </button>
-      </form>
-
-      {#key status?.calendars}
-        <div class="border-t border-zinc-800 pt-4">
-          <CalendarList onchange={onsaved} />
+        <details class="text-xs text-zinc-400" open={!!status?.insecure}>
+          <summary class="cursor-pointer hover:text-zinc-200">Advanced</summary>
+          <label class="mt-2 flex items-start gap-2">
+            <input type="checkbox" class="mt-0.5 accent-indigo-500" bind:checked={form.insecure} />
+            <span>Allow a self-signed certificate. Only for your own server at home, because the connection is less secure.</span>
+          </label>
+          <p class="mt-2">Calendars not found? Enter the full CalDAV address instead of the server address.</p>
+        </details>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-ghost text-[13px]" onclick={() => (accountOpen = false)} disabled={saving}>Cancel</button>
+          <button class="btn btn-primary text-[13px]" type="submit" disabled={saving}>{saving ? 'Connecting…' : status?.configured ? 'Save' : 'Connect'}</button>
         </div>
-      {/key}
-    </div>
+      </form>
+    {/if}
+    {#if error}<p class="text-xs text-red-400" role="alert">{error}</p>{/if}
+    {#if info}<p class="text-xs text-emerald-400" role="status">{info}</p>{/if}
+  </div>
 </Modal>

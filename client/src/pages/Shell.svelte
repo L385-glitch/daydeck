@@ -18,14 +18,19 @@
   import Tour from '../components/Tour.svelte';
   import TimerPill from '../components/quests/TimerPill.svelte';
   import ReviewNudge from '../components/quests/ReviewNudge.svelte';
-  import { tour, openQueuedTour } from '../lib/tour.svelte.js';
+  import { tour, tourPending, openQueuedTour } from '../lib/tour.svelte.js';
   import { shortcutAllowed, runShortcut, registerShortcut } from '../lib/shortcuts.js';
   import { anyModalOpen } from '../lib/dialog.svelte.js';
   import Today from '../pages/Today.svelte';
   import Settings from '../pages/Settings.svelte';
 
   let { page } = $props();
-  openQueuedTour(); // the short tour after the first-launch screen
+  // The short tour after the first-launch screen: once Today is open, so it
+  // never lies on top of another page's guide.
+  $effect(() => {
+    // Right after setup `page` can still say Today while the address is already #/calendar.
+    if (page === 'today' && /^(#\/?(today.*)?)?$/.test(window.location.hash)) openQueuedTour();
+  });
 
   let counts = $state({ tasks: 0, routines: 0 });
   let navMode = $state(localStorage.getItem('daydeck-nav') === 'sidebar' ? 'sidebar' : 'bottom');
@@ -198,7 +203,7 @@
   loadFeedback().then(() => {
     if (!feedback.enabled || feedback.intro !== 'new') return;
     markIntro('shown');
-    if (tour.open) return; // a brand-new install is on the welcome tour: just the dot
+    if (tour.open || tourPending()) return; // a brand-new install is on the welcome tour: just the dot
     toast({
       text: 'You can give feedback now: report a bug or share an idea, right from Daydeck.',
       action: { label: 'Try it', run: () => openFeedback() },

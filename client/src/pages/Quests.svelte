@@ -1,13 +1,13 @@
 <script>
   // The Quests section (ROADMAP.md, Phase 4): one sidebar entry, its tabs across
   // the top. The tab lives in the URL (#/quests/<tab>), so links, the back
-  // button and a reload keep it. "How the layers work" (right of the tabs)
-  // replays the layers briefing; it also opens by itself once, while there
+  // button and a reload keep it. "How Quests works" (right of the tabs)
+  // replays the guide; it also opens by itself once, while there
   // are no areas, goals or quests yet (before the first entry is created).
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
   import TimerBar from '../components/quests/TimerBar.svelte';
-  import LayersBriefing from '../components/quests/LayersBriefing.svelte';
+  import QuestsGuide from '../components/quests/QuestsGuide.svelte';
   import { QUEST_TABS } from '../modules/quests/tabs.js';
   import { quests, loadQuests } from '../lib/quests.svelte.js';
   import { direction, loadDirection } from '../lib/direction.svelte.js';
@@ -71,11 +71,11 @@
     <button
       type="button"
       class="btn btn-ghost mb-1 shrink-0 !px-2.5 !py-1.5 text-[13px] text-zinc-400 ring-1 ring-zinc-800 hover:text-zinc-100"
-      title="How the layers work: area › goal › quest › task"
-      aria-label="How the layers work"
+      title="How Quests works"
+      aria-label="How Quests works"
       onclick={() => (briefingOpen = true)}
     >
-      <Icon name="layers" cls="w-4 h-4 text-indigo-400" /><span class="hidden lg:inline">How the layers work</span>
+      <Icon name="help" cls="w-4 h-4 text-indigo-400" /><span class="hidden lg:inline">How Quests works</span>
     </button>
   </div>
 
@@ -87,6 +87,6 @@
   {/key}
 </div>
 
-<Modal open={briefingOpen} onclose={closeBriefing} title="How the layers work" size="lg">
-  <LayersBriefing onDone={closeBriefing} />
+<Modal open={briefingOpen} onclose={closeBriefing} title="How Quests works" size="lg">
+  <QuestsGuide onDone={closeBriefing} />
 </Modal>

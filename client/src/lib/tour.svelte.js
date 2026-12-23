@@ -14,13 +14,18 @@ export function queueTour() {
   }
 }
 
-/** Called by the Shell when it starts: opens the tour if one was queued. */
-export function openQueuedTour() {
+/** Is the tour queued but not shown yet (a brand-new install)? */
+export function tourPending() {
   try {
-    if (localStorage.getItem(KEY) === 'pending') tour.open = true;
+    return localStorage.getItem(KEY) === 'pending';
   } catch {
-    /* ignore */
+    return false;
   }
+}
+
+/** Called by the Shell when Today opens: opens the tour if one was queued. */
+export function openQueuedTour() {
+  if (tourPending()) tour.open = true;
 }
 
 export function startTour() {

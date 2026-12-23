@@ -77,7 +77,8 @@
   load();
 
   // "How Study works": opens by itself the first time Study is opened on this
-  // device, and from the ? button next to the settings.
+  // device (after the setup, not on top of it), and from the ? button next to
+  // the settings.
   const BRIEFING_KEY = 'daydeck.study.briefingSeen';
   let briefingOpen = $state((() => {
     try {
@@ -396,6 +397,24 @@
     if (from >= 99998) return [];
     return [1, 2, 3, 4].map((i) => termLabel(scheme.terms, from + i));
   }
+  // The planner's modules: the plan's (without a plan: my courses), plus one
+  // entry per retry, so a retried module has a tile in both semesters.
+  // retryOf = the module it retries; firstFailed = that attempt was failed.
+  const plannerCourses = $derived.by(() => {
+    const noPlan = level === 'degree' && !roadmapCourses.length;
+    const planById = new Map(roadmapCourses.map((c) => [c.id, c]));
+    const myById = new Map(myCourses.map((c) => [c.id, c]));
+    const out = noPlan ? [] : [...roadmapCourses];
+    for (const c of myCourses) {
+      const orig = c.retry_of != null ? myById.get(c.retry_of) : null;
+      const firstFailed = orig?.status === 'failed';
+      if (noPlan) out.push(orig ? { ...c, retryOf: orig.id, firstFailed } : c);
+      else if (orig && c.roadmap_course_id && c.roadmap_course_id === orig.roadmap_course_id && planById.has(c.roadmap_course_id)) {
+        out.push({ ...planById.get(c.roadmap_course_id), id: c.id, retryOf: c.roadmap_course_id, firstFailed });
+      }
+    }
+    return out;
+  });
   async function addRetry(c) {
     await api.post(`/api/study/courses/${c.id}/retry`, {});
     load();
@@ -554,15 +573,10 @@
   {:else}
     {#if needsStudyCalendar}
       <section class="card mb-4 border-l-2 border-indigo-500/70 p-4" aria-label="Import your courses">
-        <div class="flex items-start gap-3">
-          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon name="book" cls="w-5 h-5" /></span>
-          <div class="min-w-0 flex-1">
-            <h2 class="text-sm font-semibold text-zinc-100">Import your courses from your university timetable</h2>
-            <p class="mt-0.5 text-[13px] text-zinc-400">Study turns the lectures in your timetable into courses and keeps them up to date each semester.</p>
-            <div class="mt-3"><StudyTimetable intro={false} onChange={load} /></div>
-          </div>
-          <button type="button" class="btn btn-ghost shrink-0 !px-2 text-xs text-zinc-500" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand</button>
-        </div>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-100"><Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" /> Get your courses from your timetable</h2>
+        <p class="mt-1 text-[13px] text-zinc-400">Study creates a course for each lecture and keeps them up to date.</p>
+        <div class="mt-3"><StudyTimetable onChange={load} /></div>
+        <button type="button" class="btn btn-ghost mt-2 -ml-2 !px-2 text-[13px] text-zinc-400" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand instead</button>
       </section>
     {/if}
   {/if}
@@ -570,7 +584,7 @@
     <!-- loading / setup: shown above -->
   {:else if view === 'planner' && level !== 'track'}
     <StudyPlanner
-      courses={level === 'degree' && !roadmapCourses.length ? myCourses : roadmapCourses}
+      courses={plannerCourses}
       groups={roadmap?.groups || []}
       semesters={roadmap?.plannerSemesters || {}}
       ectsRequired={roadmap?.ectsRequired ?? 180}
@@ -992,7 +1006,7 @@
   {/if}
 </div>
 
-<Modal open={briefingOpen} onclose={closeBriefing} title="How Study works" size="lg">
+<Modal open={briefingOpen && !loading && !!level} onclose={closeBriefing} title="How Study works" size="lg">
   <StudyBriefing onDone={closeBriefing} />
 </Modal>
 
