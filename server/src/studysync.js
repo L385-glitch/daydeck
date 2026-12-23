@@ -4,6 +4,9 @@
 // mirrored as events in a CalDAV calendar, so exams and deadlines show up on
 // the phone too. The event follows the task: edits move/rename it, deleting the
 // task deletes it, completing the task keeps it (the exam still happened).
+// When the calendar can't be reached the change is noted and tried again after
+// a later sync (retryStudySync).
+import crypto from 'node:crypto';
 import { db, setting, setSetting } from './db.js';
 import { tzInstant } from './ics.js';
 import { createEventIn, updateEventAt, deleteEventAt } from './caldav.js';
@@ -43,6 +46,17 @@ const hasCalendar = (task) => !!task.caldav_href && !!task.caldav_cal_id && !!db
 export const LOST_LINK = 'caldav_href IS NOT NULL AND (caldav_cal_id IS NULL OR caldav_cal_id NOT IN (SELECT id FROM calendars))';
 
 const setLink = db.prepare('UPDATE tasks SET caldav_cal_id = ?, caldav_href = ? WHERE id = ?');
+const setRetry = db.prepare('UPDATE tasks SET caldav_retry = ? WHERE id = ?');
+
+/** Delete a task's event; when that doesn't work now, later. */
+async function dropEvent(calendarId, href) {
+  try {
+    await deleteEventAt(calendarId, href);
+  } catch (e) {
+    console.warn(`[study] could not delete event, trying again later: ${e.message}`);
+    db.prepare('INSERT OR IGNORE INTO caldav_deletes (calendar_id, href) VALUES (?, ?)').run(calendarId, href);
+  }
+}
 
 /** When a task with a due date is in the calendar: all day, or from its time (local, in the user's zone) on. */
 export function taskTimes(task) {
@@ -112,19 +126,24 @@ export async function restoreStudyEvents() {
 export async function syncStudyTask(taskOrId) {
   let task = typeof taskOrId === 'object' ? taskOrId : db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskOrId);
   if (!task) return null;
+  const uid = task.caldav_retry || crypto.randomUUID(); // a second try uses the first one's: never two events
+  const done = () => {
+    if (task.caldav_retry) setRetry.run(null, task.id);
+    return null;
+  };
   try {
     if (task.caldav_href && !hasCalendar(task)) task = relink(task) || task;
     const linked = hasCalendar(task);
     const wanted = task.source === 'study' && !!task.due;
     if (!wanted) {
-      if (linked) await deleteEventAt(task.caldav_cal_id, task.caldav_href).catch(() => {});
+      if (linked) await dropEvent(task.caldav_cal_id, task.caldav_href);
       if (task.caldav_href) setLink.run(null, null, task.id);
-      return null;
+      return done();
     }
     if (linked) {
       try {
         await updateEventAt(task.caldav_cal_id, task.caldav_href, eventBody(task));
-        return null;
+        return done();
       } catch (e) {
         if (e.status !== 404) throw e; // deleted on another device → create it again below
       }
@@ -132,13 +151,15 @@ export async function syncStudyTask(taskOrId) {
     const cal = resolveStudyCalendar();
     if (!cal) {
       if (linked) setLink.run(null, null, task.id);
-      return null;
+      return done();
     }
-    const href = await createEventIn(cal.id, eventBody(task));
-    setLink.run(cal.id, href, task.id);
-    return null;
+    const made = await createEventIn(cal.id, eventBody(task), uid);
+    setLink.run(cal.id, made.href, task.id);
+    if (made.existed) await updateEventAt(cal.id, made.href, eventBody(task)); // changed since the first try
+    return done();
   } catch (e) {
     console.warn(`[study] calendar sync for task ${task.id} failed: ${e.message}`);
+    setRetry.run(uid, task.id);
     return e.message;
   }
 }
@@ -147,7 +168,48 @@ export async function syncStudyTask(taskOrId) {
 export async function unlinkStudyTask(task) {
   if (task?.caldav_href && !hasCalendar(task)) task = relink(task);
   if (!task?.caldav_href) return;
-  await deleteEventAt(task.caldav_cal_id, task.caldav_href).catch((e) => console.warn(`[study] could not delete event: ${e.message}`));
+  await dropEvent(task.caldav_cal_id, task.caldav_href);
+}
+
+const RETRY_MS = 60_000; // doubles up to an hour while something keeps failing
+const GIVE_UP_DAYS = 30;
+let lastRetry = 0;
+let wait = RETRY_MS;
+let retrying = false;
+
+/** What couldn't be written to the calendar earlier, once it can be reached again. Returns how many are done. */
+export async function retryStudySync({ now = Date.now() } = {}) {
+  if (retrying || now - lastRetry < wait) return 0;
+  // Only calendars whose last sync worked: no point in waiting for the others.
+  const up = new Set(db.prepare("SELECT id FROM calendars WHERE kind = 'caldav' AND enabled = 1 AND last_error IS NULL").all().map((c) => c.id));
+  const tasks = db.prepare('SELECT * FROM tasks WHERE caldav_retry IS NOT NULL').all().filter((x) => up.has(x.caldav_cal_id ?? resolveStudyCalendar()?.id));
+  const deletes = db.prepare('SELECT * FROM caldav_deletes').all();
+  if (!tasks.length && !deletes.length) return 0;
+  lastRetry = now;
+  retrying = true;
+  let ok = 0;
+  try {
+    for (const x of tasks) if (!(await syncStudyTask(x.id))) ok++;
+    const forget = db.prepare('DELETE FROM caldav_deletes WHERE calendar_id = ? AND href = ?');
+    for (const d of deletes) {
+      if (up.has(d.calendar_id)) {
+        try {
+          await deleteEventAt(d.calendar_id, d.href);
+          forget.run(d.calendar_id, d.href);
+          ok++;
+          continue;
+        } catch (e) {
+          console.warn(`[study] event still not deleted: ${e.message}`);
+        }
+      }
+      if (now - Date.parse(d.created_at) > GIVE_UP_DAYS * 864e5) forget.run(d.calendar_id, d.href);
+    }
+    const left = db.prepare('SELECT (SELECT COUNT(*) FROM tasks WHERE caldav_retry IS NOT NULL) + (SELECT COUNT(*) FROM caldav_deletes) AS n').get().n;
+    wait = left ? Math.min(3600_000, wait * 2) : RETRY_MS;
+  } finally {
+    retrying = false;
+  }
+  return ok;
 }
 
 /** Add calendar events for open study entries that don't have one yet (today onwards). */

@@ -340,7 +340,7 @@ function applyCategories(vevent, categories) {
 
 /** A new calendar object with one VEVENT. Returns { uid, ical }. */
 export function newEventIcs(ev) {
-  const uid = crypto.randomUUID();
+  const uid = ev.uid || crypto.randomUUID();
   const cal = {
     name: 'VCALENDAR',
     items: ['VERSION:2.0', 'PRODID:-//Daydeck//Daydeck 1.0//EN', 'CALSCALE:GREGORIAN'],

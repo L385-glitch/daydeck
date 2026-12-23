@@ -43,7 +43,7 @@ export default async function (app) {
     }
   });
 
-  app.patch('/api/calendars/:id', (req, reply) => {
+  app.patch('/api/calendars/:id', async (req, reply) => {
     const cal = getCalendar(Number(req.params.id));
     if (!cal) return reply.code(404).send({ error: 'Calendar not found' });
     const body = req.body || {};
@@ -52,7 +52,7 @@ export default async function (app) {
     if (body.name !== undefined) {
       const name = String(body.name).trim();
       if (!name) return reply.code(400).send({ error: 'Calendar name cannot be empty' });
-      sets.push('name = ?');
+      sets.push('name = ?', 'name_own = 1');
       args.push(name);
     }
     if (body.color !== undefined) {
@@ -69,8 +69,17 @@ export default async function (app) {
       if (urlErr) return reply.code(400).send({ error: urlErr });
       const dup = db.prepare('SELECT id FROM calendars WHERE url = ? AND id != ?').get(url, cal.id);
       if (dup) return reply.code(400).send({ error: 'A calendar with this URL already exists' });
-      sets.push('url = ?');
-      args.push(url);
+      if (url !== cal.url) {
+        if (cal.kind === 'caldav') return reply.code(400).send({ error: 'This calendar belongs to an account: change the login instead' });
+        // Loaded first: a wrong link doesn't replace one that works.
+        try {
+          await syncCalendar({ ...cal, url });
+        } catch (e) {
+          return reply.code(400).send({ error: `The new link couldn’t be loaded, so the old one stays. ${e.message}` });
+        }
+        sets.push('url = ?');
+        args.push(url);
+      }
     }
     if (body.study === true) setSetting('study_calendar_id', String(cal.id));
     else if (body.study === false) delSetting('study_calendar_id');

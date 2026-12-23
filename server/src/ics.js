@@ -336,6 +336,8 @@ export function startPoller() {
     try {
       const { ensureCaldavFresh } = await import('./caldav.js');
       await ensureCaldavFresh(seconds * 1000 - 1000);
+      const { retryStudySync } = await import('./studysync.js');
+      await retryStudySync();
     } catch (e) {
       console.error(`[calendar] caldav poller error: ${e.message}`);
     }

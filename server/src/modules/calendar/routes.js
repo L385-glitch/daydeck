@@ -4,6 +4,7 @@ import { db, setting, setSetting, calendarVersion } from '../../db.js';
 import {
   caldavAccount,
   saveCaldavAccount,
+  checkCaldavLogin,
   removeCaldavAccount,
   discoverCalendars,
   createEvent,
@@ -48,7 +49,11 @@ export default async function (app) {
     if (!caldavAccount().configured && !(fields.url && fields.user && fields.token)) {
       return reply.code(400).send({ error: 'URL, user and app token are required' });
     }
-    return saveCaldavAccount(fields);
+    // Checked first: a typo doesn't replace a login that works.
+    return call(reply, async () => {
+      await checkCaldavLogin(fields);
+      return saveCaldavAccount(fields);
+    });
   });
 
   app.delete('/api/caldav', () => removeCaldavAccount());

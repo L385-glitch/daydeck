@@ -242,6 +242,15 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
     PRIMARY KEY (calendar_id, href)
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_caldav_items ON caldav_items (calendar_id)');
+  // Renamed in Daydeck: the server's name no longer replaces it.
+  if (!ccols.has('name_own')) db.exec('ALTER TABLE calendars ADD COLUMN name_own INTEGER NOT NULL DEFAULT 0');
+  // Events of study entries still to be deleted (the server was away, studysync.js).
+  db.exec(`CREATE TABLE IF NOT EXISTS caldav_deletes (
+    calendar_id INTEGER NOT NULL,
+    href        TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (calendar_id, href)
+  )`);
 }
 
 // Migration: reminders — the to-dos (VTODO) of synced calendars (Apple
@@ -334,6 +343,8 @@ CREATE INDEX IF NOT EXISTS idx_work_blocks    ON work_blocks(day);
   if (!cols.has('due_end')) db.exec('ALTER TABLE tasks ADD COLUMN due_end TEXT');
   if (!cols.has('caldav_cal_id')) db.exec('ALTER TABLE tasks ADD COLUMN caldav_cal_id INTEGER');
   if (!cols.has('caldav_href')) db.exec('ALTER TABLE tasks ADD COLUMN caldav_href TEXT');
+  // The event couldn't be written (server away): the UID to try again with. NULL = up to date.
+  if (!cols.has('caldav_retry')) db.exec('ALTER TABLE tasks ADD COLUMN caldav_retry TEXT');
 }
 
 // Migration: routines — custom repeat schedule (x times per week/month)

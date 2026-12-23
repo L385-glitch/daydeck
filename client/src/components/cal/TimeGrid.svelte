@@ -89,12 +89,30 @@
 
   const cols = $derived(`${GUT}px repeat(${days.length}, minmax(${minCol}px, 1fr))`);
   const nowMin = $derived(new Date(nowMs).getHours() * 60 + new Date(nowMs).getMinutes());
-  const startH = $derived(range ? range[0] : 0);
-  const endH = $derived(range ? range[1] : 24);
   let viewH = $state(0);
   let headH = $state(0);
+  const MAX_HOUR = 72; // px
+  // Fitted, but with too few hours to fill the height (a week with one event):
+  // show more of the day instead of leaving the space empty.
+  const span = $derived.by(() => {
+    let [s, e] = range || [0, 24];
+    if (!fit || !viewH) return [s, e];
+    const want = Math.min(24, Math.ceil((viewH - headH - 4) / MAX_HOUR));
+    // Later and earlier in turns, the night last.
+    for (let later = true; e - s < want; later = !later) {
+      const late = e < 22;
+      const early = s > 6;
+      if (late && (later || !early)) e++;
+      else if (early) s--;
+      else if (e < 24) e++;
+      else s--;
+    }
+    return [s, e];
+  });
+  const startH = $derived(span[0]);
+  const endH = $derived(span[1]);
   // Fitted: the hours share the height left under the header (within reason).
-  const hourPx = $derived(fit && viewH ? Math.max(12, Math.min(72, (viewH - headH - 4) / (endH - startH))) : hourHeight);
+  const hourPx = $derived(fit && viewH ? Math.max(12, Math.min(MAX_HOUR, (viewH - headH - 4) / (endH - startH))) : hourHeight);
   // Tight hours: label every second one so the labels don't collide.
   const labelEvery = $derived(hourPx < 17 ? 2 : 1);
   const px = (min) => ((min - startH * 60) / 60) * hourPx; // position from the top

@@ -107,15 +107,10 @@
     };
   }
 
-  // Location → Google Maps (link + embedded preview, updated after typing pauses).
-  let mapQuery = $state('');
-  let mapTimer;
-  $effect(() => {
-    const q = (form.location || '').trim();
-    clearTimeout(mapTimer);
-    mapTimer = setTimeout(() => (mapQuery = q), q && mapQuery ? 700 : 0);
-    return () => clearTimeout(mapTimer);
-  });
+  // Location → Google Maps. The place goes to Google only when asked for: the
+  // link, or the map after "Show map" (many locations are just a room).
+  const place = $derived((editable ? form.location || '' : event?.location || '').trim());
+  let mapFor = $state(''); // the place whose map is shown
   const mapsLink = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   const mapsEmbed = (q) => `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=15&output=embed`;
 
@@ -150,6 +145,7 @@
     if (!open) return;
     error = '';
     scope = 'this';
+    mapFor = '';
     const ev = event;
     let f;
     if (ev && !ev.__new) {
@@ -243,7 +239,13 @@
 
   async function deleteEvent() {
     if (!event || isCreate) return;
-    if (isRecurring && scope === 'all' && !(await confirmDialog({ title: 'Delete the whole series?', message: `Every occurrence of "${event.title}" is deleted.`, confirmLabel: 'Delete all', danger: true }))) return;
+    // It's gone from the calendar on every device, so ask first.
+    const ask = !isRecurring
+      ? { title: 'Delete this event?', message: `“${event.title}” is deleted from your calendar, on your other devices too.`, confirmLabel: 'Delete' }
+      : scope === 'all'
+        ? { title: 'Delete the whole series?', message: `Every occurrence of “${event.title}” is deleted.`, confirmLabel: 'Delete all' }
+        : { title: 'Delete this one?', message: `Only this “${event.title}” is deleted, the others of the series stay.`, confirmLabel: 'Delete' };
+    if (!(await confirmDialog({ ...ask, danger: true }))) return;
     saving = true;
     error = '';
     try {
@@ -296,6 +298,12 @@
 </script>
 
 {#snippet mapPreview(q)}
+  {#if mapFor !== q}
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800 px-3 py-2 text-xs first:border-t-0">
+      <button type="button" class="tap font-medium text-indigo-300 hover:text-indigo-200" onclick={() => (mapFor = q)}>Show map</button>
+      <a href={mapsLink(q)} target="_blank" rel="noopener noreferrer" class="tap text-zinc-400 hover:text-zinc-200">Open in Google Maps</a>
+    </div>
+  {:else}
   <div class="relative border-t border-zinc-800">
     <iframe
       title="Map of {q}"
@@ -311,6 +319,7 @@
       class="absolute bottom-2 right-2 rounded-md bg-zinc-900/90 px-2 py-1 text-xs font-medium text-zinc-100 shadow ring-1 ring-zinc-700 hover:bg-zinc-800"
     >Open in Google Maps</a>
   </div>
+  {/if}
 {/snippet}
 
 {#if open}
@@ -356,7 +365,7 @@
               {#if event?.description}<p class="whitespace-pre-line pt-1 text-zinc-400">{event.description}</p>{/if}
             </div>
             {#if event?.location}
-              <div class="overflow-hidden rounded-xl ring-1 ring-zinc-800">{@render mapPreview(event.location)}</div>
+              <div class="overflow-hidden rounded-xl ring-1 ring-zinc-800">{@render mapPreview(place)}</div>
             {/if}
             <p class="text-xs text-zinc-500">This calendar is a read-only feed, so this event can only be changed where it comes from.</p>
           {/if}
@@ -477,7 +486,7 @@
               <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
               <input class="min-w-0 flex-1 bg-transparent py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Location or address" bind:value={form.location} />
             </div>
-            {#if mapQuery}{@render mapPreview(mapQuery)}{/if}
+            {#if place}{@render mapPreview(place)}{/if}
             <textarea class="block min-h-20 w-full resize-y border-t border-zinc-800 bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Notes" bind:value={form.description}></textarea>
           </div>
 

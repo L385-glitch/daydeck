@@ -20,6 +20,8 @@
   let saving = $state(false);
   let error = $state('');
   let info = $state('');
+  // Another server or user: the calendars of the old login are replaced.
+  const otherAccount = $derived(!!status?.configured && (form.url.trim().replace(/\/+$/, '') !== status.url || form.user.trim() !== status.user));
 
   async function load() {
     try {
@@ -127,7 +129,7 @@
           <input class="input w-full" autocomplete="username" bind:value={form.user} required />
         </label>
         <label class="block space-y-1 text-xs font-medium text-zinc-300">
-          App password{status?.configured ? ' (leave empty to keep the current one)' : ''}
+          App password{status?.configured && !otherAccount ? ' (leave empty to keep the current one)' : ''}
           <input class="input w-full" type="password" autocomplete="current-password" bind:value={form.token} placeholder={status?.token_set ? '••••••••' : ''} />
           <span class="block text-xs font-normal leading-[1.1rem] text-zinc-400">Create one in your account settings: “App Tokens” in openCloud, “Security” in Nextcloud. Your normal password won’t work.</span>
         </label>
@@ -139,6 +141,7 @@
           </label>
           <p class="mt-2">Calendars not found? Enter the full CalDAV address instead of the server address.</p>
         </details>
+        {#if otherAccount}<p class="text-xs text-amber-300">Calendars that aren’t in this account are removed from Daydeck. They stay on their server.</p>{/if}
         <div class="flex justify-end gap-2">
           <button type="button" class="btn btn-ghost text-[13px]" onclick={() => (accountOpen = false)} disabled={saving}>Cancel</button>
           <button class="btn btn-primary text-[13px]" type="submit" disabled={saving}>{saving ? 'Connecting…' : status?.configured ? 'Save' : 'Connect'}</button>
