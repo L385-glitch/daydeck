@@ -1,10 +1,14 @@
 name: Desktop build
 
-# Builds the macOS (.dmg/.zip, arm64, ad-hoc signed) and Windows (.exe) apps
-# and smoke-tests the packaged app, on branches and PRs that touch the desktop
-# shell, the server or the client. Nothing is published: the files are kept as
-# workflow artifacts for 7 days so you can try a build before releasing.
-# Releases build the same way from release.yml (reusable: workflow_call).
+# Builds the desktop apps and smoke-tests the packaged app. Nothing is
+# published: the files are kept as workflow artifacts for 7 days.
+#   - Branches and PRs that touch the desktop shell, the server or the client:
+#     Windows (.exe) only. GitHub often has no Mac free, and gives up on the
+#     job after 15 minutes, which marked good PRs as failed.
+#   - Releases (release.yml, workflow_call): Windows and macOS (.dmg/.zip,
+#     arm64, ad-hoc signed).
+#   - Actions → Desktop build → Run workflow (pick a branch): both as well, to
+#     try the Mac app before a release, e.g. after changing desktop/.
 on:
   push:
     branches-ignore: [main]
@@ -41,17 +45,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            target: mac
-            files: |
-              desktop/dist/Daydeck.dmg
-              desktop/dist/Daydeck-mac-arm64.zip
-          - os: windows-latest
-            target: win
-            files: |
-              desktop/dist/Daydeck-Setup.exe
-    runs-on: ${{ matrix.os }}
+        # inputs.version is only set by release.yml.
+        target: ${{ fromJSON((inputs.version || github.event_name == 'workflow_dispatch') && '["mac", "win"]' || '["win"]') }}
+    runs-on: ${{ matrix.target == 'mac' && 'macos-latest' || 'windows-latest' }}
     env:
       DAYDECK_VERSION: ${{ inputs.version }}
     steps:
@@ -98,7 +94,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}
-          path: ${{ matrix.files }}
+          path: |
+            desktop/dist/Daydeck.dmg
+            desktop/dist/Daydeck-mac-arm64.zip
+            desktop/dist/Daydeck-Setup.exe
           if-no-files-found: error
           retention-days: 7
 
