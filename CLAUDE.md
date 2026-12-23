@@ -18,4 +18,6 @@ A production instance runs on Luca's TrueNAS (`truenas.yaml`, image pinned to a 
 ## Tests
 
 `npm run test:caldav|test:notify|test:tasks|test:work|test:study|test:modules|test:backup|test:feedback|test:quests --workspace server` (each uses a temp `DATA_DIR`).
-`npm run test:offline --workspace client` (offline queue, no browser needed).
+`npm run test:offline --workspace client` (offline queue, quick-add dates; no browser needed).
+CI: tests run on every PR, on `main` and before a release; the Mac app is only built for releases or by hand (Actions → Desktop build).
+`desktop/package-lock.json` pins Electron: after changing `desktop/package.json`, run `npm install --package-lock-only --ignore-scripts` in `desktop/`.

@@ -2,8 +2,13 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import './index.css';
 
-// iOS Safari: block pinch-to-zoom gestures (viewport meta alone is not enough)
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// iOS zooms in by itself when a field with text under 16px gets the cursor;
+// maximum-scale stops that. Pinch zoom still works there (iOS ignores the limit
+// for it). Android wouldn't, so it's only set on iOS.
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  const meta = document.querySelector('meta[name=viewport]');
+  if (meta) meta.content += ', maximum-scale=1.0';
+}
 
 // Offline app-shell fallback (only possible on secure origins: https or localhost).
 // Data caching + write queueing live in lib/api.js and work regardless.

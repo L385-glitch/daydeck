@@ -362,6 +362,9 @@
       e.g. to move from this computer to your server. Restoring replaces all current data; the current data is kept
       as an undo copy next to the database.
     </p>
+    <p class="mt-2 text-xs text-amber-300/90 leading-5">
+      Keep the file private: it isn’t encrypted and contains your calendar password, your private calendar links and your notes.
+    </p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <a class="btn btn-primary text-xs" href="/api/backup" download>Download backup</a>
       <label class="btn btn-ghost text-xs ring-1 ring-zinc-700 {importing ? 'opacity-40 pointer-events-none' : ''}">

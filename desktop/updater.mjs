@@ -40,7 +40,7 @@ let busy = false;
 /** { version, file } once an update is downloaded and ready to install. */
 let ready = null;
 let installing = false;
-let promptedFor = null;
+let promptedFor = null; // the version "Restart to update?" was asked for
 
 const supported = () =>
   app.isPackaged && ['darwin', 'win32'].includes(process.platform) && process.env.DAYDECK_NO_UPDATE !== '1';
@@ -147,7 +147,6 @@ export async function checkForUpdates({ manual = false } = {}) {
     if (manual) await message({ type: 'info', message: 'Updates are only available in the installed app.' });
     return;
   }
-  if (ready) return prompt(ready.version);
   if (busy) {
     if (manual) await message({ type: 'info', message: 'Already checking for updates…' });
     return;
@@ -163,6 +162,9 @@ export async function checkForUpdates({ manual = false } = {}) {
     }
     const release = await fetchLatestRelease();
     const version = String(release.tag_name || '').replace(/^v/, '');
+    // One is waiting already. Nothing newer: ask again only from the menu.
+    // A newer one replaces it, so quitting doesn't install the older version.
+    if (ready && !isNewer(version, ready.version)) return await prompt(ready.version, { force: manual });
     if (!isNewer(version, app.getVersion())) {
       if (manual) await message({ type: 'info', message: "You're up to date", detail: `Daydeck ${app.getVersion()} is the newest version.` });
       return;
@@ -185,6 +187,7 @@ export async function checkForUpdates({ manual = false } = {}) {
     await prompt(version, { force: manual });
   } catch (e) {
     console.error('[updater]', e);
+    if (manual && ready) return await prompt(ready.version); // offline, but one is here
     if (manual) {
       await message({
         type: 'warning',

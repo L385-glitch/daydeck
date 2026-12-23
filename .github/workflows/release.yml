@@ -27,7 +27,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # No tag and no image before the tests pass.
+  test:
+    uses: ./.github/workflows/check.yml
+
   prepare:
+    needs: test
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}

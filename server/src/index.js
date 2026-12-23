@@ -7,11 +7,13 @@ import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
 import { startModuleJobs } from './modules/index.js';
 import { startFeedbackPoller } from './feedback.js';
+import { db } from './db.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 
 const app = Fastify({
+  forceCloseConnections: true, // on shutdown: browsers keep connections open
   logger: { level: process.env.LOG_LEVEL || 'info' },
 });
 app.setErrorHandler((err, req, reply) => {
@@ -28,14 +30,17 @@ const PUBLIC_DIR = process.env.PUBLIC_DIR
 
 const hasClient = fs.existsSync(path.join(PUBLIC_DIR, 'index.html'));
 if (hasClient) {
-  // Hashed assets are content-addressed → cache forever. index.html is served
-  // separately (below) with no-cache so a new deploy is always picked up.
+  // Hashed files (/assets/) are content-addressed → cache forever. The others
+  // keep their name (icons, manifest, sw.js): the browser asks whether they
+  // changed. index.html is served separately (below), also with no-cache.
   await app.register(fastifyStatic, {
     root: PUBLIC_DIR,
     index: false,
-    cacheControl: true,
-    maxAge: '365d',
-    immutable: true,
+    cacheControl: false,
+    setHeaders: (res, file) => {
+      const hashed = path.relative(PUBLIC_DIR, file).startsWith(`assets${path.sep}`);
+      res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+    },
   });
   const sendIndex = (reply) =>
     reply
@@ -64,4 +69,21 @@ try {
 } catch (e) {
   app.log.error(e);
   process.exit(1);
+}
+
+// `docker stop` sends SIGTERM: finish the requests that are running, close the
+// database and go, instead of being killed after 10 seconds. (In the desktop
+// app the server runs inside Electron, which handles quitting itself.)
+if (!process.versions.electron) {
+  let stopping = false;
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, async () => {
+      if (stopping) return;
+      stopping = true;
+      setTimeout(() => process.exit(0), 4000).unref();
+      await app.close().catch(() => {});
+      db.close();
+      process.exit(0);
+    });
+  }
 }

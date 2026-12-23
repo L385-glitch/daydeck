@@ -2,7 +2,7 @@ name: Desktop build
 
 # Builds the desktop apps and smoke-tests the packaged app. Nothing is
 # published: the files are kept as workflow artifacts for 7 days.
-#   - Branches and PRs that touch the desktop shell, the server or the client:
+#   - Pull requests that touch the desktop shell, the server or the client:
 #     Windows (.exe) only. GitHub often has no Mac free, and gives up on the
 #     job after 15 minutes, which marked good PRs as failed.
 #   - Releases (release.yml, workflow_call): Windows and macOS (.dmg/.zip,
@@ -10,14 +10,6 @@ name: Desktop build
 #   - Actions → Desktop build → Run workflow (pick a branch): both as well, to
 #     try the Mac app before a release, e.g. after changing desktop/.
 on:
-  push:
-    branches-ignore: [main]
-    paths:
-      - 'desktop/**'
-      - 'server/**'
-      - 'client/**'
-      - 'package-lock.json'
-      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
@@ -61,21 +53,19 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            desktop/package.json
+            desktop/package-lock.json
 
       - name: Build the client
         run: |
           npm ci
           npm run build
 
-      # npm ci once desktop/package-lock.json is committed (exact, tested
-      # versions); until then npm install, and the resolved lock file is kept
-      # as the lockfile-desktop artifact so it can be committed.
+      # Exactly the versions in desktop/package-lock.json, so every release gets
+      # the Electron that was tested. To update: npm install in desktop/ and
+      # commit the lock file.
       - name: Install desktop dependencies (rebuilds better-sqlite3 for Electron)
         working-directory: desktop
-        shell: bash
-        run: |
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+        run: npm ci --no-audit --no-fund
 
       - name: Package
         working-directory: desktop
@@ -99,13 +89,4 @@ jobs:
             desktop/dist/Daydeck-mac-arm64.zip
             desktop/dist/Daydeck-Setup.exe
           if-no-files-found: error
-          retention-days: 7
-
-      # Keep the resolved lock file so it can be committed (only needed while
-      # desktop/package-lock.json isn't in the repo yet).
-      - uses: actions/upload-artifact@v4
-        if: matrix.target == 'mac' && hashFiles('desktop/package-lock.json') != ''
-        with:
-          name: lockfile-desktop
-          path: desktop/package-lock.json
           retention-days: 7

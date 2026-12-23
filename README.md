@@ -173,6 +173,14 @@ http://<truenas-tailscale-30-ip>:3000
 
 You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and access control).
 
+**Opening Daydeck without a connection** (e.g. on the train) only works over `https://`: browsers don't let a page on plain `http://` keep itself for offline use. While Daydeck is already open, `http://` is fine: it shows what it last loaded and sends your changes when the connection is back. For https, let Tailscale do it, on the machine that runs Daydeck:
+
+```bash
+tailscale serve --bg 3000
+```
+
+Daydeck is then at `https://<machine>.<your-tailnet>.ts.net` (switch on MagicDNS and HTTPS certificates in the Tailscale admin console first). Open that address once on the phone and add it to the home screen.
+
 ## Study setup
 
 The first time you open **Study** (or in the first-launch screen) it asks one question: **choose your degree from
@@ -301,6 +309,8 @@ the icons simply don't show.
 
 Everything lives in **one file**: `data/app.db` (+ WAL side files). Back it up however you normally back up Scale data (snapshot / sync job / `rsync`). A cold copy is safe while the container is stopped; with WAL enabled, use `sqlite3 app.db ".backup backup.db"` if you must copy a live DB.
 
+**Settings → Data** downloads the same file from the app and restores one. A backup is not encrypted: it contains the CalDAV password and the private feed links, so keep it somewhere safe.
+
 ## Ops cheat sheet
 
 Apps-managed (Option A): use the TrueNAS UI — **Apps → Installed → daydeck**
@@ -324,9 +334,8 @@ du -sh data/                       # check DB size
 ## Roadmap ideas
 
 - OAuth-based Google Calendar (replace ICS polling)
-- Recurring tasks + subtasks
-- Study: exam countdowns on the Today page, per-semester filter views
-- Export/backup endpoint (download `app.db` from the app)
+- Subtasks
+- One task editor everywhere, and a search across tasks, notes and events
 
 ## Notes
 
