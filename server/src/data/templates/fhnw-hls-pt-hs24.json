@@ -617,14 +617,15 @@
       "offer": "HS"
     },
     {
-      "name": "Praktikum Parenteralia und biologische Wirkstoffe",
+      "name": "Praktikum halbfeste Arzneiformen",
+      "code": "B-LS-PT 011",
       "group": "Vertiefungspraktika",
       "sem": 5,
       "offer": "HS"
     },
     {
-      "name": "Praktikum halbfeste Arzneiformen",
-      "code": "B-LS-PT 011",
+      "name": "Praktikum Parenteralia und biologische Wirkstoffe",
+      "code": "B-LS-PT 015",
       "group": "Vertiefungspraktika",
       "sem": 5,
       "offer": "HS"
@@ -669,12 +670,6 @@
       "ects": 30
     },
     {
-      "name": "Praktikum Reinraumtechnik und Sterilproduktion",
-      "code": "B-LS-PT 015",
-      "group": "Vertiefungspraktika",
-      "sem": null
-    },
-    {
       "name": "Drug Discovery / Evaluation of Compound Properties",
       "code": "B-LS-BZ 027",
       "group": "Interdisziplinär",
@@ -685,7 +680,8 @@
       "name": "Praktikum Zellbiologie I für nicht BZ",
       "code": "B-LS-BZ 046",
       "group": "Interdisziplinär",
-      "sem": null
+      "sem": null,
+      "offer": "FS"
     },
     {
       "name": "Bioprozesstechnik I - Upstream Processing",

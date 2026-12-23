@@ -619,7 +619,8 @@
       "name": "Praktikum Zellbiologie I für nicht BZ",
       "code": "B-LS-BZ 046",
       "group": "Interdisziplinär",
-      "sem": null
+      "sem": null,
+      "offer": "FS"
     },
     {
       "name": "Spektroskopie I",

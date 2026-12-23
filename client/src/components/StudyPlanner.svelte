@@ -546,7 +546,7 @@
     {#each groupStats as g (g.name)}
       <div class="flex items-center gap-2.5">
         <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: {g.color}"></span>
-        <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.name}>{g.name}</span>
+        <span class="text-xs text-zinc-300 flex-1 min-w-0 truncate" title={g.requirement ? `${g.name}: ${g.requirement}` : g.name}>{g.name}</span>
         <div class="w-24 h-1.5 rounded-full overflow-hidden bg-zinc-800/60 shrink-0">
           <div
             class="h-full rounded-full"

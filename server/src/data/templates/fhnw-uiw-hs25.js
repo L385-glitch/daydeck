@@ -21,6 +21,8 @@
 //  - `offer` ('HS' | 'FS' | 'BEIDE'): the plan's own markers where it has one
 //    ("(HS, FS)" -> BEIDE), else the value derived on 2026-10-23 from the
 //    Stundenplan HS 2026 + the plan's semester rows (unknown = left out);
+//    Technische Mechanik was HS until 2026-12-23: every plan with a row for it
+//    has it in the 4. Sem (FS);
 //  - tags: 'Assessmentmodule' (the plan's assessment list, bold in the
 //    Musterstudienplan), 'Pflichtmodule UT - Umweltingenieurswesen' (the
 //    specialisation's 8 required modules) and 'QSQ Digitalisierung' (the plan's QSQ list). A
@@ -163,7 +165,7 @@ export const TEMPLATE = {
     { name: 'Programmieren I', code: 'B-LS-MI 006', group: 'Interdisziplinär', sem: null, offer: 'FS', tags: ['QSQ Digitalisierung'] },
     { name: 'Artificial Intelligence', code: 'B-LS-MI 108', group: 'Interdisziplinär', sem: null, offer: 'FS', tags: ['QSQ Digitalisierung'] },
     { name: 'Konstruktion und CAD', code: 'B-LS-MT 003', group: 'Interdisziplinär', sem: null, offer: 'FS' },
-    { name: 'Technische Mechanik', code: 'B-LS-MT 006', group: 'Interdisziplinär', sem: null, offer: 'HS' },
+    { name: 'Technische Mechanik', code: 'B-LS-MT 006', group: 'Interdisziplinär', sem: null, offer: 'FS' },
   ],
   renames: {
     'Einführung Informatik': 'Einführung in die Informatik',

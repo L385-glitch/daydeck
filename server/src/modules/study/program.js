@@ -260,7 +260,7 @@ export function programFromFile(file) {
       color: /^#[0-9a-fA-F]{6}$/.test(String(g.color || '')) ? g.color : PALETTE[i % PALETTE.length],
       ...(num(g.required) ? { required: num(g.required) } : {}),
       ...(g.unit === 'modules' ? { unit: 'modules' } : {}),
-      ...(g.requirement ? { requirement: String(g.requirement).slice(0, 200) } : {}),
+      ...(g.requirement ? { requirement: String(g.requirement).slice(0, 600) } : {}),
     });
   }
   const courses = [];

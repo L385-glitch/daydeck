@@ -79,9 +79,9 @@
     },
     {
       "name": "Assessmentmodule",
-      "required": 13,
+      "required": 12,
       "unit": "modules",
-      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 13 Module der Liste",
+      "requirement": "Assessmentmodule (im Musterstudienplan fett): alle 12 Module der Liste",
       "color": "#b45309"
     },
     {

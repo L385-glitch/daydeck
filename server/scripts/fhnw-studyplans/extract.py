@@ -84,7 +84,9 @@ def parse_groups_page(page):
             continue
         name = text_of(ls[0][1])
         req = text_of(ls[1][1]) if len(ls) > 1 else ''
-        headers.append(dict(x0=r['x0'], x1=r['x1'], top=r['top'], bottom=r['bottom'], color=col, name=name, req=req))
+        # Double border = "Pflichtmodule Studienrichtung" in the legend: the fill
+        # of such a header is 24 pt high, a normal one 26 pt.
+        headers.append(dict(x0=r['x0'], x1=r['x1'], top=r['top'], bottom=r['bottom'], color=col, name=name, req=req, mandatory=r['height'] < 25))
     headers.sort(key=lambda h: (round(h['top'] / 10), h['x0']))
 
     foot = min([w['top'] for w in page.extract_words() if w['text'] in ('Hochschule', 'Erstellt:') and w['top'] > page.height - 80] or [page.height - 20])
@@ -115,7 +117,7 @@ def parse_groups_page(page):
                 sel = [w for w in words if h['x0'] + 20 <= w[0] < nxt - 6]
             if sel:
                 ws.append((top, sel))
-        groups.append(dict(name=h['name'], req=h['req'], color=h['color'], modules=parse_entries_words(ws)))
+        groups.append(dict(name=h['name'], req=h['req'], color=h['color'], mandatory=h['mandatory'], modules=parse_entries_words(ws)))
 
     # Right column: titled lists (Assessmentmodule, Pflichtmodule ...)
     rc = [c for c in chars if c['x0'] > right_x and c['top'] > 40]
