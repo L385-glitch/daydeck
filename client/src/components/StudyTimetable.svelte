@@ -8,12 +8,11 @@
   //             without it, the current program's template is asked)
   //   guide     animated guide for the degree's school ('fhnw'; same fallback)
   //   onChange  called after a calendar was added or marked
-  //   intro     show the "why" explanation (off where the page already explains it)
   import Icon from './Icon.svelte';
   import FhnwTimetableGuide from './FhnwTimetableGuide.svelte';
   import { api } from '../lib/api.js';
 
-  let { hint = '', guide = '', onChange = () => {}, intro = true } = $props();
+  let { hint = '', guide = '', onChange = () => {} } = $props();
 
   // The current program's template may know where its students find the feed.
   let fromProgram = $state({ hint: '', guide: '' });
@@ -85,19 +84,6 @@
 </script>
 
 <div class="space-y-3">
-  {#if intro}
-    <div class="flex items-start gap-3 rounded-xl bg-indigo-500/10 px-3.5 py-3 ring-1 ring-indigo-500/30">
-      <Icon name="calendar" cls="mt-0.5 w-5 h-5 shrink-0 text-indigo-300" />
-      <div class="text-[12.5px] leading-5 text-zinc-300">
-        <p class="font-medium text-zinc-100">Most of Study needs your course timetable</p>
-        <p class="mt-0.5 text-zinc-400">
-          Study reads your timetable as a calendar feed: it turns your lectures into courses, knows which ones run this
-          semester and shows your lessons on Today and in the calendar. Without it, you add and update every course by hand.
-        </p>
-      </div>
-    </div>
-  {/if}
-
   {#if calendars === null}
     <p class="text-xs text-zinc-500">Loading…</p>
   {:else if studyCal && !changing}
@@ -113,7 +99,7 @@
   {:else}
     {#if others.length}
       <div>
-        <p class="text-[12px] text-zinc-400">Already added it? Pick your timetable:</p>
+        <p class="text-[12px] text-zinc-400">Is it one of these?</p>
         <div class="mt-1.5 flex flex-wrap gap-2">
           {#each others as cal (cal.id)}
             <button type="button" class="btn btn-ghost text-[13px] ring-1 ring-zinc-700 hover:ring-indigo-500/60" disabled={busy} onclick={() => markForStudy(cal)}>
@@ -121,40 +107,38 @@
             </button>
           {/each}
         </div>
-        <p class="mt-3 text-[12px] text-zinc-400">Or add it:</p>
+        <p class="mt-3 text-[12px] text-zinc-400">If not, add it:</p>
       </div>
     {/if}
 
     {#if shownGuide === 'fhnw'}<FhnwTimetableGuide />{/if}
     <form class="space-y-2.5 rounded-xl bg-zinc-800/40 p-3.5 ring-1 ring-zinc-800" onsubmit={add}>
       {#if shownGuide !== 'fhnw'}
-      <ol class="space-y-1.5 text-[12px] leading-snug text-zinc-400">
-        <li class="flex gap-2">
-          <span class="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-[10px] font-semibold text-indigo-300">1</span>
-          <span>
-            {#if shownHint}{shownHint}{:else}Open your university’s timetable (the portal or app with your lessons) and look for <span class="text-zinc-200">Subscribe</span>, <span class="text-zinc-200">Export</span>, <span class="text-zinc-200">iCal</span> or <span class="text-zinc-200">ICS</span>.{/if}
-          </span>
-        </li>
-        <li class="flex gap-2">
-          <span class="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-[10px] font-semibold text-indigo-300">2</span>
-          <span>Copy the link — it usually ends in <span class="font-mono text-zinc-300">.ics</span> or starts with <span class="font-mono text-zinc-300">webcal://</span> — and paste it here.</span>
-        </li>
-      </ol>
+        <ol class="space-y-2 text-[13px] leading-5 text-zinc-300">
+          <li class="flex gap-2.5">
+            <span class="mt-px grid h-[1.1rem] w-[1.1rem] shrink-0 place-items-center rounded-full bg-indigo-500 text-[11px] font-semibold text-white">1</span>
+            <span>{#if shownHint}{shownHint}{:else}Open your timetable in your university’s portal and look for “Subscribe”, “Export” or “iCal”.{/if}</span>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="mt-px grid h-[1.1rem] w-[1.1rem] shrink-0 place-items-center rounded-full bg-indigo-500 text-[11px] font-semibold text-white">2</span>
+            <span>Copy the link and paste it here.</span>
+          </li>
+        </ol>
       {/if}
-      <input class="input w-full font-mono text-xs" placeholder="https://…/timetable.ics  or  webcal://…" bind:value={url} aria-label="Timetable link (ICS)" required />
-      <div class="flex flex-wrap items-center gap-2">
-        <input class="input w-40 !py-1.5 text-[13px]" bind:value={name} aria-label="Calendar name" maxlength="60" />
-        <span class="flex-1"></span>
-        {#if changing}<button type="button" class="btn btn-ghost !py-1.5 text-xs" onclick={() => (changing = false)}>Cancel</button>{/if}
-        <button class="btn btn-primary !py-1.5 text-xs" disabled={busy || !url.trim()}>
-          <Icon name="plus" cls="w-3.5 h-3.5" />{busy ? 'Adding…' : 'Add timetable'}
-        </button>
+      <label class="block space-y-1 text-xs font-medium text-zinc-300">
+        Timetable link
+        <input class="input w-full font-mono text-xs" placeholder="https://… or webcal://…" bind:value={url} required />
+      </label>
+      <label class="block space-y-1 text-xs font-medium text-zinc-300">
+        Name
+        <input class="input w-full" bind:value={name} maxlength="60" />
+      </label>
+      <div class="flex items-center justify-end gap-2">
+        {#if changing}<button type="button" class="btn btn-ghost text-[13px]" onclick={() => (changing = false)}>Cancel</button>{/if}
+        <button class="btn btn-primary text-[13px]" disabled={busy || !url.trim()}>{busy ? 'Adding…' : 'Add timetable'}</button>
       </div>
-      <p class="text-[11px] leading-4 text-zinc-500">
-        Is your timetable in a CalDAV account (e.g. Nextcloud, iCloud)? Connect it in Calendar → Calendar accounts and press
-        “Study” next to it.
-      </p>
     </form>
+    <p class="text-xs leading-5 text-zinc-400">Is it in a Nextcloud or other CalDAV account? Connect that on the Calendar page, then press “Study” next to the timetable.</p>
   {/if}
   {#if error}<p class="text-xs text-rose-400">{error}</p>{/if}
 </div>

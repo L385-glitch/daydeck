@@ -1,14 +1,18 @@
 <script>
   import { confirmDialog, promptDialog } from '../../lib/dialog.svelte.js';
   // All calendars (CalDAV and ICS feeds): colour, show/hide, study flag, sync,
-  // remove, and adding a read-only ICS feed (e.g. a Google Calendar link).
+  // remove, and the form for adding a calendar link (a read-only ICS feed, e.g.
+  // from Google Calendar). CalDavDialog opens that form (`adding`).
   // The study flag ("Study" with the book) is easy to miss, so: it's labelled,
   // a hint asks for it while no calendar has it, and a freshly added feed asks
   // "Is this your university timetable?".
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
 
-  let { onchange = () => {} } = $props();
+  //   feedName  a name to start with (the calendar guide knows it)
+  //   version   change it to load the list again
+  //   onhelp    "Where do I find the link?"
+  let { onchange = () => {}, adding = $bindable(false), feedName = '', version = 0, onhelp = null } = $props();
 
   const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#71717a', '#64748b'];
 
@@ -16,8 +20,7 @@
   let pickerFor = $state(null);
   let syncingId = $state(null);
   let msg = $state(null); // { text, error }
-  let adding = $state(false);
-  let feed = $state({ name: '', url: '', color: COLORS[1] });
+  let feed = $state({ name: feedName, url: '', color: COLORS[1] });
   let busy = $state(false);
   let askStudy = $state(null); // a just-added calendar: "is this your timetable?"
   const hasStudy = $derived(calendars.some((c) => c.is_study));
@@ -25,7 +28,10 @@
   async function load() {
     calendars = await api.get('/api/calendars').catch(() => calendars);
   }
-  load();
+  $effect(() => {
+    void version;
+    load();
+  });
 
   const say = (text, error = false) => (msg = { text, error });
 
@@ -53,7 +59,7 @@
     cal.is_study = !was;
     await patch(cal, { study: !was }, () => (cal.is_study = was));
     askStudy = null;
-    if (!was) say(`Study imports your courses from “${cal.name}” — open Study to see them.`);
+    if (!was) say(`Study now creates your courses from “${cal.name}”. Open Study to see them.`);
     await load(); // only one calendar can be the study calendar
   }
   async function sync(cal) {
@@ -87,7 +93,8 @@
       const added = await api.post('/api/calendars', { name: feed.name.trim(), url: feed.url.trim(), color: feed.color });
       feed = { name: '', url: '', color: COLORS[1] };
       adding = false;
-      say('Feed added');
+      if (added?.error) say(`Added, but Daydeck couldn’t load it: ${added.error}. Check the link.`, true);
+      else say(`“${added?.name || 'Calendar'}” added`);
       await load();
       if (!hasStudy && added?.id) askStudy = calendars.find((c) => c.id === added.id) || null;
       await onchange();
@@ -100,20 +107,24 @@
 </script>
 
 <div class="space-y-2">
-  <h3 class="text-[13px] font-semibold text-zinc-200">Calendars</h3>
   {#if askStudy}
-    <div class="flex flex-wrap items-center gap-2 rounded-xl bg-indigo-500/10 px-3 py-2.5 ring-1 ring-indigo-500/30" role="status">
-      <Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" />
-      <p class="min-w-0 flex-1 text-[12.5px] text-zinc-200">Is “{askStudy.name}” your university timetable? Study can import your courses from it.</p>
-      <button type="button" class="btn btn-primary !py-1 text-xs" onclick={() => toggleStudy(askStudy)}>Yes, use it for Study</button>
-      <button type="button" class="btn btn-ghost !py-1 text-xs" onclick={() => (askStudy = null)}>No</button>
+    <div class="rounded-xl bg-indigo-500/10 px-3.5 py-3 ring-1 ring-indigo-500/30" role="status">
+      <p class="flex items-start gap-2 text-[13px] leading-5 text-zinc-200">
+        <Icon name="book" cls="mt-0.5 w-4 h-4 shrink-0 text-indigo-300" />
+        <span>Is “{askStudy.name}” your university timetable? Study can create your courses from it.</span>
+      </p>
+      <div class="mt-2 flex gap-2 pl-6">
+        <button type="button" class="btn btn-primary !py-1.5 text-xs" onclick={() => toggleStudy(askStudy)}>Yes, use it for Study</button>
+        <button type="button" class="btn btn-ghost !py-1.5 text-xs" onclick={() => (askStudy = null)}>No</button>
+      </div>
     </div>
   {:else if calendars.length && !hasStudy}
     <p class="flex items-start gap-2 rounded-xl bg-zinc-800/50 px-3 py-2 text-[12px] leading-snug text-zinc-400 ring-1 ring-zinc-700/60">
       <Icon name="book" cls="mt-0.5 w-3.5 h-3.5 shrink-0 text-indigo-300" />
-      <span>Studying? Press <span class="font-medium text-zinc-200">Study</span> next to your university timetable — Study then imports your courses from it.</span>
+      <span>Is one of these your university timetable? Press <span class="font-medium text-zinc-200">Study</span> next to it to get your courses.</span>
     </p>
   {/if}
+  {#if calendars.length}
   <div class="divide-y divide-zinc-800 overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
     {#each calendars as cal (cal.id)}
       <div class={cal.enabled ? '' : 'opacity-50'}>
@@ -129,7 +140,7 @@
           <div class="min-w-0 flex-1">
             <p class="truncate text-[13px] text-zinc-200">{cal.name}</p>
             <p class="truncate text-[11px] {cal.last_error ? 'text-red-400' : 'text-zinc-500'}">
-              {cal.last_error || (cal.todos_only ? 'Reminders list (CalDAV) — tick them off in Daydeck' : `${cal.kind === 'caldav' ? 'CalDAV' : 'Read-only feed'}, ${cal.event_count ?? 0} events`)}
+              {cal.last_error || (cal.todos_only ? 'Reminders' : `${cal.event_count ?? 0} event${cal.event_count === 1 ? '' : 's'}${cal.kind === 'caldav' ? '' : ', view only'}`)}
             </p>
           </div>
           <button class="btn btn-ghost !p-1.5" title={cal.enabled ? 'Hide everywhere' : 'Show again'} aria-label={cal.enabled ? `Hide ${cal.name}` : `Show ${cal.name}`} onclick={() => toggle(cal)}>
@@ -165,30 +176,34 @@
           </div>
         {/if}
       </div>
-    {:else}
-      <p class="px-3 py-2.5 text-[13px] text-zinc-500">No calendars yet.</p>
     {/each}
   </div>
+  {/if}
 
   {#if adding}
-    <form class="space-y-2 rounded-xl bg-zinc-800/40 p-3 ring-1 ring-zinc-800" onsubmit={addFeed}>
-      <p class="text-[11px] leading-4 text-zinc-500">
-        A read-only ICS link, e.g. Google Calendar → the calendar's settings → Integrate calendar → Secret address in iCal format.
-      </p>
-      <input class="input w-full !py-1.5 text-[13px]" placeholder="Name" bind:value={feed.name} required />
-      <input class="input w-full !py-1.5 font-mono text-xs" placeholder="https://…/calendar.ics (webcal:// works too)" bind:value={feed.url} required />
-      <div class="flex items-center gap-1.5">
+    <form class="space-y-3 rounded-xl bg-zinc-800/40 p-3.5 ring-1 ring-zinc-700" onsubmit={addFeed}>
+      <div class="space-y-1 text-xs font-medium text-zinc-300">
+        <div class="flex items-center justify-between gap-2">
+          <label for="dd-feed-url">Calendar link</label>
+          {#if onhelp}<button type="button" class="tap font-normal text-indigo-300 hover:text-indigo-200" onclick={onhelp}>Where do I find it?</button>{/if}
+        </div>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input id="dd-feed-url" class="input w-full font-mono text-xs" placeholder="https://… or webcal://…" bind:value={feed.url} required autofocus data-autofocus />
+      </div>
+      <label class="block space-y-1 text-xs font-medium text-zinc-300">
+        Name
+        <input class="input w-full" placeholder="e.g. Personal" bind:value={feed.name} required />
+      </label>
+      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Colour">
         {#each COLORS.slice(0, 8) as c (c)}
-          <button type="button" class="h-5 w-5 rounded-full ring-2 {feed.color === c ? 'ring-zinc-300' : 'ring-transparent'}" style="background: {c}" aria-label="Colour {c}" onclick={() => (feed.color = c)}></button>
+          <button type="button" class="h-6 w-6 rounded-full ring-2 {feed.color === c ? 'ring-zinc-100' : 'ring-transparent'}" style="background: {c}" aria-label="Colour {c}" aria-pressed={feed.color === c} onclick={() => (feed.color = c)}></button>
         {/each}
-        <button type="button" class="btn btn-ghost ml-auto !py-1 text-xs" onclick={() => (adding = false)}>Cancel</button>
-        <button class="btn btn-primary !py-1 text-xs" disabled={busy || !feed.name.trim() || !feed.url.trim()}>Add feed</button>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-ghost text-[13px]" onclick={() => (adding = false)}>Cancel</button>
+        <button class="btn btn-primary text-[13px]" disabled={busy || !feed.name.trim() || !feed.url.trim()}>{busy ? 'Adding…' : 'Add calendar'}</button>
       </div>
     </form>
-  {:else}
-    <button class="btn btn-ghost !px-1 text-xs text-zinc-400" onclick={() => (adding = true)}>
-      <Icon name="plus" cls="w-3.5 h-3.5" /> Add a calendar feed (ICS)
-    </button>
   {/if}
   {#if msg}<p class="text-xs {msg.error ? 'text-red-400' : 'text-emerald-400'}">{msg.text}</p>{/if}
 </div>

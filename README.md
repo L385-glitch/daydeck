@@ -179,12 +179,14 @@ The first time you open **Study** (or in the first-launch screen) it asks one qu
 the list**. The list holds the built-in templates (`server/src/data/templates/`), grouped by school; picking one
 sets up every course, the module groups and the credits you need.
 
-**Degree not found?** leads to importing a **program file** (`.json`) instead, with a short animated guide: get the
-study plan PDF → paste the prompt into an AI chat (Claude, ChatGPT, …) together with the PDF → save the answer as
-`program.json` → choose it. **Study settings → Export program file** writes one, so classmates can share a plan.
-From there two fallbacks stay available: **set up the degree by hand** (program, total credits, semesters, term
-system HS/FS · WS/SS · Fall/Spring, grading scale Swiss 1–6 · German 1–5 · percent · GPA — credit progress and a
-semester planner, no module groups) or **just track courses** (no degree info).
+**My degree isn't listed** offers three ways instead:
+
+- **Just my courses** — no degree info.
+- **Enter the basics** — program, total credits, semesters, term system (HS/FS · WS/SS · Fall/Spring) and grading
+  scale (Swiss 1–6 · German 1–5 · percent · GPA). Gives credit progress and a semester planner, no module groups.
+- **Import the full study plan** — a **program file** (`.json`), with a short animated guide: get the study plan PDF →
+  give it to an AI chat (Claude, ChatGPT, …) with the prompt → save the answer as `program.json` → choose it.
+  **Study settings → Export program file** writes one, so classmates can share a plan.
 
 Right after that comes the **timetable**: most of Study runs on your course timetable as a calendar feed (it turns
 lectures into courses and knows which run this semester). Paste its ICS link and it's added and marked for Study
