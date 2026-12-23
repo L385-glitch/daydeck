@@ -14,10 +14,10 @@ setSetting('work_weekly_target', '16.81');
 const routes = {};
 const app = new Proxy({}, { get: (_, method) => (url, fn) => (routes[`${method.toUpperCase()} ${url}`] = fn) });
 await (await imp('modules/work/routes.js')).default(app);
-async function call(method, url, body) {
+async function call(method, url, body, headers) {
   let code = 200;
   const reply = { code: (c) => ((code = c), reply), send: (x) => ({ __code: code, ...x }) };
-  const out = await routes[`${method} ${url}`]({ body, query: {} }, reply);
+  const out = await routes[`${method} ${url}`]({ body, query: {}, headers }, reply);
   return out?.__code ? out : { __code: 200, ...out };
 }
 
@@ -56,6 +56,31 @@ await t('stop after midnight closes a block started the day before', async () =>
   const b = db.prepare('SELECT * FROM work_blocks').get();
   assert.equal(b.day, day);
   assert.ok(Math.abs(new Date(b.stop) - new Date(b.start) - 3 * H) < 5000);
+});
+await t('start and stop made offline count from when they were pressed', async () => {
+  const queued = (ms) => ({ 'x-daydeck-queued-ms': String(ms) });
+  const near = (isoTime, ms) => assert.ok(Math.abs(Date.parse(isoTime) - ms) < 5000, isoTime);
+  const blocks = () => db.prepare('SELECT * FROM work_blocks ORDER BY start').all();
+  const now = Date.now();
+  clear();
+  await call('POST', '/api/work/start', {}, queued(5 * H));
+  await call('POST', '/api/work/stop', {}, queued(2 * H));
+  assert.equal(blocks().length, 1);
+  near(blocks()[0].start, now - 5 * H);
+  near(blocks()[0].stop, now - 2 * H);
+  assert.equal(blocks()[0].day, zurichDay(now - 5 * H));
+  // Overlapping time logged on another device since: counted once.
+  await call('POST', '/api/work/start', {}, queued(3 * H));
+  near(blocks()[1].start, now - 2 * H);
+  // An old stop doesn't end a block that was started after it.
+  clear();
+  await call('POST', '/api/work/start');
+  await call('POST', '/api/work/stop', {}, queued(1 * H));
+  assert.equal(blocks()[0].stop, null);
+  // Nonsense ages count as now.
+  await call('POST', '/api/work/stop', {}, queued('x'));
+  near(blocks()[0].stop, now);
+  clear();
 });
 await t("start uses the user's day, not the server's", async () => {
   clear();

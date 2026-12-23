@@ -1,4 +1,5 @@
-import { cacheGet, saveCache, queueMutation } from './offline.js';
+import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath } from './offline.js';
+import { overlay } from './offlineView.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
 // queued offline — the server itself needs internet for those.
@@ -17,6 +18,18 @@ function changed(method, path) {
 async function req(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const hasBody = opts.body !== undefined;
+  const at = Date.now();
+  const canQueue = method !== 'GET' && !NO_QUEUE.test(path);
+  // Queue a write; replayed when the connection returns. queued_id stands in
+  // for the id of something new until then.
+  const queue = () => {
+    const id = queueMutation(method, path, hasBody ? opts.body : undefined, at);
+    if (!id) throw writeError(method, new Error('Offline'));
+    return { queued: true, queued_id: id };
+  };
+  // Changes made offline go first, so the order stays right.
+  if (canQueue && queueSize() && (await replayQueue()).blocked) return queue();
+  path = resolvePath(path);
   let res;
   try {
     res = await fetch(path, {
@@ -28,12 +41,10 @@ async function req(path, opts = {}) {
     // No connection to the server (network failure, not an HTTP error).
     if (method === 'GET') {
       const cached = cacheGet(path);
-      if (cached) return cached.data; // serve last-known data while offline
+      if (cached) return overlay(path, cached.data); // last-known data while offline
       throw new Error('Offline');
     }
-    // Queue writes and replay them when the connection returns.
-    if (!NO_QUEUE.test(path) && queueMutation(method, path, hasBody ? opts.body : undefined))
-      return { queued: true };
+    if (canQueue) return queue();
     throw writeError(method, new Error('Offline'));
   }
   if (!res.ok) {
@@ -43,8 +54,9 @@ async function req(path, opts = {}) {
   if (method !== 'GET') changed(method, path);
   if (res.status === 204) return null;
   const data = await res.json();
-  if (method === 'GET') saveCache(path, data);
-  return data;
+  if (method !== 'GET') return data;
+  saveCache(path, data);
+  return overlay(path, data);
 }
 
 export const api = {

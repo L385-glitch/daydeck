@@ -9,13 +9,17 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
+  import { queueMutation, queueSize, resolveId, resolvePath } from '../lib/offline.js';
   import { createNoteEditor, getMarkdown, getTitle, isEmptyNote, noteMarkdown, snippetOf } from '../lib/noteEditor.js';
 
   const SAVE_DELAY = 600;
+  const RETRY_DELAY = 10_000; // after a failed save
+  const KEEPALIVE_MAX = 60_000; // browsers refuse larger requests while a page closes
 
   let notes = $state([]);
   let deleted = $state([]);
   let loading = $state(true);
+  let unreachable = $state(false); // offline, and the list was never loaded on this device
   let showDeleted = $state(false);
   let query = $state('');
   let selId = $state(null);
@@ -73,7 +77,12 @@
 
   // ---- loading ------------------------------------------------------------------------
   async function load() {
-    notes = await api.get('/api/notes');
+    try {
+      notes = await api.get('/api/notes');
+      unreachable = false;
+    } catch {
+      unreachable = true;
+    }
     loading = false;
   }
   async function loadDeleted() {
@@ -107,7 +116,8 @@
         saveTimer = setTimeout(save, SAVE_DELAY);
         ui++;
       },
-      onSelection: () => ui++,
+      // Later: leaving the page blurs the editor while Svelte takes it down.
+      onSelection: () => queueMicrotask(() => ui++),
     });
     loadedId = note.id;
     ui++;
@@ -131,7 +141,9 @@
       if (!dirty) status = '';
     } catch {
       status = 'error';
-      dirty = true; // try again on the next change or when leaving the note
+      dirty = true; // try again soon, on the next change or when leaving the note
+      clearTimeout(saveTimer);
+      if (editor) saveTimer = setTimeout(save, RETRY_DELAY);
     }
   }
 
@@ -171,7 +183,12 @@
     await leaveNote();
     showDeleted = false;
     query = '';
-    const n = await api.post('/api/notes', { title: 'New Note', body: '# ' });
+    let n = await api.post('/api/notes', { title: 'New Note', body: '# ' });
+    if (n.queued) {
+      // Offline: goes by its stand-in id until it is sent (onSynced).
+      const now = new Date().toISOString();
+      n = { id: n.queued_id, title: 'New Note', body: '# ', pinned: 0, widget: 0, created_at: now, updated_at: now, deleted_at: null };
+    }
     notes = [n, ...notes].sort((a, b) => b.pinned - a.pinned);
     selId = n.id;
     if (isMobile) mobileEditing = true;
@@ -182,14 +199,16 @@
 
   // ---- note actions --------------------------------------------------------------------
   async function togglePin(n) {
-    const updated = await api.patch(`/api/notes/${n.id}`, { pinned: !n.pinned });
+    const pinned = n.pinned ? 0 : 1;
+    await api.patch(`/api/notes/${n.id}`, { pinned: !!pinned });
     notes = notes
-      .map((x) => (x.id === n.id ? { ...x, pinned: updated.pinned } : x))
+      .map((x) => (x.id === n.id ? { ...x, pinned } : x))
       .sort((a, b) => b.pinned - a.pinned || String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
   }
   async function toggleWidget(n) {
-    const updated = await api.patch(`/api/notes/${n.id}`, { widget: !n.widget });
-    notes = notes.map((x) => (x.id === n.id ? { ...x, widget: updated.widget } : x));
+    const widget = n.widget ? 0 : 1;
+    await api.patch(`/api/notes/${n.id}`, { widget: !!widget });
+    notes = notes.map((x) => (x.id === n.id ? { ...x, widget } : x));
   }
   async function trash(n) {
     clearTimeout(saveTimer);
@@ -202,7 +221,7 @@
     selId = null;
     mobileEditing = false;
     if (next && !isMobile) open(next);
-    loadDeleted();
+    loadDeleted().catch(() => {}); // offline
   }
   async function restore(n) {
     await api.post(`/api/notes/${n.id}/restore`);
@@ -259,34 +278,52 @@
   function flushOnHide() {
     if (document.visibilityState === 'hidden') save();
   }
+  /** The unsaved text of the open note, once. */
+  function takeUnsaved() {
+    if (!editor || !dirty || loadedId == null) return null;
+    dirty = false;
+    return { url: `/api/notes/${loadedId}`, body: { title: getTitle(editor) || 'New Note', body: getMarkdown(editor) } };
+  }
   function flushOnUnload() {
-    if (!editor || !dirty || loadedId == null) return;
+    const u = takeUnsaved();
+    if (!u) return;
+    const later = () => queueMutation('PATCH', u.url, u.body); // sent the next time Daydeck is open
+    const body = JSON.stringify(u.body);
+    if (!navigator.onLine || queueSize() || new Blob([body]).size > KEEPALIVE_MAX) return later();
     // keepalive lets the request finish while the page closes
-    fetch(`/api/notes/${loadedId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: getTitle(editor) || 'New Note', body: getMarkdown(editor) }),
-      keepalive: true,
-    });
+    fetch(resolvePath(u.url), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(later);
   }
   // Coming back to the tab: pick up edits made on another device.
   async function refreshOnFocus() {
     if (document.visibilityState !== 'visible' || showDeleted) return;
     const fresh = await api.get('/api/notes').catch(() => null);
-    if (!fresh) return;
+    if (!fresh || showDeleted || dirty || status === 'saving') return; // typing: the list follows with the save
     const cur = fresh.find((n) => n.id === loadedId);
     const old = notes.find((n) => n.id === loadedId);
     notes = fresh;
     if (cur && old && !dirty && cur.updated_at !== old.updated_at && editor && !editor.isFocused) mountEditor(cur);
   }
 
+  // Offline changes were sent: notes created offline have their real id now.
+  function onSynced(e) {
+    const real = (id) => e.detail.ids[id] ?? id;
+    notes = notes.map((n) => ({ ...n, id: real(n.id) }));
+    if (selId !== real(selId)) {
+      selId = real(selId);
+      history.replaceState(null, '', `#/notes?id=${selId}`);
+    }
+    loadedId = real(loadedId);
+    refreshOnFocus();
+  }
+
   onMount(async () => {
+    window.addEventListener('daydeck:synced', onSynced);
     document.addEventListener('visibilitychange', flushOnHide);
     document.addEventListener('visibilitychange', refreshOnFocus);
     window.addEventListener('pagehide', flushOnUnload);
     await load();
-    const wanted = Number(new URLSearchParams(window.location.hash.split('?')[1] || '').get('id'));
-    const first = notes.find((n) => n.id === wanted) || (!isMobile ? notes[0] : null);
+    const wanted = resolveId(new URLSearchParams(window.location.hash.split('?')[1] || '').get('id'));
+    const first = notes.find((n) => String(n.id) === String(wanted)) || (!isMobile ? notes[0] : null);
     if (first) {
       selId = first.id;
       if (wanted && isMobile) mobileEditing = true;
@@ -297,7 +334,10 @@
     document.removeEventListener('visibilitychange', flushOnHide);
     document.removeEventListener('visibilitychange', refreshOnFocus);
     window.removeEventListener('pagehide', flushOnUnload);
-    flushOnUnload();
+    window.removeEventListener('daydeck:synced', onSynced);
+    // Another page of Daydeck: a normal save, which is queued when offline.
+    const u = takeUnsaved();
+    if (u) api.patch(u.url, u.body);
     clearTimeout(saveTimer);
     editor?.destroy();
   });
@@ -343,8 +383,10 @@
         <EmptyState
           compact
           icon="notes"
-          title="No notes yet"
-          text="Notes with checklists, tables and links. Flag one as a widget to tick its checklist right on Today."
+          title={unreachable ? 'Your notes can’t be loaded right now' : 'No notes yet'}
+          text={unreachable
+            ? 'Daydeck can’t be reached. You can still write a new note: it is kept on this device and saved when the connection is back.'
+            : 'Notes with checklists, tables and links. Flag one as a widget to tick its checklist right on Today.'}
           action={{ label: 'New note', onclick: newNote }}
         />
       {:else if !filtered.length}

@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm run test:offline --workspace client
       - run: npm run test:caldav --workspace server
       - run: npm run test:notify --workspace server
       - run: npm run test:work --workspace server

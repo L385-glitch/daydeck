@@ -1,6 +1,7 @@
 // Shared state of the Quests section (ROADMAP.md, Phase 4): the quest list
 // and small helpers used by its tabs and by the quest chips on tasks.
 import { api } from './api.js';
+import { overlay } from './offlineView.js';
 import { addDays } from './util.js';
 
 // Daydeck's own palette for quests (same family as the calendar colours).
@@ -117,6 +118,7 @@ export function watchTimer() {
 export async function startTimer(body) {
   const r = await api.post('/api/quests/timer/start', body);
   if (r?.running) timer.running = r.running;
+  else if (r?.queued) timer.running = overlay('/api/quests/timer', { running: timer.running }).running;
   timer.now = Date.now();
   return timer.running;
 }

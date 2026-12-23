@@ -10,6 +10,7 @@
   import WhyLine from './WhyLine.svelte';
   import { loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
+  import { resolveId } from '../../lib/offline.js';
   import { fmtDuration, todayIso, taskTitle } from '../../lib/util.js';
   import {
     loadQuests,
@@ -168,6 +169,9 @@
     }
   }
 
+  // Is this the running entry? (One started offline gets its real id later.)
+  const isEntry = (id) => !!timer.running && resolveId(timer.running.id) === resolveId(id);
+
   // Phase changes (also catches up after the page was closed).
   $effect(() => {
     if (!pomo || timer.now < pomo.endsAt || busy) return;
@@ -175,7 +179,7 @@
       const endsAt = pomo.endsAt;
       const entryId = pomo.entryId;
       pomo = { ...pomo, phase: 'break', endsAt: endsAt + pomo.breakMin * 60000 };
-      if (timer.running?.id === entryId) stopTimer(new Date(endsAt).toISOString()).then(load);
+      if (isEntry(entryId)) stopTimer(new Date(endsAt).toISOString()).then(load);
       notify('Time for a break.', `${pomo.breakMin} minutes, then the next round.`);
     } else {
       pomo = null;
@@ -184,7 +188,7 @@
   });
   // A Pomodoro whose timer was stopped elsewhere ends too.
   $effect(() => {
-    if (pomo?.phase === 'focus' && timer.loaded && timer.running?.id !== pomo.entryId) pomo = null;
+    if (pomo?.phase === 'focus' && timer.loaded && !isEntry(pomo.entryId)) pomo = null;
   });
 
   async function start() {

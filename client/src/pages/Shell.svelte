@@ -252,18 +252,32 @@
       const res = await fetch('/api/ping', { cache: 'no-store' });
       if (!res.ok) throw new Error();
       online = true;
-      if (queueSize() > 0) {
-        const { synced } = await replayQueue();
-        queued = queueSize();
-        if (synced) {
-          syncNote = `Synced ${synced} change${synced === 1 ? '' : 's'}`;
-          setTimeout(() => (syncNote = ''), 4000);
-          syncSeq++; // remount page so fresh server data replaces the cache
-          loadCounts();
-        }
-      }
+      if (queueSize() > 0) await replayQueue(); // → onSynced
     } catch {
       online = false;
+    }
+  }
+
+  // Changes made offline were sent (by checkNet, or before a new write in lib/api.js).
+  function onSynced(e) {
+    const { synced, refused } = e.detail;
+    queued = queueSize();
+    if (synced) {
+      syncNote = `Synced ${synced} change${synced === 1 ? '' : 's'}`;
+      setTimeout(() => (syncNote = ''), 4000);
+      // Remount the page so fresh server data replaces the cache. Notes updates
+      // itself: someone may be typing there.
+      if (page !== 'notes') syncSeq++;
+      loadCounts();
+    }
+    if (refused.length) {
+      const names = refused.map((r) => r.body?.title).filter(Boolean);
+      const what = names.length ? ` (“${names[0]}”${refused.length > 1 ? ', …' : ''})` : '';
+      toast({
+        text: `${refused.length === 1 ? 'An offline change wasn’t saved' : `${refused.length} offline changes weren’t saved`}${what}: ${refused[0].error === 'not found' ? 'it was deleted in the meantime' : refused[0].error}`,
+        error: true,
+        timeout: 60_000,
+      });
     }
   }
 
@@ -279,11 +293,13 @@
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
     window.addEventListener('daydeck:queue', queueChanged);
+    window.addEventListener('daydeck:synced', onSynced);
     return () => {
       clearInterval(t);
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
       window.removeEventListener('daydeck:queue', queueChanged);
+      window.removeEventListener('daydeck:synced', onSynced);
     };
   });
 </script>

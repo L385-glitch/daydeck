@@ -54,3 +54,16 @@ export function userDay(instant = new Date()) {
   }
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 }
+
+export const SKEW_MS = 60 * 1000; // clocks of phone/laptop/server differ a little
+const MAX_QUEUED_MS = 30 * 24 * 3600 * 1000;
+
+/**
+ * When the user really made this change (ms). A change made offline is sent
+ * later, with how long it waited (client/src/lib/offline.js); an age instead
+ * of a time, so a device whose clock is off doesn't matter.
+ */
+export function madeAt(req) {
+  const age = Number(req.headers?.['x-daydeck-queued-ms']);
+  return Date.now() - (age > 0 ? Math.min(age, MAX_QUEUED_MS) : 0);
+}
