@@ -1,4 +1,5 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import { tick } from 'svelte';
   import { registerShortcut } from '../lib/shortcuts.js';
   import Icon from '../components/Icon.svelte';
@@ -84,6 +85,7 @@
     document.getElementById(`task-${t.id}`)?.scrollIntoView({ block: 'center' });
     history.replaceState(null, '', '#/tasks');
   });
+  $effect(() => onRefresh(load));
 
   const day = (t) => t.due?.slice(0, 10); // without the time, if it has one
   const groups = $derived.by(() => {

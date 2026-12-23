@@ -4,7 +4,6 @@
 // events changed (the server pulls CalDAV changes as part of answering). When
 // the version moves, every subscriber reloads its events. Hidden tabs don't
 // poll; coming back to the tab checks immediately.
-import { todayIso } from './util.js';
 
 const POLL_MS = 10_000;
 
@@ -56,23 +55,5 @@ export function onCalendarChange(fn) {
   return () => {
     subs.delete(fn);
     if (!subs.size) stop();
-  };
-}
-
-/** Call fn when the local date changes (midnight, or a tab reopened the next day). */
-export function onDayChange(fn) {
-  let day = todayIso();
-  const tick = () => {
-    const now = todayIso();
-    if (now !== day) {
-      day = now;
-      fn(now);
-    }
-  };
-  const t = setInterval(tick, 30_000);
-  document.addEventListener('visibilitychange', tick);
-  return () => {
-    clearInterval(t);
-    document.removeEventListener('visibilitychange', tick);
   };
 }

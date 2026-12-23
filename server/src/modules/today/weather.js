@@ -10,8 +10,11 @@ import { setting, setSetting, delSetting } from '../../db.js';
 const ENV_LAT = (process.env.WEATHER_LAT || '').trim();
 const ENV_LON = (process.env.WEATHER_LON || '').trim();
 const CACHE_MS = 3_600_000;
+const RETRY_MS = 120_000; // after a failure, so pages don't wait for a dead service each time
+const KEEP_MS = 3 * 86_400_000; // how long an old forecast is still worth showing
 
 let cache = { at: 0, key: '', data: null };
+let failed = { at: 0, key: '', error: '' };
 
 const validLat = (v) => Number.isFinite(v) && v >= -90 && v <= 90;
 const validLon = (v) => Number.isFinite(v) && v >= -180 && v <= 180;
@@ -69,12 +72,19 @@ export default async function (app) {
     const now = Date.now();
     const key = `${loc.lat},${loc.lon}`;
     if (cache.data && cache.key === key && now - cache.at < CACHE_MS) return cache.data;
+    // The service is down: the last forecast (it covers 8 days) beats none.
+    const last = () => {
+      if (cache.data && cache.key === key && now - cache.at < KEEP_MS) return { ...cache.data, stale: true };
+      return reply.code(502).send({ error: `Weather service unreachable: ${failed.error}` });
+    };
+    if (failed.key === key && now - failed.at < RETRY_MS) return last();
     try {
       const days = await fetchForecast(loc);
       cache = { at: now, key, data: { days, updated_at: new Date(now).toISOString() } };
       return cache.data;
     } catch (e) {
-      return reply.code(502).send({ error: `Weather service unreachable: ${e.message}` });
+      failed = { at: now, key, error: e.message };
+      return last();
     }
   });
 
@@ -112,6 +122,7 @@ export default async function (app) {
       setSetting('weather_place', String(body.place || '').trim().slice(0, 120));
     }
     cache = { at: 0, key: '', data: null };
+    failed = { at: 0, key: '', error: '' };
     return { location: weatherLocation() };
   });
 }

@@ -1,4 +1,5 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
   import { DEFAULT_SCHEME, termType, offerLabel as offerName, inGroup as countsToward } from '../lib/terms.js';
@@ -210,6 +211,7 @@
     placed = next;
   }
   loadPlan();
+  $effect(() => onRefresh(() => !saving && !touchDrag && dragCourseId == null && loadPlan()));
 
   // Persist the whole grid after every change (a few dozen slots — cheap and race-free).
   async function save() {

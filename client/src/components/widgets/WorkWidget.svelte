@@ -4,6 +4,7 @@
   // the Work page ("Start work" green, "Stop work" red), so it doesn't look
   // like the Quests timer. Loads /api/work itself; a block that was never
   // stopped (16 h+) is fixed on the Work page.
+  import { onRefresh } from '../../lib/refresh.js';
   import { api } from '../../lib/api.js';
   import { fmtDuration } from '../../lib/util.js';
 
@@ -35,6 +36,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   const finishedMs = (blocks) => blocks.reduce((s, b) => (b.stop ? s + (new Date(b.stop) - new Date(b.start)) : s), 0);
   const open = $derived(data?.open_block || null);

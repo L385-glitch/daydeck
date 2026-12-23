@@ -3,6 +3,7 @@
   // the bottom of the Study widget; it took the place of "Next up"). Entries
   // with a date also go into a CalDAV calendar (chosen below the form), so
   // they show on the phone.
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../../components/Icon.svelte';
   import { api } from '../../lib/api.js';
 
@@ -20,6 +21,7 @@
     target = await api.get('/api/study/calendar').catch(() => null);
   }
   loadTarget();
+  $effect(() => onRefresh(loadTarget));
 
   async function setTarget(value) {
     try {

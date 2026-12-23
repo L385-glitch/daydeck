@@ -7,6 +7,7 @@
   // next one instead (lib/todayClaims). Answers "I have an hour, what do I push forward?". A quest without
   // open tasks offers "Add the next step" instead of a timer, so quests get
   // split into tasks. Loads its own data (quests + open tasks).
+  import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, taskTitle, relDay } from '../../lib/util.js';
@@ -34,6 +35,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   // Next task of a quest: overdue/today first, then by date, undated last
   // (the server already sorts by date, undated last).

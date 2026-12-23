@@ -1,3 +1,4 @@
+import { watchChanges } from '../changes.js';
 import { initModules, registerModuleRoutes } from '../modules/index.js';
 
 async function registerRoutes(app) {
@@ -7,6 +8,9 @@ async function registerRoutes(app) {
 
   // Cheap reachability probe for the client's online/offline dot.
   app.get('/api/ping', (req, reply) => reply.send({ ok: true, ts: Date.now() }));
+
+  // Which changes came from other devices (before the routes: it watches them).
+  watchChanges(app);
 
   // Shell routes (not part of any module): app info, modules, notification settings, feedback.
   const [settings, modules, notifications, backup, feedback] = await Promise.all([

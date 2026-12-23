@@ -7,6 +7,8 @@
 // good (then the user is told). Until then overlay() (offlineView.js) lays the
 // waiting changes over what the server or the cache says.
 
+import { CLIENT_HEADER } from './client.js';
+
 const CACHE_KEY = 'dayde…ache.v1';
 const QUEUE_KEY = 'daydeck.queue.v1';
 const IDS_KEY = 'daydeck.queue.ids.v1';
@@ -186,6 +188,7 @@ async function sendQueue() {
         res = await fetch(resolvePath(m.url), {
           method: m.method,
           headers: {
+            ...CLIENT_HEADER,
             // How long ago it was made: the server records start/stop times by it.
             'X-Daydeck-Queued-Ms': String(Math.max(0, Date.now() - m.ts)),
             ...(m.body !== undefined ? { 'Content-Type': 'application/json' } : {}),

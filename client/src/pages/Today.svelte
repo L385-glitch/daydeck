@@ -1,4 +1,5 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import Dashboard from '../components/Dashboard.svelte';
   import { WIDGETS, defaultLayoutFor, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
@@ -182,7 +183,11 @@
   // id -> name, so the Tasks widget can label a task with its course.
   const courseName = $derived(Object.fromEntries(courses.map((c) => [c.id, c.name])));
 
-  const hour = new Date().getHours();
+  let hour = $state(new Date().getHours());
+  $effect(() => {
+    const t = setInterval(() => (hour = new Date().getHours()), 60_000);
+    return () => clearInterval(t);
+  });
   const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
   const dateLabel = $derived(fmtFullDate(new Date()));
 
@@ -297,6 +302,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   // Calendar changes (from Daydeck, a phone, or another device) refresh the
   // calendar tiles in place, within a few seconds.
@@ -341,13 +347,16 @@
     }
   }
 
-  async function addTask(title) {
+  /** Resolves false when it wasn't saved (the widget then keeps the text). */
+  async function addTask(title, due) {
     try {
-      await api.post('/api/tasks', { title, due: today });
-      allTasks = await api.get('/api/tasks');
-    } catch {
-      /* ignore */
+      await api.post('/api/tasks', { title, due: due || today });
+    } catch (e) {
+      toast({ text: `Couldn’t add “${title}”: ${e.message}`, error: true });
+      return false;
     }
+    allTasks = await api.get('/api/tasks').catch(() => allTasks);
+    return true;
   }
 
   // Note-checklist tile: the server owns the note body, we swap in its response.
@@ -355,8 +364,8 @@
     try {
       const updated = await api.post(`/api/notes/${noteId}/checklist/toggle`, { index });
       if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
-    } catch {
-      /* ignore */
+    } catch (e) {
+      toast({ text: `Couldn’t update the checklist: ${e.message}`, error: true });
     }
   }
 
@@ -364,8 +373,8 @@
     try {
       const updated = await api.post(`/api/notes/${noteId}/checklist/add`, { text });
       if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
-    } catch {
-      /* ignore */
+    } catch (e) {
+      toast({ text: `Couldn’t add “${text}”: ${e.message}`, error: true });
     }
   }
 </script>

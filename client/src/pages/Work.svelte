@@ -1,4 +1,5 @@
 <script>
+  import { onRefresh } from '../lib/refresh.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import EmptyState from '../components/EmptyState.svelte';
   import Modal from '../components/Modal.svelte';
@@ -34,6 +35,7 @@
     }
   }
   load();
+  $effect(() => onRefresh(load));
 
   // ---- derived figures ---------------------------------------------------------------
   const finishedMs = (blocks) => blocks.reduce((s, b) => (b.stop ? s + (new Date(b.stop) - new Date(b.start)) : s), 0);

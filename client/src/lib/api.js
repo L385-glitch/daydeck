@@ -1,5 +1,6 @@
 import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath, resolveBody } from './offline.js';
 import { overlay } from './offlineView.js';
+import { CLIENT_HEADER } from './client.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
 // queued offline — the server itself needs internet for those.
@@ -34,7 +35,7 @@ async function req(path, opts = {}) {
   try {
     res = await fetch(path, {
       method,
-      headers: hasBody ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers || {},
+      headers: { ...CLIENT_HEADER, ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
       body: hasBody ? JSON.stringify(resolveBody(opts.body)) : undefined,
     });
   } catch {
