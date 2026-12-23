@@ -137,4 +137,5 @@ npm run smoke                    # test the packaged app on a throwaway data fol
   the download links above) only work once the repo is public.
 - Releases: `release.yml` builds the desktop apps through `desktop.yml` and attaches
   `Daydeck.dmg`, `Daydeck-mac-arm64.zip` and `Daydeck-Setup.exe`. The updater depends on these
-  exact names. Branch builds are kept as workflow artifacts for 7 days.
+  exact names. Branch builds (Windows only) are kept as workflow artifacts for 7 days.
+  To try a Mac build before a release: Actions → **Desktop build** → Run workflow → pick the branch.

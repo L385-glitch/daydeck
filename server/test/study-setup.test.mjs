@@ -69,6 +69,12 @@ await t('without a plan the planner prefills with the calendar courses themselve
   const slots = (await call('GET', '/api/study/plan')).slots;
   assert.ok(slots.some((x) => x.course_id === algo && x.semester === 2));
   assert.ok(!slots.some((x) => x.course_id === later), 'a semester that is not a planner row stays in the pool');
+  // A retried course: both attempts, each in its semester.
+  const first = Number(db.prepare("INSERT INTO courses (name, semester, status, source) VALUES ('Statistik', 'FS 26', 'failed', 'calendar')").run().lastInsertRowid);
+  const retry = Number(db.prepare("INSERT INTO courses (name, semester, status, source, retry_of) VALUES ('Statistik', 'HS 26', 'active', 'calendar', ?)").run(first).lastInsertRowid);
+  const both = (await call('GET', '/api/study/plan')).slots;
+  assert.deepEqual([first, retry].map((id) => both.find((x) => x.course_id === id)?.semester), [1, 2]);
+  db.prepare('DELETE FROM courses WHERE id IN (?, ?)').run(first, retry);
   await call('PUT', '/api/study/plan', { body: { slots: [] } });
   db.prepare("DELETE FROM settings WHERE key = 'study_plan_autoplaced'").run();
 });

@@ -334,6 +334,71 @@ await t('failing a course puts one retry into the following semester', async () 
   assert.equal(db.prepare('SELECT COUNT(*) n FROM courses WHERE retry_of = ?').get(orig).n, 0);
   db.prepare('DELETE FROM courses WHERE id = ?').run(orig);
 });
+await t('the planner shows a retried module in both semesters', async () => {
+  const mod = Number(db.prepare("INSERT INTO courses (name, source, ects) VALUES ('Retrymodul', 'roadmap', 6)").run().lastInsertRowid);
+  const labels = (await call('GET', '/api/study/roadmap')).plannerSemesters;
+  const rowOf = (label) => Number(Object.keys(labels).find((k) => labels[k] === label));
+  const grid = async () => {
+    const { slots } = await call('GET', '/api/study/plan');
+    return (id) => slots.filter((x) => x.course_id === id).map((x) => [labels[x.semester], x.span]);
+  };
+  const patch = (id, body) => call('PATCH', '/api/study/courses/:id', { params: { id }, body });
+  const retryOf = (id) => db.prepare('SELECT * FROM courses WHERE retry_of = ?').get(id);
+  const add = () =>
+    Number(db.prepare("INSERT INTO courses (name, semester, status, source, roadmap_course_id) VALUES ('Retrymodul', 'HS 26', 'active', 'calendar', ?)").run(mod).lastInsertRowid);
+  const reset = (id) => {
+    db.prepare('DELETE FROM courses WHERE id = ? OR retry_of = ?').run(id, id);
+    db.prepare('DELETE FROM study_plan_slots WHERE course_id = ?').run(mod);
+    db.prepare("UPDATE settings SET value = '[]' WHERE key = 'study_plan_autoplaced'").run();
+  };
+  assert.ok(rowOf('HS 26') && rowOf('FS 27') && rowOf('HS 27'));
+
+  // Placed while active, then failed: the retry gets its own tile (with the module's credits → 2 slots).
+  let orig = add();
+  assert.deepEqual((await grid())(mod), [['HS 26', 2]]);
+  await patch(orig, { grade: 3, status: 'failed' });
+  let r = retryOf(orig);
+  let at = await grid();
+  assert.deepEqual([at(mod), at(r.id)], [[['HS 26', 2]], [['FS 27', 2]]]);
+  // Saving the grid keeps both tiles.
+  const { slots } = await call('GET', '/api/study/plan');
+  await call('PUT', '/api/study/plan', { body: { slots } });
+  assert.deepEqual((await call('GET', '/api/study/plan')).slots, slots);
+  // The retry moves to another semester: its tile follows.
+  await patch(r.id, { semester: 'HS 27' });
+  at = await grid();
+  assert.deepEqual([at(mod), at(r.id)], [[['HS 26', 2]], [['HS 27', 2]]]);
+  // Taken out by hand: stays out.
+  await call('PUT', '/api/study/plan', { body: { slots: (await call('GET', '/api/study/plan')).slots.filter((x) => x.course_id !== r.id) } });
+  assert.deepEqual((await grid())(r.id), []);
+  reset(orig);
+
+  // Never opened before the retry was passed too: both semesters.
+  orig = add();
+  await patch(orig, { grade: 3, status: 'failed' });
+  r = retryOf(orig);
+  await patch(r.id, { grade: 5, status: 'passed' });
+  at = await grid();
+  assert.deepEqual([at(mod), at(r.id)], [[['HS 26', 2]], [['FS 27', 2]]]);
+  reset(orig);
+
+  // Existing grid with the module only in the retry's semester: the failed semester is added.
+  orig = add();
+  await patch(orig, { grade: 3, status: 'failed' });
+  r = retryOf(orig);
+  await call('PUT', '/api/study/plan', { body: { slots: [{ semester: rowOf('FS 27'), slot: 4, course_id: mod }] } });
+  setSetting('study_plan_autoplaced', JSON.stringify([mod]));
+  at = await grid();
+  assert.deepEqual([at(mod), at(r.id)], [[['HS 26', 2]], [['FS 27', 2]]]);
+  assert.equal(db.prepare('SELECT slot FROM study_plan_slots WHERE course_id = ?').get(r.id).slot, 4, 'same place as before');
+  // A corrected grade removes the retry and its tile.
+  await patch(orig, { grade: 4.5, status: 'passed' });
+  assert.equal(retryOf(orig), undefined);
+  at = await grid();
+  assert.deepEqual([at(mod), at(r.id)], [[['HS 26', 2]], []]);
+  reset(orig);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(mod);
+});
 await t('a failed course back in the calendar gets its retry; the failed attempt stays', async () => {
   const cal = Number(db.prepare("INSERT INTO calendars (name, url) VALUES ('Uni', 'x')").run().lastInsertRowid);
   const { userDay } = await imp('routes/helpers.js');

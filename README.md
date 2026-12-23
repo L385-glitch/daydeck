@@ -61,7 +61,7 @@ iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
 │   └── src/{App.svelte, pages/, components/, lib/}
 ├── desktop/         Electron shell + electron-builder config (macOS .dmg, Windows .exe)
 ├── .github/workflows/docker.yml  CI: image tagged `main` + commit hash on every push to main
-├── .github/workflows/desktop.yml CI: build + smoke-test the desktop apps on branches / PRs
+├── .github/workflows/desktop.yml CI: build + smoke-test the Windows app on branches / PRs, Mac too on releases
 ├── .github/workflows/release.yml release: `vX.Y.Z` tag → image `X.Y.Z` + `latest` + desktop apps + GitHub Release
 ├── truenas.yaml                  Compose YAML for TrueNAS "Apps → Install via YAML"
 ├── Dockerfile       multi-stage: build frontend, run in node:22-alpine

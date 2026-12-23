@@ -181,7 +181,8 @@ macOS and Windows, **no Apple Developer account / no paid signing**.
       backend). Settings → This computer → Data; unreachable server at launch → Try again / use this
       computer's data / Quit; menu fallback for older servers.
 - [x] Add mac + windows jobs to `release.yml` (via the reusable `desktop.yml`, which also builds
-      and smoke-tests every branch/PR).
+      and smoke-tests the Windows app on every branch/PR; the Mac app only on releases or by hand,
+      because GitHub's Mac runners are often unavailable).
 
 **Friend install flow (document in README with screenshots / a short video):**
 - macOS: direct link `…/releases/latest/download/Daydeck.dmg` → drag to Applications → open → "Done"
@@ -456,6 +457,8 @@ Tasks gets a test that Tasks is unchanged while the section is off.
 - [x] Study planner prefills from My Courses: calendar courses (active or passed) go into their semester's row through
       their linked plan module (without a plan: the calendar course itself), next to the passed modules it already
       placed. Each course is placed once (`study_plan_autoplaced`), so one taken out by hand stays out.
+      A retried module has a tile in both semesters: the plan module for the failed attempt, the retry's calendar course
+      for the retry; its credits count once, in the retry's semester.
 - [x] Assessment modules as a group: the FHNW template tags the plan's 12 Assessmentmodule (tag group, 12 modules);
       the AI prompt for study-plan PDFs looks for assessment / orientation courses and adds such a group if the plan has one.
 - [x] Today layout in the DB: one layout for desktops and one for phones (`today_layout_desktop|phone` settings,
