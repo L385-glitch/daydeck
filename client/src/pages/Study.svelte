@@ -396,6 +396,24 @@
     if (from >= 99998) return [];
     return [1, 2, 3, 4].map((i) => termLabel(scheme.terms, from + i));
   }
+  // The planner's modules: the plan's (without a plan: my courses), plus one
+  // entry per retry, so a retried module has a tile in both semesters.
+  // retryOf = the module it retries; firstFailed = that attempt was failed.
+  const plannerCourses = $derived.by(() => {
+    const noPlan = level === 'degree' && !roadmapCourses.length;
+    const planById = new Map(roadmapCourses.map((c) => [c.id, c]));
+    const myById = new Map(myCourses.map((c) => [c.id, c]));
+    const out = noPlan ? [] : [...roadmapCourses];
+    for (const c of myCourses) {
+      const orig = c.retry_of != null ? myById.get(c.retry_of) : null;
+      const firstFailed = orig?.status === 'failed';
+      if (noPlan) out.push(orig ? { ...c, retryOf: orig.id, firstFailed } : c);
+      else if (orig && c.roadmap_course_id && c.roadmap_course_id === orig.roadmap_course_id && planById.has(c.roadmap_course_id)) {
+        out.push({ ...planById.get(c.roadmap_course_id), id: c.id, retryOf: c.roadmap_course_id, firstFailed });
+      }
+    }
+    return out;
+  });
   async function addRetry(c) {
     await api.post(`/api/study/courses/${c.id}/retry`, {});
     load();
@@ -570,7 +588,7 @@
     <!-- loading / setup: shown above -->
   {:else if view === 'planner' && level !== 'track'}
     <StudyPlanner
-      courses={level === 'degree' && !roadmapCourses.length ? myCourses : roadmapCourses}
+      courses={plannerCourses}
       groups={roadmap?.groups || []}
       semesters={roadmap?.plannerSemesters || {}}
       ectsRequired={roadmap?.ectsRequired ?? 180}
