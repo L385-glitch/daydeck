@@ -207,7 +207,7 @@ if (DEVICES_MODE) {
       const file = `${dev.id}__${hash.replace(/[/?=]/g, '-')}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
       if (hash === 'study' && ['iphone-15', 'laptop'].includes(dev.id)) {
-        // "How Study works": every slide (Quests is on here, so 5).
+        // "How Study works": every slide (Quests is on here, so 4).
         try {
           await page.getByRole('button', { name: 'How Study works' }).click();
           await sleep(600);
@@ -226,33 +226,37 @@ if (DEVICES_MODE) {
         }
       }
       if (hash === 'calendar?view=week' && ['iphone-15', 'laptop'].includes(dev.id)) {
-        // "How to add a calendar": every slide of the briefing.
+        // "How to add a calendar": the choice, then every step for Google Calendar.
         try {
           await page.getByRole('button', { name: 'How to add a calendar' }).click();
           await sleep(600);
-          for (let i = 0; i < 5; i++) {
-            await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-briefing-${i}.png`) });
-            await page.getByRole('group', { name: 'How to add a calendar' }).getByRole('button', { name: i < 4 ? 'Next' : 'Got it', exact: true }).click();
+          await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-guide-0.png`) });
+          await page.getByRole('button', { name: 'Google Calendar' }).click();
+          for (let i = 1; i <= 4; i++) {
+            await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${i}`) }).click();
             await sleep(500);
+            await page.screenshot({ path: path.join(OUT, `${dev.id}__calendar-guide-${i}.png`) });
           }
-          console.log(`calendar briefing (${dev.id}): ok — 5 slides`);
+          await page.keyboard.press('Escape');
+          console.log(`calendar guide (${dev.id}): ok`);
         } catch (e) {
-          console.warn(`calendar briefing: ${e.message}`);
-          console.log(`::notice title=calendar briefing (${dev.id})::FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
+          console.warn(`calendar guide: ${e.message}`);
+          console.log(`::notice title=calendar guide (${dev.id})::FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
         }
       }
       if (hash === 'quests/direction' && ['iphone-15', 'laptop'].includes(dev.id)) {
-        // "How the layers work": every slide of the briefing.
+        // "How Quests works": every slide of the guide.
         try {
-          await page.getByRole('button', { name: 'How the layers work' }).click();
+          await page.getByRole('button', { name: 'How Quests works' }).click();
           await sleep(600);
-          for (let i = 0; i < 6; i++) {
-            await page.screenshot({ path: path.join(OUT, `${dev.id}__layers-${i}.png`) });
-            await page.getByRole('button', { name: i < 5 ? 'Next' : 'Got it' }).click();
+          const group = page.getByRole('group', { name: 'How Quests works' });
+          for (let i = 0; i < 4; i++) {
+            await page.screenshot({ path: path.join(OUT, `${dev.id}__quests-guide-${i}.png`) });
+            await group.getByRole('button', { name: i < 3 ? 'Next' : 'Got it', exact: true }).click();
             await sleep(500);
           }
         } catch (e) {
-          console.warn(`layers briefing: ${e.message}`);
+          console.warn(`quests guide: ${e.message}`);
         }
       }
       if (hash === 'settings' && dev.id !== 'laptop') {
@@ -536,7 +540,7 @@ const toStudy = async (p) => {
   await p.getByRole('radio', { name: /^Biotechnologie/ }).click();
 };
 await shoot(fresh, '', 'welcome-study.png', { width: 1100, height: 1100, before: toStudy });
-// … "Degree not found?" → the program-file guide (animated: one frame per step)
+// … "My degree isn't listed" → import → the program-file guide (animated: one frame per step)
 await shoot(fresh, '', 'welcome-study-import.png', {
   width: 1100,
   height: 1100,
@@ -544,7 +548,8 @@ await shoot(fresh, '', 'welcome-study-import.png', {
   wait: 2200,
   before: async (p) => {
     await toStudy(p);
-    await p.getByRole('button', { name: /Degree not found/ }).click();
+    await p.getByRole('button', { name: /My degree isn’t listed/ }).click();
+    await p.getByRole('button', { name: /Import the full study plan/ }).click();
   },
   frames: async (p, snap) => {
     for (let i = 2; i <= 4; i++) {
@@ -565,7 +570,7 @@ await shoot(fresh, '', 'welcome-timetable.png', {
     await p.getByRole('button', { name: /^Continue$/ }).click();
     await p.getByRole('radio', { name: /Umweltingenieurswesen/ }).click();
     await p.getByRole('button', { name: /Save and continue/ }).click();
-    await p.getByText(/Most of Study needs your course timetable/).waitFor();
+    await p.getByRole('heading', { name: 'Add your timetable' }).waitFor();
   },
   frames: async (p, snap) => {
     for (const [i, ms] of [[2, 1700], [3, 2300], [4, 2400]]) {

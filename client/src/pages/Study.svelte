@@ -77,7 +77,8 @@
   load();
 
   // "How Study works": opens by itself the first time Study is opened on this
-  // device, and from the ? button next to the settings.
+  // device (after the setup, not on top of it), and from the ? button next to
+  // the settings.
   const BRIEFING_KEY = 'daydeck.study.briefingSeen';
   let briefingOpen = $state((() => {
     try {
@@ -572,15 +573,10 @@
   {:else}
     {#if needsStudyCalendar}
       <section class="card mb-4 border-l-2 border-indigo-500/70 p-4" aria-label="Import your courses">
-        <div class="flex items-start gap-3">
-          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon name="book" cls="w-5 h-5" /></span>
-          <div class="min-w-0 flex-1">
-            <h2 class="text-sm font-semibold text-zinc-100">Import your courses from your university timetable</h2>
-            <p class="mt-0.5 text-[13px] text-zinc-400">Study turns the lectures in your timetable into courses and keeps them up to date each semester.</p>
-            <div class="mt-3"><StudyTimetable intro={false} onChange={load} /></div>
-          </div>
-          <button type="button" class="btn btn-ghost shrink-0 !px-2 text-xs text-zinc-500" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand</button>
-        </div>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-100"><Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" /> Get your courses from your timetable</h2>
+        <p class="mt-1 text-[13px] text-zinc-400">Study creates a course for each lecture and keeps them up to date.</p>
+        <div class="mt-3"><StudyTimetable onChange={load} /></div>
+        <button type="button" class="btn btn-ghost mt-2 -ml-2 !px-2 text-[13px] text-zinc-400" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand instead</button>
       </section>
     {/if}
   {/if}
@@ -1010,7 +1006,7 @@
   {/if}
 </div>
 
-<Modal open={briefingOpen} onclose={closeBriefing} title="How Study works" size="lg">
+<Modal open={briefingOpen && !loading && !!level} onclose={closeBriefing} title="How Study works" size="lg">
   <StudyBriefing onDone={closeBriefing} />
 </Modal>
 

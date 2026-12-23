@@ -31,7 +31,7 @@
     const pop = pushModal(id);
     // Focus the first field (or the card) once it is rendered.
     queueMicrotask(() => {
-      const first = card?.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button:not([data-close])');
+      const first = card?.querySelector('[data-autofocus]') || card?.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, button:not([data-close])');
       (first || card)?.focus();
     });
     const onKey = (e) => {

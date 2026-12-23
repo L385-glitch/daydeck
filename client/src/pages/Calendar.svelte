@@ -7,7 +7,7 @@
   import { onCalendarChange } from '../lib/live.js';
   import EventDialog from '../components/EventDialog.svelte';
   import CalDavDialog from '../components/CalDavDialog.svelte';
-  import CalendarBriefing from '../components/cal/CalendarBriefing.svelte';
+  import CalendarGuide from '../components/cal/CalendarGuide.svelte';
   import ReminderDialog from '../components/cal/ReminderDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Modal from '../components/Modal.svelte';
@@ -69,7 +69,7 @@
 
   // "How to add a calendar": opens by itself the first time Calendar is opened
   // while no calendar is set up yet (once per device), and from its button.
-  // When no calendar exists, its last button opens Calendar accounts.
+  // Its last button opens Calendar accounts at the form to add that calendar.
   const BRIEFING_KEY = 'daydeck.calendar.briefingSeen';
   let briefingOpen = $state(false);
   let briefingChecked = false;
@@ -80,14 +80,19 @@
       return true;
     }
   }
-  function closeBriefing(thenAdd = false) {
+  let davStart = $state(null); // { start, name } from the guide
+  function openAccounts(start = null) {
+    davStart = start;
+    davOpen = true;
+  }
+  function closeBriefing(addWith = null) {
     briefingOpen = false;
     try {
       localStorage.setItem(BRIEFING_KEY, '1');
     } catch {
       /* ignore */
     }
-    if (thenAdd) davOpen = true;
+    if (addWith) openAccounts(addWith);
   }
 
   const mobileQuery = phoneQuery();
@@ -276,7 +281,7 @@
 
   function onKey(e) {
     if (pendingMove && e.key === 'Escape') return (pendingMove = null);
-    if (dialogOpen || davOpen || pendingMove || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (dialogOpen || davOpen || briefingOpen || pendingMove || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
     const k = e.key.toLowerCase();
     if (e.key === 'ArrowLeft') step(-1);
@@ -434,7 +439,7 @@ String(anchorDate.getFullYear())
     <button
       type="button"
       class="tap flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
-      onclick={() => (davOpen = true)}
+      onclick={() => openAccounts()}
     >
       <Icon name="gear" cls="w-3.5 h-3.5" /> Calendar accounts
     </button>
@@ -446,8 +451,8 @@ String(anchorDate.getFullYear())
         compact
         icon="calendar"
         title="No calendars yet"
-        text="Subscribe to a calendar feed (Google, iCloud, your university timetable) or connect a CalDAV account. Tasks with a date already show up here."
-        action={{ label: 'Add a calendar', onclick: () => (davOpen = true) }}
+        text="Add your Google, Outlook, iCloud or university calendar. Tasks with a date already show up here."
+        action={{ label: 'Add a calendar', onclick: () => (briefingOpen = true) }}
       />
     </div>
   {/if}
@@ -465,12 +470,17 @@ String(anchorDate.getFullYear())
   {/if}
 
   <EventDialog bind:open={dialogOpen} event={dialogEvent} {calendars} defaultDate={dialogDate} defaultTime={dialogTime} onsaved={load} />
-  <CalDavDialog bind:open={davOpen} onsaved={load} />
+  <CalDavDialog
+    bind:open={davOpen}
+    onsaved={load}
+    start={davStart}
+    onhelp={() => {
+      davOpen = false;
+      briefingOpen = true;
+    }}
+  />
   <ReminderDialog bind:open={reminderOpen} event={reminderEvent} onsaved={load} />
   <Modal open={briefingOpen} onclose={() => closeBriefing()} title="How to add a calendar" size="lg">
-    <CalendarBriefing
-      doneLabel={calendars.length ? 'Got it' : 'Add a calendar'}
-      onDone={() => closeBriefing(!calendars.length)}
-    />
+    <CalendarGuide onAdd={(start) => closeBriefing(start)} />
   </Modal>
 </div>
