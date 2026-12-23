@@ -8,7 +8,7 @@ import {
   getSetup, setSetup, exportProgram, programFromFile, withStart, SETUP_LEVELS,
 } from './program.js';
 import { parseTags, cleanTags, tagColumns, union } from './tags.js';
-import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
+import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, SCHEME_DEFAULTS, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { listTemplates, getTemplate } from '../../data/templates/index.js';
 
 /** The year a template's plan starts (from `start` "HS 2025" or its first semester label). */
@@ -251,6 +251,24 @@ export function ensureRetry(courseId, semester = null) {
 }
 
 // ---- planner rows + what it placed itself (used by the planner routes and retries) ----
+
+/**
+ * Another naming of the terms ("HS 25" → "WS 25/26"): every stored label goes
+ * along — the semesters, the planner's rows and the courses — so they still
+ * match. Labels that aren't a term ("Exchange") stay as they are.
+ */
+const saveWithTerms = db.transaction((next, before) => {
+  if ((next.terms || SCHEME_DEFAULTS.terms) !== (before?.terms || SCHEME_DEFAULTS.terms)) {
+    const relabel = (l) => (termKey(l) < 99998 ? termLabelForKey(next.terms, termKey(l)) : l);
+    for (const k of ['semesters', 'plannerSemesters']) {
+      if (next[k]) next = { ...next, [k]: Object.fromEntries(Object.entries(next[k]).map(([n, l]) => [n, relabel(l)])) };
+    }
+    const upd = db.prepare('UPDATE courses SET semester = ? WHERE semester = ?');
+    const labels = db.prepare("SELECT DISTINCT semester FROM courses WHERE semester != ''").all().map((r) => r.semester);
+    for (const l of labels) if (relabel(l) !== l) upd.run(relabel(l), l);
+  }
+  saveProgram(next);
+});
 
 /** Planner rows, { 1: "HS 25", … }: the program's planner semesters, else its semesters. */
 const plannerLabels = () => {
@@ -562,7 +580,7 @@ export default async function (app) {
     const { fields, error } = cleanScheme(body);
     if (error) return reply.code(400).send({ error });
     if (level === 'track') {
-      saveProgram({ ...(getProgram() || blankProgram()), ...fields });
+      saveWithTerms({ ...(getProgram() || blankProgram()), ...fields }, getProgram());
     } else if (level === 'degree') {
       const name = String(body.program || '').trim().slice(0, 120);
       if (!name) return reply.code(400).send({ error: 'Enter the name of your program' });
@@ -575,7 +593,7 @@ export default async function (app) {
       const base = { ...(getProgram() || blankProgram()), ...fields };
       const first = year * 2 + (body.startTerm === 'spring' ? 0 : 1);
       const labels = Object.fromEntries(Array.from({ length: count }, (_, i) => [i + 1, termLabelForKey(base.terms, first + i)]));
-      saveProgram({ ...base, program: name, ectsRequired: total, semesters: labels, plannerSemesters: labels });
+      saveWithTerms({ ...base, program: name, ectsRequired: total, semesters: labels, plannerSemesters: labels }, getProgram());
     } else {
       let tpl = null;
       if (body.file) {
@@ -592,8 +610,9 @@ export default async function (app) {
         if (!Number.isInteger(year) || year < 1990 || year > 2100) return reply.code(400).send({ error: 'Enter the year you started' });
         tpl = withStart(tpl, year, body.startTerm === 'spring' ? 'spring' : 'autumn');
       }
+      const before = getProgram();
       applyTemplate(tpl);
-      if (Object.keys(fields).length) saveProgram({ ...currentProgram(), ...fields });
+      saveWithTerms({ ...currentProgram(), ...fields }, before);
     }
     setSetup(level);
     return { ok: true, level, program: currentProgram(), scheme: schemeOf(currentProgram()) };
@@ -648,7 +667,7 @@ export default async function (app) {
       if (!Number.isFinite(n) || n <= 0 || n > 1000) return reply.code(400).send({ error: 'Total credits must be between 0 and 1000' });
       fields.ectsRequired = n;
     }
-    saveProgram({ ...currentProgram(), ...fields });
+    saveWithTerms({ ...currentProgram(), ...fields }, currentProgram());
     return { program: currentProgram(), scheme: schemeOf(currentProgram()) };
   });
 

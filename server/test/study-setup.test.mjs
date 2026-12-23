@@ -165,6 +165,21 @@ await t('a program without semester labels: new planner rows start at the curren
   assert.equal(r.plannerSemesters[1], currentSemesterLabel());
   saveProgram(prev);
 });
+await t('another naming of the semesters goes along everywhere', async () => {
+  const id = (await call('POST', '/api/study/courses', { body: { name: 'Naming course', semester: 'Fall 25' } })).id;
+  const odd = (await call('POST', '/api/study/courses', { body: { name: 'Year abroad', semester: 'Exchange' } })).id;
+  const sem = (x) => db.prepare('SELECT semester FROM courses WHERE id = ?').get(x).semester;
+  const terms = async (v) => (await call('PATCH', '/api/study/program', { body: { terms: v } })).program;
+  const before = (await call('GET', '/api/study/roadmap')).plannerSemesters;
+  const old = (await call('GET', '/api/study/program')).program.terms;
+  const p = await terms('ws-ss');
+  assert.ok(Object.values(p.plannerSemesters).every((l) => /^(WS|SS) /.test(l)), JSON.stringify(p.plannerSemesters));
+  assert.equal(sem(id), 'WS 25/26');
+  assert.equal(sem(odd), 'Exchange');
+  assert.deepEqual((await terms(old)).plannerSemesters, before);
+  assert.equal(sem(id), 'Fall 25');
+  db.prepare('DELETE FROM courses WHERE id IN (?, ?)').run(id, odd);
+});
 await t('bad files are rejected', async () => {
   for (const file of [null, { format: 'other', program: 'x' }, { courses: [] }]) {
     assert.equal((await call('POST', '/api/study/setup', { body: { level: 'plan', file } })).__code, 400, JSON.stringify(file));

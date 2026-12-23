@@ -3,7 +3,8 @@
 // The client sends its local week as instants (from = Monday 00:00, to = the
 // next Monday) plus the Monday's date, which keys the saved reflection.
 import { db, setting, setSetting } from '../../db.js';
-import { nowIso, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
+import { nowIso, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
+import { fallbackTz, tzInstant } from '../../tz.js';
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
 
@@ -14,12 +15,13 @@ const QUIET_WEEKS = 3;
  *  - goal/area/unlinked seconds: quest time that served a goal, an area only,
  *    or nothing;
  *  - no_path: active goals without an active quest;
- *  - quiet: active goals whose quests got no time in the last QUIET_WEEKS weeks;
+ *  - quiet: active goals whose quests got no time in the last QUIET_WEEKS weeks
+ *    (a goal younger than that can't have been quiet for so long);
  *  - unlinked_quests: active quests in no goal and no area.
  * null while there are no areas and no goals (nothing to check against).
  */
 function coherence({ questRows, quests, toMs, now }) {
-  const goals = db.prepare("SELECT id, title FROM quest_goals WHERE status = 'active' ORDER BY sort_order, id").all();
+  const goals = db.prepare("SELECT id, title, created_at FROM quest_goals WHERE status = 'active' ORDER BY sort_order, id").all();
   const hasAreas = db.prepare('SELECT COUNT(*) AS n FROM quest_areas').get().n > 0;
   if (!goals.length && !hasAreas) return null;
   let goalS = 0;
@@ -41,7 +43,7 @@ function coherence({ questRows, quests, toMs, now }) {
   for (const g of goals) {
     const qs = active.filter((q) => q.goal_id === g.id);
     if (!qs.length) noPath.push(g);
-    else if (!qs.some((q) => (recent.get(q.id) || 0) > 0)) quiet.push(g);
+    else if (Date.parse(g.created_at) <= quietFrom && !qs.some((q) => (recent.get(q.id) || 0) > 0)) quiet.push(g);
   }
   return {
     goal_seconds: goalS,
@@ -89,6 +91,18 @@ function addDaysIso(iso, n) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
+/**
+ * Midnight of a local day. The week starts at fromMs on the client; days after
+ * a clock change aren't 24 hours apart, so they come from the user's time zone
+ * (unless the device is in another one: then plain days from fromMs).
+ */
+function dayStarts(week, fromMs) {
+  const tz = fallbackTz();
+  const at = (iso) => tzInstant(...iso.split('-').map(Number), 0, 0, 0, tz);
+  const sameZone = at(week) === fromMs;
+  return (n) => (sameZone ? at(addDaysIso(week, n)) : fromMs + n * DAY);
+}
+
 export function getReview(week) {
   const r = db.prepare('SELECT * FROM quest_reviews WHERE week = ?').get(week);
   if (!r) return null;
@@ -106,6 +120,7 @@ export function weekReview({ from, to, week, today }) {
   const fromMs = Date.parse(from);
   const toMs = Date.parse(to);
   const now = Date.now();
+  const dayStart = dayStarts(week, fromMs); // n days from this week's Monday
 
   // Hours per quest (and without a quest), per day, and the trend.
   const quests = db
@@ -120,7 +135,7 @@ export function weekReview({ from, to, week, today }) {
     if (e.quest_id) byQuest.set(e.quest_id, (byQuest.get(e.quest_id) || 0) + s);
     else other += s;
     for (let i = 0; i < 7; i++) {
-      const d = overlapSeconds(e, fromMs + i * DAY, fromMs + (i + 1) * DAY, now);
+      const d = overlapSeconds(e, dayStart(i), dayStart(i + 1), now);
       daily[i] += d;
       if (e.quest_id) dailyQuest[i] += d;
     }
@@ -131,11 +146,12 @@ export function weekReview({ from, to, week, today }) {
     .sort((a, b) => b.seconds - a.seconds);
 
   const trend = [];
-  const trendFrom = fromMs - (TREND_WEEKS - 1) * 7 * DAY;
+  const weekStart = (w) => dayStart((w - TREND_WEEKS + 1) * 7);
+  const trendFrom = weekStart(0);
   const trendEntries = entriesBetween(new Date(trendFrom).toISOString(), to);
   for (let w = 0; w < TREND_WEEKS; w++) {
-    const a = trendFrom + w * 7 * DAY;
-    const b = a + 7 * DAY;
+    const a = weekStart(w);
+    const b = weekStart(w + 1);
     let quest = 0;
     let all = 0;
     for (const e of trendEntries) {
@@ -168,12 +184,15 @@ export function weekReview({ from, to, week, today }) {
     const rows = active.map((r) => {
       let rDue = 0;
       let rDone = 0;
+      // Not missed on days before the routine was there.
+      const since = r.created_at ? userDay(new Date(r.created_at)) : '';
       if (r.frequency === 'custom') {
-        rDue = r.repeat_period === 'month' ? 0 : r.repeat_count || 1; // monthly ones are left out of a week
+        const days = Array.from({ length: 7 }, (_, i) => addDaysIso(week, i)).filter((d) => d >= since).length;
+        rDue = r.repeat_period === 'month' ? 0 : Math.min(r.repeat_count || 1, days); // monthly ones are left out of a week
         rDone = Math.min(rDue, logs.filter((l) => l.routine_id === r.id).length);
       } else {
         for (let d = week; d <= end; d = addDaysIso(d, 1)) {
-          if (!appliesOn(r, d)) continue;
+          if (!appliesOn(r, d) || (d < since && !doneSet.has(`${r.id}:${d}`))) continue;
           rDue++;
           if (doneSet.has(`${r.id}:${d}`)) rDone++;
         }

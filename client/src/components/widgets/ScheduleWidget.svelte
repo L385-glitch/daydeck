@@ -1,5 +1,5 @@
 <script>
-  // Schedule tile: a calendar week (KW), Monday to Sunday, as a time grid —
+  // Schedule tile: a calendar week, Monday to Sunday, as a time grid —
   // the current one, or another one picked with the arrows. The hours shown run
   // from the earliest to the latest event of the week and stretch to the tile's
   // height, so there's nothing to scroll. Narrow tiles scroll sideways and
@@ -21,7 +21,7 @@
   let otherEvents = $state(null);
   const week = $derived(weekDays(addDays(new Date(), offset * 7))); // the page remounts when the date changes
   const days = $derived(week.map((d) => d.iso));
-  const kw = $derived(`KW ${isoWeek(week[0].date)}`);
+  const kw = $derived(`W${isoWeek(week[0].date)}`);
   const shownEvents = $derived(offset === 0 ? events : otherEvents || []);
 
   $effect(() => {

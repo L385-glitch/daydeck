@@ -88,7 +88,7 @@ await t("start uses the user's day, not the server's", async () => {
   assert.equal(db.prepare('SELECT day FROM work_blocks').get().day, zurichDay(Date.now()));
   await call('POST', '/api/work/stop');
 });
-await t('day editor: overnight block ok; overlaps, reversed and >24 h rejected', async () => {
+await t('day editor: overnight block ok; overlaps, reversed and too long rejected', async () => {
   clear();
   const day = '2026-11-10';
   const ok = await call('PUT', '/api/work/day', { day, blocks: [{ start: '2026-11-10T21:00:00Z', stop: '2026-11-11T00:30:00Z' }] });
@@ -98,7 +98,8 @@ await t('day editor: overnight block ok; overlaps, reversed and >24 h rejected',
   assert.equal(overlap.__code, 400);
   assert.match(overlap.error, /overlap/);
   assert.equal((await call('PUT', '/api/work/day', { day, blocks: [{ start: '2026-11-10T10:00:00Z', stop: '2026-11-10T09:00:00Z' }] })).__code, 400);
-  assert.equal((await call('PUT', '/api/work/day', { day, blocks: [{ start: '2026-11-08T10:00:00Z', stop: '2026-11-10T11:00:00Z' }] })).__code, 400);
+  assert.equal((await call('PUT', '/api/work/day', { day, blocks: [{ start: '2026-11-10T10:00:00Z', stop: '2026-11-11T16:00:00Z' }] })).__code, 200, 'left running for 30 hours');
+  assert.equal((await call('PUT', '/api/work/day', { day, blocks: [{ start: '2026-11-10T10:00:00Z', stop: '2026-11-18T11:00:00Z' }] })).__code, 400);
   assert.equal((await call('PUT', '/api/work/day', { day: '2099-01-01', blocks: [] })).__code, 400);
 });
 await t('changing the target keeps finished weeks; "apply to past" recomputes them', async () => {

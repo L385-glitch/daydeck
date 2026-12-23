@@ -174,7 +174,7 @@
   const poolSections = $derived.by(() => {
     const sections = [];
     for (const c of pool) {
-      const secKey = poolSort === 'group' ? c.module_group || 'ohne Gruppe' : String(c.roadmap_sem ?? 'x');
+      const secKey = poolSort === 'group' ? c.module_group || 'No group' : String(c.roadmap_sem ?? 'x');
       const last = sections[sections.length - 1];
       if (last && last.key === secKey) {
         last.items.push(c);
@@ -184,7 +184,7 @@
         poolSort === 'group'
           ? secKey
           : secKey === 'x'
-            ? 'Ohne Semester im Studienplan'
+            ? 'No recommended semester'
             : `Semester ${secKey} · ${semesters[Number(secKey)] || ''}`;
       sections.push({
         key: secKey,
@@ -357,7 +357,7 @@
   <button class="btn btn-ghost px-2" aria-label="Back to overview" onclick={onBack}>
     <Icon name="chevronLeft" cls="w-4 h-4" />
   </button>
-  <h2 class="text-sm font-semibold text-zinc-200">Study-Planer</h2>
+  <h2 class="text-sm font-semibold text-zinc-200">Study planner</h2>
   <span class="text-[11px] text-zinc-500">
     {countedCourses.length} modules · {totalCp}/{ectsRequired} {unit} planned
   </span>
@@ -405,8 +405,8 @@
       aria-label="Filter modules"
     />
     <select class="input !py-1.5 text-xs" bind:value={poolSort} aria-label="Sort modules" title="Sort the module list">
-      <option value="group">Modulgruppe</option>
-      <option value="plan">Semester (Plan)</option>
+      <option value="group">Module group</option>
+      <option value="plan">Semester in the plan</option>
     </select>
   </div>
   <div class="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto">
