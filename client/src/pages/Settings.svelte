@@ -95,6 +95,7 @@
   let ntEnabled = $state(false);
   let ntUrl = $state('');
   let ntTopic = $state('');
+  let ntFrom = $state('08:00');
   let ntDefaultUrl = $state('http://ntfy:2020');
   let ntSaving = $state(false);
   let ntTesting = $state(false);
@@ -107,6 +108,7 @@
     ntEnabled = nt.enabled;
     ntUrl = nt.url || nt.env_url || nt.default_url || '';
     ntTopic = nt.topic || '';
+    ntFrom = nt.from || ntFrom;
     ntDefaultUrl = nt.default_url;
     ntLastSent = nt.last_sent;
     ntLastError = nt.last_error;
@@ -126,7 +128,7 @@
     ntSaving = true;
     ntMsg = '';
     try {
-      await api.patch('/api/notifications', { enabled: ntEnabled, url: ntUrl.trim(), topic: ntTopic.trim() });
+      await api.patch('/api/notifications', { enabled: ntEnabled, url: ntUrl.trim(), topic: ntTopic.trim(), ...(ntFrom ? { from: ntFrom } : {}) });
       ntMsg = 'Saved.';
       const nt = await api.get('/api/notifications');
       ntLastSent = nt.last_sent;
@@ -334,6 +336,11 @@
       <button class="btn btn-primary" onclick={saveNt} disabled={ntSaving}>{ntSaving ? 'Saving…' : 'Save'}</button>
       <button class="btn btn-ghost" onclick={testNt} disabled={ntTesting}>{ntTesting ? 'Sending…' : 'Send test'}</button>
     </div>
+    <label class="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+      Tasks due today are announced from
+      <input class="input !px-2 !py-1.5 text-xs" type="time" bind:value={ntFrom} required aria-label="Announce today's tasks from" />
+      <span class="text-zinc-500">Tasks with a time come an hour before.{desktopInfo.state ? ' This also applies to reminders on this computer.' : ''}</span>
+    </label>
     {#if ntMsg}
       <p class="mt-2 text-xs {ntMsg.startsWith('Failed') ? 'text-rose-400' : 'text-emerald-400'}">{ntMsg}</p>
     {/if}

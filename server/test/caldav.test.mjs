@@ -685,6 +685,28 @@ console.log('reminders');
     await assert.rejects(rem.setReminderDue(remRow('rem-move').id, 'tomorrow'), /YYYY-MM-DD/);
   });
 
+  await t('a task renamed or moved in Daydeck: the reminder on the server follows', async () => {
+    const patch = (uid, body) => call('PATCH', `/api/tasks/${taskOf(uid).id}`, body);
+    const day = (n) => new Date(Date.parse(`${tmr}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+    const plain = (d) => d.replace(/-/g, '');
+    let r = await patch('rem-move', { title: 'Return books, all; 3', due: day(4) });
+    assert.equal((r.body ?? r).reminder_error, null);
+    assert.match(stored(tasksPath, 'move.ics'), /SUMMARY:Return books\\, all\\; 3/);
+    assert.match(stored(tasksPath, 'move.ics'), new RegExp(`DUE;VALUE=DATE:${plain(day(4))}`));
+    assert.deepEqual([taskOf('rem-move').title, taskOf('rem-move').due], ['Return books, all; 3', day(4)]);
+    // All day → a time, and back; a timed one keeps its zone; no date.
+    await patch('rem-move', { due: `${day(5)}T09:15` });
+    assert.equal(taskOf('rem-move').due, `${day(5)}T09:15`);
+    assert.equal(remRow('rem-move').all_day, 0);
+    await patch('rem-move', { due: day(6) });
+    assert.match(stored(tasksPath, 'move.ics'), new RegExp(`DUE;VALUE=DATE:${plain(day(6))}`));
+    await patch('rem-movet', { due: `${day(3)}T08:00` });
+    assert.match(stored(tasksPath, 'movet.ics'), new RegExp(`DUE;TZID=Europe/Zurich:${plain(day(3))}T080000`));
+    await patch('rem-move', { due: null });
+    assert.doesNotMatch(stored(tasksPath, 'move.ics'), /DUE/);
+    assert.equal(taskOf('rem-move').due, null);
+  });
+
   await t('a task you delete stays deleted', async () => {
     const id = taskOf('rem-yoga').id;
     await call('DELETE', `/api/tasks/${id}`);

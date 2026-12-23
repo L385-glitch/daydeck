@@ -161,6 +161,17 @@ export default async function (app) {
     // same to the reminder, so it's done on the phone too. A repeating
     // reminder moves on to its next date, and its task opens again with it.
     let reminder_error = null;
+    const change = {};
+    if ('title' in fields && fields.title !== cur.title) change.title = fields.title;
+    if ('due' in body && fields.due !== cur.due) change.due = fields.due;
+    if (Object.keys(change).length && updated.source === 'reminder') {
+      try {
+        const { updateReminderFromTask } = await import('../../reminders.js');
+        await updateReminderFromTask(id, change);
+      } catch (e) {
+        reminder_error = e.message;
+      }
+    }
     if ('done' in body) {
       const rem = db.prepare('SELECT id, done FROM reminders WHERE task_id = ?').get(id);
       if (rem && !!rem.done !== !!fields.done) {

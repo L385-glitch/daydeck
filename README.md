@@ -285,7 +285,7 @@ the icons simply don't show.
 | `PORT` | `3000` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
 | `DATA_DIR` | `/data` | Where `app.db` lives (back this volume up!) |
-| `TZ` | — | Container timezone for logs. Work days and calendar entries use your browser's timezone, sent automatically |
+| `TZ` | — | Container timezone, for logs and until Daydeck knows yours: days, times and reminders use your browser's timezone, sent automatically |
 | `CAL_SYNC_MINUTES` | `5` | Poll interval for ICS feeds (e.g. Google Calendar) |
 | `CALDAV_SYNC_SECONDS` | `30` | Background sync interval for CalDAV calendars (incremental, so cheap) |
 | `LIVE_MAX_AGE_MS` | `8000` | While Daydeck is open, CalDAV changes are pulled at most this often |

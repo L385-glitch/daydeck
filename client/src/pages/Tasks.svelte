@@ -196,7 +196,7 @@
 
   async function saveEdit(t) {
     const time = draft.due ? draft.time : '';
-    await api.patch(`/api/tasks/${t.id}`, {
+    const r = await api.patch(`/api/tasks/${t.id}`, {
       title: draft.title.trim() || t.title,
       notes: draft.notes,
       due: draft.due ? `${draft.due}${time ? `T${time}` : ''}` : null,
@@ -206,6 +206,7 @@
       kind: draft.kind,
       ...(questsOn ? { quest_id: draft.quest_id } : {}),
     });
+    if (r?.reminder_error) toast({ text: `Saved here, but the calendar reminder wasn’t changed: ${r.reminder_error}`, error: true });
     expanded = null;
     await load();
   }
