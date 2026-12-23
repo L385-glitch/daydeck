@@ -90,6 +90,17 @@ await t('completing a task stops its timer, and only its own', async () => {
   assert.equal(await running(), null, 'ticked in Study');
 });
 
+console.log('tasks in the calendar');
+await t('a task shows all day, or at its time in the user’s zone', async () => {
+  const shown = async (id, d) => (await call('GET', `/api/events?from=${d}&to=${d}`)).body.find((e) => e.id === `task-${id}`);
+  const all = await add({ title: 'All day', due: '2026-07-01' });
+  assert.deepEqual((({ all_day, start, end }) => [all_day, start, end])(await shown(all.id, '2026-07-01')), [1, '2026-07-01T00:00:00Z', '2026-07-01T23:59:59Z']);
+  const timed = await add({ title: 'Call', due: '2026-07-01T14:30' });
+  assert.deepEqual((({ all_day, start, end }) => [all_day, start, end])(await shown(timed.id, '2026-07-01')), [0, '2026-07-01T12:30:00.000Z', '2026-07-01T13:30:00.000Z']);
+  const until = await add({ title: 'Oral', due: '2026-07-01T14:30', due_end: '14:50' });
+  assert.equal((await shown(until.id, '2026-07-01')).end, '2026-07-01T12:50:00.000Z');
+});
+
 console.log('exam quests and routines');
 await t('moving an exam moves its quest and the exams goal', async () => {
   const quest = (id) => db.prepare('SELECT * FROM quests WHERE id = ?').get(id);

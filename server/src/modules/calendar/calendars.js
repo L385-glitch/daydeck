@@ -2,7 +2,7 @@
 // events feed. Split out of routes/settings.js unchanged.
 import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextColor, studyCalendarId } from '../../db.js';
 import { syncCalendar, syncAll } from '../../ics.js';
-import { LOST_LINK } from '../../studysync.js';
+import { LOST_LINK, taskTimes } from '../../studysync.js';
 import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone, setReminderDue } from '../../reminders.js';
 
 export default async function (app) {
@@ -130,7 +130,7 @@ export default async function (app) {
 
   // Events overlapping [from, to]. Dates are YYYY-MM-DD (local); storage is UTC,
   // so widen by treating them as UTC bounds and let the client filter the view.
-  // Open study items and tasks with a due date are merged in as all-day events,
+  // Open study items and tasks with a due date are merged in (all day, or at their time),
   // so tasks, deadlines and exams show up in the calendar views (sync-back).
   // Reminders: due between two days, plus (overdue=1) open ones due before `from`.
   app.get('/api/reminders', (req) => {
@@ -167,7 +167,7 @@ export default async function (app) {
       .all(toIso, fromIso);
     const tasks = db
       .prepare(
-        `SELECT id, title, notes, due
+        `SELECT id, title, notes, due, due_end, kind
          FROM tasks
          WHERE done = 0 AND due IS NOT NULL AND substr(due, 1, 10) >= ? AND substr(due, 1, 10) <= ?
            AND (caldav_href IS NULL OR (${LOST_LINK}))
@@ -178,7 +178,7 @@ export default async function (app) {
     // ticked off leaves the calendar (it's in completed tasks then).
     for (const r of remindersBetween(from, to, { open: true })) events.push(reminderAsEvent(r));
     for (const t of tasks) {
-      const day = t.due.slice(0, 10);
+      const at = taskTimes(t);
       events.push({
         id: `task-${t.id}`,
         uid: `task-${t.id}`,
@@ -186,9 +186,9 @@ export default async function (app) {
         title: t.title,
         description: t.notes || '',
         location: '',
-        start: `${day}T00:00:00Z`,
-        end: `${day}T23:59:59Z`,
-        all_day: 1,
+        start: at.all_day ? `${at.start}T00:00:00Z` : at.start,
+        end: at.all_day ? `${at.end}T23:59:59Z` : at.end,
+        all_day: at.all_day ? 1 : 0,
         calendar_name: 'Tasks',
         calendar_color: '#f59e0b',
       });

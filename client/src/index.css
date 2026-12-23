@@ -96,6 +96,8 @@ body {
   @apply bg-zinc-900 ring-1 ring-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder-zinc-500 outline-none focus:ring-indigo-500/60 transition-shadow;
 }
 
+/* Not in a layer, so it wins over plain utilities: hide a .btn on some widths
+   with max-sm:!hidden, not with `hidden sm:inline-flex`. */
 .btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer;
 }

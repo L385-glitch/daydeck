@@ -31,7 +31,7 @@
       <p class="truncate text-[11px] text-zinc-500">{r.quest_title ? `${r.quest_icon ? `${r.quest_icon} ` : ''}${r.quest_title}` : 'No quest'}</p>
     </div>
     <span class="font-mono text-lg tabular-nums text-zinc-100">{fmtClock(runningSeconds())}</span>
-    <a href="#/quests/focus" class="btn btn-ghost hidden !px-2 text-xs sm:inline-flex" title="Open Focus"><Icon name="target" cls="w-4 h-4" /> Focus</a>
+    <a href="#/quests/focus" class="btn btn-ghost !px-2 text-xs max-sm:!hidden" title="Open Focus"><Icon name="target" cls="w-4 h-4" /> Focus</a>
     <button type="button" class="btn bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/30 hover:bg-rose-500/25 !px-2.5 text-xs" onclick={stop} disabled={busy}>
       <Icon name="stop" cls="w-3.5 h-3.5" /> Stop
     </button>

@@ -137,6 +137,9 @@ export function untilLabel(ev, nowMs) {
   return m >= 15 && h < 3 ? `in ${h} h ${m} min` : `in ${h} h`;
 }
 
+/** Daydeck tasks with a date are in the calendar too: the link that opens one for editing, else null. */
+export const taskLink = (ev) => (/^task-\d+$/.test(String(ev.id)) ? `#/tasks?id=${String(ev.id).slice(5)}` : null);
+
 /** The event's own colour if it has one, else its calendar's. */
 export const evColor = (ev) => ev.color || ev.calendar_color || '#818cf8';
 
