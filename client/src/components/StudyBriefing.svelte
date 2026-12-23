@@ -16,8 +16,8 @@
     },
     {
       id: 'items',
-      title: 'Add exams and deadlines',
-      text: 'Open a course and add what’s due. It also shows up on Today and in your calendar.',
+      title: 'Add exams, deadlines and tasks',
+      text: 'Use the “Add to Study” widget on your Today page, or open a course and add them there.',
     },
     {
       id: 'grades',
@@ -64,18 +64,24 @@
         </div>
       </div>
     {:else if s.id === 'items'}
-      <div class="rounded-xl bg-zinc-900 p-3.5 ring-1 ring-zinc-700">
-        <div class="flex items-center gap-2 text-sm font-semibold text-zinc-100"><span class="h-2.5 w-2.5 rounded-full bg-indigo-500"></span>Linear Algebra</div>
-        <div class="mt-3 space-y-2">
-          {#each [['Project report', 'Deadline', 'in 5 days'], ['Final exam', 'Exam', 'in 28 days']] as [what, kind, when], i (what)}
-            <div class="g-in flex items-center gap-2 rounded-lg bg-zinc-800/80 px-3 py-2 text-[13px] text-zinc-100" style="--d: {400 + i * 500}ms">
-              <span class="flex-1">{what}</span>
-              <span class="rounded bg-zinc-700/70 px-1.5 py-0.5 text-[11px] text-zinc-300">{kind}</span>
-              <span class="text-xs text-amber-300">{when}</span>
-            </div>
-          {/each}
-          <div class="rounded-lg border border-dashed border-zinc-600 px-3 py-1.5 text-xs text-zinc-400">+ Add</div>
+      <!-- the "Add to Study" widget on Today, and the entry it adds -->
+      <div class="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-300"><Icon name="today" cls="w-3.5 h-3.5 text-indigo-300" /> Today</div>
+      <div class="rounded-xl bg-zinc-900 p-3 ring-1 ring-indigo-500/60">
+        <div class="flex items-center gap-1.5 text-[13px] font-semibold text-zinc-100"><Icon name="plus" cls="w-3.5 h-3.5 text-indigo-300" /> Add to Study</div>
+        <div class="mt-2 flex items-center gap-2">
+          <span class="min-w-0 flex-1 rounded-lg bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 ring-1 ring-zinc-700"><span class="g-type" style="--d: 400ms">Final exam</span></span>
+          <span class="g-press grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-500 text-white" style="--d: 2000ms"><Icon name="plus" cls="w-3.5 h-3.5" /></span>
         </div>
+        <div class="mt-2 flex gap-1.5 text-[11px]">
+          {#each ['Task', 'Deadline', 'Exam'] as k (k)}
+            <span class="rounded-md px-2 py-0.5 {k === 'Exam' ? 'g-on bg-indigo-500 text-white' : 'bg-zinc-800 text-zinc-400'}" style="--d: 1400ms">{k}</span>
+          {/each}
+        </div>
+      </div>
+      <div class="g-in mt-2 flex items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-[13px] text-zinc-100 ring-1 ring-zinc-700" style="--d: 2600ms">
+        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-indigo-500"></span>
+        <span class="flex-1">Final exam</span>
+        <span class="text-xs text-amber-300">in 28 days</span>
       </div>
     {:else if s.id === 'grades'}
       <div class="space-y-2">

@@ -990,7 +990,7 @@
             <span class="shrink-0 text-right text-xs tabular-nums {isOverdue(it.due) ? 'font-medium text-rose-300' : 'text-zinc-400'}">{dueLabel(it.due)}</span>
           </div>
         {:else}
-          <p class="px-3 py-4 text-sm text-zinc-500">Nothing coming up. Add exams and deadlines on a course or with the Study widget on Today.</p>
+          <p class="px-3 py-4 text-sm text-zinc-500">Nothing coming up. Add exams and deadlines on a course or with “Add to Study” on Today.</p>
         {/each}
         {#if undated}
           <p class="px-3 pb-2 pt-1 text-xs text-zinc-500">+ {undated} open item{undated === 1 ? '' : 's'} without a date</p>
