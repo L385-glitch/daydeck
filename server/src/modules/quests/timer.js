@@ -194,7 +194,9 @@ export default async function (app) {
     if ('ended_at' in fields && !fields.ended_at) return reply.code(400).send({ error: 'invalid end time' });
     const start = Date.parse(fields.started_at ?? cur.started_at);
     const end = cur.ended_at ? Date.parse(fields.ended_at ?? cur.ended_at) : null;
-    const err = checkRange(start, end);
+    // Only new times are checked: a stopwatch pressed twice leaves an entry of 0 seconds that can still be renamed.
+    const moved = start !== Date.parse(cur.started_at) || (cur.ended_at && end !== Date.parse(cur.ended_at));
+    const err = moved && checkRange(start, end);
     if (err) return reply.code(400).send({ error: err });
     if (!Object.keys(fields).length) return reply.code(400).send({ error: 'nothing to update' });
     db.prepare(`UPDATE time_entries SET ${Object.keys(fields).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(fields), cur.id);

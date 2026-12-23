@@ -5,6 +5,7 @@
   // Phones: top center (the bottom belongs to the tab bar and notices);
   // larger screens: bottom right.
   import Icon from '../Icon.svelte';
+  import { pomodoro, pomodoroLeft } from '../../lib/pomodoro.svelte.js';
   import { timer, watchTimer, stopTimer, runningSeconds, fmtClock } from '../../lib/quests.svelte.js';
 
   $effect(() => watchTimer());
@@ -33,7 +34,7 @@
         <span class="relative inline-flex h-2 w-2 rounded-full" style="background: {r.quest_color || '#6366f1'}"></span>
       </span>
       <span class="max-w-[10rem] truncate text-[12.5px] text-zinc-200 sm:max-w-[14rem]">{r.title || 'Untitled'}</span>
-      <span class="font-mono text-[12.5px] tabular-nums text-zinc-100">{fmtClock(runningSeconds())}</span>
+      <span class="font-mono text-[12.5px] tabular-nums text-zinc-100">{fmtClock(pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds())}</span>
     </a>
     <button
       type="button"
