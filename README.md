@@ -7,8 +7,8 @@
 <p align="center">Your calendar, tasks, routines and studies on one page.</p>
 
 <p align="center">
-  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe"><img src="docs/install/button-windows.svg" alt="Download for Windows" height="54"></a>
-  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg"><img src="docs/install/button-mac.svg" alt="Download for Mac" height="54"></a>
+  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe"><img src="docs/install/button-windows.svg" alt="Download for Windows" height="64"></a>
+  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg"><img src="docs/install/button-mac.svg" alt="Download for Mac" height="64"></a>
 </p>
 
 <p align="center">
