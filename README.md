@@ -8,7 +8,6 @@
 
 <p align="center">
   <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe"><img src="docs/install/button-windows.svg" alt="Download for Windows" height="54"></a>
-  &nbsp;
   <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg"><img src="docs/install/button-mac.svg" alt="Download for Mac" height="54"></a>
 </p>
 
@@ -29,7 +28,7 @@ For Windows 10 and 11.
 
 <img src="docs/install/windows.gif" alt="Animation: download Daydeck, keep the file, click More info, then Run anyway" width="100%">
 
-<sub>Too fast? [Watch it as a video you can pause](docs/install/windows.mp4). The windows are simplified drawings, so yours will look a bit different.</sub>
+Too fast? [Watch it as a video you can pause](docs/install/windows.mp4). The windows are simplified drawings, so yours will look a bit different.
 
 1. Click **[Download for Windows](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**.
 2. Does your browser say the file "isn't commonly downloaded"? Point at it, click **···** and choose **Keep**. No warning? Go to step 4.
@@ -48,7 +47,7 @@ says "Intel", Daydeck doesn't run on that Mac yet.
 
 <img src="docs/install/macos.gif" alt="Animation: drag Daydeck onto Applications, open it, click Done, then Open Anyway in Privacy and Security" width="100%">
 
-<sub>Too fast? [Watch it as a video you can pause](docs/install/macos.mp4). The windows are simplified drawings, so yours will look a bit different.</sub>
+Too fast? [Watch it as a video you can pause](docs/install/macos.mp4). The windows are simplified drawings, so yours will look a bit different.
 
 1. Click **[Download for Mac](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg)**.
 2. Open **Daydeck.dmg** in your Downloads.
@@ -164,7 +163,7 @@ on the computer, so it's back if you install Daydeck again. More in the [desktop
 
 <img src="docs/install/truenas.gif" alt="Animation: add a dataset, open Discover Apps, choose Install via YAML, paste the text and save" width="100%">
 
-<sub>Too fast? [Watch it as a video you can pause](docs/install/truenas.mp4).</sub>
+Too fast? [Watch it as a video you can pause](docs/install/truenas.mp4).
 
 1. Go to **Datasets**, select your pool, click **Add Dataset** and name it `daydeck`. Your data will be stored there.
 2. Go to **Apps** and click **Discover Apps**.
@@ -225,7 +224,7 @@ Your data is in the `data` folder next to `compose.yaml`. Daydeck starts again b
 
 <img src="docs/install/phone.gif" alt="Animation: sign in to Tailscale, open the server's address and add Daydeck to the home screen" width="100%">
 
-<sub>Too fast? [Watch it as a video you can pause](docs/install/phone.mp4).</sub>
+Too fast? [Watch it as a video you can pause](docs/install/phone.mp4).
 
 **Once, on the server:** install Tailscale and sign in. On TrueNAS it's in **Apps → Discover Apps**; for everything else see
 [tailscale.com/download](https://tailscale.com/download).
@@ -342,10 +341,6 @@ Another app uses that number. Change the **first** 3000 in the YAML, for example
 
 ---
 
-<sub>
-
 **More:** [how everything works in detail, and all server settings](docs/reference.md) · [desktop app details](desktop/INSTALL.md) · [for developers](docs/development.md) · [roadmap](ROADMAP.md)
 
 Screenshots with invented demo data.
-
-</sub>
