@@ -1,342 +1,346 @@
-# Daydeck
+<p align="center">
+  <img src="client/public/logo.svg" alt="" width="88">
+</p>
 
-A self-hosted, feature-rich **daily dashboard** that runs as a single Docker container on your TrueNAS Scale server and is accessed through Tailscale.
+<h1 align="center">Daydeck</h1>
 
-Everything you need to plan the day in one dark-mode, responsive web app:
+<p align="center">Your calendar, tasks, routines and studies on one page.</p>
+
+<p align="center">
+  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe"><img src="docs/install/button-windows.svg" alt="Download for Windows" height="64"></a>
+  <a href="https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg"><img src="docs/install/button-mac.svg" alt="Download for Mac" height="64"></a>
+</p>
+
+<p align="center">
+  Then follow the steps for <a href="#install-on-windows"><b>Windows</b></a> or <a href="#install-on-a-mac"><b>Mac</b></a>. It takes about two minutes.
+</p>
 
 ![The Today page: this week's schedule with weather, routines, tasks, a study quick-add and notes](docs/screenshots/today.png)
+
+> [!NOTE]
+> **Your computer will warn you about Daydeck. That's expected.** Windows and macOS do this for every app whose maker
+> hasn't paid for a certificate, and Daydeck doesn't have one yet. The steps below show how to get past it. You only do
+> this once. Only do it for a Daydeck you downloaded from this page.
+
+## Install on Windows
+
+For Windows 10 and 11.
+
+<img src="docs/install/windows.gif" alt="Animation: download Daydeck, keep the file, click More info, then Run anyway" width="100%">
+
+Too fast? [Watch it as a video you can pause](docs/install/windows.mp4). The windows are simplified drawings, so yours will look a bit different.
+
+1. Click **[Download for Windows](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**.
+2. Does your browser say the file "isn't commonly downloaded"? Point at it, click **···** and choose **Keep**. No warning? Go to step 4.
+3. Click **Show more**, then **Keep anyway**.
+4. Open the downloaded file, **Daydeck-Setup.exe**.
+5. Windows says "Windows protected your PC". Click **More info**.
+6. Click **Run anyway**.
+7. Wait a moment. Daydeck installs itself and opens. From now on you'll find it in the Start menu.
+
+Next: [the first start](#the-first-start)
+
+## Install on a Mac
+
+For Macs with an Apple chip (M1 or newer) and macOS 13 or newer. To check, open the Apple menu → **About This Mac**. If it
+says "Intel", Daydeck doesn't run on that Mac yet.
+
+<img src="docs/install/macos.gif" alt="Animation: drag Daydeck onto Applications, open it, click Done, then Open Anyway in Privacy and Security" width="100%">
+
+Too fast? [Watch it as a video you can pause](docs/install/macos.mp4). The windows are simplified drawings, so yours will look a bit different.
+
+1. Click **[Download for Mac](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg)**.
+2. Open **Daydeck.dmg** in your Downloads.
+3. Drag **Daydeck** onto **Applications**.
+4. Open Daydeck from your **Applications** folder.
+5. Your Mac says it couldn't check Daydeck. Click **Done**, not "Move to Trash".
+6. Open **System Settings** and click **Privacy & Security**.
+7. Scroll down to **Security**. Next to "Daydeck was blocked", click **Open Anyway**.
+8. Click **Open Anyway** again (on some versions it's called **Open**) and enter your password or use Touch ID.
+
+Do steps 5 to 7 in one go: the **Open Anyway** button disappears about an hour after your Mac blocked the app. If it's gone,
+open Daydeck again and it comes back.
+
+## The first start
+
+Daydeck asks a few questions. You can skip most of them and change everything later in Settings.
+
+- **Where is your data?** Keep **Standalone**. Everything then stays on your computer, and you don't need an account.
+- **What do you study?** Pick your degree, or skip it if you're not a student.
+- **Add your timetable:** Daydeck shows you where to find the link.
 
 <p align="center">
   <img src="docs/screenshots/calendar-week.png" alt="Calendar, week view" width="49%">
   <img src="docs/screenshots/study.png" alt="Study: credits, grade average, this semester's courses and module groups" width="49%">
 </p>
 
-<sub>Screenshots with invented demo data, taken automatically (`.github/workflows/screenshots.yml`).</sub>
+**Updates** come by themselves. When Daydeck asks "Restart to update?", click yes. The warnings don't come back.
 
-| Module | What it does |
-|---|---|
-| **Today** | One-glance overview: today's calendar events (with per-day weather icons), open tasks, routines due today, open study deadlines |
-| **Calendar** | Month view fed by **multiple ICS calendar feeds** (Google & friends, no OAuth), per-calendar colors + filters |
-| **Tasks** | Priority + due-date to-do list with one-tap completion |
-| **Routines** | Daily / weekday routines with done-logging and current streak counter |
-| **Notes** | Markdown notes with pin, preview mode, and a small renderer |
-| **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
-| **Quests** | Goals that group your tasks. **Home** (today's tasks with a timer), **Calendar** (the time log: edit, move, resize or delete blocks, log forgotten time), **Focus** (stopwatch or Pomodoro), **Quests** (progress, hours per week against a target; upcoming exams are suggested as quests that end on the exam day, keep their course, join a "Pass all exams this semester" goal and start with a "Learn the course" task), **Direction** (areas › goals › quests › tasks as one board), **Review** (the week in numbers, a short reflection whose top 3 become next week's tasks, a Sunday-evening reminder). One timer at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h. In the desktop app the running timer sits in the menu bar / tray, and **Ctrl/Cmd+Alt+T** stops it or starts the last task again. Only tasks are timed, and the task's quest lights up while it runs |
-| **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
+**Found a bug or have an idea?** Click the speech bubble (**Feedback**) at the bottom left in Daydeck. It goes straight to Luca, and his answer
+shows up on your Today page.
 
-**Sections.** Today, Calendar, Tasks, Routines, Study and Quests are always on. **Work** and **Notes** are
-optional: a new install asks on first launch which ones you want, and you can switch them any time in
-**Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
-stays in the database and is back when you switch it on again. Existing installs keep every section on.
+## Something doesn't work?
 
-## Architecture
+<details>
+<summary><b>Windows:</b> there's no "Run anyway" button</summary>
 
-- **One container, one Node.js process** — no database server, no queue, nothing to babysit.
-- Backend: **Fastify** + **better-sqlite3** (file-based `app.db`, WAL mode)
-- Frontend: **Svelte 5** built with **Vite** + **Tailwind CSS 4**, served as static files by the backend (SPA fallback included)
-- Access control: **none built in** — the app trusts its network boundary. Keep it behind Tailscale (or another private network); anyone who can reach the port can use it.
-- Calendars: the app polls **any number of ICS feed URLs** (Google private feeds, CalDAV, …) every 5 minutes (configurable), parses the ICS (recurrence expansion, timezones, all-day events) and stores events in SQLite, tagged per calendar.
+<br>
 
-```
-Tailscale LAN ──► host port 3000 ──► daydeck container (Fastify + SQLite)
-                                            │
-                                            ├──► your ICS calendar feeds (outbound HTTPS, 5-min poll)
-                                            └──► ntfy container (localhost:2020, push reminders)
-                                                      ▲
-iPhone (ntfy app) ── Tailscale ── host port 2020 ────┘
-```
+Click **More info** first, the button only shows after that. On a work or school computer, the IT department may have
+switched it off.
 
-## Repository layout
+If the message mentions **Smart App Control**, Windows 11 blocks every app without a certificate and can't make an exception
+for a single one. Please don't switch that protection off just for Daydeck. Tell Luca instead.
+</details>
 
-```
-├── server/          Fastify API + SQLite + ICS sync
-│   └── src/
-│       ├── index.js # entrypoint (static hosting, listen)
-│   ├── db.js    # schema + helpers
-│   ├── ics.js   # ICS parser, recurrence, Google feed polling
-│   ├── notify.js# ntfy push reminders (due/overdue checks + poller)
-│   ├── data/    # study roadmap seed
-│   └── routes/  # tasks, routines, notes, study, weather, settings, notifications
-├── client/          Svelte 5 + Vite + Tailwind frontend
-│   └── src/{App.svelte, pages/, components/, lib/}
-├── desktop/         Electron shell + electron-builder config (macOS .dmg, Windows .exe)
-├── .github/workflows/docker.yml  CI: image tagged `main` + commit hash on every push to main
-├── .github/workflows/desktop.yml CI: build + smoke-test the Windows app on branches / PRs, Mac too on releases
-├── .github/workflows/release.yml release: `vX.Y.Z` tag → image `X.Y.Z` + `latest` + desktop apps + GitHub Release
-├── truenas.yaml                  Compose YAML for TrueNAS "Apps → Install via YAML"
-├── Dockerfile       multi-stage: build frontend, run in node:22-alpine
-├── docker-compose.yml            for the plain Docker-CLI deployment
-└── package.json     npm workspaces + scripts
-```
+<details>
+<summary><b>Windows:</b> the download disappeared</summary>
 
-## Development (local)
+<br>
 
-Requires Node.js 20+ (22 recommended).
+Open your browser's downloads (**Ctrl + J**). Daydeck-Setup.exe is probably waiting there for you to choose **Keep**. In
+Chrome or Firefox the wording is slightly different, for example "Download suspicious file" or "Allow download".
+</details>
+
+<details>
+<summary><b>Mac:</b> I can't find "Open Anyway"</summary>
+
+<br>
+
+It's only there after your Mac has blocked Daydeck. Open Daydeck once from Applications, click **Done**, then look in
+**System Settings → Privacy & Security** again, all the way down.
+</details>
+
+<details>
+<summary><b>Mac:</b> it says Daydeck is "damaged"</summary>
+
+<br>
+
+Delete Daydeck, download it again and repeat the steps. If it still says so, open the **Terminal** app, paste this line, press
+Enter and open Daydeck again. It removes the "downloaded from the internet" mark from Daydeck only:
 
 ```bash
-npm install
-npm run dev:server   # API on http://localhost:3000
-npm run dev:client   # Vite dev server on http://localhost:5173 (proxies /api)
+xattr -dr com.apple.quarantine /Applications/Daydeck.app
 ```
+</details>
 
-Open http://localhost:5173.
+<details>
+<summary><b>Where is my data, and how do I uninstall Daydeck?</b></summary>
 
-**Trying Quests with mock data** (never touches your real data): fill a separate test database, then run the
-server on it.
+<br>
 
-```bash
-DATA_DIR=/tmp/daydeck-test npm run seed:quests --workspace server
-DATA_DIR=/tmp/daydeck-test npm run dev:server
-```
+Your data is in one file on your computer. **Settings → Data → Download backup** saves a copy.
 
-The seed refuses to run without `DATA_DIR`, on the default data folder, or on a database that already has tasks.
-With Docker, start a container on a new, empty volume and run `docker exec <container> node server/scripts/seed-quests.mjs`
-(the real NAS database has tasks, so the seed refuses to run there).
+To uninstall, remove Daydeck in **Settings → Apps** (Windows) or drag it from Applications to the Trash (Mac). Your data stays
+on the computer, so it's back if you install Daydeck again. More in the [desktop app details](desktop/INSTALL.md).
+</details>
 
-## Desktop app (macOS / Windows)
+<br>
 
-Daydeck also runs as a desktop app — same server and UI in one window, data in the OS app-data folder,
-updates itself. Downloads: **[Daydeck.dmg](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg)**
-(Apple Silicon) · **[Daydeck-Setup.exe](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**
-(Windows). The apps aren't signed with a paid certificate, so the first launch needs one extra click —
-see **[desktop/INSTALL.md](desktop/INSTALL.md)** for the steps and for building it yourself.
-The app can also **connect to this Docker install** as its backend (Settings → This computer): same data
-everywhere, live, with reminders as native notifications on the computer.
+---
 
-## Deployment on TrueNAS Scale
+# Self-hosted version
 
-Daydeck runs as a prebuilt Docker image from the **GitHub Container Registry**
-(`ghcr.io/l385-glitch/daydeck`). Every push to `main` is built automatically by
-GitHub Actions (`.github/workflows/docker.yml`) — nothing is built on the server.
+> [!IMPORTANT]
+> **Did you install the app above? Then you're done and don't need this part.**
+>
+> It's for people who run their own server, for example a NAS or a Raspberry Pi at home. Daydeck then runs there, and you
+> open the same data on your phone and all your computers.
 
-### Option A: TrueNAS "Apps" (recommended)
+**You need** a 64-bit computer or NAS that's always on and has Docker (TrueNAS 24.10 or newer has it built in).
 
-Managed by the TrueNAS UI — you get the native **log viewer**,
-**start/stop/restart** buttons and one-click **updates**.
+> [!WARNING]
+> **Daydeck has no login.** Anyone who can open its address can read and change everything. Keep it in your home network and
+> use [Tailscale](https://tailscale.com) from outside. Never open port 3000 on your router.
 
-**One-time setup**
+1. Install it: [on TrueNAS](#install-on-truenas) or [with Docker](#install-with-docker)
+2. [Open it on your phone](#open-it-on-your-phone)
+3. [Use the Windows or Mac app with it](#use-the-windows-or-mac-app-with-your-server) (optional)
+4. [Get reminders on your phone](#reminders-on-your-phone-optional) (optional)
+5. Later: [update](#update-your-server) and [back up](#back-up-your-server)
 
-1. If you previously ran the Docker-CLI version, stop and remove that
-   container first (it would keep port 3000):
+## Install on TrueNAS
 
-   ```bash
-   sudo docker stop daydeck && sudo docker rm daydeck
+<img src="docs/install/truenas.gif" alt="Animation: add a dataset, open Discover Apps, choose Install via YAML, paste the text and save" width="100%">
+
+Too fast? [Watch it as a video you can pause](docs/install/truenas.mp4).
+
+1. Go to **Datasets**, select your pool, click **Add Dataset** and name it `daydeck`. Your data will be stored there.
+2. Go to **Apps** and click **Discover Apps**.
+3. Click **⋮** next to *Custom App* and choose **Install via YAML**.
+4. Enter `daydeck` as the name and paste this text. Change `tank` to the name of your pool, then click **Save**.
+
+   ```yaml
+   services:
+     daydeck:
+       image: ghcr.io/l385-glitch/daydeck:latest
+       restart: unless-stopped
+       ports:
+         - "3000:3000"
+       volumes:
+         - /mnt/tank/daydeck:/data
    ```
 
-   Keep the `data/` folder of your old clone (e.g. `/mnt/<pool>/Apps/daydeck/data`)
-   — the app mounts it, so nothing is lost. Everything else in the old clone
-   can be deleted.
+5. Wait until **Apps** shows daydeck as **Running**. The first time takes a minute or two.
+6. Open `http://` + your server's address + `:3000` in a browser, for example `http://192.168.1.50:3000`. It's the same
+   address you use for TrueNAS itself, with `:3000` at the end.
 
-2. TrueNAS UI: **Apps → Discover → ⋮ (three dots) → Install via YAML**.
+## Install with Docker
 
-3. Set **App name** to `daydeck`.
+For any other server. You need Docker with Compose ([how to install it](https://docs.docker.com/engine/install/)).
 
-4. Paste the content of [`truenas.yaml`](truenas.yaml) into the YAML editor,
-   fill in the `<...>` values and the weather location, and click **Deploy**.
-   Keep your filled-in copy outside the repo (e.g. `truenas.local.yaml`, which git ignores).
+1. Open a terminal on the server and make a folder for Daydeck:
 
-**Updating**
+   ```bash
+   mkdir daydeck && cd daydeck
+   ```
 
-1. Merge your changes into `main`. Every push to `main` builds an image tagged
-   `main` and with the commit hash — handy for testing, but `latest` doesn't move.
-2. Release: on GitHub, **Actions → Release → Run workflow**, enter the new
-   version (e.g. `1.0.1`) and click **Run workflow**. It creates the `v1.0.1`
-   tag, builds the image (amd64 + arm64), tags it `1.0.1`, `1.0` and `latest`
-   and creates a GitHub Release (about 10–15 minutes). Pushing a tag from a
-   terminal (`git tag v1.0.1 && git push origin v1.0.1`) does the same.
-   Bump `version` in `package.json` along the way (only a warning if you don't).
-3. TrueNAS UI: **Apps → Installed → daydeck → ⋮ → Update** (pulls `latest`;
-   pin `:1.0.1` in the YAML instead if you want to update only on purpose).
+2. In that folder, create a file called `compose.yaml` with this text:
 
-### Option B: Docker CLI (alternative)
+   ```yaml
+   services:
+     daydeck:
+       image: ghcr.io/l385-glitch/daydeck:latest
+       restart: unless-stopped
+       ports:
+         - "3000:3000"
+       volumes:
+         - ./data:/data
+   ```
 
-If you prefer managing the container from a shell:
+3. Start it:
 
-```bash
-ssh <user>@<truenas-tailscale-ip>
-sudo mkdir -p /var/docker/daydeck && sudo chown $USER /var/docker/daydeck
-git clone https://github.com/L385-glitch/daydeck.git /var/docker/daydeck
-cd /var/docker/daydeck
-docker compose up -d --build
-```
+   ```bash
+   docker compose up -d
+   ```
 
-First build takes a couple of minutes (it compiles better-sqlite3 and the
-frontend inside the image).
+4. Open `http://` + your server's address + `:3000` in a browser, for example `http://192.168.1.50:3000`.
 
-### Connect through Tailscale
+Your data is in the `data` folder next to `compose.yaml`. Daydeck starts again by itself when the server restarts.
 
-Point your browser at:
+## Open it on your phone
 
-```
-http://<truenas-tailscale-30-ip>:3000
-```
+[Tailscale](https://tailscale.com) connects your phone and your server privately, wherever you are. It's free for personal use.
 
-You're in. Daydeck is not exposed on the LAN or the internet beyond what Tailscale lets through, so no firewall rules, no reverse proxy, no TLS termination needed (Tailscale's WireGuard tunnel provides encryption and access control).
+<img src="docs/install/phone.gif" alt="Animation: sign in to Tailscale, open the server's address and add Daydeck to the home screen" width="100%">
 
-**Opening Daydeck without a connection** (e.g. on the train) only works over `https://`: browsers don't let a page on plain `http://` keep itself for offline use. While Daydeck is already open, `http://` is fine: it shows what it last loaded and sends your changes when the connection is back. For https, let Tailscale do it, on the machine that runs Daydeck:
+Too fast? [Watch it as a video you can pause](docs/install/phone.mp4).
 
-```bash
-tailscale serve --bg 3000
-```
+**Once, on the server:** install Tailscale and sign in. On TrueNAS it's in **Apps → Discover Apps**; for everything else see
+[tailscale.com/download](https://tailscale.com/download).
 
-Daydeck is then at `https://<machine>.<your-tailnet>.ts.net` (switch on MagicDNS and HTTPS certificates in the Tailscale admin console first). Open that address once on the phone and add it to the home screen.
+**On the phone:**
 
-## Study setup
+1. Install the **Tailscale** app and sign in with the same account.
+2. In the Tailscale app, copy your server's address (it starts with `100.`). In Safari or Chrome, open `http://` + that
+   address + `:3000`.
+3. Tap **Share → Add to Home Screen**. On Android: **⋮ → Add to Home screen**.
 
-The first time you open **Study** (or in the first-launch screen) it asks one question: **choose your degree from
-the list**. The list holds the built-in templates (`server/src/data/templates/`), grouped by school; picking one
-sets up every course, the module groups and the credits you need.
+<details>
+<summary><b>Make it open without internet too</b> (for example on the train)</summary>
 
-**My degree isn't listed** offers three ways instead:
+<br>
 
-- **Just my courses** — no degree info.
-- **Enter the basics** — program, total credits, semesters, term system (HS/FS · WS/SS · Fall/Spring) and grading
-  scale (Swiss 1–6 · German 1–5 · percent · GPA). Gives credit progress and a semester planner, no module groups.
-- **Import the full study plan** — a **program file** (`.json`), with a short animated guide: get the study plan PDF →
-  give it to an AI chat (Claude, ChatGPT, …) with the prompt → save the answer as `program.json` → choose it.
-  **Study settings → Export program file** writes one, so classmates can share a plan.
+Phones only keep a page for offline use if its address starts with `https://`. Tailscale can do that for you:
 
-Right after that comes the **timetable**: most of Study runs on your course timetable as a calendar feed (it turns
-lectures into courses and knows which run this semester). Paste its ICS link and it's added and marked for Study
-in one go.
+1. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), switch on **MagicDNS** and **HTTPS Certificates**.
+2. On the server, run:
 
-### Adding a degree to the list
+   ```bash
+   tailscale serve --bg 3000
+   ```
 
-Built in: every bachelor's degree of the **FHNW Hochschule für Life Sciences** (10 degrees, plans for start
-2024, 2025 and 2026). The list shows one entry per degree; "When did you start studying?" picks the plan
-version (the newest one that started no later) and makes the semesters and the planner start there.
+3. It prints an address like `https://my-server.tail1234.ts.net`. Open that one on your phone and add it to the home screen
+   instead of the old one.
 
-Drop a program file into `server/src/data/templates/` as `<id>.json` (lower-case letters, digits, dashes; never
-rename it once released — installs remember the id). Besides the program-file fields it can have `school` (the
-heading it's listed under), `degree` (ties the start-year versions of one degree together), `start` (e.g.
-`"HS 2025"`), `calendarHint` (where students find their timetable feed), `calendarGuide` (`"fhnw"`: the animated
-"copy your timetable link" guide) and `renames` (`{ "old name": "new name" }` when a newer plan renames
-courses). Files that don't validate are skipped with a warning in the server log.
+This needs Tailscale installed directly on the server. If it runs as an app or container, the command has to run inside that
+container and may not reach Daydeck without extra setup.
+</details>
 
-The FHNW files are made from the official "Studienpläne BSLS" PDFs by
-`server/scripts/fhnw-studyplans/build.py` (Python + pdfplumber) — rerun it when new plans come out and check its
-report.
+## Use the Windows or Mac app with your server
 
-Courses can carry **tags**; a course counts toward a module group whose name (or `tag`) matches one of its tags,
-which covers minors, language requirements or "≥ 5 courses tagged X" (a group with `"unit": "modules"`).
-Switching levels never deletes anything.
+1. Install the app: [Windows](#install-on-windows) or [Mac](#install-on-a-mac).
+2. When it asks **Where is your data?**, pick **Server display**. Already using the app? It's in **Settings → This computer**.
+3. Enter the address you use in the browser, for example `http://192.168.1.50:3000`. Click **Test**, then **Connect**.
 
-## Calendar setup (multiple calendars)
+Daydeck restarts and shows the data from your server. Nothing gets copied or deleted. To move data from the app to the server,
+see [the desktop app details](desktop/INSTALL.md#use-your-daydeck-server-eg-the-nas).
 
-Add as many calendars as you like — each is just an ICS feed URL.
+## Reminders on your phone (optional)
 
-1. In [Google Calendar](https://calendar.google.com) → settings (⚙) → the calendar you want → **Settings and sharing** → **Integrate with other calendars** → copy the **Private address (iCal)** URL. (Any ICS feed works — CalDAV, other providers, …)
-2. In the app open **Calendar** → **Calendar accounts** (below the calendar) → **Add a calendar feed (ICS)**, fill in a name and the URL, pick a color. Events appear immediately; the poller keeps them fresh every 5 minutes.
-3. The same list has, per calendar, a colour picker, **show/hide**, a **Study** button (press it on your university timetable and Study imports your courses from it), **Sync** and **Remove**.
+Daydeck can send tasks and deadlines that are due to your phone, through the free app **ntfy**.
 
-> Recurring events are expanded server-side (no client-side ICS engine needed). Timezones are converted to UTC and rendered in the browser's local timezone.
->
-> On the **Calendar** page, each calendar's events are colored and the legend chips let you hide/show individual calendars. Your existing single `calendar_url` is migrated automatically to a calendar row on first start.
+1. Replace your YAML with this one. Change the data folder to the one you already use, and `100.x.y.z` to your server's
+   Tailscale address. On TrueNAS: **Apps → daydeck → Edit**. With Docker: edit `compose.yaml`, then run
+   `docker compose up -d`.
 
-### Editable calendar (openCloud CalDAV)
+   ```yaml
+   services:
+     daydeck:
+       image: ghcr.io/l385-glitch/daydeck:latest
+       restart: unless-stopped
+       ports:
+         - "3000:3000"
+       volumes:
+         - /mnt/tank/daydeck:/data
+     ntfy:
+       image: binwiederhier/ntfy:v2.28.0
+       command: ["serve", "--listen-http", ":2020"]
+       restart: unless-stopped
+       ports:
+         - "2020:2020"
+       environment:
+         - NTFY_BASE_URL=http://100.x.y.z:2020
+         - NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
+   ```
 
-ICS feeds are read-only. To create, edit and delete events from Daydeck, connect a CalDAV account — openCloud with its Radicale calendar service, or any other CalDAV server.
+2. In Daydeck, open **Settings → Notifications (phone)** and click **Set up**. Copy the topic, tick **Enabled** and click **Save**.
+3. On your phone, install **ntfy**, add a subscription with that topic, and choose *Use another server*:
+   `http://100.x.y.z:2020`.
+4. Back in Daydeck, click **Send test**. If your phone shows a message, it works.
 
-1. On the openCloud server, enable the Radicale integration (`radicale/radicale.yml` in the compose deployment). openCloud then serves calendars under `https://<your-domain>/caldav/`.
-2. In openCloud, open your account settings → **App Tokens** and create a token for Daydeck. Your login password won't work for CalDAV.
-3. In Daydeck, open **Calendar** → the gear icon below the calendar list → enter the server address (just `https://<your-domain>`), your openCloud username and the app token → **Connect**. Calendars are discovered via `/.well-known/caldav`; task-only lists and address books are skipped.
+`ntfy.sh` only gets a signal that wakes up an iPhone, not the text of your reminders.
 
-Changes show up within about 10 seconds while Daydeck is open in a browser (it checks for calendar changes every 10 s and pulls them from the CalDAV server), and within 30 s otherwise. How quickly your phone shows Daydeck's changes is up to the phone's own calendar refresh.
+## Update your server
 
-Events can repeat (every day, weekday, week, 2 weeks, month or year, or a custom cycle such as every 3 days or every 2 weeks on Tuesday and Thursday; ending never, on a date or after a number of times). Repeating events are written in your browser's timezone, so they stay at the same local time across daylight-saving changes. A location shows a map preview and an "Open in Google Maps" link in the event dialog.
+Settings in Daydeck shows which version you have. The newest one is on the
+[releases page](https://github.com/L385-glitch/daydeck/releases/latest).
 
-**Study entries in the calendar.** Tasks, deadlines and exams added in the Study widget with a date are also created as events in a CalDAV calendar, so they show on your phone. The calendar is chosen below the widget's form ("Entries with a date go to…"); by default it's one whose name sounds like university (Uni, Study, ETH, …), otherwise the first one. Entries with a time become timed events (exams default to 2 hours), others are all-day. Editing or deleting the task updates or removes the event; completing it keeps the event. Choosing a calendar also adds your upcoming study entries that aren't in a calendar yet.
+- **TrueNAS:** **Apps → daydeck → Update**. TrueNAS doesn't always notice new versions. If there's no **Update** button, open
+  **Apps → Configuration → Manage Container Images → Pull Image**, enter `ghcr.io/l385-glitch/daydeck` with the tag
+  `latest`, then stop and start daydeck.
+- **Docker:** in the folder with `compose.yaml`, run `docker compose pull && docker compose up -d`.
 
-The Calendar page has Day, Week and Month views (keys: ← → to move, T today, D / W / M to switch, N new event). Day and Week show only the hours from the earliest to the latest event, stretched to fit the screen; **Full day** shows all 24 hours (e.g. to create or drop an event in the evening). Click an empty time slot to create an event there. Drag an event to move it: in Day and Week views to another time or day (snaps to 15 minutes), in Month view to another day; on touch screens press and hold first. Events can have their own colour (stored as the standard iCalendar COLOR property; Apple Calendar on iPhone shows only the calendar's colour).
+Your data stays as it is.
 
-Edits only touch title, time, location and notes — alarms, attendees and anything else other apps set are kept. Recurring events ask whether a change applies to **this event** or **all events**. If an event was changed on another device since the last sync, Daydeck refuses to overwrite it, reloads, and asks you to redo the change.
+## Back up your server
 
-## Notifications (iPhone via ntfy)
+**Settings → Data → Download backup** saves everything in one file, and **Restore** brings it back. Keep the file somewhere
+safe: it isn't encrypted and contains your calendar links and passwords.
 
-Daydeck pushes reminders to your iPhone for every **task** and **study
-deadline** that is *due today*, *due within the next hour* or *overdue* —
-once per item (it remembers what it already announced, so recurring tasks
-that roll forward get one fresh reminder each). No Apple developer account
-needed: it goes through
-[ntfy](https://ntfy.sh), a tiny open-source push server that ships as a
-second container in the compose files.
+## Server problems?
 
-**Setup (one time)**
+<details>
+<summary><b>The page doesn't open</b></summary>
 
-1. Deploy — the `ntfy` container starts automatically next to daydeck
-   (port 2020 on your TrueNAS).
-2. On your iPhone: install the free **ntfy** app (App Store) → *add server*
-   → `http://<your-TrueNAS-Tailscale-IP>:2020` → subscribe to the topic.
-3. In daydeck: **Settings → Notifications (phone)** (click *Set up* the first time) → the topic is
-   pre-filled (copy it into the ntfy app), tick *Enabled*, **Save**, then
-   **Send test**. A notification on your phone = it works.
+<br>
 
-The ntfy URL is set to `http://ntfy:2020` (the container name) by default;
-change it in Settings if you run ntfy elsewhere. Checks run every 15
-minutes (`NOTIFY_CHECK_MINUTES`). If ntfy is unreachable, the error shows up
-in the Settings card and retries on the next tick — nothing else is affected.
+- Is it running? TrueNAS: **Apps** should say *Running*. Docker: `docker compose ps`.
+- Did you type `http://` (not `https://`) and `:3000` at the end?
+- On your phone: is Tailscale switched on, and signed in with the same account as the server?
+- Still nothing? Look at the log: on TrueNAS click the app and then the logs icon, with Docker run `docker compose logs daydeck`.
+</details>
 
-## Weather
+<details>
+<summary><b>It says port 3000 is already in use</b></summary>
 
-The **Schedule** widget on the Today page shows a small
-weather icon for each day (hover for label + temperature range). Forecasts come
-from [Open-Meteo](https://open-meteo.com) (free, no API key) for the city picked in
-**Settings → Weather** (or on the first-launch screen). Without a city the
-`WEATHER_LAT` / `WEATHER_LON` environment variables are used; no location at all =
-no weather shown. Forecasts are cached for an hour. If the service is unreachable
-the icons simply don't show.
+<br>
 
-## Configuration (environment variables)
+Another app uses that number. Change the **first** 3000 in the YAML, for example `"3100:3000"`, and open Daydeck with `:3100`.
+</details>
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | Listen port |
-| `HOST` | `0.0.0.0` | Listen address |
-| `DATA_DIR` | `/data` | Where `app.db` lives (back this volume up!) |
-| `TZ` | — | Container timezone, for logs and until Daydeck knows yours: days, times and reminders use your browser's timezone, sent automatically |
-| `CAL_SYNC_MINUTES` | `5` | Poll interval for ICS feeds (e.g. Google Calendar) |
-| `CALDAV_SYNC_SECONDS` | `30` | Background sync interval for CalDAV calendars (incremental, so cheap) |
-| `LIVE_MAX_AGE_MS` | `8000` | While Daydeck is open, CalDAV changes are pulled at most this often |
-| `NTFY_URL` | `http://ntfy:2020` | ntfy server base URL (fallback for Settings → Notifications) |
-| `NTFY_TOPIC` | *(empty)* | ntfy topic (fallback for Settings → Notifications) |
-| `NOTIFY_CHECK_MINUTES` | `15` | How often due/overdue tasks are checked for a push reminder |
-| `WEATHER_LAT` | *(empty)* | Latitude for the daily weather forecast (Open-Meteo), used when no city is set in Settings. Empty = no weather shown |
-| `WEATHER_LON` | *(empty)* | Longitude for the daily weather forecast (Open-Meteo) |
-| `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` |
-| `PUBLIC_DIR` | `client/dist` | Path to the built frontend (auto-detected) |
+---
 
-## Backups
+**More:** [how everything works in detail, and all server settings](docs/reference.md) · [desktop app details](desktop/INSTALL.md) · [for developers](docs/development.md) · [roadmap](ROADMAP.md)
 
-Everything lives in **one file**: `data/app.db` (+ WAL side files). Back it up however you normally back up Scale data (snapshot / sync job / `rsync`). A cold copy is safe while the container is stopped; with WAL enabled, use `sqlite3 app.db ".backup backup.db"` if you must copy a live DB.
-
-**Settings → Data** downloads the same file from the app and restores one. A backup is not encrypted: it contains the CalDAV password and the private feed links, so keep it somewhere safe.
-
-## Ops cheat sheet
-
-Apps-managed (Option A): use the TrueNAS UI — **Apps → Installed → daydeck**
-gives you logs, start/stop/restart and update.
-
-Docker CLI (Option B):
-
-```bash
-docker compose logs -f daydeck     # follow logs
-docker compose restart daydeck     # restart
-docker compose down                # stop
-docker compose up -d --build       # rebuild + update
-du -sh data/                       # check DB size
-```
-
-## Security notes
-
-- The app has **no built-in authentication** — it trusts its network boundary. Keep it reachable only from Tailscale (or another trusted private network); don't publish port 3000 to your LAN or the internet.
-- The ICS feed URL contains a secret token — treat the DB as sensitive (it stores it).
-
-## Roadmap ideas
-
-- OAuth-based Google Calendar (replace ICS polling)
-- Subtasks
-- One task editor everywhere, and a search across tasks, notes and events
-
-## Notes
-
-Notes work like Apple Notes: the first line is the title, everything saves automatically, and deleted notes stay in **Recently Deleted** for 30 days. The toolbar has text styles (Title, Heading, Subheading, Body, Monostyled, lists, quote), checklists, tables, bold/italic/underline/strikethrough and links. Shortcuts: ⇧⌘L checklist, ⌥⌘T table, ⇧⌘T/H/J/B title/heading/subheading/body, ⌘⌥N new note, ⌘-click opens a link. Notes are stored as Markdown, so the Today widgets keep working.
+Screenshots with invented demo data.

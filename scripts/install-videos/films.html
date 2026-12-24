@@ -1,0 +1,297 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The animated install guides in the README. render.mjs films this page.
+     Open it in a browser to try a film: films.html#windows (or macos, truenas, phone).
+     Each step: { cap, dur, html, cursor, clicks, show, on, ring, tick }
+       cap     the caption on top (keep it the same as the step in the README)
+       dur     seconds
+       cursor  [[second, '#element'], …]  where the pointer is heading, arriving then
+       clicks  [second, …]
+       show    { '#element': [from, to] }  hidden outside that time
+       on      { '#element': [from, to] }  gets the class "on" during that time
+       ring    { '#element': [from, to] }  an orange ring: "press this"
+       tick    (seconds, stage) => …       anything else that moves
+     The dialogs are simplified drawings, without logos, in the wording of the real ones. -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter, sans-serif; background: #000; }
+  #film { position: relative; width: 800px; height: 540px; overflow: hidden; background: #3f6fb5; color: #1f2328; font-size: 20px; line-height: 1.35; }
+  #cap { position: absolute; inset: 0 0 auto; height: 84px; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: #18181b; color: #fff; font-size: 27px; font-weight: 600; letter-spacing: -0.01em; }
+  #cap .n { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #6366f1; font-size: 24px; }
+  #cap .n.ok { background: #16a34a; }
+  #cap .t { flex: 1; line-height: 1.15; }
+  #cap .of { font-size: 18px; font-weight: 500; color: #a1a1aa; }
+  #stage { position: absolute; inset: 84px 0 0; }
+  #ring { position: absolute; z-index: 6; border: 5px solid #f59e0b; border-radius: 12px; opacity: 0; }
+  #rip { position: absolute; z-index: 7; width: 60px; height: 60px; margin: -30px; border-radius: 50%; border: 5px solid #f59e0b; opacity: 0; }
+  #cur { position: absolute; z-index: 8; width: 34px; height: 44px; }
+  #finger { position: absolute; z-index: 8; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgb(99 102 241 / 0.55); border: 3px solid #fff; display: none; }
+
+  .win { position: absolute; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid #00000033; }
+  .bar { height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 16px; background: #e8eaed; font-size: 17px; color: #57606a; }
+  .bar .r { margin-left: auto; letter-spacing: 12px; color: #57606a; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; }
+  .url { flex: 1; margin: 0 10px; padding: 4px 14px; border-radius: 16px; background: #fff; font-size: 16px; }
+  .btn { display: inline-grid; place-items: center; padding: 10px 22px; border-radius: 8px; background: #e4e6ea; font-weight: 500; white-space: nowrap; }
+  .btn.on { filter: brightness(0.85); }
+  .blue { background: #2563eb; color: #fff; }
+  .dl { padding: 16px 24px; border-radius: 12px; background: #4f46e5; color: #fff; font-weight: 600; font-size: 21px; }
+  .muted { color: #57606a; font-size: 17px; }
+  .row { display: flex; align-items: center; gap: 14px; }
+  .file { width: 46px; height: 54px; border-radius: 6px; background: #e0e7ff; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #4338ca; flex: none; }
+  .fill { height: 8px; border-radius: 4px; background: #e4e6ea; overflow: hidden; }
+  .fill i { display: block; height: 100%; width: 0; background: #6366f1; }
+  .smart { background: #1a5fb4; color: #fff; border-radius: 6px; border: 0; padding: 28px 32px; }
+  .smart h2 { font-size: 30px; font-weight: 500; }
+  .smart .btn { background: #ffffff26; border: 2px solid #fff; border-radius: 0; color: #fff; }
+  .smart u { text-underline-offset: 4px; }
+  .mac { border-radius: 16px; }
+  .alert { position: absolute; left: 50%; top: 50%; width: 400px; translate: -50% -50%; padding: 26px; text-align: center; background: #f4f4f5; border-radius: 22px; border: 1px solid #00000033; font-size: 18px; }
+  .alert b { display: block; margin: 10px 0 6px; font-size: 21px; }
+  .alert .btn { width: 100%; margin-top: 10px; border-radius: 10px; }
+  .side { width: 235px; background: #f1f2f4; padding: 14px 12px; font-size: 17px; }
+  .side div { padding: 8px 12px; border-radius: 8px; }
+  .side .on { background: #2563eb; color: #fff; }
+  .card { border: 1px solid #d0d7de; border-radius: 12px; padding: 16px 18px; }
+  .dark { background: #1b1d21; color: #e6e8eb; border-color: #000; }
+  .dark .bar { background: #26292e; color: #b7bcc4; }
+  .dark .side { background: #212429; }
+  .dark .side .on { background: #0b7bb8; }
+  .dark .btn { background: #33373d; }
+  .dark .blue { background: #0b7bb8; }
+  .field { border: 1px solid #4b5058; border-radius: 6px; padding: 8px 12px; background: #121417; }
+  pre { font: 500 16.5px/1.5 'DejaVu Sans Mono', monospace; }
+  pre em { font-style: normal; background: #f59e0b; color: #18181b; border-radius: 4px; padding: 0 5px; }
+  .phone { position: absolute; left: 50%; top: 14px; translate: -50% 0; width: 300px; height: 430px; border-radius: 40px; border: 9px solid #111113; background: #fff; overflow: hidden; font-size: 17px; }
+  .shot { display: block; width: 100%; object-fit: cover; }
+  .app { width: 74px; height: 74px; border-radius: 18px; display: grid; place-items: center; }
+</style>
+<div id="film">
+  <div id="cap"><span class="n"></span><span class="t"></span><span class="of"></span></div>
+  <div id="stage"></div>
+  <div id="ring"></div><div id="rip"></div>
+  <svg id="cur" viewBox="0 0 34 44"><path d="M3 2v32l8-7 6 14 6-3-6-13h11z" fill="#fff" stroke="#111" stroke-width="2.6" stroke-linejoin="round" /></svg>
+  <div id="finger"></div>
+</div>
+<script>
+  const LOGO = '../../client/public/logo.svg';
+  const logo = (s) => `<img src="${LOGO}" width="${s}" height="${s}" style="display:block">`;
+  const SHOTS = '../../docs/screenshots/';
+  const macDots = '<span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>';
+
+  const browser = (body, dl = 'windows') => `
+    <div class="win" style="left:50px;top:26px;width:700px;height:404px">
+      <div class="bar">${dl === 'mac' ? macDots : ''}<span class="url">github.com/L385-glitch/daydeck</span>${dl === 'mac' ? '' : '<span class="r">–□×</span>'}</div>
+      <div style="padding:34px 40px">
+        <div class="row" style="font-size:34px;font-weight:700">${logo(58)} Daydeck</div>
+        <p class="muted" style="margin:14px 0 26px">Your calendar, tasks and studies on one page.</p>
+        <div class="row">
+          <span id="dl" class="dl">Download for Windows</span>
+          <span id="dlm" class="dl">Download for Mac</span>
+        </div>
+      </div>${body}
+    </div>`;
+  const opened = (mac) => `
+    <div id="app" class="win ${mac ? 'mac' : ''}" style="left:90px;top:26px;width:620px;height:410px;background:#09090b">
+      <div class="bar" style="background:#18181b;color:#d4d4d8">${mac ? macDots : logo(24)} <span style="margin-left:6px">Daydeck</span>${mac ? '' : '<span class="r" style="color:#d4d4d8">–□×</span>'}</div>
+      <img class="shot" src="${SHOTS}welcome-how-it-works.png" style="height:366px;object-position:50% 45%">
+    </div>`;
+
+  const FILMS = {
+    windows: { bg: '#3f6fb5', steps: [
+      { cap: 'Click “Download for Windows”', dur: 3.6, html: browser(''), cursor: [[0, [640, 480]], [1.5, '#dl']], clicks: [2.1], ring: { '#dl': [1, 2.6] }, on: { '#dl': [2.1, 2.4] } },
+      { cap: 'Browser warning? Click ··· then “Keep”', dur: 5.6,
+        html: browser(`<div class="win" style="right:22px;top:54px;width:440px;padding:20px;border-radius:10px;overflow:visible">
+          <b>Downloads</b>
+          <div class="row" style="margin-top:14px;align-items:flex-start"><span class="file">EXE</span><span style="flex:1;font-size:18px"><b>Daydeck-Setup.exe</b> isn’t commonly downloaded.</span><span id="more" class="btn" style="padding:4px 12px;font-weight:800">···</span></div>
+          <div id="menu" class="win" style="right:20px;top:112px;width:180px;padding:8px;z-index:2"><div id="keep" style="padding:9px 14px;border-radius:6px;font-weight:600">Keep</div><div style="padding:9px 14px;color:#57606a">Delete</div></div>
+          <div style="height:62px"></div></div>`),
+        cursor: [[1.4, '#more'], [3.6, '#keep']], clicks: [2, 4.2], ring: { '#more': [0.8, 2.3], '#keep': [2.9, 4.8] }, show: { '#menu': [2.2, 99] }, on: { '#more': [2, 2.3] } },
+      { cap: 'Click “Show more”, then “Keep anyway”', dur: 5.2,
+        html: browser(`<div class="win" style="right:22px;top:54px;width:460px;padding:24px;border-radius:10px">
+          <b style="font-size:21px">Make sure you trust Daydeck-Setup.exe before you open it</b>
+          <p id="sm" style="display:inline-block;margin-top:18px;color:#2563eb;font-weight:600">Show more ⌄</p>
+          <div style="height:58px"><p id="ka" style="display:inline-block;padding:6px 0;margin-top:8px;color:#2563eb;font-weight:600">Keep anyway</p></div>
+          <div class="row" style="justify-content:flex-end;margin-top:14px"><span class="btn">Cancel</span><span class="btn">Delete</span></div></div>`),
+        cursor: [[1.3, '#sm'], [3.3, '#ka']], clicks: [1.9, 3.9], ring: { '#sm': [0.7, 2.2], '#ka': [2.6, 4.4] }, show: { '#ka': [2.1, 99] } },
+      { cap: 'Open the downloaded file', dur: 3.8,
+        html: browser(`<div class="win" style="right:22px;top:54px;width:420px;padding:20px;border-radius:10px"><b>Downloads</b>
+          <div class="row" style="margin-top:16px"><span class="file">EXE</span><span style="font-size:18px"><b>Daydeck-Setup.exe</b><br><span id="open" style="display:inline-block;color:#2563eb;font-weight:600">Open file</span></span></div></div>`),
+        cursor: [[1.5, '#open']], clicks: [2.2], ring: { '#open': [0.9, 2.8] } },
+      { cap: 'Windows warns you. Click “More info”', dur: 4.8,
+        html: `<div class="win smart" style="left:100px;top:48px;width:600px;height:360px"><h2>Windows protected your PC</h2>
+          <p style="margin-top:18px">Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+          <u id="mi" style="display:inline-block;margin-top:10px;font-weight:600">More info</u>
+          <span class="btn" style="position:absolute;right:30px;bottom:28px">Don’t run</span></div>`,
+        cursor: [[2.4, '#mi']], clicks: [3.3], ring: { '#mi': [1.5, 4] } },
+      { cap: 'Click “Run anyway”', dur: 4.6,
+        html: `<div class="win smart" style="left:100px;top:48px;width:600px;height:360px"><h2>Windows protected your PC</h2>
+          <p style="margin-top:18px">Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+          <p style="margin-top:16px">App: &nbsp;&nbsp;Daydeck-Setup.exe<br>Publisher: &nbsp;&nbsp;Unknown publisher</p>
+          <span class="row" style="position:absolute;right:30px;bottom:28px"><span id="ra" class="btn">Run anyway</span><span class="btn">Don’t run</span></span></div>`,
+        cursor: [[1.9, '#ra']], clicks: [2.8], ring: { '#ra': [1, 3.6] }, on: { '#ra': [2.8, 3.1] } },
+      { cap: 'Wait a moment. Daydeck installs itself', dur: 2.8,
+        html: `<div class="win" style="left:200px;top:150px;width:400px;padding:28px"><div class="row" style="font-weight:600">${logo(48)} Installing Daydeck…</div><div class="fill" style="margin-top:22px"><i id="fi"></i></div></div>`,
+        tick: (t, s) => (s.querySelector('#fi').style.width = Math.min(100, t * 42) + '%'), hide: true },
+      { cap: 'Done! Daydeck opens by itself', dur: 4.5, ok: true, html: opened(false), hide: true },
+    ] },
+
+    macos: { bg: '#6b7fd7', steps: [
+      { cap: 'Click “Download for Mac”', dur: 3.6, html: browser('', 'mac'), cursor: [[0, [660, 490]], [1.5, '#dlm']], clicks: [2.1], ring: { '#dlm': [1, 2.6] }, on: { '#dlm': [2.1, 2.4] } },
+      { cap: 'Open Daydeck.dmg in your Downloads', dur: 3.8,
+        html: `<div class="win mac" style="left:110px;top:60px;width:580px;height:320px"><div class="bar">${macDots}<b style="margin-left:8px">Downloads</b></div>
+          <div style="display:flex;gap:60px;padding:44px 60px"><div id="dmg" style="text-align:center"><div class="file" style="width:92px;height:104px;margin:0 auto 12px;background:#e4e6ea">${logo(52)}</div>Daydeck.dmg</div></div></div>`,
+        cursor: [[1.5, '#dmg']], clicks: [2.2, 2.45], ring: { '#dmg': [0.9, 3] } },
+      { cap: 'Drag Daydeck onto Applications', dur: 5,
+        html: `<div class="win mac" style="left:110px;top:50px;width:580px;height:340px"><div class="bar">${macDots}<b style="margin-left:8px">Daydeck</b></div>
+          <div style="position:relative;height:296px"><div style="position:absolute;left:252px;top:88px;font-size:54px;color:#a1a1aa">→</div>
+          <div style="position:absolute;left:70px;top:62px;width:120px;text-align:center"><div id="ic" style="display:grid;place-items:center">${logo(104)}</div><p style="margin-top:10px">Daydeck</p></div>
+          <div style="position:absolute;right:62px;top:62px;width:130px;text-align:center"><div id="apps" style="width:112px;height:92px;margin:10px auto 0;border-radius:14px;background:#5aa9e6;display:grid;place-items:center;color:#fff;font-size:46px;font-weight:700">A</div><p style="margin-top:12px">Applications</p></div></div></div>`,
+        cursor: [[1.2, '#ic'], [1.8, '#ic'], [3.4, '#apps']], clicks: [1.5], ring: { '#ic': [0.6, 1.7], '#apps': [2, 4.2] },
+        tick: (t, s) => { const k = ease(clamp((t - 1.8) / 1.6)); const i = s.querySelector('#ic'); const d = 318 * k; i.style.transform = t > 3.7 ? 'none' : `translate(${d}px,${10 * k}px) scale(${1 - 0.35 * k})`; } },
+      { cap: 'Open Daydeck from Applications', dur: 3.8,
+        html: `<div class="win mac" style="left:110px;top:50px;width:580px;height:340px"><div class="bar">${macDots}<b style="margin-left:8px">Applications</b></div>
+          <div style="display:flex;gap:46px;padding:40px 50px;text-align:center">${['#a5b4fc', '', '#86efac'].map((c) => (c ? `<div style="opacity:.55"><div class="app" style="width:100px;height:100px;background:${c}"></div><p style="margin-top:12px;color:#8c959f">Other app</p></div>` : `<div id="dd">${logo(100)}<p style="margin-top:12px">Daydeck</p></div>`)).join('')}</div></div>`,
+        cursor: [[1.4, '#dd']], clicks: [2.1, 2.35], ring: { '#dd': [0.8, 3] } },
+      { cap: 'Your Mac blocks it. Click “Done”', dur: 4.8,
+        html: `<div class="alert"><div style="font-size:50px;line-height:1">⚠️</div><b>“Daydeck” Not Opened</b>Apple could not verify “Daydeck” is free of malware that may harm your Mac or compromise your privacy.
+          <span id="done" class="btn blue" style="margin-top:20px">Done</span><span class="btn">Move to Trash</span></div>`,
+        cursor: [[2.4, '#done']], clicks: [3.3], ring: { '#done': [1.4, 4] }, on: { '#done': [3.3, 3.6] } },
+      { cap: 'System Settings → Privacy & Security', dur: 4.2,
+        html: settings(`<b style="font-size:23px">General</b><div class="card" style="margin-top:16px">About</div><div class="card" style="margin-top:12px">Software Update</div>`, 0),
+        cursor: [[1.8, '#ps']], clicks: [2.6], ring: { '#ps': [1, 3.4] } },
+      { cap: 'Scroll down, click “Open Anyway”', dur: 5.4,
+        html: settings(`<b style="font-size:23px">Privacy & Security</b><div style="height:330px;overflow:hidden;margin-top:14px"><div id="scr">
+          ${['Location Services', 'Calendars', 'Contacts', 'Files & Folders', 'Camera'].map((x) => `<div class="card" style="margin-bottom:12px">${x}</div>`).join('')}
+          <b style="display:block;margin:10px 0">Security</b><div class="card">“Daydeck” was blocked to protect your Mac.<div style="text-align:right;margin-top:14px"><span id="oa" class="btn">Open Anyway</span></div></div></div></div>`, 1),
+        cursor: [[1.2, [560, 330]], [3.4, [640, 454]]], clicks: [4.2], ring: { '#oa': [2.6, 5] }, on: { '#oa': [4.2, 4.5] },
+        tick: (t, s) => (s.querySelector('#scr').style.transform = `translateY(${-250 * ease(clamp((t - 0.8) / 1.5))}px)`) },
+      { cap: 'Click “Open Anyway” again', dur: 4.4,
+        html: `<div class="alert"><div style="display:grid;place-items:center">${logo(60)}</div><b>Open “Daydeck”?</b>Your Mac may also ask for your password or Touch ID.
+          <span id="oa2" class="btn" style="margin-top:20px">Open Anyway</span><span class="btn">Move to Trash</span><span class="btn blue">Done</span></div>`,
+        cursor: [[1.9, '#oa2']], clicks: [2.9], ring: { '#oa2': [1.1, 3.8] }, on: { '#oa2': [2.9, 3.2] } },
+      { cap: 'Done! Your Mac won’t ask again', dur: 4.5, ok: true, html: opened(true), hide: true },
+    ] },
+
+    truenas: { bg: '#2c5364', steps: [
+      { cap: 'Datasets → Add Dataset, name it “daydeck”', dur: 5,
+        html: nas('Datasets', `<div class="row"><b style="font-size:24px;flex:1">Datasets</b><span id="ad" class="btn blue">Add Dataset</span></div><div class="card" style="margin-top:20px;border-color:#4b5058">tank</div><div id="nd" class="card" style="margin:10px 0 0 36px;border-color:#0b7bb8">daydeck</div>`),
+        cursor: [[0, [640, 480]], [1.5, '#ad']], clicks: [2.2], ring: { '#ad': [0.8, 2.8] }, show: { '#nd': [2.9, 99] } },
+      { cap: 'Go to Apps → Discover Apps', dur: 4,
+        html: nas('Apps', `<div class="row"><b style="font-size:24px;flex:1">Installed</b><span id="da" class="btn blue">Discover Apps</span></div><p style="margin-top:26px;color:#9ca3af">No applications installed</p>`),
+        cursor: [[1.5, '#da']], clicks: [2.3], ring: { '#da': [0.8, 3.2] } },
+      { cap: 'Click ⋮ then “Install via YAML”', dur: 5,
+        html: nas('Apps', `<div class="row"><b style="font-size:24px;flex:1">Discover</b><span class="btn">Custom App</span><span id="kb" class="btn" style="padding:10px 15px;font-weight:800">⋮</span></div>
+          <div style="position:relative"><div id="mn" class="win dark" style="right:0;top:10px;width:230px;padding:8px;border-color:#4b5058;z-index:2"><div id="iy" style="padding:10px 14px;border-radius:6px;background:#33373d">Install via YAML</div></div></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px">${'<div class="card" style="height:92px;border-color:#33373d"></div>'.repeat(4)}</div>`),
+        cursor: [[1.3, '#kb'], [3.1, '#iy']], clicks: [2, 3.8], ring: { '#kb': [0.7, 2.3], '#iy': [2.5, 4.5] }, show: { '#mn': [2.2, 99] } },
+      { cap: 'Paste the text, change “tank” to your pool', dur: 7,
+        html: nas('Apps', `<b style="font-size:22px">Add Custom App</b><div class="field" style="margin-top:12px">Name: <b>daydeck</b></div>
+          <div class="field" style="margin-top:12px;height:226px"><pre id="ym">services:
+  daydeck:
+    image: ghcr.io/l385-glitch/daydeck:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - /mnt/<em id="tk">tank</em>/daydeck:/data</pre></div>
+          <div style="margin-top:12px;text-align:right"><span id="sv" class="btn blue">Save</span></div>`),
+        cursor: [[1, '#ym'], [2.9, '#tk'], [5.1, '#sv']], clicks: [1.4, 5.8], ring: { '#tk': [2.4, 4.2], '#sv': [4.6, 6.6] }, show: { '#ym': [1.4, 99] }, on: { '#sv': [5.8, 6.1] } },
+      { cap: 'Wait until it says “Running”', dur: 3.6,
+        html: nas('Apps', `<b style="font-size:24px">Installed</b><div class="card row" style="margin-top:20px;border-color:#4b5058">${logo(46)}<b style="flex:1">daydeck</b><span id="dp" style="color:#fbbf24">Deploying…</span><span id="rn" style="color:#4ade80;font-weight:700;position:absolute;right:46px">● Running</span></div>`),
+        show: { '#dp': [0, 1.6], '#rn': [1.8, 99] }, hide: true },
+      { cap: 'Open http://your-server:3000', dur: 4.6, ok: true,
+        html: `<div class="win" style="left:80px;top:26px;width:640px;height:410px;background:#09090b"><div class="bar"><span class="url" id="u">http://192.168.1.50:3000</span></div><img class="shot" src="${SHOTS}welcome-how-it-works.png" style="height:366px;object-position:50% 45%"></div>`, hide: true },
+    ] },
+
+    phone: { bg: '#4b5bc4', touch: true, steps: [
+      { cap: 'Install Tailscale and sign in', dur: 4.6,
+        html: `<div class="phone" style="background:#f4f4f5"><div style="padding:40px 24px;text-align:center"><div class="app" style="margin:0 auto;background:#27272a;color:#fff;font-size:36px;font-weight:700">T</div>
+          <b style="display:block;margin:16px 0 6px;font-size:22px">Tailscale</b><p class="muted">Use the same account as on your server.</p><span id="cn" class="btn blue" style="margin-top:28px;width:100%">Sign in</span><p id="ok" style="margin-top:18px;color:#15803d;font-weight:700">● Connected</p></div></div>`,
+        cursor: [[0, [560, 480]], [1.6, '#cn']], clicks: [2.3], ring: { '#cn': [0.9, 2.8] }, show: { '#ok': [2.9, 99] } },
+      { cap: 'Open your server’s Tailscale address', dur: 4.8,
+        html: `<div class="phone" style="background:#09090b"><img id="pg" class="shot" src="${SHOTS}today-phone.png" style="height:352px;object-position:top"><div style="position:absolute;inset:auto 0 0;height:66px;background:#f4f4f5;padding:12px 14px"><div id="ur" style="background:#fff;border-radius:12px;padding:8px 10px;font-size:16px;text-align:center"><span id="tx"></span></div></div></div>`,
+        cursor: [[1, '#ur']], clicks: [1.4], ring: { '#ur': [0.5, 2] }, show: { '#pg': [3.3, 99] },
+        tick: (t, s) => (s.querySelector('#tx').textContent = 'http://100.x.y.z:3000'.slice(0, Math.max(0, Math.round((t - 1.5) * 16))) || ' ') },
+      { cap: 'Tap Share → “Add to Home Screen”', dur: 5.2,
+        html: `<div class="phone" style="background:#09090b"><img class="shot" src="${SHOTS}today-phone.png" style="height:352px;object-position:top"><div style="position:absolute;inset:auto 0 0;height:66px;background:#f4f4f5;display:flex;justify-content:center;align-items:center"><span id="sh" class="btn" style="padding:6px 14px"><svg width="26" height="28" viewBox="0 0 26 28" fill="none" stroke="#2563eb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 17V3M8 7.5 13 2.5l5 5M8 12H4v13h18V12h-4"/></svg></span></div>
+          <div id="st" style="position:absolute;inset:auto 0 0;background:#f4f4f5;border-radius:18px 18px 0 0;padding:18px 14px 26px"><div class="card" style="background:#fff;margin-bottom:8px;padding:12px 14px;color:#8c959f">Copy</div><div id="ah" class="card" style="background:#fff;padding:12px 14px;font-weight:600">Add to Home Screen</div></div></div>`,
+        cursor: [[1.2, '#sh'], [3.3, '#ah']], clicks: [1.9, 4], ring: { '#sh': [0.6, 2.1], '#ah': [2.6, 4.7] }, show: { '#st': [2.2, 99] } },
+      { cap: 'Done! Open it like any other app', dur: 4.4, ok: true,
+        html: `<div class="phone" style="background:#27305f"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px 14px;padding:44px 20px;justify-items:center;color:#fff;font-size:14px;text-align:center">${Array.from({ length: 8 }, (_, i) => (i === 7 ? `<div id="hm">${logo(66)}<p style="margin-top:5px">Daydeck</p></div>` : `<div style="width:66px;height:66px;border-radius:16px;background:#ffffff2b;margin-bottom:14px"></div>`)).join('')}</div></div>`,
+        cursor: [[1.6, '#hm']], clicks: [2.4], ring: { '#hm': [0.8, 3.8] } },
+    ] },
+  };
+
+  function settings(body, sel) {
+    return `<div class="win mac" style="left:60px;top:24px;width:680px;height:412px"><div class="bar">${macDots}<b style="margin-left:8px">System Settings</b></div>
+      <div style="display:flex;height:368px"><div class="side"><div>Wi-Fi</div><div class="${sel ? '' : 'on'}">General</div><div>Appearance</div><div>Desktop</div><div id="ps" class="${sel ? 'on' : ''}" style="white-space:nowrap">Privacy & Security</div><div>Notifications</div></div>
+      <div style="flex:1;padding:18px 22px;font-size:18px">${body}</div></div></div>`;
+  }
+  function nas(sel, body) {
+    return `<div class="win dark" style="left:36px;top:18px;width:728px;height:424px;display:flex"><div class="side" style="width:160px;padding-top:20px">${['Dashboard', 'Storage', 'Datasets', 'Apps', 'System'].map((x) => `<div class="${x === sel ? 'on' : ''}">${x}</div>`).join('')}</div><div style="flex:1;padding:18px 24px;position:relative;font-size:18px">${body}</div></div>`;
+  }
+  // ---------- player ----------
+  const $ = (s) => document.querySelector(s);
+  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  function ease(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  let film, cur = -1, start = [], from = [640, 480];
+  function centre(target) {
+    if (Array.isArray(target)) return target;
+    const r = $(target).getBoundingClientRect();
+    // a bit to the lower right, so the words on the button stay readable
+    return [r.left + r.width * (r.width > 90 ? 0.8 : 0.6), r.top + r.height * 0.6];
+  }
+  window.load = (name) => {
+    film = FILMS[name]; cur = -1;
+    $('#film').style.background = film.bg;
+    $('#cur').style.display = film.touch ? 'none' : 'block';
+    $('#finger').style.display = film.touch ? 'block' : 'none';
+    let t = 0; start = film.steps.map((s) => { const a = t; t += s.dur; return a; });
+    return t;
+  };
+  window.starts = () => start;
+  window.seek = (T) => {
+    let i = film.steps.length - 1; while (i > 0 && start[i] > T + 1e-6) i--;
+    const s = film.steps[i], t = T - start[i], stage = $('#stage');
+    if (i !== cur) {
+      // the pointer goes on from where the last step left it
+      let p = i === 0 ? [640, 480] : film.steps[i - 1].end || from;
+      cur = i; from = p;
+      stage.innerHTML = s.html;
+      s.path = [[0, p], ...(s.cursor || []).map(([a, b]) => [a, centre(b)])];
+      s.end = s.path[s.path.length - 1][1];
+      const n = $('#cap .n'); n.textContent = s.ok ? '✓' : i + 1; n.className = 'n' + (s.ok ? ' ok' : '');
+      $('#cap .t').textContent = s.cap;
+      $('#cap .of').textContent = s.ok ? '' : `of ${film.steps.filter((x) => !x.ok).length}`;
+    }
+    for (const [sel, [a, b]] of Object.entries(s.show || {})) stage.querySelector(sel).style.opacity = t >= a && t < b ? Math.min(1, (t - a) / 0.16 + (a === 0 ? 1 : 0)) : 0;
+    for (const [sel, [a, b]] of Object.entries(s.on || {})) stage.querySelector(sel).classList.toggle('on', t >= a && t < b);
+    s.tick?.(t, stage);
+    // pointer: leaves about a second before it has to arrive
+    let pos = s.path[0][1];
+    for (let k = 1; k < s.path.length; k++) {
+      const [a, p] = s.path[k], leave = Math.max(s.path[k - 1][0], a - 1.1);
+      if (t >= leave) { const e = ease(clamp((t - leave) / Math.max(0.01, a - leave))), q = s.path[k - 1][1]; pos = [q[0] + (p[0] - q[0]) * e, q[1] + (p[1] - q[1]) * e]; }
+    }
+    const click = (s.clicks || []).filter((c) => t >= c && t < c + 0.45).pop();
+    const press = click !== undefined && t < click + 0.16 ? 0.85 : 1;
+    const c = film.touch ? $('#finger') : $('#cur');
+    c.style.left = pos[0] + 'px'; c.style.top = pos[1] + 'px'; c.style.transform = `scale(${press})`; 
+    // a finger leaves the screen after a tap; it comes back before the next one
+    const lastTap = (s.clicks || []).filter((k) => k <= t).pop(), nextMove = s.path.find(([a]) => a > t);
+    c.style.opacity = s.hide || (film.touch && lastTap !== undefined && t > lastTap + 0.5 && !nextMove) ? 0 : 1;
+    const rip = $('#rip'), k = click === undefined ? 1 : (t - click) / 0.45;
+    rip.style.left = pos[0] + 'px'; rip.style.top = pos[1] + 'px'; rip.style.opacity = click === undefined ? 0 : 1 - k; rip.style.transform = `scale(${0.4 + k})`;
+    const ring = $('#ring'), hot = Object.entries(s.ring || {}).find(([, [a, b]]) => t >= a && t < b);
+    ring.style.opacity = hot ? 1 : 0;
+    if (hot) {
+      const r = stage.querySelector(hot[0]).getBoundingClientRect(), g = 7 + (Math.floor((t - hot[1][0]) * 3) % 2) * 3;
+      Object.assign(ring.style, { left: r.left - g + 'px', top: r.top - g + 'px', width: r.width + 2 * g + 'px', height: r.height + 2 * g + 'px' });
+    }
+  };
+  if (location.hash) {
+    const total = load(location.hash.slice(1)); const t0 = performance.now();
+    (function f() { seek(((performance.now() - t0) / 1000) % total); requestAnimationFrame(f); })();
+  }
+</script>

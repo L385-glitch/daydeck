@@ -278,8 +278,10 @@ make what's there easy to understand and less cluttered. Frontend only unless no
       official FHNW plans have a semester with 11 modules. Own setting, kept when the plan is re-applied or changed.
 - [x] **Default Today layout** per device (desktop = Luca's own page; phone: tasks first), and applied once to
       every existing install (server, marker `today_layout_default_applied`); layouts arranged afterwards are kept.
-- [ ] OS dialogs of the friend install flow (macOS *Open Anyway*, Windows *Run anyway*): need real machines —
-      Luca takes them, then they go next to the steps in `desktop/INSTALL.md`.
+- [x] Install guide for testers (24 Dec): the README is now only about installing, with an animation for Windows, macOS,
+      TrueNAS and the phone (`docs/install/`, filmed from `scripts/install-videos/`; drawn, so no real machine needed).
+      The self-hosted part is a section of its own below. The old README content moved to `docs/reference.md` and
+      `docs/development.md`. Still worth doing: compare the drawn dialogs with a real Windows PC and a real Mac.
 
 ---
 
