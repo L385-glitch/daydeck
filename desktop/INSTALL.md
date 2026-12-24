@@ -1,38 +1,10 @@
-# Installing the Daydeck desktop app
+# The Daydeck desktop app in detail
 
-Daydeck for macOS and Windows is the same app as the Docker version, in one window. Everything stays
-on your computer: there is no account and nothing is sent anywhere unless you set it up (calendar
-feeds, ntfy, weather).
+**Want to install Daydeck? Follow the [README](../README.md#install-on-windows)**, it has the steps for Windows and Mac with
+animations. This page has everything beyond that.
 
-The apps aren't signed with a paid Apple / Microsoft certificate, so the first launch shows a
-warning once. After that Daydeck opens normally and updates itself.
-
-> **Tip for non-techy friends:** do the first install together — it takes two minutes.
-
-## macOS (Apple Silicon: M1 and newer)
-
-1. Download **[Daydeck.dmg](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck.dmg)**.
-2. Open it and drag **Daydeck** onto **Applications**.
-3. Open Daydeck from Applications. macOS says it can't check the app for malware → click **Done**.
-4. Open **System Settings → Privacy & Security**, scroll down to *"Daydeck" was blocked…* and click
-   **Open Anyway**. Confirm with **Open** (and your password / Touch ID).
-
-That's the only time. Later versions are downloaded by Daydeck itself and don't show the warning.
-
-**If macOS says the app is "damaged"** (rare; happens if the download was modified on the way),
-run this once in Terminal, then open Daydeck again:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Daydeck.app
-```
-
-Intel Macs aren't built yet — ask if you need one.
-
-## Windows 10 / 11
-
-1. Download **[Daydeck-Setup.exe](https://github.com/L385-glitch/daydeck/releases/latest/download/Daydeck-Setup.exe)**.
-2. Run it. Windows shows *"Windows protected your PC"* → click **More info → Run anyway**.
-3. Daydeck installs for your user (no admin needed) and opens. It's in the Start menu from now on.
+Daydeck for macOS and Windows is the same app as the Docker version, in one window. Everything stays on your computer: there
+is no account and nothing is sent anywhere unless you set it up (calendar links, ntfy, weather) or send feedback.
 
 ## First launch
 

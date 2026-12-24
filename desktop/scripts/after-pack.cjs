@@ -4,7 +4,7 @@
 // notarized. But Apple Silicon refuses to run arm64 code with no valid
 // signature at all, and packaging (Info.plist, app.asar) invalidates the one
 // Electron ships with. An ad-hoc signature fixes that; Gatekeeper still shows
-// the one-time "Open Anyway" prompt for friends (see desktop/INSTALL.md).
+// the one-time "Open Anyway" prompt for friends (see README.md).
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
