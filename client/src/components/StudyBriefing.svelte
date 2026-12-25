@@ -30,7 +30,7 @@
           {
             id: 'quests',
             title: tr('Get ready for an exam'),
-            text: tr('In Quests, press “Make it a quest” next to an exam. You get a study task with a timer.'),
+            text: tr('In Quests, press “Make it a quest” next to an exam. You get a study task, and ▶ to focus on it.'),
           },
         ]
       : []),

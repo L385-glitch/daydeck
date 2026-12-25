@@ -93,6 +93,8 @@ export async function loadTimer() {
 
 // Completing a task stops its timer (on the server): show that right away.
 const onTaskChanged = (e) => timer.running && /^\/api\/(tasks|study\/items|reminders)\//.test(e.detail?.path || '') && loadTimer();
+// Back on this device: maybe started or stopped on another one meanwhile.
+const onShown = () => !document.hidden && loadTimer();
 const onQueued = () => (timer.running = overlay('/api/quests/timer', { running: timer.running }).running); // offline
 
 /**
@@ -105,7 +107,8 @@ export function watchTimer() {
   if (users === 1) {
     loadTimer();
     tickHandle = setInterval(() => (timer.now = Date.now()), 1000);
-    pollHandle = setInterval(() => !document.hidden && loadTimer(), 20_000);
+    pollHandle = setInterval(onShown, 20_000);
+    document.addEventListener('visibilitychange', onShown);
     window.addEventListener('daydeck:changed', onTaskChanged);
     window.addEventListener('daydeck:queue', onQueued);
   }
@@ -114,6 +117,7 @@ export function watchTimer() {
     if (users === 0) {
       clearInterval(tickHandle);
       clearInterval(pollHandle);
+      document.removeEventListener('visibilitychange', onShown);
       window.removeEventListener('daydeck:changed', onTaskChanged);
       window.removeEventListener('daydeck:queue', onQueued);
     }

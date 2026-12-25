@@ -5,7 +5,7 @@ import TasksWidget from '../../components/widgets/TasksWidget.svelte';
 export default {
   id: 'tasks',
   core: true,
-  description: tr('To-dos, deadlines and exams, with due dates and repeats.'),
+  description: tr('To-dos, deadlines and exams with their dates.'),
   nav: { label: tr('Tasks'), icon: 'tasks' },
   page: Tasks,
   widgets: {
