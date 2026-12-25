@@ -2,8 +2,11 @@
 // Its phase is kept on this device (shared by the main window and the menu-bar
 // panel); the time itself is the server-side timer. Switched on and off in the
 // focus view (components/quests/FocusView.svelte) and in the panel. Runs from the Shell
-// (runPomodoro), so a round ends on time on every page.
+// (runPomodoro), so a round ends on time on every page. The server is told when
+// each phase ends and sends that to the phone (server/src/modules/quests/pomodoro.js).
 import { tr } from '../i18n/index.js';
+import { api } from './api.js';
+import { desktop } from './desktop.js';
 import { resolveId } from './offline.js';
 import { timer, watchTimer, startTimer, stopTimer } from './quests.svelte.js';
 import { toast } from './toast.svelte.js';
@@ -33,27 +36,50 @@ export const LENGTHS = [
   { focus: 60, break: 15 },
 ];
 
-// current: { entryId, taskId, questId, title, phase: 'focus' | 'break' | 'ready', endsAt, focusMin, breakMin } or null.
+// current: { round, entryId, taskId, questId, title, phase: 'focus' | 'break' | 'ready', endsAt, focusMin, breakMin } or null.
 // 'ready' = the break is over and the next round hasn't been started yet.
-export const pomodoro = $state({ current: load(KEY), lengths: load(LEN_KEY) || LENGTHS[0] });
+export const pomodoro = $state({ current: load(KEY), lengths: load(LEN_KEY) || LENGTHS[0], push: null }); // push: does the phone get a message?
 if (typeof window !== 'undefined') {
   // Switched on, off or on to the next phase in another window.
   window.addEventListener('storage', (e) => e.key === KEY && (pomodoro.current = load(KEY)));
 }
 
 export function setPomodoro(value) {
+  const round = value?.round ?? pomodoro.current?.round;
   pomodoro.current = value;
   store(KEY, value);
+  if (!round) return;
+  api
+    .post('/api/quests/pomodoro', value ? { round, phase: value.phase, left_ms: value.endsAt - Date.now(), break_ms: value.breakMin * 60000 } : { round, phase: null })
+    .then((r) => (pomodoro.push = !!r?.push))
+    .catch(() => {}); // offline: only this device tells
+}
+
+/** Can this device show a notification? Browsers only do over https (or on this computer). */
+export const canNotify = () => !!desktop?.notify || ('Notification' in window && Notification.permission !== 'denied');
+
+async function notify(title, body) {
+  try {
+    if (desktop?.notify) return void desktop.notify(title, body);
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    // Phones only allow it through the service worker.
+    const sw = await navigator.serviceWorker?.getRegistration();
+    if (sw?.showNotification) await sw.showNotification(title, { body, icon: '/icon-192.png', tag: 'pomodoro', renotify: true });
+    else new Notification(title, { body, silent: false });
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Start a round on the running timer (from now), with the lengths used last or new ones. */
 export function startRound(lengths = pomodoro.lengths) {
   const r = timer.running;
   if (!r) return;
-  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  if (!desktop?.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   pomodoro.lengths = { focus: lengths.focus, break: lengths.break };
   store(LEN_KEY, pomodoro.lengths);
   setPomodoro({
+    round: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     entryId: r.id,
     taskId: r.task_id,
     questId: r.quest_id,
@@ -81,11 +107,7 @@ export const onBreak = () => pomodoro.current?.phase === 'break' || pomodoro.cur
 function announce(title, body, action = null) {
   // The focus view and the panel say it already.
   if (!/^#\/(quests(\/home)?(\?|$)|panel)/.test(window.location.hash)) toast({ text: `${title} ${body}`, action, timeout: 30_000 });
-  try {
-    if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, silent: false });
-  } catch {
-    /* ignore */
-  }
+  notify(title, body);
   try {
     const ctx = new AudioContext();
     const o = ctx.createOscillator();

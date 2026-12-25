@@ -11,7 +11,7 @@
   import { refresh } from '../../lib/refresh.js';
   import { toast } from '../../lib/toast.svelte.js';
   import { timer, stopTimer, runningSeconds, fmtClock, questById } from '../../lib/quests.svelte.js';
-  import { pomodoro, pomodoroLeft, onBreak, setPomodoro, startRound, nextRound, LENGTHS } from '../../lib/pomodoro.svelte.js';
+  import { pomodoro, pomodoroLeft, onBreak, setPomodoro, startRound, nextRound, canNotify, LENGTHS } from '../../lib/pomodoro.svelte.js';
 
   let busy = $state(false);
   async function run(fn) {
@@ -79,6 +79,7 @@
           {@const on = pomo.focusMin === l.focus && pomo.breakMin === l.break}
           <button type="button" class="tap rounded-lg px-2.5 py-1.5 ring-1 {on ? 'bg-zinc-700 text-zinc-100 ring-zinc-600' : 'text-zinc-300 ring-zinc-700 hover:bg-zinc-800'}" aria-pressed={on} title={on ? '' : tr('Starts a new round')} onclick={() => !on && startRound(l)}>{l.focus} / {l.break}</button>
         {/each}
+        {#if !canNotify() && pomodoro.push === false}<span class="basis-full">{tr('This browser can’t notify you when the round ends.')} <a href="#/settings" class="text-indigo-300 hover:text-indigo-200">{tr('Send it to your phone')}</a></span>{/if}
       </div>
     {/if}
   </div>

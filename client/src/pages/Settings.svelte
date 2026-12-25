@@ -333,6 +333,7 @@
       {tr('Daydeck sends a push notification for every task and study deadline that is')}
       <em>{tr('due today')}</em>, <em>{tr('due within the next hour')}</em> {tr('or')} <em>{tr('overdue')}</em> {tr('— once per item, so you are not spammed. It does this via')}
       <a href="https://ntfy.sh" target="_blank" rel="noopener" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">ntfy</a>{tr(', a small server that runs next to Daydeck.')}
+      {tr('It also tells you when a Pomodoro round or break ends.')}
     </p>
     <p class="mt-2 text-xs text-zinc-500 leading-5">
       {tr('On your phone: install the free')} <span class="text-zinc-300">ntfy</span> {tr('app (App Store / Google Play) →')}

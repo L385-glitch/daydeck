@@ -4,6 +4,7 @@
 import { isModuleEnabled } from '../index.js';
 import { timerReminders, autoStopForgotten } from './timer.js';
 import { reviewNudgeNotifications } from './review.js';
+import { arm as pomodoroJob } from './pomodoro.js';
 
 const CHECK_MS = 5 * 60 * 1000;
 
@@ -26,8 +27,8 @@ export default {
   id: 'quests',
   // Core since 2026-12-09: always on, like Study (was an opt-in section).
   core: true,
-  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./areas.js'), () => import('./next.js')],
-  jobs: [forgottenTimerJob],
+  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./pomodoro.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./areas.js'), () => import('./next.js')],
+  jobs: [forgottenTimerJob, pomodoroJob],
   // Sunday 16:00: "How did your week go?" (review.js, reviewNudgeNotifications).
   // The old "write your weekly review" reminder (reviewReminder) stays unused.
   notifications: (ctx) => [...timerReminders(ctx), ...reviewNudgeNotifications(ctx)],

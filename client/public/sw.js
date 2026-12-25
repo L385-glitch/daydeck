@@ -59,3 +59,11 @@ self.addEventListener('fetch', (e) => {
     })
   );
 });
+
+// A click on a notification (Pomodoro) brings Daydeck to the front.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('/#/quests/home')))
+  );
+});
