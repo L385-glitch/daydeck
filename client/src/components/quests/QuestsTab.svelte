@@ -1,7 +1,8 @@
 <script>
   // Quests tab: your quests as small cards, grouped by area, at most five in a
   // row (fewer on narrow windows and phones). A card shows the name, until
-  // when, and the hours this week; a click opens the quest with its tasks
+  // when, and the hours this week (or, where time isn't tracked, how many tasks
+  // are done); a click opens the quest with its tasks
   // (QuestWindow). Area headings only appear once there is an area. Exams that
   // aren't quests yet are one line each under the Study area's cards.
   // #/quests/quests?id=12 opens that quest.
@@ -15,7 +16,7 @@
   import ExamQuestDialog from './ExamQuestDialog.svelte';
   import { api } from '../../lib/api.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
-  import { quests, loadQuests, fmtHours, daysUntil, timer, watchTimer } from '../../lib/quests.svelte.js';
+  import { quests, loadQuests, fmtHours, tracksTime, daysUntil, timer, watchTimer } from '../../lib/quests.svelte.js';
   import { areas, loadAreas, areaOfQuest, studyArea } from '../../lib/areas.svelte.js';
   import { examSuggestions, loadExamSuggestions, visibleExams, dismissExam } from '../../lib/examSuggestions.svelte.js';
   import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
@@ -196,7 +197,8 @@
             </span>
             <span class="mb-3 ml-[18px] mt-0.5 text-xs text-zinc-400">{dateLine(q)}</span>
             <span class="mt-auto text-xs text-zinc-400">
-              {#if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> this week
+              {#if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{q.done_tasks} of {q.done_tasks + q.open_tasks}</span> tasks done
+              {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> this week
               {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> in total{/if}
             </span>
           </button>

@@ -1,5 +1,7 @@
 <script>
-  // Create or edit a quest: what you're working towards and until when. "More
+  // Create or edit a quest: what you're working towards, until when, and
+  // whether time is tracked on it (its tasks get a ▶, its card shows hours). A
+  // new quest starts with the setting of the last one in its area. "More
   // options": the area (pick one or type a new name) and the colour. Quests
   // from before v1.30 can have an icon and a description; those stay editable
   // when they're set.
@@ -7,12 +9,13 @@
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { quests, QUEST_COLORS } from '../../lib/quests.svelte.js';
-  import { areas, loadAreas } from '../../lib/areas.svelte.js';
+  import { quests, QUEST_COLORS, tracksTime } from '../../lib/quests.svelte.js';
+  import { areas, loadAreas, areaOfQuest } from '../../lib/areas.svelte.js';
 
   let { open = $bindable(false), quest = null, onsaved = () => {} } = $props();
 
-  let form = $state({ title: '', ends_on: '', color: QUEST_COLORS[0], area_id: null, newArea: '', icon: '', description: '' });
+  let form = $state({ title: '', ends_on: '', color: QUEST_COLORS[0], area_id: null, newArea: '', icon: '', description: '', track: true });
+  let trackTouched = false;
   let more = $state(false);
   let error = $state('');
   let saving = $state(false);
@@ -22,6 +25,7 @@
     if (open && !wasOpen) {
       error = '';
       more = false;
+      trackTouched = !!quest;
       form = {
         title: quest?.title ?? '',
         ends_on: quest?.ends_on ?? '',
@@ -31,6 +35,7 @@
         newArea: '',
         icon: quest?.icon ?? '',
         description: quest?.description ?? '',
+        track: quest ? tracksTime(quest) : true,
       };
       if (!areas.loaded) loadAreas();
     }
@@ -40,6 +45,14 @@
   const COLOR_NAMES = ['Indigo', 'Green', 'Amber', 'Red', 'Blue', 'Purple', 'Pink', 'Lime', 'Orange', 'Teal'];
   // What's set under "More options", shown while it's folded.
   const set = $derived(form.newArea.trim() || areas.list.find((a) => a.id === form.area_id)?.title || '');
+
+  function pickArea(id) {
+    form.area_id = id;
+    form.newArea = '';
+    if (trackTouched || !id) return;
+    const last = quests.list.filter((q) => areaOfQuest(q)?.id === id).sort((a, b) => b.id - a.id)[0];
+    if (last) form.track = tracksTime(last);
+  }
 
   async function save(e) {
     e?.preventDefault();
@@ -53,7 +66,7 @@
         const same = areas.list.find((a) => a.title.toLowerCase() === name.toLowerCase());
         area = same?.id ?? (await api.post('/api/quests/areas', { title: name, color: form.color })).id;
       }
-      const body = { title: form.title, ends_on: form.ends_on || null, color: form.color };
+      const body = { title: form.title, ends_on: form.ends_on || null, color: form.color, track_time: form.track };
       // Unchanged areas aren't sent: a course quest that's in Study by itself stays that way.
       if (!quest || area !== (quest.in_area_id ?? quest.area_id ?? null)) body.area_id = area ?? null;
       if (quest?.icon) body.icon = form.icon;
@@ -93,6 +106,13 @@
     <label class="max-w-52 text-xs text-zinc-400">Done by (optional)
       <input class="input mt-1 w-full" type="date" bind:value={form.ends_on} />
     </label>
+    <button type="button" role="switch" aria-checked={form.track} class="flex items-center gap-4 rounded-xl bg-zinc-950/60 px-3.5 py-3 text-left ring-1 ring-zinc-800 hover:ring-zinc-700" onclick={() => ((form.track = !form.track), (trackTouched = true))}>
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm text-zinc-100">Track time</span>
+        <span class="block text-xs text-zinc-400">{form.track ? 'Tasks get a ▶ and the card shows your hours.' : 'Tasks just get ticked off. The card shows how many are done.'}</span>
+      </span>
+      <span class="flex h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors {form.track ? 'justify-end bg-indigo-500' : 'bg-zinc-600'}"><span class="h-5 w-5 rounded-full bg-white"></span></span>
+    </button>
     <div>
       <button type="button" class="btn btn-ghost -ml-2.5 !px-2.5 !py-1.5 text-[13px] text-zinc-400" aria-expanded={more} onclick={() => (more = !more)}>
         <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {more ? 'rotate-90' : ''}" />{more ? 'Fewer options' : 'More options'}
@@ -106,7 +126,7 @@
           <div class="mt-1.5 flex flex-wrap gap-1.5">
             {#each areas.list as a (a.id)}
               {@const on = form.area_id === a.id && !form.newArea.trim()}
-              <button type="button" class="{pill} {on ? 'bg-indigo-500/20 text-indigo-100 ring-indigo-500/50' : 'text-zinc-300 ring-zinc-700 hover:bg-zinc-800'}" aria-pressed={on} onclick={() => ((form.area_id = on ? null : a.id), (form.newArea = ''))}>{a.icon ? `${a.icon} ` : ''}{a.title}</button>
+              <button type="button" class="{pill} {on ? 'bg-indigo-500/20 text-indigo-100 ring-indigo-500/50' : 'text-zinc-300 ring-zinc-700 hover:bg-zinc-800'}" aria-pressed={on} onclick={() => pickArea(on ? null : a.id)}>{a.icon ? `${a.icon} ` : ''}{a.title}</button>
             {/each}
           </div>
         {/if}

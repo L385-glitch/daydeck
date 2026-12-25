@@ -10,7 +10,7 @@
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { addDays, isoDate, isoWeek, todayIso, WEEKDAYS, taskTitle } from '../../lib/util.js';
-  import { loadQuests, questById, fmtHours } from '../../lib/quests.svelte.js';
+  import { loadQuests, questById, tracksTime, fmtHours } from '../../lib/quests.svelte.js';
 
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const RECENT_WEEKS = 8;
@@ -47,6 +47,8 @@
   const weekRange = (d) => `${fmtShort(d)} – ${fmtShort(addDays(d, 6))}`;
 
   // ---- the figures ----
+  // Quests where time isn't tracked only show up if there's time logged on them anyway.
+  const questRows = $derived(data ? data.quests.filter((q) => q.seconds > 0 || tracksTime(q)) : []);
   const questSecs = $derived(data ? data.total_seconds - data.other_seconds : 0);
   // Days of this week so far (today included); a past week has 7.
   const daysSoFar = $derived(isThisWeek ? ((new Date().getDay() + 6) % 7) + 1 : 7);
@@ -166,13 +168,13 @@
       <!-- hours by quest -->
       <section class="card p-4">
         <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Hours by quest</h2>
-        {#if data.quests.length}
+        {#if questRows.length}
           <ul class="mt-3 flex flex-col gap-2.5">
-            {#each data.quests as q (q.id)}
+            {#each questRows as q (q.id)}
               <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
                 <span class="flex min-w-0 items-center gap-1.5 text-zinc-300"><span class="h-2 w-2 shrink-0 rounded-full" style="background: {q.color}"></span><span class="truncate">{q.icon ? `${q.icon} ` : ''}{q.title}</span></span>
                 <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                  <div class="h-full rounded-full" style="width: {pct(q.seconds, Math.max(...data.quests.map((x) => x.seconds), 1))}%; background: {q.color}"></div>
+                  <div class="h-full rounded-full" style="width: {pct(q.seconds, Math.max(...questRows.map((x) => x.seconds), 1))}%; background: {q.color}"></div>
                 </div>
                 <span class="tabular-nums text-zinc-400" title={q.routines ? `Routines: ${q.routines.done}/${q.routines.due}` : ''}>{fmtHours(q.seconds)}</span>
               </li>

@@ -6,7 +6,7 @@
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { fmtDate, relDay, taskTitle, todayIso } from '../../lib/util.js';
-  import { fmtHours, timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
+  import { fmtHours, tracksTime, timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
 
   let {
     open = $bindable(false),
@@ -39,10 +39,11 @@
     tasks.filter((t) => !t.done && t.kind !== 'exam').sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.id - b.id)
   );
   const doneTasks = $derived(tasks.filter((t) => t.done).sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || '')));
+  const tracked = $derived(tracksTime(quest));
   const line = $derived.by(() => {
     if (!quest) return '';
-    if (!active) return `${quest.status === 'completed' ? 'Completed' : 'Archived'}${quest.completed_at ? ` ${fmtDate(quest.completed_at)}` : ''}, ${fmtHours(quest.total_seconds)} in total`;
-    return [quest.ends_on ? `Until ${fmtDate(`${quest.ends_on}T12:00`)}` : 'No end date', `${fmtHours(quest.range_seconds)} this week`, `${fmtHours(quest.total_seconds)} in total`].join(', ');
+    if (!active) return `${quest.status === 'completed' ? 'Completed' : 'Archived'}${quest.completed_at ? ` ${fmtDate(quest.completed_at)}` : ''}${quest.total_seconds ? `, ${fmtHours(quest.total_seconds)} in total` : ''}`;
+    return [quest.ends_on ? `Until ${fmtDate(`${quest.ends_on}T12:00`)}` : 'No end date', ...(tracked ? [`${fmtHours(quest.range_seconds)} this week`, `${fmtHours(quest.total_seconds)} in total`] : ['time isn’t tracked'])].join(', ');
   });
 
   async function run(fn) {
@@ -90,7 +91,7 @@
           <button type="button" class="tap h-5 w-5 shrink-0 rounded-full ring-1 ring-zinc-600 hover:ring-indigo-400" aria-label="Mark “{taskTitle(t)}” done" onclick={() => toggle(t)}></button>
           <span class="min-w-0 flex-1 text-sm text-zinc-100">{taskTitle(t)}</span>
           {#if t.due}<span class="shrink-0 text-xs {t.due.slice(0, 10) < today ? 'text-rose-300' : 'text-zinc-500'}">{relDay(t.due.slice(0, 10))}</span>{/if}
-          {#if active}
+          {#if active && (tracked || running)}
             <button
               type="button"
               class="tap grid h-8 w-8 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300'}"

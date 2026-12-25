@@ -3,10 +3,10 @@
   import { dueLabel } from '../../lib/util.js';
   import { parseQuickTask } from '../../lib/quickDate.js';
   import { isEnabled } from '../../modules/state.svelte.js';
-  import { timer, watchTimer, startTimer, stopTimer, quests, loadQuests, questById } from '../../lib/quests.svelte.js';
+  import { timer, watchTimer, startTimer, stopTimer, quests, loadQuests, questById, isTimed } from '../../lib/quests.svelte.js';
 
-  // With the Quests section on, ▶ times a task right here (Focus stays a tap
-  // away from the Now card); the task being timed gets the running light.
+  // ▶ times a task right here, in quests where time is tracked; everything else
+  // is a to-do you tick off. The task being timed gets the running light.
   const focusOn = isEnabled('quests');
   $effect(() => (focusOn ? watchTimer() : undefined));
   if (focusOn && !quests.loaded) loadQuests(); // the quest's name under its tasks
@@ -84,7 +84,7 @@
             </span>
           {/if}
         </div>
-        {#if focusOn && t.kind !== 'exam'}
+        {#if focusOn && (isTimed(t) || running)}
           <button
             type="button"
             class="tap -mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300'}"

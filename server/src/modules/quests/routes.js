@@ -4,7 +4,7 @@
 import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
 import { unlinkStudyTask, syncStudyTask } from '../../studysync.js';
-import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats, isDay } from './lib.js';
+import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats, isDay, defaultTrackTime } from './lib.js';
 
 function cleanQuest(body, { partial }) {
   const out = {};
@@ -29,6 +29,7 @@ export default async function (app) {
     const q = cleanQuest(req.body, { partial: false });
     if (!q.title) return reply.code(400).send({ error: 'title is required' });
     if (q.starts_on && q.ends_on && q.ends_on < q.starts_on) return reply.code(400).send({ error: 'the end date is before the start date' });
+    if (!('track_time' in (req.body || {}))) q.track_time = defaultTrackTime(q.area_id);
     const order = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quests WHERE status = 'active'").get().n;
     const cols = [...Object.keys(q), 'sort_order'];
     const r = db

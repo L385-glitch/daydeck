@@ -528,6 +528,13 @@ CREATE TABLE IF NOT EXISTS quest_goals (
   if (!cols.has('area_id')) db.exec('ALTER TABLE quests ADD COLUMN area_id INTEGER REFERENCES quest_areas(id) ON DELETE SET NULL');
 }
 
+// Migration: is time tracked on a quest (v1.30)? 1 = its tasks have a ▶ and it
+// shows hours; 0 = its tasks are just ticked off. Existing quests: tracked.
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(quests)').all().map((c) => c.name));
+  if (!cols.has('track_time')) db.exec('ALTER TABLE quests ADD COLUMN track_time INTEGER NOT NULL DEFAULT 1');
+}
+
 // Migration: a goal can have a kind. 'exams' marks the "Pass all exams this
 // semester" goal that quests made from exams join by themselves (one per
 // semester: a new one once the last one's date has passed). Additive and

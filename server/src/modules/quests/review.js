@@ -58,7 +58,7 @@ export function weekReview({ from, to, week, today }) {
 
   // Hours per quest (and without a quest), per day, and the trend.
   const quests = db
-    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
+    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, q.track_time, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
     .all();
   const byQuest = new Map();
   let other = 0;

@@ -8,7 +8,7 @@
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, relDay, taskTitle } from '../../lib/util.js';
-  import { timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
+  import { timer, startTimer, stopTimer, isTimed } from '../../lib/quests.svelte.js';
 
   let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0 } = $props();
 
@@ -67,14 +67,14 @@
         {#if onPlan && !plannedIds.has(t.id)}
           <button type="button" class="btn btn-ghost shrink-0 !px-1.5 !py-1 text-[11px] text-zinc-400" title="Plan for today (its date stays)" onclick={() => onPlan(t)}><Icon name="plus" cls="w-3 h-3" />Today</button>
         {/if}
-        <button
+        {#if isTimed(t) || running}<button
           type="button"
           class="tap grid h-7 w-7 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300'}"
           aria-label={running ? `Stop the timer on “${taskTitle(t)}”` : `Start the timer on “${taskTitle(t)}”`}
           onclick={() => play(t)}
         >
           <Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" />
-        </button>
+        </button>{/if}
       </li>
     {/each}
   </ol>

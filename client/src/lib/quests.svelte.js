@@ -54,6 +54,14 @@ export async function loadQuests() {
 }
 
 export const questById = (id) => (id ? quests.list.find((q) => q.id === Number(id)) : null) || null;
+/** Is time tracked on this quest? (Older servers don't say: then yes.) */
+export const tracksTime = (q) => !!q && q.track_time !== 0;
+/**
+ * Does a task get a ▶ in lists? Only in quests where time is tracked; anything
+ * else is a to-do you tick off (its ▶ is in the opened task). Never an exam:
+ * you study for it through its quest's tasks.
+ */
+export const isTimed = (t) => t.kind !== 'exam' && tracksTime(questById(t.quest_id));
 export const activeQuests = () => quests.list.filter((q) => q.status === 'active');
 
 /** Seconds as hours for quest stats: 0 → "0 h", 2700 → "45 m", 16200 → "4.5 h". */
