@@ -25,6 +25,7 @@ import { initUpdater, checkForUpdates } from './updater.mjs';
 import { initServerUpdate, checkServerUpdate, serverUpdateStatus } from './serverUpdate.mjs';
 import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
 import { startTrayTimer, stopTrayTimer, refreshTray } from './tray.mjs';
+import { editMenu, language, role, setLanguage, tr, windowMenu } from './i18n.mjs';
 
 const HOST = '127.0.0.1';
 const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
@@ -114,19 +115,19 @@ async function probeServer(url) {
   let o;
   try {
     const u = new URL(String(url || '').trim());
-    if (!['http:', 'https:'].includes(u.protocol)) return { ok: false, error: 'The address must start with http:// or https://' };
+    if (!['http:', 'https:'].includes(u.protocol)) return { ok: false, error: tr('The address must start with http:// or https://') };
     o = u.origin;
   } catch {
-    return { ok: false, error: 'That is not a valid address (e.g. http://192.168.1.10:3000)' };
+    return { ok: false, error: tr('That is not a valid address (e.g. http://192.168.1.10:3000)') };
   }
   try {
     const res = await fetch(`${o}/api/health`, { signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return { ok: false, error: `${o} answered HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, error: tr('{address} answered HTTP {status}', { address: o, status: res.status }) };
     const body = await res.json().catch(() => null);
-    if (body?.name !== 'daydeck') return { ok: false, error: `${o} doesn't look like a Daydeck server` };
+    if (body?.name !== 'daydeck') return { ok: false, error: tr("{address} doesn't look like a Daydeck server", { address: o }) };
     return { ok: true, origin: o, version: body.version || null };
   } catch (e) {
-    return { ok: false, error: `Can't reach ${o} (${e?.cause?.code || e?.name || e?.message || 'no answer'})` };
+    return { ok: false, error: tr("Can't reach {address} ({reason})", { address: o, reason: e?.cause?.code || e?.name || e?.message || tr('no answer') }) };
   }
 }
 
@@ -141,9 +142,9 @@ async function connectConfiguredServer(server) {
     }
     const { response } = await dialog.showMessageBox({
       type: 'warning',
-      message: "Can't reach your Daydeck server",
-      detail: `${p.error}\n\nCheck that the server is running and that this computer can reach it (e.g. Tailscale is connected).`,
-      buttons: ['Try again', "Use this computer's data", 'Quit'],
+      message: tr("Can't reach your Daydeck server"),
+      detail: `${p.error}\n\n${tr('Check that the server is running and that this computer can reach it (e.g. Tailscale is connected).')}`,
+      buttons: [tr('Try again'), tr("Use this computer's data"), tr('Quit')],
       defaultId: 0,
       cancelId: 2,
     });
@@ -382,12 +383,21 @@ function registerIpc() {
     openFromNotification(typeof hash === 'string' ? hash : '');
     return true;
   });
+  // The page's language: menus and dialogs follow it, also at the next start.
+  handle('desktop:set-language', (id) => {
+    if (setLanguage(id)) {
+      writeConfig({ language: language() });
+      buildMenu();
+      refreshTray();
+    }
+    return language();
+  });
   handle('desktop:timer-changed', () => {
     refreshTray();
     return true;
   });
   handle('desktop:test-notification', () => ({
-    ok: showNotification('Daydeck', 'Notifications from Daydeck work on this computer.'),
+    ok: showNotification('Daydeck', tr('Notifications from Daydeck work on this computer.')),
   }));
 }
 
@@ -398,21 +408,21 @@ function openFromNotification(hash) {
 
 // ── Menu ─────────────────────────────────────────────────────────────────────
 function buildMenu() {
-  const updates = { label: 'Check for Updates…', click: () => checkForUpdates({ manual: true }) };
-  const dataFolder = { label: 'Open Data Folder', click: () => shell.openPath(DATA_DIR) };
+  const updates = { label: tr('Check for Updates…'), click: () => checkForUpdates({ manual: true }) };
+  const dataFolder = { label: tr('Open Data Folder'), click: () => shell.openPath(DATA_DIR) };
   // The Docker command to update the server, any time (server mode only).
-  const serverUpdate = { label: 'Update Server…', visible: remote, click: () => checkServerUpdate({ manual: true }) };
+  const serverUpdate = { label: tr('Update Server…'), visible: remote, click: () => checkServerUpdate({ manual: true }) };
   // Works even if the connected server runs an older Daydeck without the
   // "This computer" card in Settings.
   const disconnect = {
-    label: "Use This Computer's Data",
+    label: tr("Use This Computer's Data"),
     visible: remote,
     click: async () => {
       const { response } = await dialog.showMessageBox(mainWindow || undefined, {
         type: 'question',
-        message: "Use this computer's data instead of the server?",
-        detail: `Daydeck restarts and shows the data stored on this computer. Nothing is copied or deleted; reconnect any time in Settings → This computer.\n\nServer: ${origin}`,
-        buttons: ['Switch', 'Cancel'],
+        message: tr("Use this computer's data instead of the server?"),
+        detail: `${tr('Daydeck restarts and shows the data stored on this computer. Nothing is copied or deleted; reconnect any time in Settings → This computer.')}\n\nServer: ${origin}`,
+        buttons: [tr('Switch'), tr('Cancel')],
         defaultId: 0,
         cancelId: 1,
       });
@@ -428,42 +438,43 @@ function buildMenu() {
           {
             role: 'appMenu',
             submenu: [
-              { role: 'about' },
+              role('about'),
               updates,
               serverUpdate,
               { type: 'separator' },
-              { role: 'services' },
+              role('services'),
               { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
+              role('hide'),
+              role('hideOthers'),
+              role('unhide'),
               { type: 'separator' },
-              { role: 'quit' },
+              role('quit'),
             ],
           },
         ]
-      : [{ label: 'File', submenu: [dataFolder, disconnect, { type: 'separator' }, { role: 'quit' }] }]),
-    { role: 'editMenu' },
+      : [{ label: tr('File'), submenu: [dataFolder, disconnect, { type: 'separator' }, role('quit')] }]),
+    editMenu(isMac),
     {
-      label: 'View',
+      label: tr('View'),
       submenu: [
-        { role: 'reload' },
+        role('reload'),
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        role('resetZoom'),
+        role('zoomIn'),
+        role('zoomOut'),
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        role('togglefullscreen'),
         { type: 'separator' },
-        { role: 'toggleDevTools' },
+        role('toggleDevTools'),
       ],
     },
-    { role: 'windowMenu' },
+    windowMenu(isMac),
     {
       role: 'help',
+      ...(language() === 'en' ? {} : { label: tr('Help') }),
       submenu: [
         ...(isMac ? [dataFolder, disconnect] : [updates, serverUpdate]),
-        { label: 'Daydeck on GitHub', click: () => shell.openExternal('https://github.com/L385-glitch/daydeck') },
+        { label: tr('Daydeck on GitHub'), click: () => shell.openExternal('https://github.com/L385-glitch/daydeck') },
       ],
     },
   ];
@@ -576,6 +587,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
+    setLanguage(readConfig().language);
     try {
       // A configured Daydeck server is the backend; else (or if unreachable and
       // the user chose so) the built-in server with this computer's data.
@@ -592,7 +604,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
         app.exit(1);
         return;
       }
-      dialog.showErrorBox('Daydeck could not start', `${e?.message || e}\n\nData folder: ${DATA_DIR}`);
+      dialog.showErrorBox(tr('Daydeck could not start'), `${e?.message || e}\n\n${tr('Data folder: {folder}', { folder: DATA_DIR })}`);
       app.exit(1);
       return;
     }

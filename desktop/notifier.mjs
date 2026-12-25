@@ -9,6 +9,7 @@
 import { Notification } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tr } from './i18n.mjs';
 
 // 20 s: replies from the developer (Feedback) should pop up right away. It's
 // a request to the app's own backend, so it costs nothing.
@@ -66,7 +67,7 @@ export async function checkNow() {
   const now = Date.now();
   if (fresh.length > MAX_PER_ROUND) {
     for (const i of fresh.slice(0, MAX_PER_ROUND - 1)) show(i.title, i.message, i.href || '#/tasks');
-    show('Daydeck', `${fresh.length - MAX_PER_ROUND + 1} more tasks are due or overdue`, '#/tasks');
+    show('Daydeck', tr('{n} more tasks are due or overdue', { n: fresh.length - MAX_PER_ROUND + 1 }), '#/tasks');
   } else {
     for (const i of fresh) show(i.title, i.message, i.href || '#/tasks'); // items may name their page
   }

@@ -13,6 +13,7 @@
 // timer on one, tick it off) — opts.togglePanel(trayBounds), built in
 // main.mjs. Right-click: the menu below (Stop / Start again / Open…).
 import { Tray, Menu, nativeImage, globalShortcut } from 'electron';
+import { tr } from './i18n.mjs';
 
 const POLL_MS = 15 * 1000;
 const SHORTCUT = 'CommandOrControl+Alt+T';
@@ -79,11 +80,11 @@ async function toggle() {
     if (state.running) {
       const r = await api('POST', '/api/quests/timer/stop', {});
       const e = r?.stopped;
-      if (e) opts.notify('Timer stopped', `${e.title || 'Untitled'} · ${clock((Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000)} h`);
+      if (e) opts.notify(tr('Timer stopped'), `${e.title || tr('Untitled')} · ${clock((Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000)} h`);
     } else if (state.last?.task_id && state.last.task_done === false) {
       // Only tasks are timed: restart the last task while it's still open.
       const r = await api('POST', '/api/quests/timer/start', { task_id: state.last.task_id });
-      if (r?.running) opts.notify('Timer started', r.running.title || 'Untitled');
+      if (r?.running) opts.notify(tr('Timer started'), r.running.title || tr('Untitled'));
     } else {
       opts.open('#/quests/home');
     }
@@ -97,18 +98,18 @@ function menu() {
   const r = state.running;
   const items = [];
   if (r) {
-    items.push({ label: `${r.title || 'Untitled'} — ${clock(elapsed())}`, enabled: false });
+    items.push({ label: `${r.title || tr('Untitled')} — ${clock(elapsed())}`, enabled: false });
     if (r.quest_title) items.push({ label: r.quest_title, enabled: false });
-    items.push({ label: 'Stop timer', accelerator: SHORTCUT, click: toggle });
+    items.push({ label: tr('Stop timer'), accelerator: SHORTCUT, click: toggle });
   } else if (state.last?.task_id && state.last.task_done === false) {
-    items.push({ label: 'No timer running', enabled: false });
-    items.push({ label: `Start “${state.last.title || 'Untitled'}” again`, accelerator: SHORTCUT, click: toggle });
+    items.push({ label: tr('No timer running'), enabled: false });
+    items.push({ label: tr('Start “{title}” again', { title: state.last.title || tr('Untitled') }), accelerator: SHORTCUT, click: toggle });
   } else {
-    items.push({ label: 'No timer running', enabled: false });
+    items.push({ label: tr('No timer running'), enabled: false });
   }
   items.push({ type: 'separator' });
-  items.push({ label: 'Open Quests', click: () => opts.open('#/quests/home') });
-  items.push({ label: 'Open Daydeck', click: () => opts.open('') });
+  items.push({ label: tr('Open Quests'), click: () => opts.open('#/quests/home') });
+  items.push({ label: tr('Open Daydeck'), click: () => opts.open('') });
   return Menu.buildFromTemplate(items);
 }
 
@@ -133,7 +134,7 @@ function render() {
   if (!shortcutOn) shortcutOn = globalShortcut.register(SHORTCUT, toggle); // false if another app has it
   const r = state.running;
   if (process.platform === 'darwin') tray.setTitle(r ? ` ${clock(elapsed())}` : '', { fontType: 'monospacedDigit' });
-  tray.setToolTip(r ? `Daydeck — ${r.title || 'Untitled'} (${clock(elapsed())})` : 'Daydeck — no timer running');
+  tray.setToolTip(r ? `Daydeck — ${r.title || tr('Untitled')} (${clock(elapsed())})` : tr('Daydeck — no timer running'));
   // No setContextMenu: it would take over the left click on macOS (the panel).
 }
 
