@@ -402,6 +402,7 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
 
 - [x] Only quests with "Track time" on can be focused on; the others are just ticked off (no ▶, not on Home).
 - [x] The end of a Pomodoro round or break reaches the phone (ntfy) and the desktop app, also when Daydeck runs on a plain http address.
+- [x] Notifications: exams and deadlines also the evening before; none for iPhone reminders (the phone has its own); "Send test" saves first and says when reminders are off.
 
 ### German (v1.31, decided 2026-12-25)
 
