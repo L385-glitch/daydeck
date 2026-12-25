@@ -14,9 +14,8 @@
   import QuestChip from './QuestChip.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import WeekGrid from './WeekGrid.svelte';
-  import WhyLine from './WhyLine.svelte';
   import NextUpList from './NextUpList.svelte';
-  import { direction, loadDirection } from '../../lib/direction.svelte.js';
+  import { areas, loadAreas } from '../../lib/areas.svelte.js';
   import { api } from '../../lib/api.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { fitBlocks } from '../../lib/calLayout.js';
@@ -66,7 +65,7 @@
         api.get(`/api/quests/entries?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
         api.get(`/api/quests/plans?from=${today}&to=${today}`),
         loadQuests(),
-        loadDirection(),
+        loadAreas(),
       ]);
       tasks = t;
       entries = e;
@@ -246,8 +245,8 @@
 
 <div class="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
   <div class="min-w-0">
-    <!-- NEXT UP: ranked from Direction (only once you use it) -->
-    {#if direction.areas.length || direction.goals.length}
+    <!-- NEXT UP: one step per quest, in the order of the areas -->
+    {#if areas.list.length}
       <section class="card mb-6 p-3">
         <div class="flex items-center justify-between gap-2 px-1.5">
           <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Next up</h3>
@@ -332,7 +331,7 @@
 
     {#if loaded && !rows.length}
       <div class="card mt-4">
-        <EmptyState icon="sun" title="Nothing on for today" text="Add quest work above, or pick tasks from your quests." secondary={{ label: 'Open Direction', href: '#/quests/direction' }} />
+        <EmptyState icon="sun" title="Nothing on for today" text="Add quest work above, or pick tasks from your quests." secondary={{ label: 'Open your quests', href: '#/quests/quests' }} />
       </div>
     {/if}
   </div>
@@ -358,7 +357,6 @@
         {:else}
           <a href="#/quests/focus?task={t.id}" class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" title="Focus on it">{taskTitle(t)}</a>
         {/if}
-        {#if !t.done}<WhyLine questId={t.quest_id} cls="mt-0.5 max-w-full" />{/if}
       </div>
       {#if r.plan}
         <button type="button" class="btn btn-ghost !p-1 text-zinc-600 opacity-0 transition-opacity hover:text-zinc-300 focus:opacity-100 group-hover:opacity-100" aria-label="Remove “{taskTitle(t)}” from today" title="Remove from today (the task stays)" onclick={() => unplan(r.plan)}>

@@ -45,7 +45,7 @@
 <Modal bind:open title={quest ? `End “${quest.title}”` : 'End quest'}>
   <div class="flex flex-col gap-4">
     <div class="grid grid-cols-2 gap-2">
-      {#each [['completed', 'Completed', 'Reached the goal'], ['archived', 'Archived', 'Stopped or put away']] as [v, label, hint] (v)}
+      {#each [['completed', 'Completed', 'You did it'], ['archived', 'Archived', 'Stopped or put away']] as [v, label, hint] (v)}
         <label class="{radio} {status === v ? 'bg-indigo-500/10 ring-indigo-500/40' : 'ring-zinc-800'}">
           <input type="radio" class="mt-1 accent-indigo-500" bind:group={status} value={v} />
           <span><span class="block text-zinc-200">{label}</span><span class="block text-xs text-zinc-500">{hint}</span></span>

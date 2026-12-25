@@ -8,77 +8,11 @@ import { fallbackTz, tzInstant } from '../../tz.js';
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
 
-const QUIET_WEEKS = 3;
-
-/**
- * Does the week line up with the direction? (Review → "On course")
- *  - goal/area/unlinked seconds: quest time that served a goal, an area only,
- *    or nothing;
- *  - no_path: active goals without an active quest;
- *  - quiet: active goals whose quests got no time in the last QUIET_WEEKS weeks
- *    (a goal younger than that can't have been quiet for so long);
- *  - unlinked_quests: active quests in no goal and no area.
- * null while there are no areas and no goals (nothing to check against).
- */
-function coherence({ questRows, quests, toMs, now }) {
-  const goals = db.prepare("SELECT id, title, created_at FROM quest_goals WHERE status = 'active' ORDER BY sort_order, id").all();
-  const hasAreas = db.prepare('SELECT COUNT(*) AS n FROM quest_areas').get().n > 0;
-  if (!goals.length && !hasAreas) return null;
-  let goalS = 0;
-  let areaS = 0;
-  let noneS = 0;
-  for (const q of questRows) {
-    if (q.goal_id) goalS += q.seconds;
-    else if (q.in_area_id) areaS += q.seconds;
-    else noneS += q.seconds;
-  }
-  const active = quests.filter((q) => q.status === 'active');
-  const quietFrom = toMs - QUIET_WEEKS * 7 * DAY;
-  const recent = new Map();
-  for (const e of entriesBetween(new Date(quietFrom).toISOString(), new Date(toMs).toISOString())) {
-    if (e.quest_id) recent.set(e.quest_id, (recent.get(e.quest_id) || 0) + overlapSeconds(e, quietFrom, toMs, now));
-  }
-  const noPath = [];
-  const quiet = [];
-  for (const g of goals) {
-    const qs = active.filter((q) => q.goal_id === g.id);
-    if (!qs.length) noPath.push(g);
-    else if (Date.parse(g.created_at) <= quietFrom && !qs.some((q) => (recent.get(q.id) || 0) > 0)) quiet.push(g);
-  }
-  return {
-    goal_seconds: goalS,
-    area_seconds: areaS,
-    unlinked_seconds: noneS,
-    no_path: noPath,
-    quiet,
-    quiet_weeks: QUIET_WEEKS,
-    unlinked_quests: active.filter((q) => !q.goal_id && !q.in_area_id).length,
-  };
-}
-
-/**
- * Time per area and per goal (Direction), from the per-quest seconds:
- * { areas: [{ id, title, color, icon, seconds }], goals: [{ id, title, area_id, status, seconds }],
- *   unlinked_seconds } — areas in their order (all of them, so an area with
- * nothing this week shows as 0), goals with time or still active.
- */
-function directionRollup(questRows) {
+/** Time per area, from the per-quest seconds: { areas: [{ id, title, color, icon, seconds }], unlinked_seconds }. */
+function byArea(questRows) {
   const areas = db.prepare('SELECT id, title, color, icon FROM quest_areas ORDER BY sort_order, id').all();
-  const goals = db.prepare('SELECT id, title, area_id, status FROM quest_goals ORDER BY sort_order, id').all();
-  const byArea = new Map();
-  const byGoal = new Map();
-  let unlinked = 0;
-  for (const q of questRows) {
-    if (!q.seconds) continue;
-    if (q.goal_id) byGoal.set(q.goal_id, (byGoal.get(q.goal_id) || 0) + q.seconds);
-    if (q.in_area_id) byArea.set(q.in_area_id, (byArea.get(q.in_area_id) || 0) + q.seconds);
-    else unlinked += q.seconds;
-  }
-  return {
-    areas: areas.map((a) => ({ ...a, seconds: byArea.get(a.id) || 0 })),
-    goals: goals.filter((g) => g.status === 'active' || byGoal.has(g.id)).map((g) => ({ ...g, seconds: byGoal.get(g.id) || 0 })),
-    unlinked_seconds: unlinked,
-  };
+  const sum = (id) => questRows.filter((q) => (q.in_area_id ?? null) === id).reduce((n, q) => n + q.seconds, 0);
+  return { areas: areas.map((a) => ({ ...a, seconds: sum(a.id) })), unlinked_seconds: sum(null) };
 }
 
 const DAY = 86400000;
@@ -124,7 +58,7 @@ export function weekReview({ from, to, week, today }) {
 
   // Hours per quest (and without a quest), per day, and the trend.
   const quests = db
-    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, q.goal_id, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
+    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
     .all();
   const byQuest = new Map();
   let other = 0;
@@ -225,8 +159,7 @@ export function weekReview({ from, to, week, today }) {
   return {
     week,
     quests: questRows.map((q) => ({ ...q, routines: routinesByQuest.get(q.id) || null })),
-    ...directionRollup(questRows),
-    coherence: coherence({ questRows, quests, toMs, now }),
+    ...byArea(questRows),
     other_seconds: other,
     total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
     daily,

@@ -3,17 +3,17 @@
   // the top. The tab lives in the URL (#/quests/<tab>), so links, the back
   // button and a reload keep it. "How Quests works" (right of the tabs)
   // replays the guide; it also opens by itself once, while there
-  // are no areas, goals or quests yet (before the first entry is created).
+  // are no quests yet.
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
   import TimerBar from '../components/quests/TimerBar.svelte';
   import QuestsGuide from '../components/quests/QuestsGuide.svelte';
-  import { QUEST_TABS } from '../modules/quests/tabs.js';
+  import { QUEST_TABS, MOVED_TABS } from '../modules/quests/tabs.js';
   import { quests, loadQuests } from '../lib/quests.svelte.js';
-  import { direction, loadDirection } from '../lib/direction.svelte.js';
 
   const readTab = () => {
-    const id = (window.location.hash || '').replace(/^#\//, '').split('?')[0].split('/')[1] || '';
+    let id = (window.location.hash || '').replace(/^#\//, '').split('?')[0].split('/')[1] || '';
+    if (MOVED_TABS[id]) history.replaceState(null, '', `#/quests/${(id = MOVED_TABS[id])}`);
     return QUEST_TABS.some((t) => t.id === id) ? id : QUEST_TABS[0].id;
   };
   let tab = $state(readTab());
@@ -48,8 +48,8 @@
       /* ignore */
     }
     if (seen) return;
-    await Promise.all([loadQuests(), loadDirection()]);
-    if (!quests.list.length && !direction.areas.length && !direction.goals.length) briefingOpen = true;
+    await loadQuests();
+    if (!quests.list.length) briefingOpen = true;
   })();
 </script>
 

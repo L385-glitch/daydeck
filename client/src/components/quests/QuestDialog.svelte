@@ -1,56 +1,68 @@
 <script>
-  // Create or edit a quest: title, icon, colour, description, dates, and the
-  // goal (or area) it serves.
+  // Create or edit a quest: what you're working towards and until when. "More
+  // options": the area (pick one or type a new name) and the colour. Quests
+  // from before v1.30 can have an icon and a description; those stay editable
+  // when they're set.
+  import Icon from '../Icon.svelte';
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { QUEST_COLORS } from '../../lib/quests.svelte.js';
-  import { direction, loadDirection } from '../../lib/direction.svelte.js';
+  import { quests, QUEST_COLORS } from '../../lib/quests.svelte.js';
+  import { areas, loadAreas } from '../../lib/areas.svelte.js';
 
   let { open = $bindable(false), quest = null, onsaved = () => {} } = $props();
 
-  let form = $state({});
+  let form = $state({ title: '', ends_on: '', color: QUEST_COLORS[0], area_id: null, newArea: '', icon: '', description: '' });
+  let more = $state(false);
   let error = $state('');
   let saving = $state(false);
+  let wasOpen = false;
 
   $effect(() => {
-    if (!open) return;
-    error = '';
-    form = {
-      title: quest?.title ?? '',
-      icon: quest?.icon ?? '',
-      color: quest?.color ?? QUEST_COLORS[0],
-      description: quest?.description ?? '',
-      starts_on: quest?.starts_on ?? '',
-      ends_on: quest?.ends_on ?? '',
-      // "g:ID" (a goal), "a:ID" (an area without a goal) or "" (nothing)
-      serves: quest?.goal_id ? `g:${quest.goal_id}` : quest?.area_id ? `a:${quest.area_id}` : '',
-    };
-    if (!direction.loaded) loadDirection();
+    if (open && !wasOpen) {
+      error = '';
+      more = false;
+      form = {
+        title: quest?.title ?? '',
+        ends_on: quest?.ends_on ?? '',
+        // A new quest gets the next colour that isn't in use.
+        color: quest?.color ?? QUEST_COLORS.find((c) => !quests.list.some((q) => q.status === 'active' && q.color === c)) ?? QUEST_COLORS[quests.list.length % QUEST_COLORS.length],
+        area_id: quest?.in_area_id ?? quest?.area_id ?? null,
+        newArea: '',
+        icon: quest?.icon ?? '',
+        description: quest?.description ?? '',
+      };
+      if (!areas.loaded) loadAreas();
+    }
+    wasOpen = open;
   });
+
+  const COLOR_NAMES = ['Indigo', 'Green', 'Amber', 'Red', 'Blue', 'Purple', 'Pink', 'Lime', 'Orange', 'Teal'];
+  // What's set under "More options", shown while it's folded.
+  const set = $derived(form.newArea.trim() || areas.list.find((a) => a.id === form.area_id)?.title || '');
 
   async function save(e) {
     e?.preventDefault();
-    if (!form.title.trim()) {
-      error = 'Give the quest a name.';
-      return;
-    }
+    if (!form.title.trim()) return (error = 'What are you working towards?');
     saving = true;
     error = '';
-    const [k, sid] = (form.serves || '').split(':');
-    const { serves, ...rest } = form;
-    const body = {
-      ...rest,
-      goal_id: k === 'g' ? Number(sid) : null,
-      area_id: k === 'a' ? Number(sid) : null,
-      starts_on: form.starts_on || null,
-      ends_on: form.ends_on || null,
-    };
     try {
-      if (quest) await api.patch(`/api/quests/${quest.id}`, body);
-      else await api.post('/api/quests', body);
+      let area = form.area_id;
+      const name = form.newArea.trim();
+      if (name) {
+        const same = areas.list.find((a) => a.title.toLowerCase() === name.toLowerCase());
+        area = same?.id ?? (await api.post('/api/quests/areas', { title: name, color: form.color })).id;
+      }
+      const body = { title: form.title, ends_on: form.ends_on || null, color: form.color };
+      // Unchanged areas aren't sent: a course quest that's in Study by itself stays that way.
+      if (!quest || area !== (quest.in_area_id ?? quest.area_id ?? null)) body.area_id = area ?? null;
+      if (quest?.icon) body.icon = form.icon;
+      if (quest?.description) body.description = form.description;
+      // An end before the (old) start date: the start gives way.
+      if (quest?.starts_on && body.ends_on && body.ends_on < quest.starts_on) body.starts_on = null;
+      const saved = quest ? await api.patch(`/api/quests/${quest.id}`, body) : await api.post('/api/quests', body);
       open = false;
-      onsaved();
+      onsaved(saved);
     } catch (err) {
       error = err.message;
     } finally {
@@ -61,65 +73,69 @@
   async function remove() {
     const ok = await confirmDialog({
       title: `Delete “${quest.title}”?`,
-      message: 'Its tasks stay in Tasks (without a quest) and its logged time stays in the log. To keep the quest in your history, end it instead.',
+      message: 'Its tasks stay in Tasks (without a quest) and its logged time stays in the log. To keep the quest in your history, complete it instead.',
       confirmLabel: 'Delete quest',
       danger: true,
     });
     if (!ok) return;
     await api.del(`/api/quests/${quest.id}`);
     open = false;
-    onsaved();
+    onsaved(null);
   }
+  const pill = 'rounded-lg px-3 py-1.5 text-[13px] ring-1 transition-colors';
 </script>
 
 <Modal bind:open title={quest ? 'Edit quest' : 'New quest'}>
-  <form class="flex flex-col gap-3" onsubmit={save}>
-    <div class="flex gap-2">
-      <input class="input w-14 text-center" maxlength="4" placeholder="🎯" bind:value={form.icon} aria-label="Icon (an emoji)" title="Icon (an emoji)" />
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="input flex-1" placeholder="What's the goal?" bind:value={form.title} aria-label="Name" autofocus />
+  <form class="flex flex-col gap-4" onsubmit={save}>
+    <label class="text-xs text-zinc-400">What are you working towards?
+      <input class="input mt-1 w-full !text-[15px]" placeholder="e.g. Hand in the thesis draft" bind:value={form.title} maxlength="120" data-autofocus />
+    </label>
+    <label class="max-w-52 text-xs text-zinc-400">Done by (optional)
+      <input class="input mt-1 w-full" type="date" bind:value={form.ends_on} />
+    </label>
+    <div>
+      <button type="button" class="btn btn-ghost -ml-2.5 !px-2.5 !py-1.5 text-[13px] text-zinc-400" aria-expanded={more} onclick={() => (more = !more)}>
+        <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {more ? 'rotate-90' : ''}" />{more ? 'Fewer options' : 'More options'}
+      </button>
+      {#if !more && set}<span class="ml-1 text-[13px] text-zinc-500">{set}</span>{/if}
     </div>
-    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Colour">
-      {#each QUEST_COLORS as c (c)}
-        <button
-          type="button"
-          class="h-7 w-7 rounded-full ring-2 transition-transform {form.color === c ? 'ring-zinc-100 scale-110' : 'ring-transparent hover:scale-105'}"
-          style="background: {c}"
-          role="radio"
-          aria-checked={form.color === c}
-          aria-label="Colour {c}"
-          onclick={() => (form.color = c)}
-        ></button>
-      {/each}
-    </div>
-    <textarea class="input min-h-16 resize-y" placeholder="Why it matters, what done looks like… (optional)" bind:value={form.description} aria-label="Description"></textarea>
-    <div class="grid grid-cols-2 gap-2">
-      <label class="text-xs text-zinc-500">Starts
-        <input class="input mt-1 w-full" type="date" bind:value={form.starts_on} />
-      </label>
-      <label class="text-xs text-zinc-500">Ends
-        <input class="input mt-1 w-full" type="date" bind:value={form.ends_on} />
-      </label>
-    </div>
-    {#if direction.areas.length || direction.goals.length}
-      <label class="text-xs text-zinc-500">Serves (Direction)
-        <select class="input mt-1 w-full" bind:value={form.serves}>
-          <option value="">Nothing yet</option>
-          {#each direction.areas as a (a.id)}
-            <optgroup label="{a.icon ? `${a.icon} ` : ''}{a.title}">
-              {#each direction.goals.filter((g) => g.area_id === a.id && (g.status === 'active' || g.id === quest?.goal_id)) as g (g.id)}<option value="g:{g.id}">{g.title}</option>{/each}
-              <option value="a:{a.id}">{a.title} — no particular goal</option>
-            </optgroup>
+    {#if more}
+      <div>
+        <p class="text-xs text-zinc-400">Area, to group quests (optional)</p>
+        {#if areas.list.length}
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            {#each areas.list as a (a.id)}
+              {@const on = form.area_id === a.id && !form.newArea.trim()}
+              <button type="button" class="{pill} {on ? 'bg-indigo-500/20 text-indigo-100 ring-indigo-500/50' : 'text-zinc-300 ring-zinc-700 hover:bg-zinc-800'}" aria-pressed={on} onclick={() => ((form.area_id = on ? null : a.id), (form.newArea = ''))}>{a.icon ? `${a.icon} ` : ''}{a.title}</button>
+            {/each}
+          </div>
+        {/if}
+        <input class="input mt-1.5 w-full" placeholder={areas.list.length ? 'Or type a new area' : 'e.g. Study, Work, Health'} bind:value={form.newArea} maxlength="80" aria-label="New area" />
+      </div>
+      <div>
+        <p class="text-xs text-zinc-400">Colour</p>
+        <div class="mt-1.5 flex flex-wrap gap-2" role="radiogroup" aria-label="Colour">
+          {#each QUEST_COLORS as c, i (c)}
+            <button
+              type="button"
+              class="h-7 w-7 rounded-full ring-2 transition-transform {form.color === c ? 'ring-zinc-100 scale-110' : 'ring-transparent hover:scale-105'}"
+              style="background: {c}"
+              role="radio"
+              aria-checked={form.color === c}
+              aria-label={COLOR_NAMES[i]}
+              onclick={() => (form.color = c)}
+            ></button>
           {/each}
-          {#if direction.goals.some((g) => !g.area_id && g.status === 'active')}
-            <optgroup label="Goals without an area">
-              {#each direction.goals.filter((g) => !g.area_id && (g.status === 'active' || g.id === quest?.goal_id)) as g (g.id)}<option value="g:{g.id}">{g.title}</option>{/each}
-            </optgroup>
-          {/if}
-        </select>
-      </label>
+        </div>
+      </div>
+      {#if quest?.icon || quest?.description}
+        <div class="flex gap-2">
+          {#if quest.icon}<input class="input w-14 self-start text-center" maxlength="4" bind:value={form.icon} aria-label="Icon (an emoji)" title="Icon (an emoji)" />{/if}
+          {#if quest.description}<textarea class="input min-h-16 flex-1 resize-y" bind:value={form.description} aria-label="Description"></textarea>{/if}
+        </div>
+      {/if}
     {/if}
-    {#if error}<p class="text-sm text-rose-400">{error}</p>{/if}
+    {#if error}<p class="text-sm text-rose-400" role="alert">{error}</p>{/if}
     <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
   </form>
   {#snippet footer()}
@@ -127,6 +143,6 @@
       <button type="button" class="btn btn-danger mr-auto text-sm" onclick={remove}>Delete</button>
     {/if}
     <button type="button" class="btn btn-ghost text-sm" onclick={() => (open = false)}>Cancel</button>
-    <button type="button" class="btn btn-primary text-sm" onclick={save} disabled={saving}>{saving ? 'Saving…' : quest ? 'Save' : 'Create quest'}</button>
+    <button type="button" class="btn btn-primary text-sm" onclick={save} disabled={saving || !form.title.trim()}>{saving ? 'Saving…' : quest ? 'Save' : 'Create quest'}</button>
   {/snippet}
 </Modal>

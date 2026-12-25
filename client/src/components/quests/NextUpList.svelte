@@ -1,7 +1,7 @@
 <script>
   // "Next up": open tasks ranked by importance (GET /api/quests/next) — a
-  // close deadline first, then one next step per quest in the order of your
-  // Direction (area → goal → quest), then the second steps, then the rest.
+  // close deadline first, then one next step per quest in the order of the
+  // areas and their quests, then the second steps, then the rest.
   // Each row: why it's here, ▶ to start the timer, and (with onPlan) "+ Today"
   // to plan it for today without changing its date.
   import { onRefresh } from '../../lib/refresh.js';
@@ -60,8 +60,7 @@
           {#if t.why.quest}
             <span class="flex min-w-0 items-center gap-1 truncate text-[11px] text-zinc-500">
               <span class="truncate">{t.why.quest.title}</span>
-              {#if t.why.goal}<span class="text-zinc-700">←</span><span class="truncate">{t.why.goal.title}</span>{/if}
-              {#if t.why.area}<span class="text-zinc-700">←</span><span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {t.why.area.color}"></span><span class="truncate">{t.why.area.title}</span>{/if}
+              {#if t.why.area}<span class="truncate text-zinc-600">· {t.why.area.title}</span>{/if}
             </span>
           {/if}
         </a>

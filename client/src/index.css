@@ -119,6 +119,10 @@ body {
   @apply text-zinc-300 hover:bg-zinc-800/70 ring-1 ring-transparent hover:ring-zinc-700/60;
 }
 
+.btn-line {
+  @apply text-zinc-200 hover:bg-zinc-800/70 ring-1 ring-zinc-700;
+}
+
 .btn-danger {
   @apply text-rose-300 hover:bg-rose-500/10 ring-1 ring-transparent hover:ring-rose-500/30;
 }

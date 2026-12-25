@@ -7,10 +7,9 @@
 // exam. Other open tasks and deadlines of that course are offered as tasks to
 // add to it — never as quests of their own.
 //
-// Every exam quest also joins the semester's "Pass all exams this semester"
-// goal (made on demand, in the Study area if there is one) and gets one
-// default task, "Learn the course" — the only task made automatically — so
-// you can start focusing straight away.
+// Every exam quest gets one default task, "Learn the course" — the only task
+// made automatically — so you can start focusing straight away. It shows in
+// the Study area, if there is one (lib.js, effectiveAreaSql).
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
 import { QUEST_COLORS } from './lib.js';
@@ -44,61 +43,22 @@ export function examSuggestions() {
     .map((t) => ({ ...withCourseTitle(t), course_tasks: courseTasksToAdd(t.course_id, t.id) }));
 }
 
-export const EXAMS_GOAL_TITLE = 'Pass all exams this semester';
 export const LEARN_TASK_TITLE = 'Learn the course';
 const LEARN_TASK_NO_COURSE = 'Learn for the exam';
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
- * The semester's exams goal, for an exam on `examDay` (YYYY-MM-DD or null):
- * the active goal of kind 'exams' whose date hasn't passed yet — its date
- * moves to the latest exam — or a new one (in the first Study area, if any).
- * Call inside a transaction.
- */
-export function examsGoalFor(examDay) {
-  let g = db
-    .prepare("SELECT * FROM quest_goals WHERE kind = 'exams' AND status = 'active' AND (target_date IS NULL OR target_date >= ?) ORDER BY id DESC LIMIT 1")
-    .get(today());
-  if (g) {
-    if (examDay && (!g.target_date || examDay > g.target_date)) {
-      db.prepare('UPDATE quest_goals SET target_date = ?, updated_at = ? WHERE id = ?').run(examDay, nowIso(), g.id);
-    }
-    if (g.area_id == null) {
-      // A Study area made since: the goal moves into it.
-      const area = db.prepare("SELECT id FROM quest_areas WHERE kind = 'study' ORDER BY sort_order, id LIMIT 1").get();
-      if (area) db.prepare('UPDATE quest_goals SET area_id = ? WHERE id = ?').run(area.id, g.id);
-    }
-    return g.id;
-  }
-  const area = db.prepare("SELECT id FROM quest_areas WHERE kind = 'study' ORDER BY sort_order, id LIMIT 1").get();
-  const order = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quest_goals').get().n;
-  return Number(
-    db
-      .prepare("INSERT INTO quest_goals (title, area_id, target_date, sort_order, kind) VALUES (?, ?, ?, ?, 'exams')")
-      .run(EXAMS_GOAL_TITLE, area?.id ?? null, examDay || null, order).lastInsertRowid
-  );
-}
-
-/**
  * An exam got another date (or none): its active quest ends on that day too,
- * unless its end was set to something else by hand, and the semester's exams
- * goal follows. `from` / `to` are the task's due before and after.
+ * unless its end was set to something else by hand. `from` / `to` are the
+ * task's due before and after.
  */
 export function moveExamQuest(taskId, from, to) {
   const [old, day] = [from, to].map((v) => (v ? String(v).slice(0, 10) : null));
   if (old === day) return;
   const q = db.prepare("SELECT * FROM quests WHERE exam_task_id = ? AND status = 'active'").get(taskId);
   if (!q || (q.ends_on && q.ends_on !== old)) return;
-  db.transaction(() => {
-    const starts = q.starts_on && day && q.starts_on > day ? day : q.starts_on;
-    db.prepare('UPDATE quests SET ends_on = ?, starts_on = ?, updated_at = ? WHERE id = ?').run(day, starts, nowIso(), q.id);
-    const g = q.goal_id && db.prepare("SELECT * FROM quest_goals WHERE id = ? AND kind = 'exams' AND status = 'active'").get(q.goal_id);
-    if (!g) return;
-    const last = db.prepare("SELECT MAX(ends_on) AS day FROM quests WHERE goal_id = ? AND status = 'active'").get(g.id).day;
-    // The goal's date is its latest exam: later exams push it, and it comes back when that exam does.
-    const target = g.target_date === old || !g.target_date || (last && last > g.target_date) ? last : g.target_date;
-    if (target !== g.target_date) db.prepare('UPDATE quest_goals SET target_date = ?, updated_at = ? WHERE id = ?').run(target, nowIso(), g.id);
-  })();
+  const starts = q.starts_on && day && q.starts_on > day ? day : q.starts_on;
+  db.prepare('UPDATE quests SET ends_on = ?, starts_on = ?, updated_at = ? WHERE id = ?').run(day, starts, nowIso(), q.id);
 }
 
 /** The default first task of an exam quest ("Learn the course", with the course). Inside a transaction. */
@@ -110,29 +70,25 @@ export function addLearnTask(questId, courseId) {
 /**
  * Once per install, for active exam quests made before this existed: the
  * exam leaves the quest's task list (it stays a task, linked by
- * exam_task_id); quests not linked to a goal or area by hand join the exams
- * goal; a quest with no other open task gets "Learn the course".
+ * exam_task_id); a quest with no other open task gets "Learn the course".
  */
 export function backfillExamQuests() {
   if (setting('quests_exam_goal_backfill') === '1') return 0;
   let n = 0;
   db.transaction(() => {
     const list = db
-      .prepare("SELECT id, course_id, exam_task_id, ends_on, goal_id, area_id FROM quests WHERE status = 'active' AND exam_task_id IS NOT NULL ORDER BY ends_on")
+      .prepare("SELECT id, course_id, exam_task_id, ends_on FROM quests WHERE status = 'active' AND exam_task_id IS NOT NULL ORDER BY ends_on")
       .all();
     for (const q of list) {
       if (q.ends_on && q.ends_on < today()) continue; // that exam is over
       db.prepare('UPDATE tasks SET quest_id = NULL WHERE id = ? AND quest_id = ?').run(q.exam_task_id, q.id);
-      if (q.goal_id == null && q.area_id == null) {
-        db.prepare('UPDATE quests SET goal_id = ?, updated_at = ? WHERE id = ?').run(examsGoalFor(q.ends_on), nowIso(), q.id);
-      }
       const open = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND done = 0').get(q.id).n;
       if (!open) addLearnTask(q.id, q.course_id);
       n++;
     }
     setSetting('quests_exam_goal_backfill', '1');
   })();
-  if (n) console.log(`[quests] ${n} exam quest(s) updated (exam goal, learn task)`);
+  if (n) console.log(`[quests] ${n} exam quest(s) updated (learn task)`);
   return n;
 }
 
@@ -158,9 +114,8 @@ export default async function (app) {
   });
 
   // Make an exam a quest: { title?, icon?, color?, task_ids?: [...] }.
-  // The quest ends on the exam's day, keeps its course and joins the semester's
-  // exams goal; it gets a "Learn the course" task, and the picked tasks (of the
-  // same course) join it. The exam itself stays out of the quest's tasks.
+  // The quest ends on the exam's day and keeps its course; it gets a "Learn the
+  // course" task, and the picked tasks (of the same course) join it. The exam itself stays out of the quest's tasks.
   app.post('/api/quests/from-exam/:taskId', (req, reply) => {
     const exam = getTask(Number(req.params.taskId));
     if (!exam) return reply.code(404).send({ error: 'exam not found' });
@@ -181,10 +136,10 @@ export default async function (app) {
       const id = Number(
         db
           .prepare(
-            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, status, sort_order, course_id, exam_task_id, goal_id, updated_at)
-             VALUES (?, '', ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`
+            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, status, sort_order, course_id, exam_task_id, updated_at)
+             VALUES (?, '', ?, ?, ?, ?, 'active', ?, ?, ?, ?)`
           )
-          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, examsGoalFor(endsOn), nowIso()).lastInsertRowid
+          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, nowIso()).lastInsertRowid
       );
       addLearnTask(id, exam.course_id);
       const join = db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?');
