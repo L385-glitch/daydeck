@@ -1,5 +1,6 @@
 <script>
   import Icon from '../../components/Icon.svelte';
+  import WhenLabel from '../../components/WhenLabel.svelte';
   import { dueLabel } from '../../lib/util.js';
   import { parseQuickTask } from '../../lib/quickDate.js';
   import { isEnabled } from '../../modules/state.svelte.js';
@@ -13,6 +14,9 @@
 
   let { tasks, today, courseName = {}, onAdd, onComplete } = $props();
   let newTask = $state('');
+  let ignoreDate = $state(false);
+  // A date in the text counts, as in Quick add; without one it's for today.
+  const parsed = $derived(ignoreDate ? { title: newTask.trim(), due: null, repeat: null } : parseQuickTask(newTask));
 
   async function play(t) {
     try {
@@ -33,18 +37,19 @@
     e.preventDefault();
     const t = newTask.trim();
     if (!t) return;
+    const { title, due, repeat } = parsed;
     newTask = '';
-    // A date at the end counts, as in Quick add; without one it's for today.
-    const { title, due } = parseQuickTask(t);
-    if ((await onAdd(title, due)) === false && !newTask) newTask = t;
+    ignoreDate = false;
+    if ((await onAdd(title, due, repeat)) === false && !newTask) newTask = t;
   }
 </script>
 
 <div>
   <form class="flex gap-2" onsubmit={addTask}>
-    <input class="input flex-1" placeholder="Quick add, due today…" bind:value={newTask} />
+    <input class="input flex-1" placeholder="Quick add, due today…" aria-label="Add a task" bind:value={newTask} oninput={() => (ignoreDate = false)} autocomplete="off" />
     <button class="btn btn-ghost px-2" type="submit" aria-label="Add task"><Icon name="plus" cls="w-4 h-4" /></button>
   </form>
+  {#if parsed.due}<div class="mt-2"><WhenLabel due={parsed.due} repeat={parsed.repeat} onclear={() => (ignoreDate = true)} /></div>{/if}
   <div class="mt-3 space-y-1">
     {#if tasks.length === 0}
       <p class="py-2 text-center text-sm text-zinc-400">All clear.</p>
