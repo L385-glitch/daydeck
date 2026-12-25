@@ -329,9 +329,9 @@
   }
 
   /** Resolves false when it wasn't saved (the widget then keeps the text). */
-  async function addTask(title, due) {
+  async function addTask(title, due, repeat = null) {
     try {
-      await api.post('/api/tasks', { title, due: due || today });
+      await api.post('/api/tasks', { title, due: due || today, repeat });
     } catch (e) {
       toast({ text: `Couldn’t add “${title}”: ${e.message}`, error: true });
       return false;

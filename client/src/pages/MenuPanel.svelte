@@ -77,12 +77,13 @@
     }
   }
 
-  async function addTask(title) {
+  async function addTask(title, due, repeat = null) {
     try {
-      await api.post('/api/tasks', { title, due: today });
+      await api.post('/api/tasks', { title, due: due || today, repeat });
       await load();
     } catch (e) {
       toast({ text: `Couldn’t add it: ${e.message}`, error: true });
+      return false;
     }
   }
 

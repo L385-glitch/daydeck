@@ -57,11 +57,20 @@ export function relDay(value) {
   if (iso === today) return 'Today';
   if (iso === localDayIso(t)) return 'Tomorrow';
   if (iso === localDayIso(tm)) return 'Yesterday';
+  // Far away, the year matters: "Thu, Jan 6, 2028".
+  if (Math.abs(Date.parse(iso) - Date.parse(today)) > 300 * 86400000) {
+    return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
   return fmtDate(iso);
 }
 
 /** A task's due date as its chip shows it, with the time when it has one: "Today 14:00". */
 export const dueLabel = (due) => (due.length > 10 ? `${relDay(due)} ${due.slice(11, 16)}` : relDay(due));
+
+const EVERY = { daily: 'every day', weekly: 'every week', monthly: 'every month' };
+export const repeatLabel = (repeat) => EVERY[repeat] || '';
+/** Date, time and repeat in words: "Wed 6 Jan, 14:00, every week". */
+export const whenLabel = (due, repeat = null) => [relDay(due), due.slice(11, 16), repeatLabel(repeat)].filter(Boolean).join(', ');
 
 export function fmtFullDate(d = new Date()) {
   return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });

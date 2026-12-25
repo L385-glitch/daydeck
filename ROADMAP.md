@@ -375,6 +375,8 @@ database: columns and tables that aren't used any more stay.
 - [x] Home shows quest work only: one add field, the day's tasks, today's time as a short list; "what's next" (quest tasks
       only) is folded. The first visit asks two questions (`QuestStart`: what are you working towards, first steps) and
       leads to Home with a hint at ▶; the guide no longer opens by itself.
+- [x] Dates in the text (`lib/quickDate.js`, about 80 tested phrases): month names, numbers, "in two weeks", weekends, repeats,
+      in English and German, wherever a task is added. `WhenLabel` shows what was understood, with "Not a date".
 
 ### After v1.8 (2026-11-30)
 
