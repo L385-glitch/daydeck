@@ -7,6 +7,7 @@
   import Icon from '../Icon.svelte';
   import QuestList from './QuestList.svelte';
   import TaskDialog from '../TaskDialog.svelte';
+  import RoutineDialog from '../RoutineDialog.svelte';
   import { refresh } from '../../lib/refresh.js';
   import { toast } from '../../lib/toast.svelte.js';
   import { timer, stopTimer, runningSeconds, fmtClock, questById } from '../../lib/quests.svelte.js';
@@ -47,6 +48,8 @@
   });
   let task = $state(null);
   let taskOpen = $state(false);
+  let routine = $state(null);
+  let routineOpen = $state(false);
 </script>
 
 <section aria-label={tr('Focus')}>
@@ -86,7 +89,8 @@
   </div>
 
   {#if questId}
-    {#key questId}<QuestList {questId} since={first?.quest === questId ? first.at : r?.started_at} onopen={(t) => ((task = t), (taskOpen = true))} />{/key}
+    {#key questId}<QuestList {questId} since={first?.quest === questId ? first.at : r?.started_at} onopen={(t) => ((task = t), (taskOpen = true))} onopenroutine={(r) => ((routine = r), (routineOpen = true))} />{/key}
   {/if}
 </section>
 <TaskDialog bind:open={taskOpen} {task} onchange={refresh} />
+<RoutineDialog bind:open={routineOpen} {routine} onchange={refresh} />

@@ -394,7 +394,8 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
 - [x] Quests → Home: only the quests with Focus; while focusing only that quest. Small bar on every other page.
 - [x] ▶ only on quests: quest cards, Today, menu bar (panel and tray menu); "Time it" and "Dim the rest" are gone.
 - [x] Tasks page: to-dos left, quests right.
-- [ ] Repeating tasks and routines are one thing (routines), with custom repeat; never overdue, no time, not in the calendar.
+- [x] Repeating tasks and routines are one thing (routines), with custom repeat; never overdue, no time, not in the calendar.
+      `routines/rules.js` says when one is due; `routines/moveTasks.js` moved the old repeating tasks (originals kept in `moved_tasks`).
 - [ ] Review: routines next to time.
 
 ### German (v1.31, decided 2026-12-25)

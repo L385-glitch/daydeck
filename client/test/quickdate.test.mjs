@@ -31,7 +31,7 @@ const cases = [
   ['Read chapter 12', 'Read chapter 12', null],
   ['', '', null],
 ];
-for (const [text, title, due] of cases) assert.deepEqual(parseQuickTask(text, now), { title, due, repeat: null }, text);
+for (const [text, title, due] of cases) assert.deepEqual(parseQuickTask(text, now), { title, due, repeat: null, routine: null }, text);
 
 // More ways to write it, in English and German, and texts that must stay titles.
 const xmas = new Date(2026, 11, 25, 11, 0); // Friday
@@ -91,5 +91,54 @@ const more = [
   ['Talk about the constructor', 'Talk about the constructor', null],
   ['Bring in constructor days', 'Bring in constructor days', null],
 ];
-for (const [text, title, due, repeat = null] of more) assert.deepEqual(parseQuickTask(text, xmas), { title, due, repeat }, text);
-console.log(`quick add: ${cases.length + more.length} texts ok`);
+for (const [text, title, due, repeat = null] of more) {
+  const { routine, ...rest } = parseQuickTask(text, xmas);
+  assert.deepEqual(rest, { title, due, repeat }, text);
+  assert.equal(!!routine, !!repeat, text);
+}
+
+// Repeats → what POST /api/routines gets. xmas is Friday, 25 December.
+const w = (...days) => ({ frequency: 'weekly', days });
+const every = (every_n, every_unit, more = {}) => ({ frequency: 'every', every_n, every_unit, start_on: '2026-12-25', ...more });
+const times = (repeat_count, repeat_period) => ({ frequency: 'custom', repeat_count, repeat_period });
+const repeats = [
+  ['Yoga daily', 'Yoga', { frequency: 'daily' }],
+  ['Vitamine jeden Tag', 'Vitamine', { frequency: 'daily' }],
+  ['Emails every weekday', 'Emails', { frequency: 'weekdays' }],
+  ['Mails werktags', 'Mails', { frequency: 'weekdays' }],
+  ['Long run every weekend', 'Long run', { frequency: 'weekend' }],
+  ['Water the plants every Monday', 'Water the plants', w(1)],
+  ['Training every Mon and Thu 18:00', 'Training 18:00', w(1, 4)],
+  ['Training jeden Mo und Do', 'Training', w(1, 4)],
+  ['Training every mon, wed and fri', 'Training', w(1, 3, 5)],
+  ['Fussball dienstags 19:30', 'Fussball 19:30', w(2)],
+  ['Clean the kitchen weekly', 'Clean the kitchen', w(5)],
+  ['Pay rent monthly on 1 Feb', 'Pay rent', { frequency: 'monthly', month_day: 1 }],
+  ['Miete monatlich', 'Miete', { frequency: 'monthly', month_day: 25 }],
+  ['Take out the bins every 2 weeks', 'Take out the bins', every(2, 'week', { days: [5] })],
+  ['Bins every other week on Tuesday', 'Bins', every(2, 'week', { days: [2] })],
+  ['Papier jede zweite Woche', 'Papier', every(2, 'week', { days: [5] })],
+  ['Kehricht alle zwei Wochen am Montag', 'Kehricht', every(2, 'week', { days: [1] })],
+  ['Hausputz alle 3 Tage', 'Hausputz', every(3, 'day')],
+  ['Joggen jeden zweiten Tag', 'Joggen', every(2, 'day')],
+  ['Dentist every 6 months', 'Dentist', every(6, 'month', { month_day: 25 })],
+  ['Backup every other month', 'Backup', every(2, 'month', { month_day: 25 })],
+  ['Go running 3 times a week', 'Go running', times(3, 'week')],
+  ['Joggen 3x pro Woche', 'Joggen', times(3, 'week')],
+  ['Joggen dreimal pro Woche', 'Joggen', times(3, 'week')],
+  ['Rent once a month', 'Rent', times(1, 'month')],
+  ['Miete einmal im Monat', 'Miete', times(1, 'month')],
+  ['Call grandma twice a month', 'Call grandma', times(2, 'month')],
+  // Not a repeat:
+  ['Go swimming twice', 'Go swimming twice', null],
+  ['Answer every question', 'Answer every question', null],
+  ['Alle Fenster putzen', 'Alle Fenster putzen', null],
+  ['Learn every 2 pages', 'Learn every 2 pages', null],
+  ['Every 2 weeks', 'Every 2 weeks', null],
+];
+for (const [text, name, rule] of repeats) {
+  const r = parseQuickTask(text, xmas);
+  assert.deepEqual(r.routine, rule && { name, ...rule }, text);
+  if (!rule) assert.equal(r.title, name, text);
+}
+console.log(`quick add: ${cases.length + more.length + repeats.length} texts ok`);

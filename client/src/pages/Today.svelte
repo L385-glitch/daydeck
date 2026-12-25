@@ -6,6 +6,7 @@
   import { WIDGETS, defaultLayoutFor, MIN_W, MAX_W, MIN_H, MAX_H, widgetEnabled } from '../lib/widgets.js';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
+  import { addTyped } from '../lib/routines.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery, dueLabel } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
   import FeedbackInbox from '../components/FeedbackInbox.svelte';
@@ -290,12 +291,13 @@
   async function toggleRoutine(r) {
     const done = !r.done;
     r.done = done; // optimistic
-    if (r.week && r.week_today != null) r.week[r.week_today] = done ? 'done' : 'open';
+    const was = r.week?.[r.week_today];
+    if (r.week && r.week_today != null) r.week[r.week_today] = done ? 'done' : r.frequency === 'custom' ? 'na' : 'open';
     try {
       await api.post(`/api/routines/${r.id}/log`, { date: today, done });
     } catch {
       r.done = !done;
-      if (r.week && r.week_today != null) r.week[r.week_today] = done ? 'open' : 'done';
+      if (r.week && r.week_today != null) r.week[r.week_today] = was;
     }
   }
 
@@ -322,12 +324,13 @@
     }
   }
 
-  /** Resolves false when it wasn't saved (the widget then keeps the text). */
-  async function addTask(title, due, repeat = null) {
+  /** Resolves false when it wasn't saved (the widget then keeps the text). Without a date it's for today; a repeat makes it a routine. */
+  async function addTask(typed) {
     try {
-      await api.post('/api/tasks', { title, due: due || today, repeat });
+      const { routine } = await addTyped(typed, { due: typed.due || today });
+      if (routine) routines = await api.get(`/api/routines/due?date=${today}`).catch(() => routines);
     } catch (e) {
-      toast({ text: tr('Couldn’t add “{title}”: {message}', { title, message: e.message }), error: true });
+      toast({ text: tr('Couldn’t add “{title}”: {message}', { title: typed.title, message: e.message }), error: true });
       return false;
     }
     allTasks = await api.get('/api/tasks').catch(() => allTasks);

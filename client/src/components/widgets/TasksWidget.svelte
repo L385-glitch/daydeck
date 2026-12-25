@@ -18,7 +18,7 @@
   let newTask = $state('');
   let ignoreDate = $state(false);
   // A date in the text counts, as in Quick add; without one it's for today.
-  const parsed = $derived(ignoreDate ? { title: newTask.trim(), due: null, repeat: null } : parseQuickTask(newTask));
+  const parsed = $derived(ignoreDate ? { title: newTask.trim(), due: null, routine: null } : parseQuickTask(newTask));
 
   const KIND_LABEL = { task: tr('Task'), deadline: tr('Deadline'), exam: tr('Exam') };
   const KIND_CHIP = {
@@ -30,10 +30,10 @@
     e.preventDefault();
     const t = newTask.trim();
     if (!t) return;
-    const { title, due, repeat } = parsed;
+    const typed = parsed;
     newTask = '';
     ignoreDate = false;
-    if ((await onAdd(title, due, repeat)) === false && !newTask) newTask = t;
+    if ((await onAdd(typed)) === false && !newTask) newTask = t;
   }
 </script>
 
@@ -42,7 +42,7 @@
     <input class="input flex-1" placeholder={tr('Quick add, due today…')} aria-label={tr('Add a task')} bind:value={newTask} oninput={() => (ignoreDate = false)} autocomplete="off" />
     <button class="btn btn-ghost px-2" type="submit" aria-label={tr('Add task')}><Icon name="plus" cls="w-4 h-4" /></button>
   </form>
-  {#if parsed.due}<div class="mt-2"><WhenLabel due={parsed.due} repeat={parsed.repeat} onclear={() => (ignoreDate = true)} /></div>{/if}
+  {#if parsed.due || parsed.routine}<div class="mt-2"><WhenLabel due={parsed.due} routine={parsed.routine} onclear={() => (ignoreDate = true)} /></div>{/if}
   <div class="mt-3 space-y-1">
     {#if tasks.length === 0}
       <p class="py-2 text-center text-sm text-zinc-400">{tr('All clear.')}</p>

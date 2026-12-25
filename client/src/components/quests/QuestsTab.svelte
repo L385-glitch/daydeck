@@ -15,6 +15,7 @@
   import FocusButton from './FocusButton.svelte';
   import QuestWindow from './QuestWindow.svelte';
   import TaskDialog from '../TaskDialog.svelte';
+  import RoutineDialog from '../RoutineDialog.svelte';
   import { removedTasks } from '../../lib/taskActions.svelte.js';
   import EndQuestDialog from './EndQuestDialog.svelte';
   import ExamQuestDialog from './ExamQuestDialog.svelte';
@@ -37,6 +38,9 @@
   let examFor = $state(null);
   let areaOpen = $state(false);
   let areaFor = $state(null);
+  let routines = $state([]);
+  let routine = $state(null);
+  let routineOpen = $state(false);
   let task = $state(null); // opened from a quest's window, on top of it
   let taskOpen = $state(false);
   const today = todayIso();
@@ -52,6 +56,10 @@
         .get('/api/tasks?all=1')
         .then((t) => (tasks = t))
         .catch(() => {}), // offline: keep what we have
+      api
+        .get(`/api/routines?date=${today}`)
+        .then((r) => (routines = r))
+        .catch(() => {}),
     ]);
   }
   load();
@@ -231,15 +239,18 @@
   bind:open={windowOpen}
   quest={opened}
   tasks={tasks.filter((t) => t.quest_id === openId && !removedTasks.has(t.id))}
+  routines={routines.filter((r) => r.quest_id === openId && r.active !== 0)}
   toAdd={examSuggestions.add_tasks.find((x) => x.quest_id === openId)?.tasks || []}
   canMove={opened?.status === 'active' ? [at > 0, at >= 0 && at < siblings.length - 1] : [false, false]}
   onchange={load}
   onopen={(t) => ((task = t), (taskOpen = true))}
+  onroutine={(r) => ((routine = r), (routineOpen = true))}
   onedit={edit}
   onend={end}
   onmove={move}
 />
 <TaskDialog bind:open={taskOpen} {task} onchange={load} />
+<RoutineDialog bind:open={routineOpen} {routine} onchange={load} />
 <QuestDialog bind:open={formOpen} quest={editing} onsaved={load} />
 <ExamQuestDialog bind:open={examOpen} exam={examFor} onsaved={load} />
 <EndQuestDialog bind:open={endOpen} quest={ending} onsaved={load} />

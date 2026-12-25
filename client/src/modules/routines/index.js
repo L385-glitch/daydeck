@@ -5,7 +5,7 @@ import RoutinesWidget from '../../components/widgets/RoutinesWidget.svelte';
 export default {
   id: 'routines',
   core: true,
-  description: tr('Daily and weekly habits you tick off.'),
+  description: tr('Things you do again and again, ticked off per day.'),
   nav: { label: tr('Routines'), icon: 'routines' },
   page: Routines,
   widgets: {
@@ -14,7 +14,7 @@ export default {
       icon: 'routines',
       component: RoutinesWidget,
       default: { w: 4, h: 5 },
-      action: { href: '#/routines?manage=1', label: tr('Manage →') },
+      action: { href: '#/routines', label: tr('Manage →') },
     },
   },
 };

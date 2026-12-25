@@ -1,13 +1,15 @@
 <script>
   // One task, opened: title, notes, date and time. Repeat, type and quest are
-  // under "More options" (closed; it says what's set). Delete can be undone. Used
-  // by Tasks and by Quests.
+  // under "More options" (closed; it says what's set). With a repeat, saving makes
+  // it a routine. Delete can be undone. Used by Tasks and by Quests.
   import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import QuestSelect from './quests/QuestSelect.svelte';
   import ExamQuestDialog from './quests/ExamQuestDialog.svelte';
-  import { repeatLabel, todayIso } from '../lib/util.js';
+  import RepeatPicker from './RepeatPicker.svelte';
+  import { api } from '../lib/api.js';
+  import { repeatText, saidRoutine } from '../lib/routines.js';
   import { saveTask, removeTask, movedEnd } from '../lib/taskActions.svelte.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
@@ -16,7 +18,8 @@
   let { open = $bindable(false), task = null, onchange = () => {} } = $props();
 
   const questsOn = isEnabled('quests');
-  let draft = $state({ title: '', notes: '', date: '', time: '', repeat: '', kind: 'task', quest_id: null });
+  let draft = $state({ title: '', notes: '', date: '', time: '', repeat: null, kind: 'task', quest_id: null });
+  let rule = $state({ frequency: '' });
   let more = $state(false);
   let saving = $state(false);
   let error = $state('');
@@ -30,10 +33,11 @@
         notes: task.notes || '',
         date: task.due?.slice(0, 10) || '',
         time: task.due?.slice(11, 16) || '',
-        repeat: task.repeat || '',
+        repeat: task.repeat || null, // only a calendar's reminder still has one
         kind: task.kind || 'task',
         quest_id: task.quest_id ?? null,
       };
+      rule = { frequency: '' };
       more = false;
       error = '';
       if (questsOn && !quests.loaded) loadQuests();
@@ -46,16 +50,12 @@
     ['deadline', tr('Deadline')],
     ['exam', tr('Exam')],
   ];
-  const REPEATS = [
-    ['', tr('Never')],
-    ['daily', tr('Every day')],
-    ['weekly', tr('Every week')],
-    ['monthly', tr('Every month')],
-  ];
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  // Reminders and exam dates come from elsewhere and stay tasks.
+  const canRepeat = $derived(!!task && !task.done && !['reminder', 'study'].includes(task.source) && draft.kind !== 'exam');
+  const becomesRoutine = $derived(canRepeat && !!rule.frequency);
   const quest = $derived(questsOn ? questById(draft.quest_id) : null);
   // What's set under "More options", shown while it's folded.
-  const set = $derived([cap(repeatLabel(draft.repeat)), draft.kind !== 'task' ? KINDS.find((k) => k[0] === draft.kind)?.[1] : '', quest?.title].filter(Boolean).join(', '));
+  const set = $derived([becomesRoutine ? repeatText(rule) : '', draft.kind !== 'task' ? KINDS.find((k) => k[0] === draft.kind)?.[1] : '', quest?.title].filter(Boolean).join(', '));
   // An exam can become a quest of its own (once).
   const canBeQuest = $derived(questsOn && !!task && !task.done && task.kind === 'exam' && !task.quest_id && !quests.list.some((q) => q.exam_task_id === task.id));
   const end = $derived(task?.due_end && draft.time ? movedEnd(task, draft.time) : null);
@@ -74,12 +74,18 @@
       saving = false;
     }
   }
-  // A repeating task needs a date to count from.
   const changes = () => {
     const { quest_id, ...d } = draft;
-    return { ...d, date: d.date || (d.repeat ? todayIso() : ''), ...(questsOn ? { quest_id } : {}) };
+    return { ...d, ...(questsOn ? { quest_id } : {}) };
   };
-  const save = (e) => (e?.preventDefault(), run(() => saveTask(task, changes())));
+  // Routines have no time: a time stays readable in the name.
+  async function makeRoutine() {
+    const name = [draft.title.trim() || task.title, draft.date && draft.time].filter(Boolean).join(' ');
+    await api.post('/api/routines', { ...rule, name, description: draft.notes, quest_id: draft.quest_id });
+    await api.del(`/api/tasks/${task.id}`);
+    saidRoutine(name);
+  }
+  const save = (e) => (e?.preventDefault(), run(() => (becomesRoutine ? makeRoutine() : saveTask(task, changes()))));
   function remove() {
     open = false;
     removeTask(task, onchange);
@@ -112,12 +118,7 @@
         {#if !more && set}<span class="ml-1 text-[13px] text-zinc-400">{set}</span>{/if}
       </div>
       {#if more}
-        <div role="group" aria-label={tr('Repeat')}>
-          <p class="text-xs text-zinc-400">{tr('Repeat')}</p>
-          <div class="mt-1.5 flex flex-wrap gap-1.5">
-            {#each REPEATS as [v, label] (v)}<button type="button" class={pill(draft.repeat === v)} aria-pressed={draft.repeat === v} onclick={() => (draft.repeat = v)}>{label}</button>{/each}
-          </div>
-        </div>
+        {#if canRepeat}<RepeatPicker bind:rule today={draft.date || undefined} />{/if}
         <div role="group" aria-label={tr('Type')}>
           <p class="text-xs text-zinc-400">{tr('Type')}</p>
           <div class="mt-1.5 flex flex-wrap gap-1.5">
