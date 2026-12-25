@@ -396,7 +396,7 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
 - [x] Tasks page: to-dos left, quests right.
 - [x] Repeating tasks and routines are one thing (routines), with custom repeat; never overdue, no time, not in the calendar.
       `routines/rules.js` says when one is due; `routines/moveTasks.js` moved the old repeating tasks (originals kept in `moved_tasks`).
-- [ ] Review: routines next to time.
+- [x] Review: routines next to time, per day and per quest, counted fairly (`routines/stats.js`).
 
 ### German (v1.31, decided 2026-12-25)
 
