@@ -11,7 +11,6 @@
   import FeedbackInbox from '../components/FeedbackInbox.svelte';
   import { isEnabled } from '../modules/state.svelte.js';
   import { timer, watchTimer } from '../lib/quests.svelte.js';
-  import { setTodayOrder } from '../lib/todayClaims.svelte.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -161,7 +160,6 @@
   let events = $state([]);
   let routines = $state([]);
   let allTasks = $state([]);
-  let noteList = $state([]);
   let linkedNotes = $state([]); // notes flagged as widget notes -> the note-checklist tile
   let weather = $state(null);
   let calendarCount = $state(null); // null = unknown (then no "add a calendar" hint)
@@ -202,9 +200,6 @@
       return { ...l, title: meta.title, icon: meta.icon, action };
     })
   );
-
-  // A task is shown in one widget only: the first in this order keeps it.
-  $effect(() => setTodayOrder(items.map((i) => ({ id: i.id, title: i.title }))));
 
   // While a task is being timed: the Now card on top, and (unless switched
   // off) the other widgets fade until you point at one.
@@ -273,7 +268,6 @@
 
   async function loadNotes() {
     const all = await api.get('/api/notes');
-    noteList = all.slice(0, 5);
     linkedNotes = all.filter((n) => n.widget);
     // Flagged notes pull the checklist tile onto the page automatically.
     if (linkedNotes.length && !layout.some((l) => l.id === 'notewidget')) {
@@ -294,7 +288,7 @@
       if (has('routines')) jobs.push(api.get(`/api/routines/due?date=${today}`).then((r) => (routines = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/tasks').then((r) => (allTasks = r)));
       if (has('tasks') || has('study')) jobs.push(api.get('/api/study/courses').then((r) => (courses = r)));
-      if (has('notes') || has('notewidget')) jobs.push(loadNotes());
+      if (isEnabled('notes')) jobs.push(loadNotes()); // a flagged note brings the checklist tile
       await Promise.all(jobs);
     } finally {
       loading = false;
@@ -462,10 +456,6 @@
           <M upcoming={studyUpcoming} />
         {:else if item.id === 'studyadd'}
           <M courses={activeCourses} onAdd={addStudyTask} />
-        {:else if item.id === 'notes'}
-          <M notes={noteList} />
-        {:else if item.id === 'quests'}
-          <M />
         {:else if item.id === 'notewidget'}
           <M notes={linkedNotes} onToggle={toggleNoteItem} onAdd={addNoteItem} onOpen={(id) => (window.location.hash = id ? `#/notes?id=${id}` : '#/notes')} />
         {/if}

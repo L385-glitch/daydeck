@@ -348,6 +348,15 @@ Tasks gets a test that Tasks is unchanged while the section is off.
       additive) and count toward that quest in Review.
 - [ ] Try it with mock data (`npm run seed:quests`), then on a copy of the NAS backup, then release.
 
+### Simpler Quests, Tasks and Today (v1.30, decided 2026-12-25)
+
+New users found Quests overwhelming. Decisions (Luca): a quest holds tasks, that's all; areas are optional labels;
+no goals, no weekly hours, no priorities; time is tracked only where it's worth knowing. Nothing is deleted from the
+database: columns and tables that aren't used any more stay.
+
+- [x] Today: the Quests and Notes widgets are gone (the Note checklist stays: it appears when a note is flagged).
+      Tasks show their quest's name. Saved layouts that still have them skip them.
+
 ### After v1.8 (2026-11-30)
 
 - [x] Plan as a 7-day time grid from today; list = overdue + next 7 days + no date (v1.8.1).

@@ -3,7 +3,7 @@ import { isEnabled } from '../modules/state.svelte.js';
 
 // Order of the Today widgets (picker list + default layout). Kept explicit so
 // it doesn't depend on the tab order; ids from modules not listed here go last.
-const WIDGET_ORDER = ['schedule', 'routines', 'tasks', 'study', 'studyadd', 'work', 'quests', 'notes', 'notewidget'];
+const WIDGET_ORDER = ['schedule', 'routines', 'tasks', 'study', 'studyadd', 'work', 'notewidget'];
 
 const rank = (id) => {
   const i = WIDGET_ORDER.indexOf(id);
@@ -34,7 +34,8 @@ export function widgetEnabled(id) {
 // to 12 and its heights match:
 //   Schedule 8 | Tasks 4                          (7 rows)
 //   Study 5    | Add to Study 4 | Routines 3      (4 rows)
-// Quests, Work and Notes aren't on it; they can be added with Edit.
+// Work isn't on it; it can be added with Edit. (The Quests and Notes widgets
+// were removed in v1.30; saved layouts that still have them just skip them.)
 // Phone is one column: the order is what counts, the height is a maximum
 // (list widgets shrink to their content). Today's tasks first.
 // Widgets of switched-off sections stay in the layout but aren't shown.
@@ -49,12 +50,10 @@ const CURATED = {
   phone: [
     { id: 'tasks', w: 12, h: 6 },
     { id: 'schedule', w: 12, h: 6 },
-    { id: 'quests', w: 12, h: 5 },
     { id: 'routines', w: 12, h: 5 },
     { id: 'study', w: 12, h: 4 },
     { id: 'studyadd', w: 12, h: 4 },
     { id: 'work', w: 12, h: 3 },
-    { id: 'notes', w: 12, h: 4 },
   ],
 };
 
