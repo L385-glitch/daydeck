@@ -6,7 +6,7 @@
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { fmtDuration, isoDate, taskTitle } from '../../lib/util.js';
+  import { isoDate, taskTitle } from '../../lib/util.js';
 
   // entry: an existing entry, or { started_at, ended_at } for a new one.
   let { open = $bindable(false), entry = null, tasks = [], onsaved = () => {} } = $props();
@@ -148,7 +148,7 @@
         <input class="input mt-1 w-full disabled:opacity-50" type="time" bind:value={form.end} disabled={running} />
       </label>
     </div>
-    {#if !running && minutes > 0}<p class="-mt-1 text-xs text-zinc-500">{fmtDuration(minutes * 60000)}</p>{/if}
+    {#if !running && minutes > 0}<p class="-mt-1 text-xs text-zinc-500">{minutes >= 60 ? tr('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 }) : tr('{m} min', { m: minutes })}</p>{/if}
     <input class="input" placeholder={tr('Note (optional)')} bind:value={form.note} aria-label={tr('Note')} />
     {#if error}<p class="text-sm text-rose-400">{error}</p>{/if}
     <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>

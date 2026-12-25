@@ -241,7 +241,7 @@
           </p>
         </div>
         <button type="button" class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => finish('#/calendar')} disabled={saving}>
-          {tr('Add calendar')}
+          {tr('Add calendar##button')}
         </button>
       </div>
       {/if}
