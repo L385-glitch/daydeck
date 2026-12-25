@@ -84,8 +84,6 @@ async function toggle() {
       // Only tasks are timed: restart the last task while it's still open.
       const r = await api('POST', '/api/quests/timer/start', { task_id: state.last.task_id });
       if (r?.running) opts.notify('Timer started', r.running.title || 'Untitled');
-    } else if (state.last) {
-      opts.open('#/quests/focus');
     } else {
       opts.open('#/quests/home');
     }
@@ -109,7 +107,7 @@ function menu() {
     items.push({ label: 'No timer running', enabled: false });
   }
   items.push({ type: 'separator' });
-  items.push({ label: 'Open Focus', click: () => opts.open('#/quests/focus') });
+  items.push({ label: 'Open Quests', click: () => opts.open('#/quests/home') });
   items.push({ label: 'Open Daydeck', click: () => opts.open('') });
   return Menu.buildFromTemplate(items);
 }

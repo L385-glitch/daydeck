@@ -80,6 +80,27 @@ export function daysUntil(iso) {
   return Math.round((Date.UTC(y, m - 1, d) - a) / 86400000);
 }
 
+// ---------- "Dim the rest" while a task is being timed (Today and Quests) ----------
+
+const CALM_KEY = 'daydeck.today.calm';
+export const calm = $state({
+  on: (() => {
+    try {
+      return localStorage.getItem(CALM_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  })(),
+});
+export function setCalm(on) {
+  calm.on = on;
+  try {
+    localStorage.setItem(CALM_KEY, on ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+}
+
 // ---------- the timer (one at a time, kept on the server) ----------
 
 export const timer = $state({ running: null, loaded: false, now: Date.now() });

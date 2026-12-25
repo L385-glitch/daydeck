@@ -214,6 +214,26 @@ body {
   }
 }
 
+/* "Dim the rest" while a task is being timed, in Quests (Today fades its
+   widgets one by one, see pages/Today.svelte). Full strength while it's being
+   used, or while a window is open in it. */
+.calm-area {
+  transition: opacity 0.35s ease;
+}
+.calm-area.calm {
+  opacity: 0.3;
+}
+.calm-area.calm:hover,
+.calm-area.calm:focus-within,
+.calm-area.calm:has([role='dialog']) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .calm-area {
+    transition: none;
+  }
+}
+
 /* A nav tab that is being dragged to reorder */
 .dd-dragging {
   position: relative;

@@ -14,9 +14,11 @@
   import { addDays, isoDate, todayIso } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { timer, watchTimer, stopTimer, runningSeconds, fmtClock } from '../lib/quests.svelte.js';
+  import { pomodoro, pomodoroLeft, setPomodoro, startRound, runPomodoro } from '../lib/pomodoro.svelte.js';
 
   const questsOn = isEnabled('quests');
   $effect(() => (questsOn ? watchTimer() : undefined));
+  if (questsOn) runPomodoro(4000); // only steps in when the main window is closed
 
   let today = $state(todayIso());
   let allTasks = $state([]);
@@ -84,7 +86,7 @@
     }
   }
 
-  // Links inside the widget (a task → Tasks, ◎ → Focus) open in the main window.
+  // Links inside the widget (a task → Tasks) open in the main window.
   function routeLinks(e) {
     const a = e.target.closest?.('a[href^="#"]');
     if (!a || !desktop?.openMain) return;
@@ -114,8 +116,11 @@
         <span class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none" style="background: {r.quest_color || '#6366f1'}"></span>
         <span class="relative inline-flex h-2 w-2 rounded-full" style="background: {r.quest_color || '#6366f1'}"></span>
       </span>
-      <button type="button" class="min-w-0 flex-1 truncate text-left text-[13px] text-zinc-200 hover:text-white" title="Open Focus" onclick={() => openMain('#/quests/focus')}>{r.title || 'Untitled'}</button>
-      <span class="font-mono text-[13px] tabular-nums">{fmtClock(runningSeconds())}</span>
+      <button type="button" class="min-w-0 flex-1 truncate text-left text-[13px] text-zinc-200 hover:text-white" title="Open the timer" onclick={() => openMain('#/quests/home')}>{r.title || 'Untitled'}</button>
+      <span class="font-mono text-[13px] tabular-nums">{fmtClock(pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds())}</span>
+      <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full {pomodoro.current ? 'bg-indigo-500/25 text-indigo-200' : 'text-zinc-400 hover:bg-zinc-800'}" aria-label="Pomodoro" aria-pressed={!!pomodoro.current} title={pomodoro.current ? 'Pomodoro is on' : `Pomodoro: ${pomodoro.lengths.focus} minutes, then a break`} onclick={() => (pomodoro.current ? setPomodoro(null) : startRound())}>
+        <Icon name="timer" cls="w-3.5 h-3.5" />
+      </button>
       <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full text-rose-300 hover:bg-rose-500/15" aria-label="Stop the timer" title="Stop" onclick={() => stopTimer()}>
         <Icon name="stop" cls="w-3.5 h-3.5" />
       </button>

@@ -1,7 +1,7 @@
 <script>
   // The running Quests timer, outside the Quests section: a small pill so a
-  // timer started in Focus (or on another device) isn't forgotten while you
-  // work on Today, Tasks or the Calendar. Tap → Focus; ■ stops it.
+  // timer started on Today, in Quests or on another device isn't forgotten while
+  // you're on another page. Tap → the timer card in Quests; ■ stops it.
   // Phones: top center (the bottom belongs to the tab bar and notices);
   // larger screens: bottom right.
   import Icon from '../Icon.svelte';
@@ -28,7 +28,7 @@
     role="status"
     aria-live="off"
   >
-    <a href="#/quests/focus" class="flex min-w-0 items-center gap-2" title="Open Focus">
+    <a href="#/quests/home" class="flex min-w-0 items-center gap-2" title="Open the timer">
       <span class="relative flex h-2 w-2 shrink-0">
         <span class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none" style="background: {r.quest_color || '#6366f1'}"></span>
         <span class="relative inline-flex h-2 w-2 rounded-full" style="background: {r.quest_color || '#6366f1'}"></span>
