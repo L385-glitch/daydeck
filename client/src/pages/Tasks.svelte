@@ -3,7 +3,7 @@
   // has date, time, repeat and quest to click), and the list by date. Overdue,
   // today and the next 7 days are open; later, undated and completed tasks are
   // folded with their count (remembered on this device). A click on a task
-  // opens it (TaskDialog): notes, repeat, type, quest, timer and delete.
+  // opens it (TaskDialog): notes, repeat, type, quest and delete.
   // #/tasks?id=12 (e.g. a task clicked on Today) opens that task.
   import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
@@ -20,7 +20,7 @@
   import { parseQuickTask } from '../lib/quickDate.js';
   import { todayIso, isoDate, addDays, relDay, dueLabel, repeatLabel, taskTitle } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
-  import { quests, loadQuests, questById, timer } from '../lib/quests.svelte.js';
+  import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
 
   // With the Quests section off, nothing quest-related is shown or sent.
   const questsOn = isEnabled('quests');
@@ -275,7 +275,6 @@
             {#each g.key === 'done' && !allDone ? g.items.slice(0, SHOWN) : g.items as t (t.id)}
               {@const quest = questsOn ? questById(t.quest_id) : null}
               {@const kind = KIND[t.kind]}
-              {@const running = timer.running?.task_id === t.id}
               <li id="task-{t.id}" class="flex min-h-[3.25rem] items-center gap-1 pl-1.5 pr-4 transition-colors duration-700 {marked === t.id ? 'bg-indigo-500/20' : 'hover:bg-zinc-800/40'}">
                 <button type="button" class="tap grid h-9 w-9 shrink-0 place-items-center rounded-full" aria-label={t.done ? tr('Mark “{title}” not done', { title: taskTitle(t) }) : tr('Mark “{title}” done', { title: taskTitle(t) })} onclick={() => toggle(t)}>
                   <span class="grid h-5 w-5 place-items-center rounded-full ring-[1.5px] transition-colors {t.done ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/70' : 'text-transparent ring-zinc-600 hover:ring-indigo-400'}"><Icon name="check" cls="w-3 h-3" /></span>
@@ -283,9 +282,8 @@
                 <button type="button" class="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 text-left" onclick={() => show(t)}>
                   <span class="min-w-0 flex-1">
                     <span class="block text-[15px] leading-snug [overflow-wrap:anywhere] {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{t.title}{#if t.source === 'reminder'}<span title={tr('From a calendar reminder. Ticking it off ticks the reminder off too.')}><Icon name="bell" cls="ml-1.5 inline w-3 h-3 -translate-y-px text-zinc-500" /></span>{/if}</span>
-                    {#if quest || t.course_name || kind || running}
+                    {#if quest || t.course_name || kind}
                       <span class="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-zinc-400">
-                        {#if running}<span class="shrink-0 text-indigo-300">{tr('Timer running')}</span>{/if}
                         {#if kind}<span class="shrink-0 {t.done ? '' : kind.cls}">{kind.label}</span>{/if}
                         {#if quest}<span class="flex min-w-0 items-center gap-1.5"><span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: {quest.color}"></span><span class="truncate">{quest.title}</span></span>
                         {:else if t.course_name}<span class="truncate">{t.course_name}</span>{/if}

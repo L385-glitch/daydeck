@@ -240,7 +240,7 @@ function createWindow({ show = true } = {}) {
 
 // ── Menu-bar panel ───────────────────────────────────────────────────────────
 // Clicking the menu-bar / tray icon drops a small window under it with today's
-// tasks (the page's #/panel view): start the timer on one, tick it off. It
+// quests (the page's #/panel view): focus on one, tick off what's in it. It
 // hides when it loses focus. In server mode it's the server's page, so it
 // needs a server on this version or newer.
 const PANEL_W = 360;

@@ -1,8 +1,8 @@
 <script>
   // Quests tab: your quests as small cards, grouped by area, at most five in a
   // row (fewer on narrow windows and phones). A card shows the name, until
-  // when, and the hours this week (or, where time isn't tracked, how many tasks
-  // are done); a click opens the quest with its tasks
+  // when, the hours this week (or, where time isn't tracked, how many tasks are
+  // done) and ▶ to focus on it; a click opens the quest with its tasks
   // (QuestWindow). Area headings only appear once there is an area. Exams that
   // aren't quests yet are one line each under the Study area's cards.
   // #/quests/quests?id=12 opens that quest.
@@ -12,6 +12,7 @@
   import EmptyState from '../EmptyState.svelte';
   import AreaDialog from './AreaDialog.svelte';
   import QuestDialog from './QuestDialog.svelte';
+  import FocusButton from './FocusButton.svelte';
   import QuestWindow from './QuestWindow.svelte';
   import TaskDialog from '../TaskDialog.svelte';
   import { removedTasks } from '../../lib/taskActions.svelte.js';
@@ -189,26 +190,28 @@
       <div class="quest-grid">
         {#each g.items as q (q.id)}
           {@const running = !!timer.running && timer.running.quest_id === q.id}
-          <button
-            type="button"
-            class="card flex min-h-[7.75rem] flex-col p-3.5 text-left transition-colors hover:bg-zinc-800/60 {q.status !== 'active' ? 'opacity-80' : ''} {running ? 'dd-running-ring' : ''}"
+          <div
+            class="card relative flex min-h-[7.75rem] flex-col p-3.5 transition-colors hover:bg-zinc-800/60 {q.status !== 'active' ? 'opacity-80' : ''} {running ? 'dd-running-ring' : ''}"
             style="--dd-ring: {q.color}"
             data-quest-card={q.id}
             data-running={running || undefined}
-            onclick={() => show(q)}
           >
-            <span class="flex gap-2">
+            <!-- The whole card opens the quest; ▶ sits on top of it. -->
+            <button type="button" class="flex gap-2 rounded text-left after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-indigo-400" onclick={() => show(q)}>
               <span class="mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full" style="background: {q.color}"></span>
               <span class="line-clamp-3 min-w-0 text-[14.5px] font-semibold leading-snug text-zinc-100 [overflow-wrap:anywhere]">{q.icon ? `${q.icon} ` : ''}{q.title}</span>
-            </span>
+            </button>
             <span class="mb-3 ml-[18px] mt-0.5 text-xs text-zinc-400">{dateLine(q)}</span>
-            <span class="mt-auto text-xs text-zinc-400">
-              {#if !tracksTime(q) && !(q.done_tasks + q.open_tasks)}{tr('No tasks yet')}
-              {:else if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{tr('{done_tasks} of {n}', { done_tasks: q.done_tasks, n: q.done_tasks + q.open_tasks })}</span> {tr('tasks done')}
-              {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> {tr('this week')}
-              {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> {tr('in total')}{/if}
-            </span>
-          </button>
+            <div class="mt-auto flex items-end gap-2">
+              <span class="min-w-0 flex-1 text-xs text-zinc-400">
+                {#if !tracksTime(q) && !(q.done_tasks + q.open_tasks)}{tr('No tasks yet')}
+                {:else if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{tr('{done_tasks} of {n}', { done_tasks: q.done_tasks, n: q.done_tasks + q.open_tasks })}</span> {tr('tasks done')}
+                {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> {tr('this week')}
+                {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> {tr('in total')}{/if}
+              </span>
+              {#if q.status === 'active'}<FocusButton quest={q} big cls="relative z-[1] -mb-1 -mr-1" />{/if}
+            </div>
+          </div>
         {/each}
       </div>
     {:else if g.area}

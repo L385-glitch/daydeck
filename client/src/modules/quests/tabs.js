@@ -1,8 +1,7 @@
 // The tabs of the Quests section, in order: Home, Quests, Review. Removed: Plan
-// (v1.18; its plans stay in the database and Home still shows today's), and in
-// v1.30 Direction (merged into Quests), Focus (Pomodoro and "Dim the rest" are
-// in the timer card, components/NowCard.svelte) and Calendar (now Review → Time
-// log).
+// (v1.18; its plans stay in the database), and in
+// v1.30 Direction (merged into Quests), Focus (since v1.32 that's Home while you
+// focus, components/quests/FocusView.svelte) and Calendar (now Review → Time log).
 import { tr } from '../../i18n/index.js';
 import HomeTab from '../../components/quests/HomeTab.svelte';
 import QuestsTab from '../../components/quests/QuestsTab.svelte';

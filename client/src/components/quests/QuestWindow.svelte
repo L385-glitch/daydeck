@@ -1,5 +1,5 @@
 <script>
-  // One quest, opened from its card: its tasks (tick off, ▶, add), tasks of its
+  // One quest, opened from its card: Focus, its tasks (tick off, add), tasks of its
   // course that could join, and the ways to edit, complete or reopen it.
   // The lists come from the Quests tab, which reloads after every change.
   import { tr } from '../../i18n/index.js';
@@ -7,7 +7,7 @@
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { fmtDate, relDay, taskTitle, todayIso } from '../../lib/util.js';
-  import { fmtHours, tracksTime, timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
+  import { fmtHours, tracksTime, timer, focusOn, stopTimer } from '../../lib/quests.svelte.js';
 
   let {
     open = $bindable(false),
@@ -60,10 +60,8 @@
   const toggle = (t) => run(() => api.patch(`/api/tasks/${t.id}`, { done: !t.done }));
   const join = (ids) => run(() => api.post(`/api/quests/${quest.id}/tasks`, { task_ids: ids }));
   const reopen = () => run(async () => (await api.post(`/api/quests/${quest.id}/reopen`), (open = false)));
-  function play(t) {
-    const running = timer.running?.task_id === t.id;
-    run(() => (running ? stopTimer() : startTimer({ task_id: t.id })));
-  }
+  const running = $derived(!!quest && timer.running?.quest_id === quest.id);
+  const focus = () => run(async () => (running ? await stopTimer() : (await focusOn(quest), (open = false))));
   function add(e) {
     e.preventDefault();
     const text = title.trim();
@@ -84,24 +82,17 @@
         </span>
       {/if}
     </div>
+    {#if active}
+      <button type="button" class="btn mt-3 {running ? 'bg-rose-600 text-white hover:bg-rose-500' : 'btn-primary'}" onclick={focus}><Icon name={running ? 'stop' : 'play'} cls="w-4 h-4" /> {running ? tr('Stop focusing') : tr('Focus on this quest')}</button>
+    {/if}
     {#if quest.description}<p class="mt-2 whitespace-pre-line text-[13px] text-zinc-400">{quest.description}</p>{/if}
 
     <ul class="mt-3 flex flex-col divide-y divide-zinc-800">
       {#each openTasks as t (t.id)}
-        {@const running = timer.running?.task_id === t.id}
         <li class="flex min-h-11 items-center gap-3 py-1">
           <button type="button" class="tap h-5 w-5 shrink-0 rounded-full ring-1 ring-zinc-600 hover:ring-indigo-400" aria-label={tr('Mark “{title}” done', { title: taskTitle(t) })} onclick={() => toggle(t)}></button>
           <button type="button" class="min-w-0 flex-1 py-1.5 text-left text-sm text-zinc-100 hover:text-white" onclick={() => onopen(t)}>{taskTitle(t)}</button>
           {#if t.due}<span class="shrink-0 text-xs {t.due.slice(0, 10) < today ? 'text-rose-300' : 'text-zinc-500'}">{relDay(t.due.slice(0, 10))}</span>{/if}
-          {#if active && (tracked || running)}
-            <button
-              type="button"
-              class="tap grid h-8 w-8 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300'}"
-              aria-label={running ? tr('Stop the timer on “{title}”', { title: taskTitle(t) }) : tr('Start the timer on “{title}”', { title: taskTitle(t) })}
-              title={running ? tr('Stop') : tr('Start the timer')}
-              onclick={() => play(t)}
-            ><Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" /></button>
-          {/if}
         </li>
       {:else}
         {#if active}<li class="py-2 text-sm text-zinc-500">{tr('What’s the next step? Add a task.')}</li>{/if}

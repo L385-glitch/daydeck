@@ -1,7 +1,7 @@
 // The Pomodoro: focus rounds with short breaks on top of the Quests timer.
 // Its phase is kept on this device (shared by the main window and the menu-bar
 // panel); the time itself is the server-side timer. Switched on and off in the
-// timer card (components/NowCard.svelte) and in the panel. Runs from the Shell
+// focus view (components/quests/FocusView.svelte) and in the panel. Runs from the Shell
 // (runPomodoro), so a round ends on time on every page.
 import { tr } from '../i18n/index.js';
 import { resolveId } from './offline.js';
@@ -26,7 +26,7 @@ const store = (key, value) => {
   }
 };
 
-/** Focus / break in minutes, as offered in the timer card. */
+/** Focus / break in minutes, as offered in the focus view. */
 export const LENGTHS = [
   { focus: 25, break: 5 },
   { focus: 45, break: 10 },
@@ -65,22 +65,22 @@ export function startRound(lengths = pomodoro.lengths) {
   });
 }
 
-/** After a break: time the same task again, in a new round. */
+/** After a break: focus on the same quest again, in a new round. */
 export async function nextRound() {
   const p = pomodoro.current;
-  if (!p?.taskId) return setPomodoro(null);
-  await startTimer({ task_id: p.taskId });
+  if (!p?.questId && !p?.taskId) return setPomodoro(null);
+  await startTimer(p.questId ? { quest_id: p.questId } : { task_id: p.taskId });
   startRound({ focus: p.focusMin, break: p.breakMin });
 }
 
 /** Seconds left in the current phase. */
 export const pomodoroLeft = () => (pomodoro.current ? Math.max(0, Math.round((pomodoro.current.endsAt - timer.now) / 1000)) : 0);
-/** In a break, or after it: the timer card stays although no timer is running. */
+/** In a break, or after it: the focus view stays although no timer is running. */
 export const onBreak = () => pomodoro.current?.phase === 'break' || pomodoro.current?.phase === 'ready';
 
 function announce(title, body, action = null) {
-  // On Today and in Quests the timer card says it already.
-  if (!/^#\/(quests|today|panel)|^#?\/?$/.test(window.location.hash)) toast({ text: `${title} ${body}`, action, timeout: 30_000 });
+  // The focus view and the panel say it already.
+  if (!/^#\/(quests(\/home)?(\?|$)|panel)/.test(window.location.hash)) toast({ text: `${title} ${body}`, action, timeout: 30_000 });
   try {
     if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, silent: false });
   } catch {
@@ -124,10 +124,10 @@ export function runPomodoro(lateMs = 0) {
       announce(tr('Time for a break.'), tr('{breakMin} minutes, then the next round.', { breakMin: p.breakMin }));
     } else {
       setPomodoro({ ...p, phase: 'ready' });
-      announce(tr('Break over.'), tr('Ready for the next round?'), p.taskId ? { label: tr('Next round'), run: () => nextRound().catch(() => {}) } : null);
+      announce(tr('Break over.'), tr('Ready for the next round?'), p.questId || p.taskId ? { label: tr('Next round'), run: () => nextRound().catch(() => {}) } : null);
     }
   });
-  // A round ends too when its timer was stopped (its task done, or from another
+  // A round ends too when its timer was stopped (its quest completed, or from another
   // device), and a break when something else is being timed.
   $effect(() => {
     const p = pomodoro.current;

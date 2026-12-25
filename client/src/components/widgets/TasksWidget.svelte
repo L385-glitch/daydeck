@@ -5,28 +5,20 @@
   import { dueLabel } from '../../lib/util.js';
   import { parseQuickTask } from '../../lib/quickDate.js';
   import { isEnabled } from '../../modules/state.svelte.js';
-  import { timer, watchTimer, startTimer, stopTimer, quests, loadQuests, questById, isTimed } from '../../lib/quests.svelte.js';
+  import FocusButton from '../quests/FocusButton.svelte';
+  import { watchTimer, quests, loadQuests, questById } from '../../lib/quests.svelte.js';
 
-  // ▶ times a task right here, in quests where time is tracked; everything else
-  // is a to-do you tick off. The task being timed gets the running light.
-  const focusOn = isEnabled('quests');
-  $effect(() => (focusOn ? watchTimer() : undefined));
-  if (focusOn && !quests.loaded) loadQuests(); // the quest's name under its tasks
+  // A task of a quest has ▶ to focus on that quest; everything else is a to-do
+  // you tick off.
+  const questsOn = isEnabled('quests');
+  $effect(() => (questsOn ? watchTimer() : undefined));
+  if (questsOn && !quests.loaded) loadQuests(); // the quest's name under its tasks
 
   let { tasks, today, courseName = {}, onAdd, onComplete } = $props();
   let newTask = $state('');
   let ignoreDate = $state(false);
   // A date in the text counts, as in Quick add; without one it's for today.
   const parsed = $derived(ignoreDate ? { title: newTask.trim(), due: null, repeat: null } : parseQuickTask(newTask));
-
-  async function play(t) {
-    try {
-      if (timer.running?.task_id === t.id) await stopTimer();
-      else await startTimer({ task_id: t.id });
-    } catch {
-      /* offline: the Now card / pill shows the real state */
-    }
-  }
 
   const KIND_LABEL = { task: tr('Task'), deadline: tr('Deadline'), exam: tr('Exam') };
   const KIND_CHIP = {
@@ -56,9 +48,8 @@
       <p class="py-2 text-center text-sm text-zinc-400">{tr('All clear.')}</p>
     {/if}
     {#each tasks as t (t.id)}
-      {@const running = focusOn && timer.running?.task_id === t.id}
-      {@const quest = focusOn ? questById(t.quest_id) : null}
-      <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40 {running ? 'dd-running-ring' : ''}" style={running ? `--dd-ring: ${quest?.color || '#6366f1'}` : undefined}>
+      {@const quest = questsOn ? questById(t.quest_id) : null}
+      <div class="-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-zinc-800/40">
         <button
           type="button"
           class="tap mt-0.5 h-[18px] w-[18px] shrink-0 rounded-full ring-1 ring-zinc-700 hover:ring-indigo-400 cursor-pointer"
@@ -90,15 +81,7 @@
             </span>
           {/if}
         </div>
-        {#if focusOn && (isTimed(t) || running)}
-          <button
-            type="button"
-            class="tap -mr-1 mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-500 hover:bg-zinc-800 hover:text-indigo-300'}"
-            aria-label={running ? tr('Stop the timer on “{title}”', { title: t.title }) : tr('Start the timer on “{title}”', { title: t.title })}
-            title={running ? tr('Stop') : tr('Focus on this task — the timer starts here')}
-            onclick={() => play(t)}
-          ><Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" /></button>
-        {/if}
+        {#if quest?.status === 'active' && t.kind !== 'exam'}<FocusButton {quest} cls="-mr-1.5 -mt-0.5" />{/if}
       </div>
     {/each}
   </div>

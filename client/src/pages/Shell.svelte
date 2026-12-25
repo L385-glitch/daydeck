@@ -10,7 +10,6 @@
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
   import { announceUpdates } from '../lib/updateNotice.js';
-  import LogWorkDialog from '../components/quests/LogWorkDialog.svelte';
   import ShortcutsHelp from '../components/ShortcutsHelp.svelte';
   import QuickAdd from '../components/QuickAdd.svelte';
   import FeedbackDialog from '../components/FeedbackDialog.svelte';
@@ -318,7 +317,6 @@
 </script>
 
 <!-- "What did you work on?" after a timer on a quest alone is stopped. -->
-{#if isEnabled('quests')}<LogWorkDialog />{/if}
 
 <div class="min-h-screen flex">
   {#if canHover}
@@ -571,6 +569,6 @@
 <ShortcutsHelp bind:open={helpOpen} {page} pageLabel={Current.label} />
 {#if tour.open}<Tour {page} />{/if}
 <!-- A running Quests timer, on every page but Quests (its own bar) and Today (the Now card). -->
-{#if isEnabled('quests') && page !== 'quests' && page !== 'today'}<TimerPill />{/if}
+{#if isEnabled('quests')}<TimerPill />{/if}
 <!-- Sunday 16:00 "How did your week go?", and the next time Daydeck opens if Review wasn't opened. -->
 {#if isEnabled('quests')}<ReviewNudge />{/if}

@@ -8,11 +8,8 @@
   import { toast } from '../lib/toast.svelte.js';
   import { todayIso, weekDays, addDays, isoDate, fmtFullDate, phoneQuery, dueLabel } from '../lib/util.js';
   import { onCalendarChange } from '../lib/live.js';
-  import NowCard from '../components/NowCard.svelte';
   import FeedbackInbox from '../components/FeedbackInbox.svelte';
   import { isEnabled } from '../modules/state.svelte.js';
-  import { timer, watchTimer, calm } from '../lib/quests.svelte.js';
-  import { onBreak } from '../lib/pomodoro.svelte.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -205,10 +202,6 @@
 
   // While a task is being timed: the timer card on top, and (unless switched
   // off) the other widgets fade until you point at one.
-  const questsOn = $derived(isEnabled('quests'));
-  $effect(() => (questsOn ? watchTimer() : undefined));
-  const showTimer = $derived(questsOn && !editing && (!!timer.running || onBreak()));
-  const dim = $derived(showTimer && !!timer.running && calm.on);
 
   function reorder(ids) {
     const byId = new Map(layout.map((l) => [l.id, l]));
@@ -426,8 +419,7 @@
       </button>
     </div>
   {:else}
-    {#if showTimer}<NowCard />{/if}
-    <div class="today-grid" class:calm={dim}>
+    <div>
     <Dashboard items={items} onReorder={reorder} onResize={resize}>
       {#snippet body(item)}
         {@const M = WIDGETS[item.id].component}
@@ -451,25 +443,3 @@
     </div>
   {/if}
 </div>
-
-<style>
-  /* Calm while focusing: the other widgets fade until pointed at; the one
-     with the running task stays bright. Reduced motion: no fade animation. */
-  .today-grid :global(.dd-item) {
-    transition: opacity 0.35s ease, filter 0.35s ease;
-  }
-  .today-grid.calm :global(.dd-item:not(:has(.dd-running-ring))) {
-    opacity: 0.35;
-    filter: saturate(0.5);
-  }
-  .today-grid.calm :global(.dd-item:hover),
-  .today-grid.calm :global(.dd-item:focus-within) {
-    opacity: 1;
-    filter: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .today-grid :global(.dd-item) {
-      transition: none;
-    }
-  }
-</style>
