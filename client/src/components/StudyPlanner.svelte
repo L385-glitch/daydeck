@@ -358,9 +358,7 @@
     <Icon name="chevronLeft" cls="w-4 h-4" />
   </button>
   <h2 class="text-sm font-semibold text-zinc-200">Study planner</h2>
-  <span class="text-[11px] text-zinc-500">
-    {countedCourses.length} modules · {totalCp}/{ectsRequired} {unit} planned
-  </span>
+  <span class="text-xs text-zinc-400">{countedCourses.length} module{countedCourses.length === 1 ? '' : 's'} planned</span>
   {#if saving}
     <span class="text-[11px] text-zinc-600">Saving…</span>
   {:else if saveError}
@@ -564,6 +562,14 @@
 
 <!-- Module-group fulfilment: does the planned grid cover every group's minimum? -->
 <div class="card p-5 mt-5">
+  <!-- The planner's main figure: is the whole degree planned? -->
+  <p class="flex items-center gap-2 text-sm text-zinc-400">
+    <span><span class="text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl {totalCp >= ectsRequired ? 'text-emerald-300' : 'text-zinc-50'}">{totalCp}</span><span class="text-xl tabular-nums text-zinc-400 sm:text-2xl">{` / ${ectsRequired}`}</span>{` planned ${unit}`}</span>
+    {#if totalCp >= ectsRequired}<Icon name="check" cls="w-5 h-5 text-emerald-400" />{/if}
+  </p>
+  <div class="mb-6 mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+    <div class="h-full rounded-full {totalCp >= ectsRequired ? 'bg-emerald-400' : 'bg-indigo-400'}" style="width: {Math.min(1, totalCp / (ectsRequired || 1)) * 100}%"></div>
+  </div>
   <div class="flex items-baseline gap-2">
     <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
     <span class="text-[11px] text-zinc-500">planned {unit} per group · {creditStats.filter((g) => g.met).length}/{creditStats.length} fulfilled</span>
