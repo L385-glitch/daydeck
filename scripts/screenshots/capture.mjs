@@ -143,7 +143,12 @@ if (DEVICES_MODE) {
   await api('PATCH', `/api/quests/${q.id}`, { area_id: study.id });
   const qRun = await api('POST', '/api/quests', { title: 'Base training', area_id: health.id, color: '#f59e0b' });
   for (const title of ['Run 5 km', 'Buy running shoes']) await api('POST', '/api/tasks', { title, quest_id: qRun.id });
-  await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444', track_time: false });
+  const qSpanish = await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444', track_time: false });
+  for (const r of [
+    { name: 'Write 200 words', frequency: 'weekdays', quest_id: q.id },
+    { name: 'Vocabulary', frequency: 'daily', quest_id: qSpanish.id },
+    { name: 'Training 18:00', frequency: 'weekly', days: [1, 4], quest_id: qRun.id },
+  ]) await api('POST', '/api/routines', r);
 
   const DEVICES = [
     { id: 'iphone-se', width: 375, height: 667, touch: true },
@@ -303,40 +308,29 @@ if (DEVICES_MODE) {
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
-    // Today: no task twice; ▶ starts the timer
-    // right there; the timer card appears and the other widgets fade.
+    // Today: ▶ on a quest's task focuses on the quest and opens it in Quests →
+    // Home, alone; other pages show the small bar until Stop.
     let todayResult = '';
     try {
-      await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
-      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
+      await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
+      await page.goto(`${demo}/#/today`);
+      await page.reload({ waitUntil: 'networkidle' }); // without the tour's card
       await sleep(1200);
-      const labels = await page.$$eval('[data-widget] button[aria-label^="Start the timer on"]', (els) =>
-        els.map((e) => [e.closest('[data-widget]').dataset.widget, e.getAttribute('aria-label').replace(/^Start the timer on /, '')])
-      );
-      const seen = new Map();
-      const dupes = [];
-      for (const [w, l] of labels) {
-        if (seen.has(l)) dupes.push(`${l} in ${seen.get(l)}+${w}`);
-        else seen.set(l, w);
-      }
-      const perWidget = labels.reduce((m, [w]) => ((m[w] = (m[w] || 0) + 1), m), {});
-      const play = page.locator('[data-widget="tasks"] button[aria-label^="Start the timer on"]').first();
+      const play = page.locator('[data-widget="tasks"] button[aria-label^="Focus on"]').first();
       const name = await play.getAttribute('aria-label');
       await (dev.touch ? play.tap() : play.click());
-      await page.locator('section[aria-label="Timer"]').waitFor({ timeout: 6000 });
-      if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
+      const view = page.locator('section[aria-label="Focus"]');
+      await view.waitFor({ timeout: 6000 });
       await sleep(600);
-      const calm = await page.evaluate(() => {
-        const items = [...document.querySelectorAll('.dd-item')];
-        const dim = items.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.6).length;
-        const bright = items.filter((el) => el.querySelector('.dd-running-ring')).map((el) => el.dataset.widget);
-        return { items: items.length, dim, bright, pill: !!document.querySelector('[role=status] a[href="#/quests/home"][title="Open the timer"]') && !document.querySelector('section[aria-label="Timer"]') };
-      });
-      await page.screenshot({ path: path.join(OUT, `${dev.id}__today-focusing.png`), fullPage: true });
-      await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
-      await page.locator('section[aria-label="Timer"]').waitFor({ state: 'detached', timeout: 6000 });
-      const ok = !dupes.length && calm.dim > 0 && calm.bright.length >= 1 && calm.dim === calm.items - calm.bright.length;
-      todayResult = `${ok ? 'ok' : 'PROBLEM'} — ▶ per widget ${JSON.stringify(perWidget)}, duplicates [${dupes.join('; ')}], started ${name}, dimmed ${calm.dim}/${calm.items}, bright ${calm.bright.join(',')}`;
+      const rows = await view.locator('li').count();
+      await page.screenshot({ path: path.join(OUT, `${dev.id}__focusing.png`), fullPage: true });
+      await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
+      await sleep(600);
+      const bar = await page.locator('[role=status] a[href="#/quests/home"]').count();
+      await page.goto(`${demo}/#/quests/home`, { waitUntil: 'networkidle' });
+      await view.getByRole('button', { name: 'Stop', exact: true }).click();
+      await view.waitFor({ state: 'detached', timeout: 6000 });
+      todayResult = `${rows && bar ? 'ok' : 'PROBLEM'} — ${name}, ${rows} rows, bar on Today: ${bar}`;
     } catch (e) {
       todayResult = `FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`;
       await api('POST', '/api/quests/timer/stop', {}).catch(() => {});
@@ -406,15 +400,14 @@ if (DEVICES_MODE) {
       console.log(`today widgets (${dev.id}): FAILED ${String(e.message).slice(0, 120)}`);
     }
 
-    // Quests tab: while a task is timed, its quest's card gets the running ring.
+    // Quests tab: the card of the quest in focus gets the running ring.
     let ringResult = '';
     try {
       const qs = await api('GET', '/api/quests');
       const thesis = qs.find((x) => x.title === 'Bachelor thesis');
-      const task = (await api('GET', '/api/tasks?all=1')).find((t) => t.quest_id === thesis?.id && !t.done);
-      if (!task) throw new Error('no open task in the demo quest');
-      await api('POST', '/api/quests/timer/start', { task_id: task.id });
-      await page.goto(`${demo}/#/quests/quests`, { waitUntil: 'networkidle' });
+      await api('POST', '/api/quests/timer/start', { quest_id: thesis.id });
+      await page.goto(`${demo}/#/quests/quests`);
+      await page.reload({ waitUntil: 'networkidle' }); // started elsewhere: seen at the next look
       if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
       const card = page.locator(`[data-quest-card="${thesis.id}"][data-running]`);
       await card.waitFor({ timeout: 6000 });

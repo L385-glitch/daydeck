@@ -5,6 +5,8 @@
   // offered as answers. Nothing is saved before the end.
   import { tr } from '../../i18n/index.js';
   import { api } from '../../lib/api.js';
+  import { parseQuickTask } from '../../lib/quickDate.js';
+  import { addTyped } from '../../lib/routines.js';
   import { quests, loadQuests, QUEST_COLORS } from '../../lib/quests.svelte.js';
   import { examSuggestions, loadExamSuggestions, visibleExams } from '../../lib/examSuggestions.svelte.js';
 
@@ -47,7 +49,7 @@
         if (quest && (quest.ends_on || '') !== endsOn) await api.patch(`/api/quests/${quest.id}`, { ends_on: endsOn || null });
       } else quest = await api.post('/api/quests', { title: title.trim(), ends_on: endsOn || null, color: QUEST_COLORS[0] });
       if (!quest?.id) throw new Error(tr('Daydeck can’t reach the server right now. Try again when you’re online.'));
-      for (const t of todo) await api.post('/api/tasks', { title: t, quest_id: quest.id });
+      for (const t of todo) await addTyped(parseQuickTask(t), { quest_id: quest.id }, false);
       window.location.hash = '#/quests/home';
       await loadQuests(); // now there is a quest: the page switches to its tabs
     } catch (err) {
