@@ -10,7 +10,10 @@
 //   heute (Abend) · morgen · übermorgen · nächsten Montag · am Fr · Ende Monat · am Wochenende
 //   in 3 Tagen · in zwei Wochen · am 1. Februar
 //   14:00 · at 9:30 · 3pm · um 9 Uhr · noon / mittags (alone: today, or tomorrow once it has passed)
-//   every monday · daily · every month · jeden Montag · täglich · monatlich
+// A repeat makes it a routine (see `routine` below):
+//   daily · every weekday · every monday · every Mon and Thu · every month · every 2 weeks (on Monday) · every other day
+//   3 times a week · 3x a month · once a month
+//   täglich · werktags · jeden Montag · montags · jeden Mo und Do · monatlich · alle 3 Tage · jede zweite Woche · 3x pro Woche · einmal im Monat
 // At the start, only what can hardly be anything else: "Am 6. Januar Zahnarzt anrufen".
 import { isoDate, addDays } from './util.js';
 
@@ -87,14 +90,43 @@ function wordsToDate(words, now) {
   return null;
 }
 
-/** Exactly these words are a repeat → { repeat, date? }, else null. */
+const weekday = (x) => (Object.hasOwn(WEEKDAYS, x) ? WEEKDAYS[x] : null);
+/** "monday and thursday", "Mo, Do" → [1, 4], else null. */
+function weekdayList(text) {
+  const days = text.split(/ and | und |, | \+ | & | /).map((x) => weekday(x) ?? weekday(x.replace(/s$/, '')) ?? (Object.hasOwn(SHORT_DE, x) ? SHORT_DE[x] : null));
+  return days.length && days.every((d) => d !== null) ? [...new Set(days)] : null;
+}
+const TIMES = { once: 1, einmal: 1, twice: 2, zweimal: 2, dreimal: 3, viermal: 4, fünfmal: 5 };
+const EACH = { other: 2, second: 2, third: 3, zweiten: 2, zweite: 2, zweites: 2, dritten: 3, dritte: 3, drittes: 3 };
+
+/** Exactly these words are a repeat → { repeat, rule, date? }, else null. rule: how the server stores it. */
 function wordsToRepeat(words, now) {
-  const p = words.map(clean).join(' ');
-  if (/^(daily|every day|täglich|jeden tag)$/.test(p)) return { repeat: 'daily' };
-  if (/^(weekly|every week|wöchentlich|jede woche)$/.test(p)) return { repeat: 'weekly' };
-  if (/^(monthly|every month|monatlich|jeden monat)$/.test(p)) return { repeat: 'monthly' };
-  const m = p.match(/^(?:every|jeden) ([a-zäöü]+)$/);
-  return m && Object.hasOwn(WEEKDAYS, m[1]) ? { repeat: 'weekly', date: nextWeekday(now, WEEKDAYS[m[1]]) } : null;
+  // "Mon, Thu": the comma separates.
+  const p = words.map((w) => w.toLowerCase()).join(' ').replace(/[,;]$/, '');
+  if (/^(daily|every day|täglich|jeden tag)$/.test(p)) return { repeat: 'daily', rule: { frequency: 'daily' } };
+  if (/^(every weekday|on weekdays|werktags|jeden werktag|an werktagen|unter der woche)$/.test(p)) return { repeat: 'weekdays', rule: { frequency: 'weekdays' } };
+  if (/^(every weekend|on weekends|jedes wochenende|an wochenenden)$/.test(p)) return { repeat: 'weekend', rule: { frequency: 'weekend' } };
+  if (/^(weekly|every week|wöchentlich|jede woche)$/.test(p)) return { repeat: 'weekly', rule: { frequency: 'weekly' } };
+  if (/^(monthly|every month|monatlich|jeden monat)$/.test(p)) return { repeat: 'monthly', rule: { frequency: 'monthly' } };
+  let m = p.match(/^(?:every|jeden|jede) (.+)$/) || p.match(/^((?:mon|diens|donners|frei|sams)tags|mittwochs|sonntags)$/);
+  const days = m && weekdayList(m[1]);
+  if (days) {
+    const next = days.map((d) => nextWeekday(now, d)).sort((a, b) => a - b)[0];
+    return { repeat: 'weekly', rule: { frequency: 'weekly', days }, date: next };
+  }
+  m = p.match(/^(?:every|alle|jede|jeden) ([a-zäöü]+|\d{1,2}) (days?|weeks?|months?|tage?n?|wochen?|monate?n?)(?: (?:on|am) (.+))?$/);
+  if (m) {
+    const n = /^\d/.test(m[1]) ? Number(m[1]) : (EACH[m[1]] ?? NUMBERS[m[1]]);
+    const unit = /^[dt]/.test(m[2]) ? 'day' : /^w/.test(m[2]) ? 'week' : 'month';
+    const on = m[3] ? weekdayList(m[3]) : null;
+    if (n && (!m[3] || (on && unit === 'week'))) return { repeat: 'every', rule: { frequency: 'every', every_n: n, every_unit: unit, ...(on ? { days: on } : {}) } };
+  }
+  m = p.match(/^(?:(\d{1,2}) ?(?:x|×|times|mal)|(once|twice|einmal|zweimal|dreimal|viermal|fünfmal)|([a-zäöü]+) (?:times|mal)) (?:a|per|pro|im|in der|die) (week|month|woche|monat)$/);
+  if (m) {
+    const n = m[1] ? Number(m[1]) : m[2] ? TIMES[m[2]] : NUMBERS[m[3]];
+    if (n) return { repeat: 'custom', rule: { frequency: 'custom', repeat_count: n, repeat_period: /^w/.test(m[4]) ? 'week' : 'month' } };
+  }
+  return null;
 }
 
 /** A time at the end of the words → { time: 'HH:MM', words: how many } or null. `loose`: a bare "at 9" too. */
@@ -126,17 +158,21 @@ function longestAtEnd(read, words, now) {
 }
 
 /**
- * "Pay rent on 1 Feb 9:00" → { title: 'Pay rent', due: '2027-02-01T09:00', repeat: null }.
- * Nothing understood → { title: text, due: null, repeat: null }. The title is
- * never emptied: "Tomorrow 14:00" alone stays a title. A repeat always has a date.
+ * "Pay rent on 1 Feb 9:00" → { title: 'Pay rent', due: '2027-02-01T09:00', repeat: null, routine: null }.
+ * Nothing understood → { title: text, due: null, … }. The title is never
+ * emptied: "Tomorrow 14:00" alone stays a title. With a repeat, `routine` is
+ * what POST /api/routines takes: { name, frequency, … }. Routines have no time,
+ * so one that was written stays in the name ("Training 18:00").
  */
 export function parseQuickTask(text, now = new Date()) {
   const raw = String(text || '').trim();
-  const none = { title: raw, due: null, repeat: null };
+  const none = { title: raw, due: null, repeat: null, routine: null };
   let words = raw.split(/\s+/);
   let date = null;
   let time = null;
   let repeat = null;
+  let rule = null;
+  let first = null; // the date that was written, for a repeat
 
   // Date, time and repeat, in whatever order they stand at the end.
   for (let found = true; found && words.length; ) {
@@ -158,6 +194,8 @@ export function parseQuickTask(text, now = new Date()) {
     const r = !repeat && longestAtEnd(wordsToRepeat, words, now);
     if (r) {
       repeat = r.value.repeat;
+      rule = r.value.rule;
+      first = date;
       date ||= r.value.date || null;
       words = words.slice(0, -r.words);
       found = true;
@@ -166,6 +204,7 @@ export function parseQuickTask(text, now = new Date()) {
     const d = !date && longestAtEnd(wordsToDate, words, now);
     if (d) {
       date = d.value;
+      if (repeat) first = date;
       words = words.slice(0, -d.words);
       found = true;
     }
@@ -186,5 +225,14 @@ export function parseQuickTask(text, now = new Date()) {
     const [h, m] = (time || '24:00').split(':').map(Number);
     date = h * 60 + m <= now.getHours() * 60 + now.getMinutes() ? addDays(now, 1) : now;
   }
-  return { title, due: `${isoDate(date)}${time ? `T${time}` : ''}`, repeat };
+  let routine = null;
+  if (repeat) {
+    const from = first || new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    routine = { name: time ? `${title} ${time}` : title, ...rule };
+    const unit = rule.frequency === 'every' ? rule.every_unit : rule.frequency;
+    if (/^week(ly)?$/.test(unit) && !rule.days) routine.days = [from.getDay()];
+    if (/^month(ly)?$/.test(unit)) routine.month_day = from.getDate();
+    if (rule.frequency === 'every') routine.start_on = isoDate(from);
+  }
+  return { title, due: `${isoDate(date)}${time ? `T${time}` : ''}`, repeat, routine };
 }

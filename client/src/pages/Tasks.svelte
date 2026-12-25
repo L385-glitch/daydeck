@@ -6,7 +6,8 @@
   // their count (remembered on this device). Right: the tasks of each quest, the
   // next three and the rest behind "n more", with ▶ to focus on the quest.
   // Without quest tasks there's only the list. A click on a task opens it
-  // (TaskDialog): notes, repeat, type, quest and delete.
+  // (TaskDialog): notes, repeat, type, quest and delete. With a repeat it becomes
+  // a routine, which isn't listed here but on the Routines page.
   // #/tasks?id=12 (e.g. a task clicked on Today) opens that task.
   import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
@@ -16,11 +17,13 @@
   import EmptyState from '../components/EmptyState.svelte';
   import TaskDialog from '../components/TaskDialog.svelte';
   import WhenLabel from '../components/WhenLabel.svelte';
+  import RepeatPicker from '../components/RepeatPicker.svelte';
   import QuestSelect from '../components/quests/QuestSelect.svelte';
   import FocusButton from '../components/quests/FocusButton.svelte';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
   import { removedTasks } from '../lib/taskActions.svelte.js';
+  import { addTyped } from '../lib/routines.js';
   import { parseQuickTask } from '../lib/quickDate.js';
   import { todayIso, isoDate, addDays, relDay, dueLabel, repeatLabel, taskTitle } from '../lib/util.js';
   import { isEnabled } from '../modules/state.svelte.js';
@@ -148,28 +151,31 @@
   let own = $state({}); // picked under Details: beats what the text says
   let newQuest = $state(null);
   let error = $state('');
-  const parsed = $derived(ignoreDate ? { title: text.trim(), due: null, repeat: null } : parseQuickTask(text));
+  const parsed = $derived(ignoreDate ? { title: text.trim(), due: null, routine: null } : parseQuickTask(text));
   const date = $derived(own.date ?? parsed.due?.slice(0, 10) ?? '');
   const time = $derived(own.time ?? parsed.due?.slice(11, 16) ?? '');
-  const repeat = $derived(own.repeat ?? parsed.repeat ?? '');
+  // How often: picked under Details, or written.
+  const rule = $derived(own.rule ?? parsed.routine ?? { frequency: '' });
+  const named = $derived(parsed.routine?.name ?? [parsed.title, time].filter(Boolean).join(' '));
+  const routine = $derived(rule.frequency ? { ...rule, name: named } : null);
   const hasQuests = $derived(questsOn && quests.list.some((q) => q.status === 'active'));
 
   async function add(e) {
     e.preventDefault();
     if (!parsed.title) return;
     // Put together before the field is cleared: all of it follows from the text.
-    // A time or a repeat needs a day to count from: today.
-    const on = date || (time || repeat ? today : '');
-    const task = { title: parsed.title, due: on ? `${on}${time ? `T${time}` : ''}` : null, repeat: repeat || null, ...(questsOn ? { quest_id: newQuest } : {}) };
+    // A time needs a day: today.
+    const on = date || (time ? today : '');
+    const what = { title: parsed.title, due: on ? `${on}${time ? `T${time}` : ''}` : null, routine };
     const typed = text;
     text = '';
     error = '';
     try {
-      const t = await api.post('/api/tasks', task);
+      const { task } = await addTyped(what, { quest_id: questsOn ? newQuest : null });
       own = {};
       ignoreDate = false;
       await load();
-      const added = all.find((x) => x.id === t?.id);
+      const added = all.find((x) => x.id === task?.id);
       if (added) point(added);
     } catch (err) {
       if (!text) text = typed;
@@ -241,28 +247,23 @@
       <button type="button" class="btn btn-ghost shrink-0 !px-2.5 text-[13px] text-zinc-400" aria-expanded={details} onclick={() => (details = !details)}>{tr('Details')}</button>
       <button type="submit" class="btn btn-primary shrink-0" disabled={!parsed.title}>{tr('Add')}</button>
     </div>
-    {#if date || time || repeat || (newQuest && !details)}
+    {#if date || time || routine || (newQuest && !details)}
       <div class="flex flex-wrap items-center gap-2 px-2 pb-1.5 pt-1">
-        {#if date || time || repeat}<WhenLabel due={`${date || today}${time ? `T${time}` : ''}`} {repeat} onclear={() => ((ignoreDate = true), (own = {}))} />{/if}
+        {#if date || time || routine}<WhenLabel due={`${date || today}${time ? `T${time}` : ''}`} {routine} onclear={() => ((ignoreDate = true), (own = {}))} />{/if}
         {#if newQuest && !details}<span class="text-[13px] text-zinc-400">{tr('in {title}', { title: questById(newQuest)?.title })}</span>{/if}
       </div>
     {/if}
     {#if details}
-      <div class="flex flex-wrap gap-3 border-t border-zinc-800 px-2.5 pb-2 pt-3">
-        <label class="flex-[1_1_9rem] text-xs text-zinc-400 sm:max-w-44">{tr('Date')}
-          <input class="input mt-1 w-full" type="date" value={date} oninput={(e) => (own.date = e.currentTarget.value)} />
-        </label>
-        <label class="flex-[1_1_7rem] text-xs text-zinc-400 sm:max-w-32">{tr('Time')}
-          <input class="input mt-1 w-full" type="time" value={time} oninput={(e) => (own.time = e.currentTarget.value)} />
-        </label>
-        <label class="flex-[1_1_8rem] text-xs text-zinc-400 sm:max-w-40">{tr('Repeat')}
-          <select class="input mt-1 w-full" value={repeat} onchange={(e) => (own.repeat = e.currentTarget.value)}>
-            <option value="">{tr('Never')}</option>
-            <option value="daily">{tr('Every day')}</option>
-            <option value="weekly">{tr('Every week')}</option>
-            <option value="monthly">{tr('Every month')}</option>
-          </select>
-        </label>
+      <div class="flex flex-wrap gap-x-3 gap-y-4 border-t border-zinc-800 px-2.5 pb-2 pt-3">
+        <div class="w-full"><RepeatPicker bind:rule={() => rule, (r) => (own.rule = r)} note={false} today={date || today} /></div>
+        {#if !routine}
+          <label class="flex-[1_1_9rem] text-xs text-zinc-400 sm:max-w-44">{tr('Date')}
+            <input class="input mt-1 w-full" type="date" value={date} oninput={(e) => (own.date = e.currentTarget.value)} />
+          </label>
+          <label class="flex-[1_1_7rem] text-xs text-zinc-400 sm:max-w-32">{tr('Time')}
+            <input class="input mt-1 w-full" type="time" value={time} oninput={(e) => (own.time = e.currentTarget.value)} />
+          </label>
+        {/if}
         {#if hasQuests}
           <label class="flex-[1_1_9rem] text-xs text-zinc-400 sm:max-w-56">{tr('Quest')}
             <QuestSelect bind:value={newQuest} cls="mt-1 w-full" />

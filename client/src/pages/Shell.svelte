@@ -6,6 +6,7 @@
   import { api } from '../lib/api.js';
   import { replayQueue, queueSize } from '../lib/offline.js';
   import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder, applyVisibleOrder } from '../lib/nav.js';
+  import { isForToday } from '../lib/routines.js';
   import { todayIso } from '../lib/util.js';
   import { MODULES } from '../modules/index.js';
   import { isEnabled } from '../modules/state.svelte.js';
@@ -154,7 +155,7 @@
       const today = todayIso();
       counts = {
         tasks: tasks.filter((t) => t.due && t.due.slice(0, 10) <= today).length,
-        routines: routines.filter((r) => !r.done).length,
+        routines: routines.filter((r) => isForToday(r) && !r.done).length,
       };
     } catch {
       /* ignore */

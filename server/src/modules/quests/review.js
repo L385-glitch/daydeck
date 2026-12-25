@@ -5,7 +5,7 @@
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { fallbackTz, tzInstant } from '../../tz.js';
-import { appliesOn } from '../routines/routes.js';
+import { appliesOn } from '../routines/rules.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
 import { tr } from '../../i18n.js';
 

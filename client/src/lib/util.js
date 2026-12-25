@@ -76,8 +76,8 @@ export const dueLabel = (due) => (due.length > 10 ? `${relDay(due)} ${due.slice(
 
 const EVERY = { daily: tr('every day'), weekly: tr('every week'), monthly: tr('every month') };
 export const repeatLabel = (repeat) => EVERY[repeat] || '';
-/** Date, time and repeat in words: "Wed 6 Jan, 14:00, every week". */
-export const whenLabel = (due, repeat = null) => [relDay(due), due.slice(11, 16), repeatLabel(repeat)].filter(Boolean).join(', ');
+/** Date and time in words: "Wed 6 Jan, 14:00". */
+export const whenLabel = (due) => [relDay(due), due.slice(11, 16)].filter(Boolean).join(', ');
 
 export function fmtFullDate(d = new Date()) {
   return d.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' });

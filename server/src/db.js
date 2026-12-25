@@ -482,6 +482,15 @@ CREATE TABLE IF NOT EXISTS quest_reviews (
   if (!cols.has('quest_id')) db.exec('ALTER TABLE routines ADD COLUMN quest_id INTEGER REFERENCES quests(id) ON DELETE SET NULL');
 }
 
+// Migration: more ways to repeat (v1.32, modules/routines/rules.js): several
+// weekdays, a day of the month, every n days, weeks or months.
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(routines)').all().map((c) => c.name));
+  for (const [col, type] of [['days', 'TEXT'], ['month_day', 'INTEGER'], ['every_n', 'INTEGER'], ['every_unit', 'TEXT'], ['start_on', 'TEXT']]) {
+    if (!cols.has(col)) db.exec(`ALTER TABLE routines ADD COLUMN ${col} ${type}`);
+  }
+}
+
 // Migration: a quest can come from an exam (Tasks → "Make it a quest", or the
 // suggestions on the Quests tab). It keeps the exam's course and the exam
 // itself; the exam's date becomes the quest's end. Additive.

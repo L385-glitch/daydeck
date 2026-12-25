@@ -133,7 +133,7 @@ await t('a Sunday routine stays on Sunday when it is edited', async () => {
   const r = (await call('POST', '/api/routines', { name: 'Review', frequency: 'weekly', weekday: 0 })).body;
   assert.equal((await call('PATCH', `/api/routines/${r.id}`, { name: 'Weekly review', weekday: 0 })).body.weekday, 0);
   assert.equal((await call('PATCH', `/api/routines/${r.id}`, { weekday: 3 })).body.weekday, 3);
-  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { weekday: null })).body.weekday, null);
+  assert.equal((await call('PATCH', `/api/routines/${r.id}`, { weekday: null })).body.days.length, 1, 'never without a day');
 });
 
 summary();

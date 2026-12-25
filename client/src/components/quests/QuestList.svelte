@@ -9,6 +9,7 @@
   import { onRefresh } from '../../lib/refresh.js';
   import { toast } from '../../lib/toast.svelte.js';
   import { parseQuickTask } from '../../lib/quickDate.js';
+  import { addTyped, isForToday, logRoutine } from '../../lib/routines.js';
   import { removedTasks } from '../../lib/taskActions.svelte.js';
   import { dueLabel, taskTitle, todayIso } from '../../lib/util.js';
   import WhenLabel from '../WhenLabel.svelte';
@@ -40,7 +41,7 @@
       .filter((t) => t.quest_id === questId && t.kind !== 'exam' && (!t.done || recent(t)) && !removedTasks.has(t.id))
       .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.id - b.id)
   );
-  const mine = $derived(routines.filter((r) => r.quest_id === questId && (r.done || !r.period_satisfied)));
+  const mine = $derived(routines.filter((r) => r.quest_id === questId && isForToday(r)));
 
   const failed = (name, e) => toast({ text: tr('Couldn’t update “{title}”: {message}', { title: name, message: e.message }), error: true });
   async function toggleTask(t) {
@@ -60,7 +61,7 @@
     const done = !r.done;
     r.done = done;
     try {
-      await api.post(`/api/routines/${r.id}/log`, { date: today, done });
+      await logRoutine(r, done);
     } catch (e) {
       r.done = !done;
       failed(r.name, e);
@@ -70,15 +71,15 @@
 
   let text = $state('');
   let ignoreDate = $state(false);
-  const parsed = $derived(ignoreDate ? { title: text.trim(), due: null, repeat: null } : parseQuickTask(text));
+  const parsed = $derived(ignoreDate ? { title: text.trim(), due: null, routine: null } : parseQuickTask(text));
   async function add(e) {
     e.preventDefault();
     if (!parsed.title) return;
     const typed = text;
-    const task = { title: parsed.title, due: parsed.due, repeat: parsed.repeat, quest_id: questId };
+    const what = parsed;
     text = '';
     try {
-      await api.post('/api/tasks', task);
+      await addTyped(what, { quest_id: questId });
       ignoreDate = false;
       load();
     } catch (err) {
@@ -117,4 +118,4 @@
   <input class="min-h-11 min-w-0 flex-1 rounded-md bg-transparent text-[15px] text-zinc-100 placeholder-zinc-500 outline-none" placeholder={tr('Add a task')} aria-label={tr('Add a task to this quest')} bind:value={text} oninput={() => (ignoreDate = false)} autocomplete="off" />
   {#if parsed.title}<button type="submit" class="btn btn-line !py-1.5 text-[13px]">{tr('Add')}</button>{/if}
 </form>
-{#if parsed.due}<div class="ml-11"><WhenLabel due={parsed.due} repeat={parsed.repeat} onclear={() => (ignoreDate = true)} /></div>{/if}
+{#if parsed.due || parsed.routine}<div class="ml-11"><WhenLabel due={parsed.due} routine={parsed.routine} onclear={() => (ignoreDate = true)} /></div>{/if}
