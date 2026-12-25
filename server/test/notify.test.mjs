@@ -87,6 +87,36 @@ await t('times are the user’s, whatever zone the server is in; days wait for t
   assert.equal(st('2026-12-24', '2026-12-23T12:00:00Z'), null);
 });
 
+await t('exams and deadlines also come the evening before; tasks don’t', async () => {
+  const { dueTaskReminders } = await imp('modules/tasks/notifications.js');
+  db.exec('DELETE FROM tasks');
+  const add = (title, due, kind, source = '') => db.prepare('INSERT INTO tasks (title, due, kind, source) VALUES (?, ?, ?, ?)').run(title, due, kind, source);
+  add('Statistics', '2026-12-24T09:00', 'exam', 'study');
+  add('Essay', '2026-12-24', 'deadline');
+  add('Pay rent', '2026-12-24', 'task');
+  add('Physics', '2026-12-25', 'exam');
+  add('Night exam', '2026-12-24T00:30', 'exam');
+  const at = (utc) => {
+    const now = Date.parse(utc);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(now);
+    return dueTaskReminders({ today, now, dueStatus, dueLabel: String });
+  };
+  const titles = (utc) => at(utc).map((x) => x.title);
+  assert.deepEqual(titles('2026-12-23T16:50:00Z'), [], 'not before 18:00');
+  assert.deepEqual(titles('2026-12-23T17:00:00Z'), ['Tomorrow: Statistics', 'Tomorrow: Essay', 'Tomorrow: Night exam']);
+  assert.deepEqual(titles('2026-12-23T22:40:00Z'), ['Tomorrow: Statistics', 'Tomorrow: Essay', 'Due soon: Night exam'], 'one message at a time');
+  const keys = [...at('2026-12-23T17:00:00Z'), ...at('2026-12-24T07:30:00Z')].map((x) => x.key);
+  assert.equal(new Set(keys).size, keys.length, 'the day itself is announced too');
+  assert.ok(titles('2026-12-24T07:30:00Z').includes('Due soon: Statistics'));
+});
+await t('iPhone reminders are left to the iPhone, unless they became an exam or a deadline here', async () => {
+  reset('Mine');
+  setSetting('notify_from', '00:00');
+  db.prepare("INSERT INTO tasks (title, due, kind, source) VALUES ('From the iPhone', '2026-01-05', 'task', 'reminder'), ('Hand in', '2026-01-05', 'deadline', 'reminder')").run();
+  assert.equal((await runCheck()).sent, 2);
+  assert.ok(all().includes('Mine') && all().includes('Hand in') && !all().includes('From the iPhone'));
+});
+
 server.closeAllConnections();
 server.close();
 summary();

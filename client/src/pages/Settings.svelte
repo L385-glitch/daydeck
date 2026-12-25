@@ -127,12 +127,13 @@
     return 'daydeck-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
+  const storeNt = () => api.patch('/api/notifications', { enabled: ntEnabled, url: ntUrl.trim(), topic: ntTopic.trim(), ...(ntFrom ? { from: ntFrom } : {}) });
   async function saveNt() {
     ntSaving = true;
     ntBad = false;
     ntMsg = '';
     try {
-      await api.patch('/api/notifications', { enabled: ntEnabled, url: ntUrl.trim(), topic: ntTopic.trim(), ...(ntFrom ? { from: ntFrom } : {}) });
+      await storeNt();
       ntMsg = tr('Saved.');
       const nt = await api.get('/api/notifications');
       ntLastSent = nt.last_sent;
@@ -145,13 +146,16 @@
     }
   }
 
+  // Saves first, so the test uses what's in the fields. It's sent even when
+  // reminders are switched off, and says so then.
   async function testNt() {
     ntTesting = true;
     ntBad = false;
     ntMsg = '';
     try {
+      await storeNt();
       await api.post('/api/notifications/test');
-      ntMsg = tr('Test notification sent — check your phone.');
+      ntMsg = ntEnabled ? tr('Test notification sent — check your phone.') : tr('Test notification sent. Reminders themselves are still off: tick “Enabled” and save.');
     } catch (e) {
       ntBad = true;
       ntMsg = tr('Failed: {message}', { message: e.message });
@@ -333,7 +337,7 @@
       {tr('Daydeck sends a push notification for every task and study deadline that is')}
       <em>{tr('due today')}</em>, <em>{tr('due within the next hour')}</em> {tr('or')} <em>{tr('overdue')}</em> {tr('— once per item, so you are not spammed. It does this via')}
       <a href="https://ntfy.sh" target="_blank" rel="noopener" class="text-zinc-300 underline decoration-zinc-600 hover:text-zinc-100">ntfy</a>{tr(', a small server that runs next to Daydeck.')}
-      {tr('It also tells you when a Pomodoro round or break ends.')}
+      {tr('Exams and deadlines are also announced at 18:00 the evening before, and the end of a Pomodoro round or break right away. To-dos from a calendar account, like iPhone reminders, are left out: your phone announces those itself.')}
     </p>
     <p class="mt-2 text-xs text-zinc-500 leading-5">
       {tr('On your phone: install the free')} <span class="text-zinc-300">ntfy</span> {tr('app (App Store / Google Play) →')}

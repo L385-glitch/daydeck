@@ -119,6 +119,7 @@ export default {
   "Timer still running": "Der Timer läuft noch",
   "title cannot be empty": "Der Titel darf nicht leer sein",
   "title is required": "Der Titel fehlt",
+  "Tomorrow: {title}": "Morgen: {title}",
   "Total credits must be between 0 and 1000": "Die Credits insgesamt müssen zwischen 0 und 1000 liegen",
   "unknown phase": "unbekannte Phase",
   "Untitled": "Ohne Titel",

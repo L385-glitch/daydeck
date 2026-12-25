@@ -96,7 +96,8 @@ the icons simply don't show.
 ## Phone reminders (ntfy)
 
 Daydeck pushes a reminder to your phone for every **task** and **study deadline** that is *due today*, *due within the
-next hour* or *overdue*, once per item (recurring tasks get one fresh reminder each time they roll forward). It goes
+next hour* or *overdue*, once per item; exams and deadlines also the evening before, from 18:00. To-dos from a calendar
+account (iPhone reminders) are left out, the phone announces those itself, unless you made one an exam or a deadline. It goes
 through [ntfy](https://ntfy.sh), a small open-source push server that runs as a second container next to Daydeck. The
 setup is in the [README](../README.md#reminders-on-your-phone-optional). The end of a Pomodoro round or break comes the same
 way, to the second and also when no Daydeck page is open.
