@@ -1,8 +1,7 @@
 <script>
   // One task, opened: title, notes, date and time. Repeat, type and quest are
-  // under "More options" (closed; it says what's set). "Time it" starts the
-  // timer on any task that isn't an exam, also on to-dos without a ▶ in lists.
-  // Delete can be undone. Used by Tasks and by Quests.
+  // under "More options" (closed; it says what's set). Delete can be undone. Used
+  // by Tasks and by Quests.
   import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
@@ -11,7 +10,7 @@
   import { repeatLabel, todayIso } from '../lib/util.js';
   import { saveTask, removeTask, movedEnd } from '../lib/taskActions.svelte.js';
   import { isEnabled } from '../modules/state.svelte.js';
-  import { quests, loadQuests, questById, timer, startTimer, stopTimer } from '../lib/quests.svelte.js';
+  import { quests, loadQuests, questById } from '../lib/quests.svelte.js';
 
   // onchange: called after anything was saved, deleted or undone.
   let { open = $bindable(false), task = null, onchange = () => {} } = $props();
@@ -57,8 +56,6 @@
   const quest = $derived(questsOn ? questById(draft.quest_id) : null);
   // What's set under "More options", shown while it's folded.
   const set = $derived([cap(repeatLabel(draft.repeat)), draft.kind !== 'task' ? KINDS.find((k) => k[0] === draft.kind)?.[1] : '', quest?.title].filter(Boolean).join(', '));
-  const running = $derived(!!task && timer.running?.task_id === task.id);
-  const canTime = $derived(questsOn && !!task && !task.done && draft.kind !== 'exam');
   // An exam can become a quest of its own (once).
   const canBeQuest = $derived(questsOn && !!task && !task.done && task.kind === 'exam' && !task.quest_id && !quests.list.some((q) => q.exam_task_id === task.id));
   const end = $derived(task?.due_end && draft.time ? movedEnd(task, draft.time) : null);
@@ -83,12 +80,6 @@
     return { ...d, date: d.date || (d.repeat ? todayIso() : ''), ...(questsOn ? { quest_id } : {}) };
   };
   const save = (e) => (e?.preventDefault(), run(() => saveTask(task, changes())));
-  const time = () =>
-    run(async () => {
-      if (running) return stopTimer();
-      await saveTask(task, changes());
-      await startTimer({ task_id: task.id });
-    });
   function remove() {
     open = false;
     removeTask(task, onchange);
@@ -147,7 +138,6 @@
   {/if}
   {#snippet footer()}
     <button type="button" class="btn btn-danger mr-auto text-sm" onclick={remove}>{tr('Delete')}</button>
-    {#if canTime}<button type="button" class="btn btn-line text-sm" disabled={saving} title={running ? tr('Stop the timer') : tr('Save and start the timer')} onclick={time}><Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" /> {running ? tr('Stop the timer') : tr('Time it')}</button>{/if}
     <button type="submit" form="task-form" class="btn btn-primary text-sm" disabled={saving}>{saving ? tr('Saving…') : tr('Save')}</button>
   {/snippet}
 </Modal>

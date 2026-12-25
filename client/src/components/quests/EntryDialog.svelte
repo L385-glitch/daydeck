@@ -1,21 +1,22 @@
 <script>
-  // Log time by hand, or fix a logged block: what (a task, or a title), quest,
-  // day, start and end, note. A running timer can only move its start.
+  // Log time by hand, or fix a logged block: the quest, what you did (optional:
+  // else it's named after the quest), day, start and end, note. A running timer
+  // can only move its start.
   import { tr } from '../../i18n/index.js';
   import Modal from '../Modal.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { isoDate, taskTitle } from '../../lib/util.js';
+  import { isoDate } from '../../lib/util.js';
 
   // entry: an existing entry, or { started_at, ended_at } for a new one.
-  let { open = $bindable(false), entry = null, tasks = [], onsaved = () => {} } = $props();
+  let { open = $bindable(false), entry = null, onsaved = () => {} } = $props();
 
   const isNew = $derived(!entry?.id);
   const running = $derived(!!entry?.id && !entry.ended_at);
   // Every field set from the start: the quest picker binds form.quest_id and
   // throws on undefined (its default is null) — that broke opening a block.
-  const EMPTY = { task_id: null, title: '', quest_id: null, day: '', start: '', end: '', note: '' };
+  const EMPTY = { title: '', quest_id: null, day: '', start: '', end: '', note: '' };
   let form = $state({ ...EMPTY });
   let error = $state('');
   let saving = $state(false);
@@ -28,7 +29,6 @@
     const e = entry.ended_at ? new Date(entry.ended_at) : new Date();
     error = '';
     form = {
-      task_id: entry.task_id ?? null,
       title: entry.title ?? '',
       quest_id: entry.quest_id ?? null,
       day: isoDate(s),
@@ -37,13 +37,6 @@
       note: entry.note ?? '',
     };
   });
-
-  // Picking a task fills in its quest.
-  function pickTask(v) {
-    form.task_id = v ? Number(v) : null;
-    const t = tasks.find((x) => x.id === form.task_id);
-    if (t) form.quest_id = t.quest_id ?? null;
-  }
 
   // The fields only know minutes: times left as they were keep their exact
   // length, so an entry of a few seconds doesn't turn into 24 hours.
@@ -81,13 +74,13 @@
     saving = true;
     try {
       if (isNew) {
-        if (!form.task_id && !form.title.trim()) {
-          error = tr('Pick a task or say what you did.');
+        if (!form.quest_id && !form.title.trim()) {
+          error = tr('Pick a quest or say what you did.');
           saving = false;
           return;
         }
         await api.post('/api/quests/entries', {
-          ...(form.task_id ? { task_id: form.task_id } : { title: form.title }),
+          title: form.title,
           quest_id: form.quest_id,
           started_at: start.toISOString(),
           ended_at: end.toISOString(),
@@ -121,22 +114,11 @@
 
 <Modal bind:open title={isNew ? tr('Log time') : running ? tr('Running timer') : tr('Logged time')} size="sm">
   <form class="flex flex-col gap-3" onsubmit={(e) => (e.preventDefault(), save())}>
-    {#if isNew}
-      <label class="text-xs text-zinc-500">{tr('Task')}
-        <select class="input mt-1 w-full" value={form.task_id ?? ''} onchange={(e) => pickTask(e.currentTarget.value)}>
-          <option value="">{tr('Something else…')}</option>
-          {#each tasks as t (t.id)}<option value={t.id}>{taskTitle(t)}</option>{/each}
-        </select>
-      </label>
-      {#if !form.task_id}
-        <input class="input" placeholder={tr('What did you do?')} bind:value={form.title} aria-label={tr('What')} />
-      {/if}
-    {:else}
-      <input class="input" bind:value={form.title} aria-label={tr('What')} />
-    {/if}
     <label class="text-xs text-zinc-500">{tr('Quest')}
       <QuestSelect bind:value={form.quest_id} cls="mt-1 w-full" />
     </label>
+    <input class="input" placeholder={tr('What did you do? (optional)')} bind:value={form.title} aria-label={tr('What')} />
+    {#if entry?.did?.length}<p class="-mt-1 text-xs text-zinc-400">{tr('Ticked off: {list}', { list: entry.did.join(', ') })}</p>{/if}
     <div class="grid grid-cols-3 gap-2">
       <label class="col-span-3 text-xs text-zinc-500 sm:col-span-1">{tr('Day')}
         <input class="input mt-1 w-full" type="date" bind:value={form.day} />

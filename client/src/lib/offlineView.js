@@ -67,17 +67,20 @@ function questTimer(data, queue) {
   for (const m of queue) {
     if (m.url === '/api/quests/timer/start') {
       if (running && Date.parse(running.started_at) > m.ts + SKEW_MS) continue;
-      const added = queue.find((x) => x.id === m.body?.task_id)?.body; // the task was added offline too
-      const task = added || findCached('/api/tasks', m.body?.task_id);
-      const quest = task?.quest_id ? findCached('/api/quests', task.quest_id) : null;
+      const added = m.body?.task_id && queue.find((x) => x.id === m.body.task_id)?.body; // the task was added offline too
+      const task = m.body?.task_id ? added || findCached('/api/tasks', m.body.task_id) : null;
+      const questId = m.body?.quest_id ?? task?.quest_id ?? null;
+      const quest = questId ? findCached('/api/quests', questId) : null;
+      if (!m.body?.task_id && running && !running.task_id && running.quest_id === questId) continue; // already on it
       running = {
         id: m.id,
         task_id: m.body?.task_id ?? null,
-        quest_id: task?.quest_id ?? null,
-        title: task?.title || tr('Task'),
+        quest_id: questId,
+        title: task?.title || quest?.title || tr('Quest'),
         started_at: iso(m.ts),
         ended_at: null,
-        source: m.body?.source || 'timer',
+        source: !task && quest?.track_time === 0 ? 'quiet' : m.body?.source || 'timer',
+        did: [],
         quest_title: quest?.title ?? null,
         quest_color: quest?.color ?? null,
         quest_icon: quest?.icon ?? null,
@@ -85,7 +88,7 @@ function questTimer(data, queue) {
       };
     } else if (m.url === '/api/quests/timer/stop' && running && m.ts >= Date.parse(running.started_at) - SKEW_MS) {
       running = null;
-    } else if (running && m.method === 'PATCH' && m.body?.done && entryId(m, /^\/api\/(?:tasks|study\/items)\/([^/?]+)$/) === String(resolveId(running.task_id))) {
+    } else if (running?.task_id && m.method === 'PATCH' && m.body?.done && entryId(m, /^\/api\/(?:tasks|study\/items)\/([^/?]+)$/) === String(resolveId(running.task_id))) {
       running = null; // completing a task stops its timer
     }
   }

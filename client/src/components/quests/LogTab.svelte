@@ -23,7 +23,6 @@
 
   let entries = $state([]);
   let events = $state([]);
-  let tasks = $state([]);
   let dialogOpen = $state(false);
   let dialogEntry = $state(null);
   let showList = $state(false);
@@ -34,16 +33,17 @@
   const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(monday, i)));
   const range = $derived({ from: monday.toISOString(), to: addDays(monday, 7).toISOString() });
 
+  // Time on a quest: named after what was ticked off meanwhile, else after the quest.
+  const nameOf = (e) => (e.did?.length && (!e.title || e.title === e.quest_title) ? e.did.join(', ') : e.title || tr('Untitled'));
+
   async function load() {
     try {
-      const [e, t, ev] = await Promise.all([
+      const [e, ev] = await Promise.all([
         api.get(`/api/quests/entries?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`),
-        api.get('/api/tasks'),
         api.get(`/api/events?from=${isoDate(monday)}&to=${isoDate(addDays(monday, 6))}`).catch(() => []),
         loadQuests(),
       ]);
       entries = e;
-      tasks = t;
       events = ev.filter((x) => !x.all_day && !String(x.id).startsWith('task-'));
     } catch {
       /* offline */
@@ -78,7 +78,7 @@
       start: Date.parse(e.started_at),
       end: e.ended_at ? Date.parse(e.ended_at) : timer.now,
       color: e.quest_color || '#71717a',
-      title: e.title || tr('Untitled'),
+      title: nameOf(e),
       running: !e.ended_at,
       movable: !!e.ended_at,
       resizable: !!e.ended_at,
@@ -175,10 +175,10 @@
         <li class="flex items-center gap-3 px-3 py-2">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {e.quest_color || '#71717a'}"></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm text-zinc-200">{e.title || tr('Untitled')}</span>
+            <span class="block truncate text-sm text-zinc-200">{nameOf(e)}</span>
             <span class="block text-[11px] text-zinc-500 tabular-nums">
               {new Date(e.started_at).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })} ·
-              {fmtHm(e.started_at)}–{e.ended_at ? fmtHm(e.ended_at) : tr('now')} · {fmtClock(entrySeconds(e, -Infinity, Infinity, timer.now))}{e.quest_title ? ` · ${e.quest_title}` : ''}
+              {fmtHm(e.started_at)}–{e.ended_at ? fmtHm(e.ended_at) : tr('now')} · {fmtClock(entrySeconds(e, -Infinity, Infinity, timer.now))}{e.quest_title && e.quest_title !== nameOf(e) ? ` · ${e.quest_title}` : ''}
             </span>
           </span>
           <button type="button" class="btn btn-ghost !p-1.5" aria-label={tr('Edit “{title}”', { title: e.title })} title={tr('Edit')} onclick={() => edit(e)}><Icon name="edit" cls="w-4 h-4" /></button>
@@ -194,4 +194,4 @@
 </div>
 <p class="mt-2 text-xs text-zinc-500">{tr('Click a block to edit or delete it · drag to move · drag its lower edge to change the end · click an empty slot, or “Log time” above, to add time you forgot to track')}</p>
 
-<EntryDialog bind:open={dialogOpen} entry={dialogEntry} {tasks} onsaved={load} />
+<EntryDialog bind:open={dialogOpen} entry={dialogEntry} onsaved={load} />

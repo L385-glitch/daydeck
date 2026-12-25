@@ -1,13 +1,12 @@
 <script>
   // The first visit to Quests: "What are you working towards?", then its first
-  // steps. That makes a quest with up to three tasks, planned for today, so
-  // Home opens with something to press ▶ on. Upcoming exams from Study are
+  // steps. That makes a quest with up to three tasks; then Home opens, ready to
+  // focus on it. Upcoming exams from Study are
   // offered as answers. Nothing is saved before the end.
   import { tr } from '../../i18n/index.js';
   import { api } from '../../lib/api.js';
   import { quests, loadQuests, QUEST_COLORS } from '../../lib/quests.svelte.js';
   import { examSuggestions, loadExamSuggestions, visibleExams } from '../../lib/examSuggestions.svelte.js';
-  import { todayIso } from '../../lib/util.js';
 
   if (!examSuggestions.loaded) loadExamSuggestions();
 
@@ -48,7 +47,7 @@
         if (quest && (quest.ends_on || '') !== endsOn) await api.patch(`/api/quests/${quest.id}`, { ends_on: endsOn || null });
       } else quest = await api.post('/api/quests', { title: title.trim(), ends_on: endsOn || null, color: QUEST_COLORS[0] });
       if (!quest?.id) throw new Error(tr('Daydeck can’t reach the server right now. Try again when you’re online.'));
-      for (const t of todo) await api.post('/api/quests/plans', { title: t, quest_id: quest.id, day: todayIso() });
+      for (const t of todo) await api.post('/api/tasks', { title: t, quest_id: quest.id });
       window.location.hash = '#/quests/home';
       await loadQuests(); // now there is a quest: the page switches to its tabs
     } catch (err) {

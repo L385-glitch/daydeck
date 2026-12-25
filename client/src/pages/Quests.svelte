@@ -7,18 +7,16 @@
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
   import QuestStart from '../components/quests/QuestStart.svelte';
-  import NowCard from '../components/NowCard.svelte';
   import QuestsGuide from '../components/quests/QuestsGuide.svelte';
   import EntryDialog from '../components/quests/EntryDialog.svelte';
-  import { api } from '../lib/api.js';
   import { refresh } from '../lib/refresh.js';
   import { QUEST_TABS, MOVED_TABS } from '../modules/quests/tabs.js';
-  import { quests, loadQuests, timer, watchTimer, calm } from '../lib/quests.svelte.js';
+  import { quests, loadQuests, timer, watchTimer } from '../lib/quests.svelte.js';
 
   const readTab = () => {
     let id = (window.location.hash || '').replace(/^#\//, '').split('?')[0].split('/')[1] || '';
     if (MOVED_TABS[id]) {
-      // A link to a task's or a quest's Focus: open the task, or the quest.
+      // A link to a task's or a quest's Focus (before v1.30): open the task, or the quest.
       const q = new URLSearchParams(window.location.hash.split('?')[1] || '');
       if (id === 'focus' && q.get('task')) {
         window.location.replace(`#/tasks?id=${q.get('task')}`);
@@ -44,21 +42,17 @@
     if (on) tabBar.scrollLeft = on.offsetLeft - tabBar.offsetLeft - (tabBar.clientWidth - on.offsetWidth) / 2;
   });
   $effect(() => watchTimer());
-  const dim = $derived(!!timer.running && calm.on);
+  // While you focus, the tabs fade: only the quest is left.
+  const dim = $derived(!!timer.running && tab === 'home');
   const Current = $derived(QUEST_TABS.find((t) => t.id === tab)?.component);
 
   // "Log time", on every tab: the last half hour, to be adjusted.
   let logOpen = $state(false);
   let logEntry = $state(null);
-  let tasks = $state([]);
   function logTime() {
     const end = new Date();
-    logEntry = { started_at: new Date(end.getTime() - 30 * 60000).toISOString(), ended_at: end.toISOString() };
+    logEntry = { started_at: new Date(end.getTime() - 30 * 60000).toISOString(), ended_at: end.toISOString(), quest_id: quests.list.find((q) => q.status === 'active')?.id ?? null };
     logOpen = true;
-    api
-      .get('/api/tasks')
-      .then((t) => (tasks = t.filter((x) => x.kind !== 'exam')))
-      .catch(() => {}); // offline: a title is enough
   }
 
   if (!quests.known) loadQuests();
@@ -95,18 +89,13 @@
     <button type="button" class="btn btn-line mb-1 shrink-0 !py-1.5 text-[13px]" title={tr('Forgot the timer? Add the time here')} onclick={logTime}>{tr('Log time##button')}</button>
   </div>
 
-  <!-- The running timer; everything else fades while it runs ("Dim the rest"). -->
-  <NowCard />
-
-  <div class="calm-area" class:calm={dim}>
-    {#key tab}
-      <Current />
-    {/key}
-  </div>
+  {#key tab}
+    <Current />
+  {/key}
 {/if}
 </div>
 
-<EntryDialog bind:open={logOpen} entry={logEntry} {tasks} onsaved={refresh} />
+<EntryDialog bind:open={logOpen} entry={logEntry} onsaved={refresh} />
 <Modal open={guideOpen} onclose={() => (guideOpen = false)} title={tr('How Quests works')} size="lg">
   <QuestsGuide onDone={() => (guideOpen = false)} />
 </Modal>

@@ -55,13 +55,6 @@ export async function loadQuests() {
 export const questById = (id) => (id ? quests.list.find((q) => q.id === Number(id)) : null) || null;
 /** Is time tracked on this quest? (Older servers don't say: then yes.) */
 export const tracksTime = (q) => !!q && q.track_time !== 0;
-/**
- * Does a task get a ▶ in lists? Only in quests where time is tracked; anything
- * else is a to-do you tick off (its ▶ is in the opened task). Never an exam:
- * you study for it through its quest's tasks.
- */
-export const isTimed = (t) => t.kind !== 'exam' && tracksTime(questById(t.quest_id));
-
 /** Seconds as hours for quest stats: 0 → "0 h", 2700 → "45 m", 16200 → "4.5 h". */
 export function fmtHours(seconds) {
   const s = Number(seconds) || 0;
@@ -75,27 +68,6 @@ export function daysUntil(iso) {
   const today = new Date();
   const a = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((Date.UTC(y, m - 1, d) - a) / 86400000);
-}
-
-// ---------- "Dim the rest" while a task is being timed (Today and Quests) ----------
-
-const CALM_KEY = 'daydeck.today.calm';
-export const calm = $state({
-  on: (() => {
-    try {
-      return localStorage.getItem(CALM_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  })(),
-});
-export function setCalm(on) {
-  calm.on = on;
-  try {
-    localStorage.setItem(CALM_KEY, on ? '1' : '0');
-  } catch {
-    /* private mode */
-  }
 }
 
 // ---------- the timer (one at a time, kept on the server) ----------
@@ -148,7 +120,7 @@ export function watchTimer() {
   };
 }
 
-/** Start timing a task ({ task_id }) — only tasks are timed. Stops the running one. */
+/** Start timing ({ quest_id }). Stops the running one. */
 export async function startTimer(body) {
   const r = await api.post('/api/quests/timer/start', body);
   if (r?.running) timer.running = r.running;
@@ -157,35 +129,17 @@ export async function startTimer(body) {
   return timer.running;
 }
 
-/**
- * Time logged on a quest without a task, just stopped by hand: the shell's
- * LogWorkDialog asks what it was and can turn it into a done task. Set by
- * stopTimer; null when nothing is waiting.
- */
-export const afterStop = $state({ entry: null });
-const ASK_AFTER_SECONDS = 60; // shorter runs were probably started by mistake
-
-/** Stop the running timer (optionally at an earlier moment, e.g. a Pomodoro's end). */
+/** Stop focusing (optionally at an earlier moment, e.g. a Pomodoro's end). */
 export async function stopTimer(endedAt = null) {
   const r = await api.post('/api/quests/timer/stop', endedAt ? { ended_at: endedAt } : {});
   timer.running = null;
-  const e = r?.stopped || null;
-  if (!endedAt && e && e.quest_id && !e.task_id && e.ended_at && (Date.parse(e.ended_at) - Date.parse(e.started_at)) / 1000 >= ASK_AFTER_SECONDS) {
-    afterStop.entry = e;
-  }
-  return e;
+  return r?.stopped || null;
 }
 
-/**
- * "What did you work on?" → a done task in the entry's quest, and the entry
- * linked to it (so the time counts for that task too).
- */
-export async function logEntryAsTask(entry, title) {
-  const task = await api.post('/api/tasks', { title, quest_id: entry.quest_id });
-  if (!task?.id) return null; // offline: queued, can't link yet
-  await api.patch(`/api/tasks/${task.id}`, { done: true });
-  await api.patch(`/api/quests/entries/${entry.id}`, { task_id: task.id, title });
-  return task;
+/** Focus on a quest: starts its timer and shows the focus view (Quests → Home). */
+export async function focusOn(quest) {
+  await startTimer({ quest_id: quest.id });
+  if (!/^#\/panel/.test(window.location.hash)) window.location.hash = '#/quests/home';
 }
 
 /** Seconds the running timer has been going (0 when none). */
