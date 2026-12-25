@@ -18,6 +18,7 @@ const PATCH_SCHEMA = [
   { col: 'title', cast: (v) => String(v || '').trim() || null },
   { col: 'notes', cast: (v) => String(v ?? '') },
   { col: 'due', cast: (v) => (v ? String(v).slice(0, 16) : null) },
+  // Not shown anywhere since v1.30; still accepted from older pages and the offline queue.
   { col: 'priority', cast: (v) => [0, 1, 2, 3].includes(Number(v)) ? Number(v) : 0 },
   { col: 'repeat', cast: castRepeat },
   { col: 'kind', cast: castKind },
@@ -95,7 +96,7 @@ export default async function (app) {
 
   app.get('/api/tasks', (req) => {
     const all = req.query.all === '1';
-    const order = 'ORDER BY (t.due IS NULL) ASC, (CASE WHEN t.done = 0 THEN 0 ELSE 1 END) ASC, t.due ASC, t.priority DESC, t.id DESC';
+    const order = 'ORDER BY (t.due IS NULL) ASC, (CASE WHEN t.done = 0 THEN 0 ELSE 1 END) ASC, t.due ASC, t.id DESC';
     // course_name + display_title: study entries show their course ("Lab report (Physics)").
     return db
       .prepare(`SELECT t.*, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} ${all ? '' : 'WHERE t.done = 0 '}${order}`)

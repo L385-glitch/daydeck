@@ -120,7 +120,7 @@ function allTasks(data, queue) {
   }
   if (list === data) return data;
   // Same order as the server's.
-  return [...list].sort((a, b) => !a.due - !b.due || a.done - b.done || String(a.due || '').localeCompare(String(b.due || '')) || b.priority - a.priority);
+  return [...list].sort((a, b) => !a.due - !b.due || a.done - b.done || String(a.due || '').localeCompare(String(b.due || '')));
 }
 const tasks = (data, queue) => allTasks(data, queue).filter((t) => !t.done);
 

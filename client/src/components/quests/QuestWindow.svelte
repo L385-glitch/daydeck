@@ -15,6 +15,7 @@
     toAdd = [], // open tasks of its course that aren't in a quest
     canMove = [false, false], // earlier / later in its group
     onchange = () => {},
+    onopen = () => {}, // a task was clicked
     onedit = () => {},
     onend = () => {},
     onmove = () => {},
@@ -89,7 +90,7 @@
         {@const running = timer.running?.task_id === t.id}
         <li class="flex min-h-11 items-center gap-3 py-1">
           <button type="button" class="tap h-5 w-5 shrink-0 rounded-full ring-1 ring-zinc-600 hover:ring-indigo-400" aria-label="Mark “{taskTitle(t)}” done" onclick={() => toggle(t)}></button>
-          <span class="min-w-0 flex-1 text-sm text-zinc-100">{taskTitle(t)}</span>
+          <button type="button" class="min-w-0 flex-1 py-1.5 text-left text-sm text-zinc-100 hover:text-white" onclick={() => onopen(t)}>{taskTitle(t)}</button>
           {#if t.due}<span class="shrink-0 text-xs {t.due.slice(0, 10) < today ? 'text-rose-300' : 'text-zinc-500'}">{relDay(t.due.slice(0, 10))}</span>{/if}
           {#if active && (tracked || running)}
             <button

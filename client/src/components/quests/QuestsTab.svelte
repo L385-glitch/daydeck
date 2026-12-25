@@ -12,6 +12,8 @@
   import AreaDialog from './AreaDialog.svelte';
   import QuestDialog from './QuestDialog.svelte';
   import QuestWindow from './QuestWindow.svelte';
+  import TaskDialog from '../TaskDialog.svelte';
+  import { removedTasks } from '../../lib/taskActions.svelte.js';
   import EndQuestDialog from './EndQuestDialog.svelte';
   import ExamQuestDialog from './ExamQuestDialog.svelte';
   import { api } from '../../lib/api.js';
@@ -33,6 +35,8 @@
   let examFor = $state(null);
   let areaOpen = $state(false);
   let areaFor = $state(null);
+  let task = $state(null); // opened from a quest's window, on top of it
+  let taskOpen = $state(false);
   const today = todayIso();
 
   $effect(() => watchTimer());
@@ -220,14 +224,16 @@
 <QuestWindow
   bind:open={windowOpen}
   quest={opened}
-  tasks={tasks.filter((t) => t.quest_id === openId)}
+  tasks={tasks.filter((t) => t.quest_id === openId && !removedTasks.has(t.id))}
   toAdd={examSuggestions.add_tasks.find((x) => x.quest_id === openId)?.tasks || []}
   canMove={opened?.status === 'active' ? [at > 0, at >= 0 && at < siblings.length - 1] : [false, false]}
   onchange={load}
+  onopen={(t) => ((task = t), (taskOpen = true))}
   onedit={edit}
   onend={end}
   onmove={move}
 />
+<TaskDialog bind:open={taskOpen} {task} onchange={load} />
 <QuestDialog bind:open={formOpen} quest={editing} onsaved={load} />
 <ExamQuestDialog bind:open={examOpen} exam={examFor} onsaved={load} />
 <EndQuestDialog bind:open={endOpen} quest={ending} onsaved={load} />
