@@ -3,34 +3,21 @@
   // close deadline first, then one next step per quest in the order of your
   // Direction (area → goal → quest), then the second steps, then the rest.
   // Each row: why it's here, ▶ to start the timer, and (with onPlan) "+ Today"
-  // to plan it for today without changing its date. With `claimAs` (on Today)
-  // tasks already shown by a widget above are skipped and the list fills up
-  // with the next ones (lib/todayClaims).
+  // to plan it for today without changing its date.
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, relDay, taskTitle } from '../../lib/util.js';
   import { timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
-  import { claimedBefore, claimTasks, releaseTasks } from '../../lib/todayClaims.svelte.js';
 
-  let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0, compact = false, claimAs = null } = $props();
+  let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0 } = $props();
 
-  let all = $state([]);
-  const items = $derived.by(() => {
-    if (!claimAs) return all.slice(0, limit);
-    const taken = claimedBefore(claimAs);
-    return all.filter((t) => !taken.has(t.id)).slice(0, limit);
-  });
-  $effect(() => {
-    if (claimAs) claimTasks(claimAs, items.map((t) => t.id));
-  });
-  $effect(() => () => claimAs && releaseTasks(claimAs));
+  let items = $state([]);
   let loaded = $state(false);
 
   async function load() {
     try {
-      // Ask for more than we show: some may be shown by a widget above.
-      all = await api.get(`/api/quests/next?today=${todayIso()}&limit=${claimAs ? limit * 4 : limit}`);
+      items = await api.get(`/api/quests/next?today=${todayIso()}&limit=${limit}`);
     } catch {
       /* offline */
     } finally {
@@ -58,7 +45,7 @@
 {:else if !items.length}
   <p class="py-3 text-center text-xs text-zinc-500">Nothing open — all caught up.</p>
 {:else}
-  <ol class="flex flex-col {compact ? 'gap-1' : 'gap-1.5'}">
+  <ol class="flex flex-col gap-1.5">
     {#each items as t, i (t.id)}
       {@const running = timer.running?.task_id === t.id}
       {@const r = REASON[t.reason]}

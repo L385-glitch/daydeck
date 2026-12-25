@@ -37,12 +37,10 @@ export const DEFAULT_TODAY_LAYOUTS = {
   phone: [
     { id: 'tasks', w: 12, h: 6 },
     { id: 'schedule', w: 12, h: 6 },
-    { id: 'quests', w: 12, h: 5 },
     { id: 'routines', w: 12, h: 5 },
     { id: 'study', w: 12, h: 4 },
     { id: 'studyadd', w: 12, h: 4 },
     { id: 'work', w: 12, h: 3 },
-    { id: 'notes', w: 12, h: 4 },
   ],
 };
 
