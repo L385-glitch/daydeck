@@ -1,6 +1,6 @@
 <script>
-  // Review tab: the week in numbers. Three figures on top (time on quests
-  // against the target, daily average, quests vs other), the week's days as
+  // Review tab: the week in numbers. Three figures on top (time on quests,
+  // daily average, quests vs other), the week's days as
   // columns, hours per quest, the split between quest work and other time,
   // the recent weeks as columns with a 3-week average, and below: tasks done,
   // tasks that kept moving, routines. Read-only — the reflection form and
@@ -99,9 +99,8 @@
       <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Time on quests</h2>
       <p class="mt-2 tabular-nums">
         <span class="text-3xl font-semibold tracking-tight text-indigo-300">{fmtHours(questSecs)}</span>
-        {#if data.target_seconds}<span class="text-sm text-zinc-500"> / {fmtHours(data.target_seconds)}</span>{/if}
       </p>
-      <p class="mt-1 text-xs text-zinc-500">{data.target_seconds ? `${pct(questSecs, data.target_seconds)}% of the weekly targets` : 'No weekly targets set'}</p>
+      <p class="mt-1 text-xs text-zinc-500">this week</p>
     </section>
     <section class="card p-4">
       <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Daily average</h2>
@@ -222,9 +221,9 @@
               <li class="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs">
                 <span class="flex min-w-0 items-center gap-1.5 text-zinc-300"><span class="h-2 w-2 shrink-0 rounded-full" style="background: {q.color}"></span><span class="truncate">{q.icon ? `${q.icon} ` : ''}{q.title}</span></span>
                 <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                  <div class="h-full rounded-full" style="width: {q.target_seconds ? pct(q.seconds, q.target_seconds) : pct(q.seconds, Math.max(...data.quests.map((x) => x.seconds), 1))}%; background: {q.color}"></div>
+                  <div class="h-full rounded-full" style="width: {pct(q.seconds, Math.max(...data.quests.map((x) => x.seconds), 1))}%; background: {q.color}"></div>
                 </div>
-                <span class="tabular-nums text-zinc-400" title={q.routines ? `Routines: ${q.routines.done}/${q.routines.due}` : ''}>{fmtHours(q.seconds)}{q.target_seconds ? ` / ${fmtHours(q.target_seconds)}` : ''}</span>
+                <span class="tabular-nums text-zinc-400" title={q.routines ? `Routines: ${q.routines.done}/${q.routines.due}` : ''}>{fmtHours(q.seconds)}</span>
               </li>
             {/each}
           </ul>

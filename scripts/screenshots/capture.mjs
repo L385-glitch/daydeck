@@ -132,7 +132,7 @@ const browser = await chromium.launch();
 
 if (DEVICES_MODE) {
   // A quest with tasks and a little time, so the Quests tabs aren't empty.
-  const q = await api('POST', '/api/quests', { title: 'Bachelor thesis', color: '#a855f7', weekly_hours: 8 });
+  const q = await api('POST', '/api/quests', { title: 'Bachelor thesis', color: '#a855f7' });
   const tasks = await api('GET', '/api/tasks');
   for (const t of tasks.slice(0, 3)) await api('PATCH', `/api/tasks/${t.id}`, { quest_id: q.id });
   const at = (d, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).toISOString();
@@ -144,7 +144,7 @@ if (DEVICES_MODE) {
   await api('POST', '/api/quests/goals', { title: 'Get into the ML lab', area_id: study.id });
   const gRun = await api('POST', '/api/quests/goals', { title: 'Run a half marathon', area_id: health.id, target_date: day(addDays(today, 300)) });
   await api('PATCH', `/api/quests/${q.id}`, { goal_id: gStudy.id });
-  const qRun = await api('POST', '/api/quests', { title: 'Base training', goal_id: gRun.id, color: '#f59e0b', weekly_hours: 3 });
+  const qRun = await api('POST', '/api/quests', { title: 'Base training', goal_id: gRun.id, color: '#f59e0b' });
   for (const title of ['Run 5 km', 'Buy running shoes']) await api('POST', '/api/tasks', { title, quest_id: qRun.id });
   await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444' });
 

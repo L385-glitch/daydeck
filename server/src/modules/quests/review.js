@@ -124,7 +124,7 @@ export function weekReview({ from, to, week, today }) {
 
   // Hours per quest (and without a quest), per day, and the trend.
   const quests = db
-    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, q.weekly_hours, q.goal_id, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
+    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, q.goal_id, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
     .all();
   const byQuest = new Map();
   let other = 0;
@@ -142,7 +142,7 @@ export function weekReview({ from, to, week, today }) {
   }
   const questRows = quests
     .filter((q) => q.status === 'active' || byQuest.has(q.id))
-    .map((q) => ({ ...q, seconds: byQuest.get(q.id) || 0, target_seconds: q.weekly_hours ? q.weekly_hours * 3600 : null }))
+    .map((q) => ({ ...q, seconds: byQuest.get(q.id) || 0 }))
     .sort((a, b) => b.seconds - a.seconds);
 
   const trend = [];
@@ -229,7 +229,6 @@ export function weekReview({ from, to, week, today }) {
     coherence: coherence({ questRows, quests, toMs, now }),
     other_seconds: other,
     total_seconds: questRows.reduce((n, q) => n + q.seconds, 0) + other,
-    target_seconds: questRows.filter((q) => q.status === 'active' && q.target_seconds).reduce((n, q) => n + q.target_seconds, 0),
     daily,
     daily_quest: dailyQuest,
     trend,

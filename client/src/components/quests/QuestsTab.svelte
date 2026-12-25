@@ -322,7 +322,6 @@
 
 {#snippet card(q, i)}
     {@const week = q.range_seconds || 0}
-    {@const target = q.weekly_hours ? q.weekly_hours * 3600 : 0}
     {@const sp = spark(q.id)}
     {@const open = expanded.has(q.id)}
     {@const sub = [q.goal_title ? `↑ ${q.goal_title}` : null, q.course_name, view === 'active' ? dateLine(q) : `${q.status === 'completed' ? 'Completed' : 'Archived'}${q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''}`].filter(Boolean).join(' · ')}
@@ -349,7 +348,7 @@
       <div class="mt-auto flex items-end gap-4 px-5 pb-4">
         <div class="shrink-0">
           <p class="text-4xl font-semibold tabular-nums tracking-tight text-zinc-50">{fmtHours(week)}</p>
-          <p class="mt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">This week{target ? ` · of ${fmtHours(target)}` : ''}</p>
+          <p class="mt-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">This week</p>
         </div>
         <div class="min-w-0 flex-1">
           {#if sp}
@@ -363,11 +362,6 @@
           <p class="mt-1 text-right text-[11px] tabular-nums text-zinc-500" title="Last {SPARK_WEEKS} weeks in the line">{fmtHours(q.total_seconds)} total</p>
         </div>
       </div>
-      {#if target}
-        <div class="mx-5 -mt-1 mb-3 h-1 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-          <div class="h-full rounded-full" style="width: {Math.min(100, (week / target) * 100)}%; background: {q.color}"></div>
-        </div>
-      {/if}
 
       {#if view === 'active'}
         <button

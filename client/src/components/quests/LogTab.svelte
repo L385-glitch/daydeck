@@ -108,7 +108,6 @@
       .filter((x) => x.q)
       .sort((a, b) => b.s - a.s)
   );
-  const targetSum = $derived(quests.list.filter((q) => q.status === 'active' && q.weekly_hours).reduce((n, q) => n + q.weekly_hours * 3600, 0));
 
   const weekLabel = $derived(
     `Week ${isoWeek(monday)} · ${monday.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${addDays(monday, 6).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -171,11 +170,11 @@
 </div>
 
 <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-400">
-  <span>Total <span class="font-medium tabular-nums text-zinc-100">{fmtHours(totals.all)}</span>{#if targetSum}<span class="text-zinc-500"> / {fmtHours(targetSum)} target</span>{/if}</span>
+  <span>Total <span class="font-medium tabular-nums text-zinc-100">{fmtHours(totals.all)}</span></span>
   {#each questTotals as { q, s } (q.id)}
     <span class="flex items-center gap-1.5">
       <span class="h-2 w-2 rounded-full" style="background: {q.color}"></span>
-      {q.title} <span class="tabular-nums text-zinc-300">{fmtHours(s)}</span>{#if q.weekly_hours}<span class="text-zinc-600">/ {q.weekly_hours} h</span>{/if}
+      {q.title} <span class="tabular-nums text-zinc-300">{fmtHours(s)}</span>
     </span>
   {/each}
   {#if totals.byQuest.get(0)}<span class="text-zinc-500">Other <span class="tabular-nums text-zinc-400">{fmtHours(totals.byQuest.get(0))}</span></span>{/if}

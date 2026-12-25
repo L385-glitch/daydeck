@@ -145,7 +145,6 @@
     if (!r?.quest_id) return base;
     return base + Math.max(0, (timer.now - Math.max(Date.parse(r.started_at), loadedAt)) / 1000);
   });
-  const weekTarget = $derived(activeList.reduce((n, q) => n + (q.weekly_hours || 0) * 3600, 0));
 
   // ---------- the day timeline ----------
   const at = (min) => midnight.getTime() + min * 60000;
@@ -240,14 +239,7 @@
   <h2 class="text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">{dateTitle}</h2>
   <div class="flex items-end gap-4">
     <p class="tabular-nums"><span class="text-2xl font-semibold text-zinc-50 sm:text-3xl">{fmtHours(todayQuest).replace(' ', '')}</span><span class="ml-1 text-sm text-zinc-500">today</span></p>
-    <div class="w-36 pb-1">
-      {#if weekTarget}
-        <div class="h-1.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-label="This week against the weekly targets" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(Math.min(100, (weekQuest / weekTarget) * 100))}>
-          <div class="h-full rounded-full bg-indigo-400" style="width: {Math.min(100, (weekQuest / weekTarget) * 100)}%"></div>
-        </div>
-      {/if}
-      <p class="mt-1 text-xs tabular-nums text-zinc-500">{fmtHours(weekQuest)} this week{weekTarget ? ` of ${fmtHours(weekTarget)}` : ''}</p>
-    </div>
+    <p class="tabular-nums"><span class="text-2xl font-semibold text-zinc-50 sm:text-3xl">{fmtHours(weekQuest).replace(' ', '')}</span><span class="ml-1 text-sm text-zinc-500">this week</span></p>
   </div>
 </div>
 {#if error}<p class="mt-2 text-sm text-rose-400" role="alert">{error}</p>{/if}

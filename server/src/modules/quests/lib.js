@@ -9,17 +9,12 @@ export const QUEST_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e
 export const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const castDay = (v) => (isDay(v) ? String(v) : null);
 const castColor = (v) => (/^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toLowerCase() : QUEST_COLORS[0]);
-const castHours = (v) => {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? Math.min(168, Math.round(n * 4) / 4) : null;
-};
 const castIcon = (v) => {
   const s = String(v ?? '').trim();
   return s ? [...s].slice(0, 2).join('') : null; // an emoji (or two letters)
 };
 
-/** Writable quest columns and how each is cleaned. */
+/** Writable quest columns and how each is cleaned. (quests.weekly_hours exists but isn't used since v1.30.) */
 export const QUEST_SCHEMA = [
   { col: 'title', cast: (v) => String(v ?? '').trim().slice(0, 120) || null },
   { col: 'description', cast: (v) => String(v ?? '').slice(0, 2000) },
@@ -27,7 +22,6 @@ export const QUEST_SCHEMA = [
   { col: 'icon', cast: castIcon },
   { col: 'starts_on', cast: castDay },
   { col: 'ends_on', cast: castDay },
-  { col: 'weekly_hours', cast: castHours },
   { col: 'goal_id', cast: (v) => rowIdOrNull('quest_goals', v) },
   { col: 'area_id', cast: (v) => rowIdOrNull('quest_areas', v) },
 ];

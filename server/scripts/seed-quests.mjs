@@ -46,10 +46,10 @@ const at = (day, h, m = 0) => new Date(day.getFullYear(), day.getMonth(), day.ge
 const parseDay = (s) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
 
 const QUESTS = [
-  { title: 'Thesis', icon: '🎓', color: '#6366f1', weekly_hours: 10, description: 'Write and hand in the bachelor thesis.', ends_on: dayIso(addDays(monday, 42)) },
-  { title: 'Fitness', icon: '💪', color: '#10b981', weekly_hours: 4, description: 'Three workouts a week.' },
-  { title: 'Learn Spanish', icon: '🇪🇸', color: '#f59e0b', weekly_hours: 3, description: 'Reach A2 by summer.' },
-  { title: 'Side project', icon: '🛠', color: '#0ea5e9', weekly_hours: null, description: 'Small app for the climbing club.' },
+  { title: 'Thesis', icon: '🎓', color: '#6366f1', description: 'Write and hand in the bachelor thesis.', ends_on: dayIso(addDays(monday, 42)) },
+  { title: 'Fitness', icon: '💪', color: '#10b981', description: 'Three workouts a week.' },
+  { title: 'Learn Spanish', icon: '🇪🇸', color: '#f59e0b', description: 'Reach A2 by summer.' },
+  { title: 'Side project', icon: '🛠', color: '#0ea5e9', description: 'Small app for the climbing club.' },
 ];
 const TASKS = {
   Thesis: ['Outline chapter 3', 'Read two papers on sampling', 'Write methods section', 'Fix figure captions', 'Meeting notes for supervisor', 'Run the analysis again'],
@@ -60,7 +60,7 @@ const TASKS = {
 const OTHER = ['Pay rent', 'Call the dentist', 'Buy a birthday present', 'Clean the bike'];
 
 const insQuest = db.prepare(
-  'INSERT INTO quests (title, icon, color, weekly_hours, description, starts_on, ends_on, status, sort_order, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  'INSERT INTO quests (title, icon, color, description, starts_on, ends_on, status, sort_order, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
 );
 const insTask = db.prepare(
   'INSERT INTO tasks (title, due, priority, repeat, quest_id, done, completed_at, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -73,12 +73,12 @@ db.transaction(() => {
   const ids = {};
   QUESTS.forEach((q, i) => {
     ids[q.title] = Number(
-      insQuest.run(q.title, q.icon, q.color, q.weekly_hours, q.description, dayIso(addDays(monday, -35)), q.ends_on || null, 'active', i + 1, null).lastInsertRowid
+      insQuest.run(q.title, q.icon, q.color, q.description, dayIso(addDays(monday, -35)), q.ends_on || null, 'active', i + 1, null).lastInsertRowid
     );
   });
   // A finished quest with some history.
   const moved = Number(
-    insQuest.run('Move flat', '📦', '#a855f7', null, 'Boxes, address change, handover.', dayIso(addDays(monday, -60)), dayIso(addDays(monday, -14)), 'completed', 0, iso(addDays(monday, -14))).lastInsertRowid
+    insQuest.run('Move flat', '📦', '#a855f7', 'Boxes, address change, handover.', dayIso(addDays(monday, -60)), dayIso(addDays(monday, -14)), 'completed', 0, iso(addDays(monday, -14))).lastInsertRowid
   );
   for (const t of ['Book the van', 'Change address', 'Hand over keys']) {
     insTask.run(t, dayIso(addDays(monday, -20)), 0, null, moved, 1, iso(addDays(monday, -20)), 0);

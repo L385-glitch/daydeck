@@ -157,7 +157,7 @@ export default async function (app) {
     return { exams: examSuggestions(), add_tasks };
   });
 
-  // Make an exam a quest: { title?, icon?, color?, weekly_hours?, task_ids?: [...] }.
+  // Make an exam a quest: { title?, icon?, color?, task_ids?: [...] }.
   // The quest ends on the exam's day, keeps its course and joins the semester's
   // exams goal; it gets a "Learn the course" task, and the picked tasks (of the
   // same course) join it. The exam itself stays out of the quest's tasks.
@@ -172,8 +172,6 @@ export default async function (app) {
     const title = String(body.title ?? '').trim().slice(0, 120) || examQuestTitle(exam);
     const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color || '')) ? String(body.color).toLowerCase() : exam.course_color || QUEST_COLORS[0];
     const icon = String(body.icon ?? '').trim() ? [...String(body.icon).trim()].slice(0, 2).join('') : '🎓';
-    const hours = Number(body.weekly_hours);
-    const weekly = Number.isFinite(hours) && hours > 0 ? Math.min(168, Math.round(hours * 4) / 4) : null;
     const endsOn = exam.due ? exam.due.slice(0, 10) : null;
     const allowed = new Set(courseTasksToAdd(exam.course_id, exam.id).map((t) => t.id));
     const taskIds = (Array.isArray(body.task_ids) ? body.task_ids : []).map(Number).filter((id) => allowed.has(id));
@@ -183,10 +181,10 @@ export default async function (app) {
       const id = Number(
         db
           .prepare(
-            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, weekly_hours, status, sort_order, course_id, exam_task_id, goal_id, updated_at)
-             VALUES (?, '', ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`
+            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, status, sort_order, course_id, exam_task_id, goal_id, updated_at)
+             VALUES (?, '', ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`
           )
-          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, weekly, order, exam.course_id ?? null, exam.id, examsGoalFor(endsOn), nowIso()).lastInsertRowid
+          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, examsGoalFor(endsOn), nowIso()).lastInsertRowid
       );
       addLearnTask(id, exam.course_id);
       const join = db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?');

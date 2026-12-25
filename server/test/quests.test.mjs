@@ -50,18 +50,17 @@ await t('switching it on makes the routes answer', async () => {
 console.log('quests');
 let thesis;
 let sport;
-await t('create: title required, colour and hours cleaned', async () => {
+await t('create: title required, colour cleaned, weekly hours ignored', async () => {
   assert.equal((await call('POST', '/api/quests', { title: '  ' })).code, 400);
   const r = await call('POST', '/api/quests', { title: 'Thesis', color: 'red', weekly_hours: '10.1', icon: '🎓x' });
   assert.equal(r.code, 200);
   thesis = r.body;
   assert.equal(thesis.color, '#6366f1', 'invalid colour → default');
-  assert.equal(thesis.weekly_hours, 10);
+  assert.equal(thesis.weekly_hours, null, 'not used any more (v1.30)');
   assert.equal(thesis.icon, '🎓x', 'at most two characters (an emoji)');
   assert.equal(thesis.status, 'active');
-  sport = (await call('POST', '/api/quests', { title: 'Sport', color: '#10B981', weekly_hours: 0 })).body;
+  sport = (await call('POST', '/api/quests', { title: 'Sport', color: '#10B981' })).body;
   assert.equal(sport.color, '#10b981');
-  assert.equal(sport.weekly_hours, null, '0 h = no target');
   assert.ok(sport.sort_order > thesis.sort_order, 'new quests go last');
 });
 await t('update: dates must be in order', async () => {
@@ -326,7 +325,7 @@ await t('the week in numbers', async () => {
   // Week of Mon 2026-11-23 (UTC here).
   const from = '2026-11-23T00:00:00Z';
   const to = '2026-11-30T00:00:00Z';
-  const q = (await call('POST', '/api/quests', { title: 'Review quest', weekly_hours: 5, color: '#ef4444' })).body;
+  const q = (await call('POST', '/api/quests', { title: 'Review quest', color: '#ef4444' })).body;
   const ins = db.prepare('INSERT INTO time_entries (task_id, quest_id, title, started_at, ended_at) VALUES (?, ?, ?, ?, ?)');
   ins.run(null, q.id, 'Work', '2026-11-23T08:00:00Z', '2026-11-23T10:00:00Z'); // Mon 2 h
   ins.run(null, q.id, 'Work', '2026-11-25T08:00:00Z', '2026-11-25T09:00:00Z'); // Wed 1 h
@@ -339,7 +338,6 @@ await t('the week in numbers', async () => {
   const r = (await call('GET', `/api/quests/review?from=${from}&to=${to}&week=2026-11-23&today=2026-11-29`)).body;
   const row = r.quests.find((x) => x.id === q.id);
   assert.equal(row.seconds, 3 * 3600);
-  assert.equal(row.target_seconds, 5 * 3600);
   assert.equal(r.other_seconds, 1800);
   assert.equal(r.daily[0], 2 * 3600);
   assert.equal(r.daily[2], 3600);
