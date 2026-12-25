@@ -10,8 +10,7 @@ export const QUEST_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e
 // known: the list really came from the server (or its offline copy), so an empty one means "no quests yet".
 export const quests = $state({ list: [], loaded: false, known: false });
 
-// "Full day" of the Plan and Calendar grids: one choice for both (like the
-// Calendar page's day and week views), kept in this browser.
+// "Full day" of the time log, kept in this browser.
 const FULL_DAY_KEY = 'daydeck.quests.fullDay';
 export const questGrid = $state({
   fullDay: (() => {
@@ -30,9 +29,6 @@ export function toggleQuestFullDay() {
     /* private mode */
   }
 }
-
-// Drag & drop type for a task dragged onto the Plan grid (value: its id).
-export const TASK_MIME = 'text/x-daydeck-task';
 
 /** Monday 00:00 (local) of the week containing `ref`, and the week after it. */
 export function weekRange(ref = new Date()) {
@@ -64,7 +60,6 @@ export const tracksTime = (q) => !!q && q.track_time !== 0;
  * you study for it through its quest's tasks.
  */
 export const isTimed = (t) => t.kind !== 'exam' && tracksTime(questById(t.quest_id));
-export const activeQuests = () => quests.list.filter((q) => q.status === 'active');
 
 /** Seconds as hours for quest stats: 0 → "0 h", 2700 → "45 m", 16200 → "4.5 h". */
 export function fmtHours(seconds) {

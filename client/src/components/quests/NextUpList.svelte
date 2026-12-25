@@ -5,7 +5,7 @@
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
-  import { todayIso, relDay, taskTitle } from '../../lib/util.js';
+  import { todayIso, relDayIn, taskTitle } from '../../lib/util.js';
 
   let { limit = 5, onPlan, exclude = new Set(), reload = 0 } = $props();
 
@@ -36,7 +36,7 @@
     {#each shown as t (t.id)}
       <li class="flex min-h-11 items-center gap-2.5 px-2 py-1.5">
         <span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: {t.why.quest?.color || '#3f3f46'}"></span>
-        <span class="min-w-0 flex-1 text-sm text-zinc-200">{taskTitle(t)}<span class="text-[13px] text-zinc-500">{` ${t.why.quest?.title || ''}${t.due ? `, ${relDay(t.due.slice(0, 10))}` : ''}`}</span></span>
+        <span class="min-w-0 flex-1 text-sm text-zinc-200">{taskTitle(t)}<span class="text-[13px] text-zinc-500">{` ${t.why.quest?.title || ''}${t.due ? `, ${relDayIn(t.due)}` : ''}`}</span></span>
         <button type="button" class="btn btn-ghost shrink-0 !px-2 !py-1 text-[13px] text-zinc-300" title="Do it today (its date stays)" onclick={() => onPlan(t)}><Icon name="plus" cls="w-3.5 h-3.5" />Today</button>
       </li>
     {/each}

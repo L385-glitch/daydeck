@@ -21,7 +21,7 @@
   import { quests, loadQuests, fmtHours, tracksTime, daysUntil, timer, watchTimer } from '../../lib/quests.svelte.js';
   import { areas, loadAreas, areaOfQuest, studyArea } from '../../lib/areas.svelte.js';
   import { examSuggestions, loadExamSuggestions, visibleExams, dismissExam } from '../../lib/examSuggestions.svelte.js';
-  import { relDay, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
+  import { relDayIn, todayIso, fmtDate, taskTitle } from '../../lib/util.js';
 
   let tasks = $state([]);
   let view = $state('active'); // 'active' | 'ended'
@@ -193,6 +193,7 @@
             class="card flex min-h-[7.75rem] flex-col p-3.5 text-left transition-colors hover:bg-zinc-800/60 {q.status !== 'active' ? 'opacity-80' : ''} {running ? 'dd-running-ring' : ''}"
             style="--dd-ring: {q.color}"
             data-quest-card={q.id}
+            data-running={running || undefined}
             onclick={() => show(q)}
           >
             <span class="flex gap-2">
@@ -201,7 +202,8 @@
             </span>
             <span class="mb-3 ml-[18px] mt-0.5 text-xs text-zinc-400">{dateLine(q)}</span>
             <span class="mt-auto text-xs text-zinc-400">
-              {#if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{q.done_tasks} of {q.done_tasks + q.open_tasks}</span> tasks done
+              {#if !tracksTime(q) && !(q.done_tasks + q.open_tasks)}No tasks yet
+              {:else if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{q.done_tasks} of {q.done_tasks + q.open_tasks}</span> tasks done
               {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> this week
               {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> in total{/if}
             </span>
@@ -213,7 +215,7 @@
     {/if}
     {#each g.exams as e (e.id)}
       <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-400">
-        <span>From Study: <span class="text-zinc-200">{taskTitle(e)}</span>{e.due ? `, ${relDay(e.due.slice(0, 10))},` : ''} has no quest yet.</span>
+        <span>From Study: <span class="text-zinc-200">{taskTitle(e)}</span>{e.due ? `, ${relDayIn(e.due)},` : ''} has no quest yet.</span>
         <button type="button" class="btn btn-line !px-2.5 !py-1 text-xs" onclick={() => makeQuest(e)}>Make it a quest</button>
         <button type="button" class="tap btn btn-ghost !p-1 text-zinc-500" aria-label="Don’t suggest “{taskTitle(e)}”" title="Don’t suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
       </div>

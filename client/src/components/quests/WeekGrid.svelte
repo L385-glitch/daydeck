@@ -1,7 +1,7 @@
 <script>
-  // The time grid shared by the Quests Plan and Calendar tabs: a column per
-  // day, blocks side by side where they overlap, a "now" line, and an optional
-  // all-day row on top. It reaches down to the bottom of the screen.
+  // The time grid of Review → Time log: a column per day, blocks side by side
+  // where they overlap and a "now" line. It reaches down to the bottom of the
+  // screen.
   //
   //  - With a `range` ([startHour, endHour], see fitBlocks in calLayout.js) it
   //    shows only those hours, stretched to the height (like the Calendar
@@ -10,32 +10,22 @@
   //  - Click a block to open it; drag it to move it (also to another day);
   //    drag its lower edge to change its end.
   //  - Click an empty slot to create something there.
-  //  - Tasks dragged in from outside (HTML drag & drop, type TASK_MIME) can be
-  //    dropped on a time slot or on a day's all-day cell.
   import { fillHeight } from '../../lib/fillHeight.js';
   import { isoDate } from '../../lib/util.js';
-  import { TASK_MIME } from '../../lib/quests.svelte.js';
 
   let {
     days, // Date[] (local midnights)
-    items = [], // { key, start, end (ms), color, title, sub?, done?, dim?, running?, timing? (focus timer on it: moving ring), movable?, resizable?, ref }
-    allDay = null, // { [iso]: [{ key, title, color, done?, fixed?, ref }] } — shows the all-day row (fixed: can't be dragged)
+    items = [], // { key, start, end (ms), color, title, dim?, running?, movable?, resizable?, ref }
     shade = null, // 'future' | 'past': grey out that side of now
     now = Date.now(),
     onSlot = null, // (day: Date, minutes) => void
-    onOpen = null, // (ref) => void — a block or an all-day chip
+    onOpen = null, // (ref) => void
     onChange = null, // (ref, { start, end }) => void — moved / resized
-    onDropTask = null, // ({ iso, minutes | null, id }) => void
-    allDayLabel = 'no time',
     range = null, // [startHour, endHour] to show only part of the day
-    onAddTask = null, // ({ iso, title }) => void — shows an "Add a task" field at the top of each day
-    addPlaceholder = '+ Add a task',
-    dayTask = null, // snippet (chip) — draws a task chip of the all-day row
   } = $props();
 
   const HOUR = 44; // px per hour (full day)
   const SNAP = 5; // minutes when dragging
-  const DROP_SNAP = 15; // minutes when dropping a task
   const DAY = 86400000;
 
   let scroller = $state(null);
@@ -43,9 +33,6 @@
   let grid = $state(null);
   let drag = $state(null); // { key, kind: 'move' | 'end', x0, y0, dMin, dDay, moved }
   let suppressClick = false;
-  let dropHint = $state(null); // { iso, minutes | null }
-  let addText = $state({}); // { [iso]: text being typed into that day's add field }
-  let expanded = $state({}); // { [iso]: true } — days whose all-day row shows every chip
 
   const todayIso = $derived(isoDate(new Date(now)));
   const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -171,50 +158,6 @@
     onSlot(day, Math.floor(minutesAt(e, e.currentTarget, 15) / 15) * 15);
   }
 
-  // ---------- tasks dropped in from outside ----------
-  const isTaskDrag = (e) => onDropTask && [...(e.dataTransfer?.types || [])].includes(TASK_MIME);
-  function overSlot(e, iso) {
-    if (!isTaskDrag(e)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    dropHint = { iso, minutes: minutesAt(e, e.currentTarget, DROP_SNAP) };
-  }
-  function overAllDay(e, iso) {
-    if (!isTaskDrag(e)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    dropHint = { iso, minutes: null };
-  }
-  function dropOn(e, iso, timed) {
-    if (!isTaskDrag(e)) return;
-    e.preventDefault();
-    const id = Number(e.dataTransfer.getData(TASK_MIME));
-    const minutes = timed ? minutesAt(e, e.currentTarget, DROP_SNAP) : null;
-    dropHint = null;
-    if (id) onDropTask({ iso, minutes, id });
-  }
-  const leave = (e) => !e.currentTarget.contains(e.relatedTarget) && (dropHint = null);
-
-  function chipDragStart(e, chip) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData(TASK_MIME, String(chip.ref.id));
-    e.dataTransfer.setData('text/plain', chip.title);
-  }
-
-  function addKey(e, iso) {
-    if (e.key === 'Escape') {
-      addText[iso] = '';
-      e.currentTarget.blur();
-    }
-  }
-  function submitAdd(e, iso) {
-    e.preventDefault();
-    const title = (addText[iso] || '').trim();
-    if (!title) return;
-    addText[iso] = ''; // the field stays focused, ready for the next one
-    onAddTask?.({ iso, title });
-  }
-
   const cols = $derived(`repeat(${days.length}, minmax(0, 1fr))`);
   const isShaded = (iso) => (shade === 'future' ? iso > todayIso : shade === 'past' ? iso < todayIso : false);
 </script>
@@ -231,77 +174,6 @@
       </div>
     {/each}
   </div>
-
-  <!-- all-day row: tasks with a day but no time -->
-  {#if allDay}
-    <div class="flex shrink-0 border-b border-zinc-800/70">
-      <div class="w-11 shrink-0 pr-1 pt-1.5 text-right text-[9.5px] leading-tight text-zinc-600">{allDayLabel}</div>
-      <div class="grid flex-1" style="grid-template-columns: {cols}">
-        {#each days as d (d.getTime())}
-          {@const iso = isoDate(d)}
-          {@const chips = allDay[iso] || []}
-          {@const limit = expanded[iso] ? chips.length : 4}
-          <div
-            class="flex min-h-9 min-w-0 flex-col gap-0.5 border-l border-zinc-800/50 p-1 {dropHint && dropHint.iso === iso && dropHint.minutes === null ? 'bg-indigo-500/15' : ''}"
-            role="group"
-            aria-label="Tasks without a time"
-            ondragover={(e) => overAllDay(e, iso)}
-            ondragleave={leave}
-            ondrop={(e) => dropOn(e, iso, false)}
-          >
-            {#if onAddTask}
-              <form onsubmit={(e) => submitAdd(e, iso)}>
-                <input
-                  class="w-full min-w-0 rounded px-1 py-1 text-[11px] leading-tight text-zinc-200 placeholder-zinc-600 outline-none ring-1 ring-transparent transition-colors hover:bg-zinc-800/50 hover:placeholder-zinc-400 focus:bg-zinc-900 focus:ring-indigo-500/60"
-                  placeholder={addPlaceholder}
-                  aria-label="{addPlaceholder.replace(/^\+\s*/, '')} on {d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}"
-                  enterkeyhint="done"
-                  autocomplete="off"
-                  data-add-day={iso}
-                  bind:value={() => addText[iso] ?? '', (v) => (addText[iso] = v)}
-                  onkeydown={(e) => addKey(e, iso)}
-                />
-              </form>
-            {/if}
-            {#each chips.slice(0, limit) as c (c.key)}
-              {#if dayTask && !c.fixed}
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                  class="min-w-0 {!c.done && onDropTask ? 'cursor-grab active:cursor-grabbing' : ''}"
-                  draggable={!c.done && !!onDropTask}
-                  ondragstart={(e) => chipDragStart(e, c)}
-                  ondragend={() => (dropHint = null)}
-                >
-                  {@render dayTask(c)}
-                </div>
-              {:else}
-              <button
-                type="button"
-                draggable={!c.done && !c.fixed && !!onDropTask}
-                ondragstart={(e) => chipDragStart(e, c)}
-                ondragend={() => (dropHint = null)}
-                onclick={() => onOpen?.(c.ref)}
-                class="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left text-[10.5px] leading-tight {c.done ? 'text-zinc-600 line-through' : 'text-zinc-200'} {!c.done && !c.fixed && onDropTask ? 'cursor-grab' : ''} {c.fixed ? 'italic opacity-80' : ''}"
-                style="background: {c.color}26"
-                title={c.title}
-              >
-                <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background: {c.color}"></span>
-                <span class="truncate">{c.title}</span>
-              </button>
-              {/if}
-            {/each}
-            {#if chips.length > 4}
-              {#if dayTask}
-                <button type="button" class="tap self-start rounded px-1 text-[10px] text-zinc-500 hover:text-zinc-300" aria-expanded={!!expanded[iso]} onclick={() => (expanded[iso] = !expanded[iso])}>
-                  {expanded[iso] ? 'Show less' : `+${chips.length - 4} more`}
-                </button>
-              {:else}<span class="px-1 text-[10px] text-zinc-500">+{chips.length - 4} more</span>{/if}
-            {/if}
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
 
   <!-- hours -->
   <div bind:this={scroller} bind:clientHeight={viewH} class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" data-hours="{startH}-{endH}">
@@ -321,18 +193,10 @@
           <div
             class="relative border-l border-zinc-800/50 {iso === todayIso ? 'bg-indigo-500/[0.04]' : ''} {isShaded(iso) ? 'bg-zinc-950/40' : onSlot ? 'cursor-cell' : ''}"
             onclick={(e) => clickSlot(e, d)}
-            ondragover={(e) => overSlot(e, iso)}
-            ondragleave={leave}
-            ondrop={(e) => dropOn(e, iso, true)}
           >
             {#if iso === todayIso && nowShown}
               <div class="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-today" style="top: {topOf(nowMin)}px">
                 <span class="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-today"></span>
-              </div>
-            {/if}
-            {#if dropHint && dropHint.iso === iso && dropHint.minutes !== null}
-              <div class="pointer-events-none absolute inset-x-0.5 z-20 rounded border border-dashed border-indigo-400 bg-indigo-500/15 px-1 text-[10px] text-indigo-200" style="top: {topOf(dropHint.minutes)}px; height: {hourPx / 2}px">
-                {String(Math.floor(dropHint.minutes / 60)).padStart(2, '0')}:{String(dropHint.minutes % 60).padStart(2, '0')}
               </div>
             {/if}
             {#each blocks(d) as b (b.it.key)}
@@ -342,9 +206,7 @@
                 class="absolute z-10 select-none overflow-hidden rounded-md px-1.5 py-0.5 text-[10.5px] leading-tight ring-1 touch-none
                   {drag?.key === it.key && drag.moved ? 'opacity-80 shadow-lg' : ''}
                   {it.running ? 'animate-pulse motion-reduce:animate-none' : it.movable ? 'cursor-grab' : 'cursor-pointer'}
-                  {it.dim ? 'opacity-60' : ''}
-                  {it.timing ? 'dd-running-ring' : ''}"
-                style:--dd-ring={it.timing ? it.color : undefined}
+                  {it.dim ? 'opacity-60' : ''}"
                 style="top: {b.top}px; height: {b.height}px; left: calc({(b.lane / b.lanes) * 100}% + 2px); width: calc({100 / b.lanes}% - 4px); background: {it.color}{it.dim ? '1f' : '33'}; --tw-ring-color: {it.color}88; color: #e4e4e7"
                 role="button"
                 tabindex="0"
@@ -356,8 +218,8 @@
                 onclick={(ev) => clickBlock(ev, it)}
                 onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onOpen?.(it.ref))}
               >
-                <span class="block truncate font-medium {it.done ? 'line-through opacity-60' : ''}">{it.title}</span>
-                {#if b.height > 26}<span class="block truncate text-zinc-400">{it.sub ?? `${fmtHm(b.a)}–${it.running ? 'now' : fmtHm(b.b)}`}</span>{/if}
+                <span class="block truncate font-medium">{it.title}</span>
+                {#if b.height > 26}<span class="block truncate text-zinc-400">{fmtHm(b.a)}–{it.running ? 'now' : fmtHm(b.b)}</span>{/if}
                 {#if b.isEnd && it.resizable}
                   <span class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize" onpointerdown={(ev) => pointerDown(ev, it, 'end')} aria-hidden="true"></span>
                 {/if}

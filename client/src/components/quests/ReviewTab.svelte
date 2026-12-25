@@ -72,12 +72,8 @@
   $effect(() => onRefresh(() => view === 'summary' && load()));
 
   const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
-  // "21 – 27 December", "28 December – 3 January"
-  const longRange = (d) => {
-    const e = addDays(d, 6);
-    const f = (x, o) => x.toLocaleDateString(undefined, { day: 'numeric', ...o });
-    return `${f(d, d.getMonth() === e.getMonth() ? {} : { month: 'long' })} – ${f(e, { month: 'long' })}`;
-  };
+  // "21 – 27 December", "28 December – 3 January", as the language writes it.
+  const longRange = (d) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }).formatRange(d, addDays(d, 6));
   const fmtShort = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const weekRange = (d) => `${fmtShort(d)} – ${fmtShort(addDays(d, 6))}`;
 

@@ -1,7 +1,6 @@
 <script>
   // "How Quests works": a quest and its tasks, the timer, the weekly review.
-  // Opens by itself once, before the first quest exists, and from the button
-  // next to the Quests tabs.
+  // Opens from the "?" next to the Quests tabs.
   import Icon from '../Icon.svelte';
   import Slides from '../guide/Slides.svelte';
 
@@ -16,12 +15,12 @@
     {
       id: 'timer',
       title: 'Press ▶ to work on a task',
-      text: 'A timer runs while you work, and the time counts toward the quest.',
+      text: 'A timer runs while you work, and the time counts toward the quest. Not worth timing? Switch “Track time” off for that quest.',
     },
     {
       id: 'review',
       title: 'See where your time went',
-      text: 'Calendar shows what you worked on, Review sums up your week. Forgot the timer? Add the time in Calendar.',
+      text: 'Review sums up your week. Forgot the timer? “Log time” adds it afterwards.',
     },
   ];
 
