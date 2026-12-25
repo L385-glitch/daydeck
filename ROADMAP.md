@@ -401,6 +401,7 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
 ### After v1.32 (decided 2026-12-25)
 
 - [x] Only quests with "Track time" on can be focused on; the others are just ticked off (no ▶, not on Home).
+- [x] The end of a Pomodoro round or break reaches the phone (ntfy) and the desktop app, also when Daydeck runs on a plain http address.
 
 ### German (v1.31, decided 2026-12-25)
 

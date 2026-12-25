@@ -16,7 +16,7 @@ How the sections work in detail, and every server setting. To install Daydeck, s
 | **Notes** | Markdown notes with pin, preview mode, and a small renderer |
 | **Study** | Study tracker: courses, deadlines/exams per course, grades with a credit-weighted average. Three setup levels (just courses · your degree · a full study plan from a program file), any term system and grading scale |
 | **Quests** | Things you work towards for a few weeks (an exam, a thesis, getting fit), each with its tasks and routines. **Home**: pick the quest you're working on. While you focus on it, only that quest is left, with today's routines and its open tasks to tick off, a clock and Pomodoro (25/5, 45/10 or 60/15 minutes); a small bar shows it on every other page. ▶ is also on the quest cards, on the Tasks page and on Today. **Quests**: your quests as cards, grouped by area if you like (areas are optional, each with one line for what you're aiming for); upcoming exams can become quests that end on the exam day and keep their course. **Review**: the week's focus time and routines, per day and per quest, and the time log (edit, move, resize or delete time; "Log time" adds what you forgot), with a nudge on Sunday afternoon. "Track time" is a switch per quest: off, there is nothing to focus on, its tasks and routines are only ticked off. One quest at a time, kept on the server; a reminder after 3 h and an automatic stop after 12 h. In the desktop app it sits in the menu bar / tray, and **Ctrl/Cmd+Alt+T** stops it or starts the last quest again |
-| **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue |
+| **Notifications** | Push reminders to your iPhone (via ntfy) for tasks & study deadlines that are due today, due soon or overdue, and when a Pomodoro round or break ends |
 
 **Sections.** Today, Calendar, Tasks, Routines, Study and Quests are always on. **Work** and **Notes** are
 optional: a new install asks on first launch which ones you want, and you can switch them any time in
@@ -98,7 +98,8 @@ the icons simply don't show.
 Daydeck pushes a reminder to your phone for every **task** and **study deadline** that is *due today*, *due within the
 next hour* or *overdue*, once per item (recurring tasks get one fresh reminder each time they roll forward). It goes
 through [ntfy](https://ntfy.sh), a small open-source push server that runs as a second container next to Daydeck. The
-setup is in the [README](../README.md#reminders-on-your-phone-optional).
+setup is in the [README](../README.md#reminders-on-your-phone-optional). The end of a Pomodoro round or break comes the same
+way, to the second and also when no Daydeck page is open.
 
 The address of ntfy is `http://ntfy:2020` (the container name) by default; change it in **Settings → Notifications
 (phone)** if you run ntfy elsewhere. If ntfy can't be reached, the error shows up there and Daydeck tries again at the

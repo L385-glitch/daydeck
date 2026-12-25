@@ -145,6 +145,24 @@ export async function runCheck() {
   return { sent };
 }
 
+/** Are reminders to the phone set up and switched on? */
+export const canPush = () => isEnabled() && !!ntfyTopic();
+
+/** Something that can't wait for the next check (the end of a Pomodoro round). Never throws; not repeated if it fails. */
+export async function pushNow(title, message, options) {
+  if (!canPush()) return false;
+  try {
+    await sendNtfy(title, message, options);
+    setSetting('ntfy_last_sent', new Date().toISOString());
+    delSetting('ntfy_last_error');
+    return true;
+  } catch (e) {
+    setSetting('ntfy_last_error', e.message);
+    console.error(`[notify] failed to send "${title}": ${e.message}`);
+    return false;
+  }
+}
+
 /** Explicit test message (Settings → Send test). */
 export async function sendTest() {
   await sendNtfy(tr('Daydeck test'), tr('If you can read this on your phone, notifications work.'), { tag: 'white_check_mark' });

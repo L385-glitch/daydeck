@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   getState: () => ipcRenderer.invoke('desktop:get-state'),
   setNotifications: (on) => ipcRenderer.invoke('desktop:set-notifications', !!on),
   testNotification: () => ipcRenderer.invoke('desktop:test-notification'),
+  // The end of a Pomodoro round or break, as a native notification.
+  notify: (title, body) => ipcRenderer.invoke('desktop:notify', String(title || ''), String(body || '')),
   testServer: (url) => ipcRenderer.invoke('desktop:test-server', String(url || '')),
   useServer: (url) => ipcRenderer.invoke('desktop:use-server', url ? String(url) : null),
   // Opens the "update your server" dialog (Docker command); resolves to the new state.

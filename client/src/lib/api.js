@@ -5,7 +5,7 @@ import { CLIENT_HEADER } from './client.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
 // queued offline — the server itself needs internet for those.
-const NO_QUEUE = /\/sync(\/|$)/;
+const NO_QUEUE = /\/sync(\/|$)|\/quests\/pomodoro$/;
 
 // After a successful write: lets parts of the app that show a summary (the
 // sidebar/tab badges) refresh without knowing which page made the change.

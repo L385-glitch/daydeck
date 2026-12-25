@@ -396,6 +396,7 @@ function registerIpc() {
     refreshTray();
     return true;
   });
+  handle('desktop:notify', (title, body) => !!title && notificationsOn() && showNotification(String(title).slice(0, 100), String(body || '').slice(0, 300), '#/quests/home'));
   handle('desktop:test-notification', () => ({
     ok: showNotification('Daydeck', tr('Notifications from Daydeck work on this computer.')),
   }));
