@@ -721,7 +721,7 @@ await t('next up: deadlines first, then one step per quest in the order of the a
   const r = await call('GET', '/api/quests/next?today=2030-01-01&limit=50');
   assert.equal(r.code, 200);
   const order = r.body.filter((x) => mine.includes(x.id)).map((x) => x.title);
-  assert.deepEqual(order, ['Physio', 'Outline', 'Run 5k', 'Loose step', 'Write intro', 'Buy milk']);
+  assert.deepEqual(order, ['Physio', 'Outline', 'Run 5k', 'Loose step', 'Write intro']);
   const physio = r.body.find((x) => x.id === t6.id);
   assert.equal(physio.reason, 'due');
   const outline = r.body.find((x) => x.id === t2.id);

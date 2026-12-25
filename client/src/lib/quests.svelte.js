@@ -7,7 +7,8 @@ import { addDays } from './util.js';
 // Daydeck's own palette for quests (same family as the calendar colours).
 export const QUEST_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#84cc16', '#f97316', '#14b8a6'];
 
-export const quests = $state({ list: [], loaded: false });
+// known: the list really came from the server (or its offline copy), so an empty one means "no quests yet".
+export const quests = $state({ list: [], loaded: false, known: false });
 
 // "Full day" of the Plan and Calendar grids: one choice for both (like the
 // Calendar page's day and week views), kept in this browser.
@@ -45,6 +46,7 @@ export async function loadQuests() {
   const { from, to } = weekRange();
   try {
     quests.list = await api.get(`/api/quests?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    quests.known = true;
   } catch {
     /* offline without cache, or the section is off */
   } finally {

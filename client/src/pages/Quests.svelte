@@ -1,11 +1,11 @@
 <script>
   // The Quests section (ROADMAP.md, Phase 4): one sidebar entry, its tabs across
   // the top. The tab lives in the URL (#/quests/<tab>), so links, the back
-  // button and a reload keep it. "?" (right of the tabs, "How Quests works")
-  // replays the guide; it also opens by itself once, while there
-  // are no quests yet.
+  // button and a reload keep it. While there are no quests yet, QuestStart asks
+  // for the first one instead. "?" (right of the tabs) opens the guide.
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
+  import QuestStart from '../components/quests/QuestStart.svelte';
   import NowCard from '../components/NowCard.svelte';
   import QuestsGuide from '../components/quests/QuestsGuide.svelte';
   import EntryDialog from '../components/quests/EntryDialog.svelte';
@@ -60,27 +60,10 @@
       .catch(() => {}); // offline: a title is enough
   }
 
-  const SEEN_KEY = 'daydeck.quests.layersBriefingSeen';
-  let briefingOpen = $state(false);
-  function closeBriefing() {
-    briefingOpen = false;
-    try {
-      localStorage.setItem(SEEN_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  }
-  (async () => {
-    let seen = false;
-    try {
-      seen = localStorage.getItem(SEEN_KEY) === '1';
-    } catch {
-      /* ignore */
-    }
-    if (seen) return;
-    await loadQuests();
-    if (!quests.list.length) briefingOpen = true;
-  })();
+  if (!quests.known) loadQuests();
+  // No quest yet: the first visit asks for one instead of showing empty tabs.
+  const start = $derived(quests.known && !quests.list.length);
+  let guideOpen = $state(false);
 </script>
 
 <div>
@@ -88,6 +71,9 @@
     <h1 class="text-xl font-semibold text-zinc-100">Quests</h1>
   </header>
 
+{#if start}
+  <QuestStart />
+{:else if quests.loaded}
   <div class="calm-area mb-5 flex items-center gap-2" class:calm={dim}>
   <nav bind:this={tabBar} class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 pb-1" aria-label="Quests tabs">
     {#each QUEST_TABS as t (t.id)}
@@ -104,7 +90,7 @@
       </a>
     {/each}
   </nav>
-    <button type="button" class="btn btn-ghost mb-1 shrink-0 !p-2 text-zinc-400" title="How Quests works" aria-label="How Quests works" onclick={() => (briefingOpen = true)}><Icon name="help" cls="w-4 h-4" /></button>
+    <button type="button" class="btn btn-ghost mb-1 shrink-0 !p-2 text-zinc-400" title="How Quests works" aria-label="How Quests works" onclick={() => (guideOpen = true)}><Icon name="help" cls="w-4 h-4" /></button>
     <button type="button" class="btn btn-line mb-1 shrink-0 !py-1.5 text-[13px]" title="Forgot the timer? Add the time here" onclick={logTime}>Log time</button>
   </div>
 
@@ -116,9 +102,10 @@
       <Current />
     {/key}
   </div>
+{/if}
 </div>
 
 <EntryDialog bind:open={logOpen} entry={logEntry} {tasks} onsaved={refresh} />
-<Modal open={briefingOpen} onclose={closeBriefing} title="How Quests works" size="lg">
-  <QuestsGuide onDone={closeBriefing} />
+<Modal open={guideOpen} onclose={() => (guideOpen = false)} title="How Quests works" size="lg">
+  <QuestsGuide onDone={() => (guideOpen = false)} />
 </Modal>

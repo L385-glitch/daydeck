@@ -1,4 +1,4 @@
-// "Next up": open tasks ranked by importance.
+// What's next in your quests (Home): open quest tasks ranked by importance.
 //
 //   GET /api/quests/next?today=YYYY-MM-DD&limit=8
 //
@@ -7,9 +7,9 @@
 //      soonest first.
 //   2. Then one next step per quest, then the second step of each, …: within a
 //      round, in the order of the areas and their quests. A quest's steps
-//      are its tasks by date (undated last), priority.
+//      are its tasks by date (undated last).
 //      Quests in no area come after those in areas.
-//   3. Tasks without a quest last, by date and priority.
+// Tasks without an active quest aren't in it.
 // Each item carries its "why" (quest, area) and the reason it's here.
 import { db } from '../../db.js';
 import { TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
@@ -38,36 +38,35 @@ export function nextUp({ today, limit = 8 }) {
     // Exams aren't something to do next (they can't be timed): their quest's tasks are.
     .prepare(`SELECT t.*, c.name AS course_name, c.color AS course_color FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 0 AND t.kind IS NOT 'exam'`)
     .all()
+    .filter((t) => questById.has(t.quest_id))
     .map(withCourseTitle);
 
-  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (b.priority || 0) - (a.priority || 0) || a.id - b.id;
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.id - b.id;
   const isUrgent = (t) => !!t.due && t.due.slice(0, 10) <= urgentBy;
   // Position of each task among its quest's open tasks (0 = the next step);
   // urgent ones are already at the top, so they don't take a quest's turn.
   const step = new Map();
   const perQuest = new Map();
   for (const t of [...tasks].sort(byDue)) {
-    if (!t.quest_id || !questById.has(t.quest_id) || isUrgent(t)) continue;
+    if (isUrgent(t)) continue;
     const k = perQuest.get(t.quest_id) || 0;
     step.set(t.id, k);
     perQuest.set(t.quest_id, k + 1);
   }
 
   const ranked = tasks.map((t) => {
-    const q = questById.get(t.quest_id) || null;
-    const a = q?.in_area_id ? areaById.get(q.in_area_id) || null : null;
+    const q = questById.get(t.quest_id);
+    const a = q.in_area_id ? areaById.get(q.in_area_id) || null : null;
     const urgent = isUrgent(t);
     const key = urgent
       ? [0, t.due.slice(0, 10), 0, 0]
-      : q
-        ? [1, step.get(t.id), a ? areaRank.get(a.id) : BIG, q.sort_order]
-        : [2, 0, 0, 0];
+      : [1, step.get(t.id), a ? areaRank.get(a.id) : BIG, q.sort_order];
     return {
       task: t,
       key,
-      reason: urgent ? (t.due.slice(0, 10) < today ? 'overdue' : 'due') : q ? (a ? 'area' : 'quest') : 'other',
+      reason: urgent ? (t.due.slice(0, 10) < today ? 'overdue' : 'due') : a ? 'area' : 'quest',
       why: {
-        quest: q && { id: q.id, title: q.title, color: q.color, icon: q.icon },
+        quest: { id: q.id, title: q.title, color: q.color, icon: q.icon },
         area: a && { id: a.id, title: a.title, color: a.color, icon: a.icon },
       },
     };
