@@ -13,6 +13,7 @@
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
 import { QUEST_COLORS, defaultTrackTime } from './lib.js';
+import { tr } from '../../i18n.js';
 
 const TASK_SELECT = `SELECT t.*, c.name AS course_name, c.color AS course_color FROM tasks t ${TASK_COURSE_JOIN}`;
 const getTask = (id) => withCourseTitle(db.prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id));
@@ -63,7 +64,7 @@ export function moveExamQuest(taskId, from, to) {
 
 /** The default first task of an exam quest ("Learn the course", with the course). Inside a transaction. */
 export function addLearnTask(questId, courseId) {
-  const title = courseId ? LEARN_TASK_TITLE : LEARN_TASK_NO_COURSE;
+  const title = courseId ? tr(LEARN_TASK_TITLE) : tr(LEARN_TASK_NO_COURSE);
   return Number(db.prepare('INSERT INTO tasks (title, quest_id, course_id) VALUES (?, ?, ?)').run(title, questId, courseId ?? null).lastInsertRowid);
 }
 
@@ -93,7 +94,7 @@ export function backfillExamQuests() {
 }
 
 /** A suggested name for a quest made from an exam: "<course> exam", else the exam's title. */
-export const examQuestTitle = (t) => (t.course_name ? `${t.course_name} exam` : t.title);
+export const examQuestTitle = (t) => (t.course_name ? tr('{course} exam', { course: t.course_name }) : t.title);
 
 export default async function (app) {
   try {

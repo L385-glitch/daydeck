@@ -2,6 +2,7 @@
   // Day/week time grid in the style of Apple Calendar: all-day bars on top,
   // 24 scrollable hours, overlapping events side by side, a red "now" line,
   // and empty slots that create an event at that time.
+  import { loc, tr } from '../../i18n/index.js';
   import { layoutDay, layoutBars, evColor } from '../../lib/calLayout.js';
   import { fmtTime, isoDate } from '../../lib/util.js';
   import { dragMove } from '../../lib/dragMove.js';
@@ -163,7 +164,7 @@
   }
 
   function weekday(iso) {
-    return new Date(`${iso}T12:00`).toLocaleDateString(undefined, { weekday: compact ? 'short' : days.length === 1 ? 'long' : 'short' });
+    return new Date(`${iso}T12:00`).toLocaleDateString(loc, { weekday: compact ? 'short' : days.length === 1 ? 'long' : 'short' });
   }
   const isWeekend = (iso) => [0, 6].includes(new Date(`${iso}T12:00`).getDay());
   const timeRange = (ev) => `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
@@ -195,7 +196,7 @@
 
       {#if laneCount > 0}
         <div class="grid border-b border-zinc-800 pb-1" style="grid-template-columns: {cols}; grid-auto-rows: {BAR_H}px; row-gap: 2px;">
-          <div class="sticky left-0 z-10 self-stretch pr-2 text-right text-[10px] leading-[20px] text-zinc-500" style="grid-column: 1; grid-row: 1 / span {Math.max(1, shownLanes + (laneCount > shownLanes || barsOpen ? 1 : 0))}; background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{compact ? '' : 'all-day'}</div>
+          <div class="sticky left-0 z-10 self-stretch pr-2 text-right text-[10px] leading-[20px] text-zinc-500" style="grid-column: 1; grid-row: 1 / span {Math.max(1, shownLanes + (laneCount > shownLanes || barsOpen ? 1 : 0))}; background: color-mix(in srgb, var(--dd-zinc-900) 70%, var(--dd-zinc-950));">{compact ? '' : tr('all-day')}</div>
           {#each bars.filter((b) => b.lane < shownLanes) as b (b.ev.id ?? b.ev.uid + b.ev.start)}
             <button
               type="button"
@@ -214,7 +215,7 @@
                   class="px-1.5 text-left text-[11px] text-zinc-400 hover:text-zinc-200"
                   style="grid-column: {i + 2}; grid-row: {shownLanes + 1};"
                   onclick={() => (barsOpen = !barsOpen)}
-                >{barsOpen ? 'Show less' : `${hiddenPerDay[i]} more`}</button>
+                >{barsOpen ? tr('Show less') : tr('{hiddenPerDay} more', { hiddenPerDay: hiddenPerDay[i] })}</button>
               {/if}
             {/each}
           {/if}
@@ -249,7 +250,7 @@
           role="button"
           tabindex="-1"
           data-col={col.iso}
-          aria-label="New event on {col.iso}"
+          aria-label={tr('New event on {iso}', { iso: col.iso })}
           class="relative border-l border-zinc-800/70 {onCreate ? 'cursor-cell' : ''} {isWeekend(col.iso) && days.length > 1 ? 'bg-zinc-800/15' : ''}"
           style="background-image: linear-gradient(to bottom, color-mix(in srgb, var(--dd-zinc-700) 45%, transparent) 1px, transparent 1px); background-size: 100% {hourPx}px;"
           onclick={(e) => createAt(e, col.iso)}

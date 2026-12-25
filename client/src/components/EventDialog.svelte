@@ -1,4 +1,5 @@
 <script>
+  import { loc, tr } from '../i18n/index.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
@@ -17,21 +18,22 @@
 
   // Repeat presets (what Apple and Google offer first) ↔ RRULE --------------------
   const REPEATS = [
-    { id: 'none', label: 'Never' },
-    { id: 'daily', label: 'Every day', rule: { freq: 'daily' } },
-    { id: 'weekdays', label: 'Every weekday (Mon–Fri)', rule: { freq: 'weekly', byday: ['MO', 'TU', 'WE', 'TH', 'FR'] } },
-    { id: 'weekly', label: 'Every week', rule: { freq: 'weekly' } },
-    { id: 'biweekly', label: 'Every 2 weeks', rule: { freq: 'weekly', interval: 2 } },
-    { id: 'monthly', label: 'Every month', rule: { freq: 'monthly' } },
-    { id: 'yearly', label: 'Every year', rule: { freq: 'yearly' } },
+    { id: 'none', label: tr('Never') },
+    { id: 'daily', label: tr('Every day'), rule: { freq: 'daily' } },
+    { id: 'weekdays', label: tr('Every weekday (Mon–Fri)'), rule: { freq: 'weekly', byday: ['MO', 'TU', 'WE', 'TH', 'FR'] } },
+    { id: 'weekly', label: tr('Every week'), rule: { freq: 'weekly' } },
+    { id: 'biweekly', label: tr('Every 2 weeks'), rule: { freq: 'weekly', interval: 2 } },
+    { id: 'monthly', label: tr('Every month'), rule: { freq: 'monthly' } },
+    { id: 'yearly', label: tr('Every year'), rule: { freq: 'yearly' } },
   ];
   const UNITS = [
-    { freq: 'daily', one: 'day', many: 'days' },
-    { freq: 'weekly', one: 'week', many: 'weeks' },
-    { freq: 'monthly', one: 'month', many: 'months' },
-    { freq: 'yearly', one: 'year', many: 'years' },
+    { freq: 'daily', every: tr('Every day'), one: tr('day'), many: tr('days') },
+    { freq: 'weekly', every: tr('Every week'), one: tr('week'), many: tr('weeks') },
+    { freq: 'monthly', every: tr('Every month'), one: tr('month'), many: tr('months') },
+    { freq: 'yearly', every: tr('Every year'), one: tr('year'), many: tr('years') },
   ];
-  const DAYS = [['MO', 'Mon'], ['TU', 'Tue'], ['WE', 'Wed'], ['TH', 'Thu'], ['FR', 'Fri'], ['SA', 'Sat'], ['SU', 'Sun']];
+  const dayNames = () => DAYS.filter(([c]) => form.cDays.includes(c)).map(([, l]) => l).join(', ');
+  const DAYS = [['MO', tr('Mon')], ['TU', tr('Tue')], ['WE', tr('Wed')], ['TH', tr('Thu')], ['FR', tr('Fri')], ['SA', tr('Sat')], ['SU', tr('Sun')]];
   const dayCode = (iso) => DAYS[(new Date(`${iso}T12:00`).getDay() + 6) % 7][0];
 
   function toggleDay(code) {
@@ -45,14 +47,16 @@
     form.repeat = id;
     if (id === 'custom' && !form.cDays.length) form.cDays = [dayCode(form.date)];
   }
+  const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  const repeatText = $derived(lower(form.repeat === 'custom' ? customSummary : REPEATS.find((r) => r.id === form.repeat)?.label || tr('on a custom schedule')));
   const customSummary = $derived.by(() => {
     if (form.repeat !== 'custom') return '';
     const u = UNITS.find((x) => x.freq === form.cFreq);
     const n = Math.max(1, Number(form.cInterval) || 1);
-    let t = n === 1 ? `Every ${u.one}` : `Every ${n} ${u.many}`;
-    if (form.cFreq === 'weekly') t += ` on ${DAYS.filter(([c]) => form.cDays.includes(c)).map(([, l]) => l).join(', ')}`;
-    if (form.cFreq === 'monthly' && form.date) t += ` on day ${Number(form.date.slice(8, 10))}`;
-    if (form.cFreq === 'yearly' && form.date) t += ` on ${new Date(`${form.date}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+    let t = n === 1 ? u.every : tr('Every {n} {many}', { n, many: u.many });
+    if (form.cFreq === 'weekly') t += ` ${tr('on {dayNames}', { dayNames: dayNames() })}`;
+    if (form.cFreq === 'monthly' && form.date) t += ` ${tr('on day {replace}', { replace: form.date.slice(8, 10).replace(/^0/, '') })}`;
+    if (form.cFreq === 'yearly' && form.date) t += ` ${tr('on {date}', { date: new Date(`${form.date}T12:00`).toLocaleDateString(loc, { day: 'numeric', month: 'long' }) })}`;
     return t;
   });
 
@@ -203,7 +207,7 @@
     error = '';
     try {
       const body = {
-        title: form.title.trim() || '(no title)',
+        title: form.title.trim() || tr('(no title)'),
         all_day: !!form.all_day,
         description: form.description,
         location: form.location,
@@ -241,10 +245,10 @@
     if (!event || isCreate) return;
     // It's gone from the calendar on every device, so ask first.
     const ask = !isRecurring
-      ? { title: 'Delete this event?', message: `“${event.title}” is deleted from your calendar, on your other devices too.`, confirmLabel: 'Delete' }
+      ? { title: tr('Delete this event?'), message: tr('“{title}” is deleted from your calendar, on your other devices too.', { title: event.title }), confirmLabel: tr('Delete') }
       : scope === 'all'
-        ? { title: 'Delete the whole series?', message: `Every occurrence of “${event.title}” is deleted.`, confirmLabel: 'Delete all' }
-        : { title: 'Delete this one?', message: `Only this “${event.title}” is deleted, the others of the series stay.`, confirmLabel: 'Delete' };
+        ? { title: tr('Delete the whole series?'), message: tr('Every occurrence of “{title}” is deleted.', { title: event.title }), confirmLabel: tr('Delete all') }
+        : { title: tr('Delete this one?'), message: tr('Only this “{title}” is deleted, the others of the series stay.', { title: event.title }), confirmLabel: tr('Delete') };
     if (!(await confirmDialog({ ...ask, danger: true }))) return;
     saving = true;
     error = '';
@@ -285,12 +289,12 @@
   const selectedCal = $derived(calendars.find((c) => c.id === (isCreate ? form.calendar_id : event?.calendar_id)));
   const readonlyWhen = $derived.by(() => {
     if (!event || isCreate) return '';
-    const day = (iso, utc) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(utc ? { timeZone: 'UTC' } : {}) });
-    const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const day = (iso, utc) => new Date(iso).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', ...(utc ? { timeZone: 'UTC' } : {}) });
+    const time = (iso) => new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
     if (event.all_day) {
       const a = day(event.start, true);
       const b = day(event.end || event.start, true);
-      return a === b ? `${a}, all day` : `${a} – ${b}`;
+      return a === b ? tr('{a}, all day', { a }) : `${a} – ${b}`;
     }
     return `${day(event.start)}, ${time(event.start)} – ${time(event.end)}`;
   });
@@ -300,13 +304,13 @@
 {#snippet mapPreview(q)}
   {#if mapFor !== q}
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800 px-3 py-2 text-xs first:border-t-0">
-      <button type="button" class="tap font-medium text-indigo-300 hover:text-indigo-200" onclick={() => (mapFor = q)}>Show map</button>
-      <a href={mapsLink(q)} target="_blank" rel="noopener noreferrer" class="tap text-zinc-400 hover:text-zinc-200">Open in Google Maps</a>
+      <button type="button" class="tap font-medium text-indigo-300 hover:text-indigo-200" onclick={() => (mapFor = q)}>{tr('Show map')}</button>
+      <a href={mapsLink(q)} target="_blank" rel="noopener noreferrer" class="tap text-zinc-400 hover:text-zinc-200">{tr('Open in Google Maps')}</a>
     </div>
   {:else}
   <div class="relative border-t border-zinc-800">
     <iframe
-      title="Map of {q}"
+      title={tr('Map of {q}', { q })}
       src={mapsEmbed(q)}
       class="block h-36 w-full border-0 bg-zinc-800"
       loading="lazy"
@@ -317,7 +321,7 @@
       target="_blank"
       rel="noopener noreferrer"
       class="absolute bottom-2 right-2 rounded-md bg-zinc-900/90 px-2 py-1 text-xs font-medium text-zinc-100 shadow ring-1 ring-zinc-700 hover:bg-zinc-800"
-    >Open in Google Maps</a>
+    >{tr('Open in Google Maps')}</a>
   </div>
   {/if}
 {/snippet}
@@ -328,7 +332,7 @@
     class="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
     role="dialog"
     aria-modal="true"
-    aria-label={isCreate ? 'New event' : event?.title || 'Event'}
+    aria-label={isCreate ? tr('New event') : event?.title || tr('Event')}
     onclick={(e) => e.target === e.currentTarget && (open = false)}
     tabindex="-1"
     use:modalLayer={{ onclose: () => (open = false) }}
@@ -340,7 +344,7 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input
             class="min-w-0 flex-1 bg-transparent py-1 text-lg font-semibold text-zinc-100 placeholder-zinc-600 outline-none"
-            placeholder={isCreate ? 'New event' : 'Title'}
+            placeholder={isCreate ? tr('New event') : tr('Title')}
             bind:value={form.title}
             autofocus
             onkeydown={(e) => e.key === 'Enter' && form.title?.trim() && save()}
@@ -348,14 +352,14 @@
         {:else}
           <h2 class="min-w-0 flex-1 py-1 text-lg font-semibold text-zinc-100">{event?.title}</h2>
         {/if}
-        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (open = false)} aria-label="Close"><Icon name="x" cls="w-4 h-4" /></button>
+        <button class="btn btn-ghost -mr-2 !p-1.5" onclick={() => (open = false)} aria-label={tr('Close')}><Icon name="x" cls="w-4 h-4" /></button>
       </div>
 
       <div class="space-y-4 px-5 pb-5 pt-2">
         {#if !editable}
           {#if isCreate}
             <p class="rounded-lg bg-amber-500/10 px-3 py-2 text-[13px] text-amber-300 ring-1 ring-amber-500/20">
-              Connect a CalDAV calendar to create events here: Calendar accounts, below the calendar.
+              {tr('Connect a CalDAV calendar to create events here: Calendar accounts, below the calendar.')}
             </p>
           {:else}
             <div class="space-y-1.5 text-[13px]">
@@ -367,24 +371,24 @@
             {#if event?.location}
               <div class="overflow-hidden rounded-xl ring-1 ring-zinc-800">{@render mapPreview(place)}</div>
             {/if}
-            <p class="text-xs text-zinc-500">This calendar is a read-only feed, so this event can only be changed where it comes from.</p>
+            <p class="text-xs text-zinc-500">{tr('This calendar is a read-only feed, so this event can only be changed where it comes from.')}</p>
           {/if}
         {:else}
           <div class="divide-y divide-zinc-800 overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
             <label class="flex items-center justify-between px-3 py-2.5 text-[13px] text-zinc-300">
-              All-day
+              {tr('All-day')}
               <input type="checkbox" class="peer sr-only" bind:checked={form.all_day} />
               <span class="relative h-5 w-9 rounded-full bg-zinc-700 transition-colors peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"></span>
             </label>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Starts</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Starts')}</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" value={form.date} onchange={(e) => shiftStartDate(e.currentTarget.value)} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" value={form.time} onchange={(e) => shiftStartTime(e.currentTarget.value)} />
               {/if}
             </div>
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Ends</span>
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Ends')}</span>
               <input class="input ml-auto !py-1.5 !px-2 w-[9rem]" type="date" bind:value={form.enddate} />
               {#if !form.all_day}
                 <input class="input !py-1.5 !px-2 w-[7.75rem]" type="time" bind:value={form.endtime} />
@@ -392,24 +396,24 @@
             </div>
             {#if repeatEditable}
               <label class="flex items-center gap-2 px-3 py-2">
-                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Repeat</span>
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Repeat')}</span>
                 <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" value={form.repeat} onchange={(e) => pickRepeat(e.currentTarget.value)}>
                   {#each REPEATS as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-                  <option value="custom">Custom…</option>
-                  {#if form.repeat === 'other'}<option value="other">Set in another app (kept)</option>{/if}
+                  <option value="custom">{tr('Custom…')}</option>
+                  {#if form.repeat === 'other'}<option value="other">{tr('Set in another app (kept)')}</option>{/if}
                 </select>
               </label>
               {#if form.repeat === 'custom'}
                 <div class="space-y-2 px-3 py-2">
                   <div class="flex items-center gap-2">
-                    <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Every</span>
-                    <input class="input ml-auto !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="99" bind:value={form.cInterval} aria-label="Repeat interval" />
-                    <select class="input !py-1.5 !px-2 w-auto" bind:value={form.cFreq} aria-label="Repeat unit">
+                    <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Every')}</span>
+                    <input class="input ml-auto !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="99" bind:value={form.cInterval} aria-label={tr('Repeat interval')} />
+                    <select class="input !py-1.5 !px-2 w-auto" bind:value={form.cFreq} aria-label={tr('Repeat unit')}>
                       {#each UNITS as u (u.freq)}<option value={u.freq}>{Number(form.cInterval) === 1 ? u.one : u.many}</option>{/each}
                     </select>
                   </div>
                   {#if form.cFreq === 'weekly'}
-                    <div class="flex justify-end gap-1" role="group" aria-label="Repeat on">
+                    <div class="flex justify-end gap-1" role="group" aria-label={tr('Repeat on')}>
                       {#each DAYS as [code, label] (code)}
                         <button
                           type="button"
@@ -425,32 +429,32 @@
               {/if}
               {#if form.repeat !== 'none' && form.repeat !== 'other'}
                 <div class="flex items-center gap-2 px-3 py-2">
-                  <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">End repeat</span>
-                  <select class="input ml-auto !py-1.5 !px-2 w-auto" bind:value={form.repeatEnd} aria-label="End repeat">
-                    <option value="never">Never</option>
-                    <option value="on">On date</option>
-                    <option value="after">After</option>
+                  <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('End repeat')}</span>
+                  <select class="input ml-auto !py-1.5 !px-2 w-auto" bind:value={form.repeatEnd} aria-label={tr('End repeat')}>
+                    <option value="never">{tr('Never')}</option>
+                    <option value="on">{tr('On date')}</option>
+                    <option value="after">{tr('After')}</option>
                   </select>
                   {#if form.repeatEnd === 'on'}
-                    <input class="input !py-1.5 !px-2 w-[9rem]" type="date" min={form.date} bind:value={form.repeatUntil} aria-label="Last day" />
+                    <input class="input !py-1.5 !px-2 w-[9rem]" type="date" min={form.date} bind:value={form.repeatUntil} aria-label={tr('Last day')} />
                   {:else if form.repeatEnd === 'after'}
                     <span class="flex items-center gap-1.5 text-[13px] text-zinc-400">
-                      <input class="input !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="999" bind:value={form.repeatCount} aria-label="Number of times" />
-                      times
+                      <input class="input !py-1.5 !px-2 w-16 text-right" type="number" min="1" max="999" bind:value={form.repeatCount} aria-label={tr('Number of times')} />
+                      {tr('times')}
                     </span>
                   {/if}
                 </div>
               {/if}
             {/if}
             <div class="flex items-center gap-2 px-3 py-2">
-              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Colour</span>
-              <div class="ml-auto flex flex-wrap justify-end gap-1.5" role="radiogroup" aria-label="Event colour">
+              <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Colour')}</span>
+              <div class="ml-auto flex flex-wrap justify-end gap-1.5" role="radiogroup" aria-label={tr('Event colour')}>
                 <button
                   type="button"
                   role="radio"
                   aria-checked={!form.color}
-                  title="Calendar colour"
-                  aria-label="Calendar colour"
+                  title={tr('Calendar colour')}
+                  aria-label={tr('Calendar colour')}
                   class="grid h-5 w-5 place-items-center rounded-full ring-2 ring-offset-2 ring-offset-zinc-900 {!form.color ? 'ring-zinc-200' : 'ring-transparent'}"
                   style="background: {selectedCal?.color || '#818cf8'}"
                   onclick={() => (form.color = '')}
@@ -471,7 +475,7 @@
             </div>
             {#if isCreate && calOptions.length > 1}
               <label class="flex items-center gap-2 px-3 py-2">
-                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">Calendar</span>
+                <span class="w-[4.75rem] shrink-0 text-[13px] text-zinc-400">{tr('Calendar')}</span>
                 <select class="input ml-auto !py-1.5 !px-2 w-auto min-w-[9.5rem]" bind:value={form.calendar_id}>
                   {#each calOptions as c (c.id)}
                     <option value={c.id}>{c.name}</option>
@@ -484,20 +488,20 @@
           <div class="overflow-hidden rounded-xl bg-zinc-800/40 ring-1 ring-zinc-800">
             <div class="flex items-center gap-2 px-3">
               <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
-              <input class="min-w-0 flex-1 bg-transparent py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Location or address" bind:value={form.location} />
+              <input class="min-w-0 flex-1 bg-transparent py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder={tr('Location or address')} bind:value={form.location} />
             </div>
             {#if place}{@render mapPreview(place)}{/if}
-            <textarea class="block min-h-20 w-full resize-y border-t border-zinc-800 bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Notes" bind:value={form.description}></textarea>
+            <textarea class="block min-h-20 w-full resize-y border-t border-zinc-800 bg-transparent px-3 py-2.5 text-[13px] text-zinc-200 placeholder-zinc-500 outline-none" placeholder={tr('Notes')} bind:value={form.description}></textarea>
           </div>
 
           {#if isRecurring && !repeatEditable && form.repeat !== 'none'}
-            <p class="-mb-2 text-xs text-zinc-500">Repeats {(form.repeat === 'custom' ? customSummary : REPEATS.find((r) => r.id === form.repeat)?.label || 'on a custom schedule').toLowerCase()}. To change the repeat, choose All events.</p>
+            <p class="-mb-2 text-xs text-zinc-500">{tr('Repeats {repeatText}. To change the repeat, choose All events.', { repeatText })}</p>
           {/if}
           {#if isRecurring}
             <div class="flex items-center gap-2">
-              <span class="text-[13px] text-zinc-400">Apply changes to</span>
-              <div class="ml-auto flex rounded-lg bg-zinc-800/70 p-0.5" role="radiogroup" aria-label="Apply to">
-                {#each [['this', 'This event'], ['all', 'All events']] as [val, label] (val)}
+              <span class="text-[13px] text-zinc-400">{tr('Apply changes to')}</span>
+              <div class="ml-auto flex rounded-lg bg-zinc-800/70 p-0.5" role="radiogroup" aria-label={tr('Apply to')}>
+                {#each [['this', tr('This event')], ['all', tr('All events')]] as [val, label] (val)}
                   <button
                     type="button"
                     role="radio"
@@ -519,12 +523,12 @@
           <div class="flex items-center gap-2">
             {#if !isCreate}
               <button class="btn btn-ghost -ml-2 !px-2 text-[13px] !text-red-400 hover:!text-red-300" onclick={deleteEvent} disabled={saving}>
-                {isRecurring && scope === 'all' ? 'Delete all events' : 'Delete event'}
+                {isRecurring && scope === 'all' ? tr('Delete all events') : tr('Delete event')}
               </button>
             {/if}
-            <button class="btn btn-ghost ml-auto text-[13px]" onclick={() => (open = false)}>Cancel</button>
+            <button class="btn btn-ghost ml-auto text-[13px]" onclick={() => (open = false)}>{tr('Cancel')}</button>
             <button class="btn btn-primary text-[13px]" onclick={save} disabled={saving || !form.title?.trim()}>
-              {saving ? 'Saving…' : isCreate ? 'Add event' : 'Save'}
+              {saving ? tr('Saving…') : isCreate ? tr('Add event') : tr('Save')}
             </button>
           </div>
         {/if}

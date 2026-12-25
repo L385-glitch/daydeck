@@ -5,6 +5,7 @@
 //   if (!(await confirmDialog({ title, message, confirmLabel, danger: true }))) return;
 //   const url = await promptDialog({ title: 'Link address', value: 'https://' }); // null = cancelled
 
+import { tr } from '../i18n/index.js';
 export const dialog = $state({ current: null }); // { kind, title, message, confirmLabel, cancelLabel, danger, value, placeholder, resolve }
 
 function open(kind, opts) {
@@ -13,10 +14,10 @@ function open(kind, opts) {
   return new Promise((resolve) => {
     dialog.current = {
       kind,
-      title: opts.title || (kind === 'prompt' ? 'Enter a value' : 'Are you sure?'),
+      title: opts.title || (kind === 'prompt' ? tr('Enter a value') : tr('Are you sure?')),
       message: opts.message || '',
       confirmLabel: opts.confirmLabel || 'OK',
-      cancelLabel: opts.cancelLabel || 'Cancel',
+      cancelLabel: opts.cancelLabel || tr('Cancel'),
       danger: !!opts.danger,
       value: opts.value ?? '',
       placeholder: opts.placeholder || '',

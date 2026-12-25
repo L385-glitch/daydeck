@@ -18,6 +18,7 @@
 //                  the "no setting = everything on" fallback. For modules added
 //                  after installs already exist, so an update doesn't show a new tab.
 import { db, setting, setSetting } from '../db.js';
+import { language } from '../i18n.js';
 import today from './today/index.js';
 import calendar from './calendar/index.js';
 import tasks from './tasks/index.js';
@@ -111,11 +112,12 @@ export function setupDone() {
   return setting(SETUP_KEY) === '1';
 }
 
-/** State for the client: every module with its enabled flag, plus the setup flag. */
+/** State for the client: every module with its enabled flag, plus the setup flag and the language. */
 export function modulesState() {
   return {
     modules: MODULES.map((m) => ({ id: m.id, core: !!m.core, enabled: isModuleEnabled(m.id) })),
     setup_done: setupDone(),
+    language: language(),
   };
 }
 

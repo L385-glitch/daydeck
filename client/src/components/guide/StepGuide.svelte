@@ -6,6 +6,7 @@
   //   steps    [{ title, text }]
   //   stage    snippet(index): the picture of a step
   //   extra    snippet(index): a control inside a step (optional)
+  import { tr } from '../../i18n/index.js';
   import './motion.css';
   import Icon from '../Icon.svelte';
 
@@ -42,7 +43,7 @@
       <button
         type="button"
         class="tap absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-zinc-900/90 text-zinc-300 ring-1 ring-zinc-700 hover:text-zinc-100"
-        aria-label={playing ? 'Pause the animation' : 'Play the animation'}
+        aria-label={playing ? tr('Pause the animation') : tr('Play the animation')}
         onclick={() => (playing = !playing)}
       >
         {#if playing}

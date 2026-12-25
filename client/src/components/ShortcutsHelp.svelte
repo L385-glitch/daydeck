@@ -1,5 +1,6 @@
 <script>
   // "?" overview of the keyboard shortcuts: global ones + the current page's.
+  import { tr } from '../i18n/index.js';
   import Modal from './Modal.svelte';
   import { GLOBAL_SHORTCUTS, PAGE_SHORTCUTS } from '../lib/shortcuts.js';
 
@@ -22,12 +23,12 @@
   </dl>
 {/snippet}
 
-<Modal bind:open title="Keyboard shortcuts">
-  <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Everywhere</h3>
+<Modal bind:open title={tr('Keyboard shortcuts')}>
+  <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{tr('Everywhere')}</h3>
   {@render rows(GLOBAL_SHORTCUTS)}
   {#if pageKeys.length}
-    <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{pageLabel || 'This page'}</h3>
+    <h3 class="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{pageLabel || tr('This page')}</h3>
     {@render rows(pageKeys)}
   {/if}
-  <p class="mt-5 text-[11px] text-zinc-600">Shortcuts pause while you type in a field or a dialog is open.</p>
+  <p class="mt-5 text-[11px] text-zinc-600">{tr('Shortcuts pause while you type in a field or a dialog is open.')}</p>
 </Modal>

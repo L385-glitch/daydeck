@@ -10,6 +10,7 @@
   //  - Click a block to open it; drag it to move it (also to another day);
   //    drag its lower edge to change its end.
   //  - Click an empty slot to create something there.
+  import { loc, tr } from '../../i18n/index.js';
   import { fillHeight } from '../../lib/fillHeight.js';
   import { isoDate } from '../../lib/util.js';
 
@@ -104,7 +105,7 @@
 
   const nowMin = $derived(new Date(now).getHours() * 60 + new Date(now).getMinutes());
   const nowShown = $derived(nowMin >= startH * 60 && nowMin <= endH * 60);
-  const fmtHm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const fmtHm = (ms) => new Date(ms).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
   /** Minutes after midnight at the pointer (snapped), within the shown hours. */
   const minutesAt = (e, el, snap) => {
     const py = e.clientY - el.getBoundingClientRect().top;
@@ -169,7 +170,7 @@
       {@const iso = isoDate(d)}
       <!-- A week on a phone: the weekday above its number, side by side they overlap. -->
       <div class="flex min-w-0 items-center justify-center gap-1.5 px-1 py-2 text-[11px] {days.length > 1 ? 'max-sm:flex-col max-sm:gap-0.5 max-sm:px-0 max-sm:py-1.5' : ''} {iso === todayIso ? 'text-today font-semibold' : 'text-zinc-500'}">
-        <span>{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+        <span>{d.toLocaleDateString(loc, { weekday: 'short' })}</span>
         <span class="grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs tabular-nums {iso === todayIso ? 'bg-today text-white' : 'text-zinc-300'}">{d.getDate()}</span>
       </div>
     {/each}
@@ -210,7 +211,7 @@
                 style="top: {b.top}px; height: {b.height}px; left: calc({(b.lane / b.lanes) * 100}% + 2px); width: calc({100 / b.lanes}% - 4px); background: {it.color}{it.dim ? '1f' : '33'}; --tw-ring-color: {it.color}88; color: #e4e4e7"
                 role="button"
                 tabindex="0"
-                aria-label="{it.title}, {fmtHm(b.a)} to {it.running ? 'now' : fmtHm(b.b)}"
+                aria-label={tr('{title}, {date} to {part}', { title: it.title, date: fmtHm(b.a), part: it.running ? tr('now') : fmtHm(b.b) })}
                 onpointerdown={(ev) => pointerDown(ev, it, 'move')}
                 onpointermove={pointerMove}
                 onpointerup={() => pointerUp(it)}
@@ -219,7 +220,7 @@
                 onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onOpen?.(it.ref))}
               >
                 <span class="block truncate font-medium">{it.title}</span>
-                {#if b.height > 26}<span class="block truncate text-zinc-400">{fmtHm(b.a)}–{it.running ? 'now' : fmtHm(b.b)}</span>{/if}
+                {#if b.height > 26}<span class="block truncate text-zinc-400">{fmtHm(b.a)}–{it.running ? tr('now') : fmtHm(b.b)}</span>{/if}
                 {#if b.isEnd && it.resizable}
                   <span class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize" onpointerdown={(ev) => pointerDown(ev, it, 'end')} aria-hidden="true"></span>
                 {/if}

@@ -7,6 +7,7 @@
   // to change its end, click an empty slot to log time you forgot to track.
   // The week comes from Review (`monday`).
   // The list above the grid has every entry of the week with Edit / Delete.
+  import { loc, tr } from '../../i18n/index.js';
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import WeekGrid from './WeekGrid.svelte';
@@ -77,7 +78,7 @@
       start: Date.parse(e.started_at),
       end: e.ended_at ? Date.parse(e.ended_at) : timer.now,
       color: e.quest_color || '#71717a',
-      title: e.title || 'Untitled',
+      title: e.title || tr('Untitled'),
       running: !e.ended_at,
       movable: !!e.ended_at,
       resizable: !!e.ended_at,
@@ -126,7 +127,7 @@
     dialogOpen = true;
   }
   async function remove(e) {
-    if (!(await confirmDialog({ title: 'Delete this time?', message: `“${e.title || 'Untitled'}” is removed from the log.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete this time?'), message: tr('“{title}” is removed from the log.', { title: e.title || tr('Untitled') }), confirmLabel: tr('Delete'), danger: true }))) return;
     await api.del(`/api/quests/entries/${e.id}`);
     load();
   }
@@ -140,25 +141,25 @@
     load();
   }
 
-  const fmtHm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const fmtHm = (iso) => new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
   const sortedEntries = $derived([...entries].sort((a, b) => b.started_at.localeCompare(a.started_at)));
 </script>
 
 <div class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
   <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-400">
-    <span>Total <span class="font-medium tabular-nums text-zinc-100">{fmtHours(totals.all)}</span></span>
+    <span>{tr('Total')} <span class="font-medium tabular-nums text-zinc-100">{fmtHours(totals.all)}</span></span>
     {#each questTotals as { q, s } (q.id)}
       <span class="flex items-center gap-1.5">
         <span class="h-2 w-2 rounded-full" style="background: {q.color}"></span>
         {q.title} <span class="tabular-nums text-zinc-300">{fmtHours(s)}</span>
       </span>
     {/each}
-    {#if totals.byQuest.get(0)}<span class="text-zinc-500">Other <span class="tabular-nums text-zinc-400">{fmtHours(totals.byQuest.get(0))}</span></span>{/if}
+    {#if totals.byQuest.get(0)}<span class="text-zinc-500">{tr('Other')} <span class="tabular-nums text-zinc-400">{fmtHours(totals.byQuest.get(0))}</span></span>{/if}
   </div>
   <div class="flex items-center gap-2">
-    <FullDayToggle on={questGrid.fullDay} onclick={toggleQuestFullDay} fitTitle="Showing only the hours with logged time" />
+    <FullDayToggle on={questGrid.fullDay} onclick={toggleQuestFullDay} fitTitle={tr('Showing only the hours with logged time')} />
     <button type="button" class="btn btn-line !py-1.5 text-xs" onclick={() => (showList = !showList)} aria-expanded={showList}>
-      <Icon name="checklist" cls="w-3.5 h-3.5" /> {showList ? 'Hide list' : 'As a list'}
+      <Icon name="checklist" cls="w-3.5 h-3.5" /> {showList ? tr('Hide list') : tr('As a list')}
     </button>
   </div>
 </div>
@@ -167,21 +168,21 @@
 {#if showList}
   <div class="card mt-3 max-h-72 overflow-y-auto">
     {#if !sortedEntries.length}
-      <p class="p-4 text-center text-sm text-zinc-500">Nothing logged this week.</p>
+      <p class="p-4 text-center text-sm text-zinc-500">{tr('Nothing logged this week.')}</p>
     {/if}
     <ul class="divide-y divide-zinc-800/70">
       {#each sortedEntries as e (e.id)}
         <li class="flex items-center gap-3 px-3 py-2">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {e.quest_color || '#71717a'}"></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm text-zinc-200">{e.title || 'Untitled'}</span>
+            <span class="block truncate text-sm text-zinc-200">{e.title || tr('Untitled')}</span>
             <span class="block text-[11px] text-zinc-500 tabular-nums">
-              {new Date(e.started_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} ·
-              {fmtHm(e.started_at)}–{e.ended_at ? fmtHm(e.ended_at) : 'now'} · {fmtClock(entrySeconds(e, -Infinity, Infinity, timer.now))}{e.quest_title ? ` · ${e.quest_title}` : ''}
+              {new Date(e.started_at).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })} ·
+              {fmtHm(e.started_at)}–{e.ended_at ? fmtHm(e.ended_at) : tr('now')} · {fmtClock(entrySeconds(e, -Infinity, Infinity, timer.now))}{e.quest_title ? ` · ${e.quest_title}` : ''}
             </span>
           </span>
-          <button type="button" class="btn btn-ghost !p-1.5" aria-label="Edit “{e.title}”" title="Edit" onclick={() => edit(e)}><Icon name="edit" cls="w-4 h-4" /></button>
-          <button type="button" class="btn btn-danger !p-1.5" aria-label="Delete “{e.title}”" title="Delete" onclick={() => remove(e)}><Icon name="trash" cls="w-4 h-4" /></button>
+          <button type="button" class="btn btn-ghost !p-1.5" aria-label={tr('Edit “{title}”', { title: e.title })} title={tr('Edit')} onclick={() => edit(e)}><Icon name="edit" cls="w-4 h-4" /></button>
+          <button type="button" class="btn btn-danger !p-1.5" aria-label={tr('Delete “{title}”', { title: e.title })} title={tr('Delete')} onclick={() => remove(e)}><Icon name="trash" cls="w-4 h-4" /></button>
         </li>
       {/each}
     </ul>
@@ -191,6 +192,6 @@
 <div class="mt-3">
   <WeekGrid {days} {items} range={hourRange} shade="future" now={timer.now} onSlot={newAt} onOpen={edit} onChange={moved} />
 </div>
-<p class="mt-2 text-xs text-zinc-500">Click a block to edit or delete it · drag to move · drag its lower edge to change the end · click an empty slot, or “Log time” above, to add time you forgot to track</p>
+<p class="mt-2 text-xs text-zinc-500">{tr('Click a block to edit or delete it · drag to move · drag its lower edge to change the end · click an empty slot, or “Log time” above, to add time you forgot to track')}</p>
 
 <EntryDialog bind:open={dialogOpen} entry={dialogEntry} {tasks} onsaved={load} />

@@ -7,6 +7,7 @@ import { nowIso, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes
 import { fallbackTz, tzInstant } from '../../tz.js';
 import { appliesOn } from '../routines/routes.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
+import { tr } from '../../i18n.js';
 
 /** Time per area, from the per-quest seconds: { areas: [{ id, title, color, icon, seconds }], unlinked_seconds }. */
 function byArea(questRows) {
@@ -254,8 +255,8 @@ export function reviewNudgeNotifications({ now }) {
   return [
     {
       key: `quests:review-nudge:${sunday}`,
-      title: 'How did your week go?',
-      message: 'Take five minutes in Review: look back, then adjust your quests and tasks for the week ahead.',
+      title: tr('How did your week go?'),
+      message: tr('Take five minutes in Review: look back, then adjust your quests and tasks for the week ahead.'),
       tag: 'spiral_notepad',
       href: '#/quests/review',
     },

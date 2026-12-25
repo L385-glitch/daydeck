@@ -2,15 +2,16 @@
   // Send feedback to the developer (lib/feedback.svelte.js): a bug, an idea
   // or anything else — or an answer to their reply / question (opened from
   // the cards on Today). Mounted once in the Shell.
+  import { tr } from '../i18n/index.js';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { toast } from '../lib/toast.svelte.js';
   import { feedback, feedbackUi, sendFeedback, clientDiag, ownerName, OwnerName } from '../lib/feedback.svelte.js';
 
   const KINDS = [
-    { id: 'bug', label: 'Bug', icon: 'bug', hint: 'What happened, and what did you expect? Steps to make it happen again help a lot.' },
-    { id: 'idea', label: 'Idea', icon: 'lightbulb', hint: 'What would you like Daydeck to do, and what would it help you with?' },
-    { id: 'other', label: 'Other', icon: 'message', hint: 'A question, praise, anything.' },
+    { id: 'bug', label: tr('Bug'), icon: 'bug', hint: tr('What happened, and what did you expect? Steps to make it happen again help a lot.') },
+    { id: 'idea', label: tr('Idea'), icon: 'lightbulb', hint: tr('What would you like Daydeck to do, and what would it help you with?') },
+    { id: 'other', label: tr('Other'), icon: 'message', hint: tr('A question, praise, anything.') },
   ];
 
   let kind = $state('bug');
@@ -23,7 +24,7 @@
   const replyTo = $derived(feedbackUi.replyTo);
   const answering = $derived(!!replyTo);
   const title = $derived(
-    !replyTo ? 'Send feedback' : replyTo.kind === 'question' ? `Answer ${ownerName()}` : `Reply to ${ownerName()}`
+    !replyTo ? tr('Send feedback') : replyTo.kind === 'question' ? tr('Answer {owner}', { owner: ownerName() }) : tr('Reply to {owner}', { owner: ownerName() })
   );
   const hint = $derived(answering ? '' : KINDS.find((k) => k.id === kind)?.hint || '');
   const diagLines = $derived(
@@ -53,9 +54,9 @@
       else body.reply_to = replyTo.remote_id;
       const { delivered } = await sendFeedback(body);
       feedbackUi.open = false;
-      toast(delivered ? `Sent to ${ownerName()} — thank you!` : 'Saved — it goes out as soon as Daydeck is online again.');
+      toast(delivered ? tr('Sent to {owner} — thank you!', { owner: ownerName() }) : tr('Saved — it goes out as soon as Daydeck is online again.'));
     } catch (err) {
-      error = `Couldn’t send it: ${err.message}`;
+      error = tr('Couldn’t send it: {message}', { message: err.message });
     } finally {
       sending = false;
     }
@@ -70,11 +71,11 @@
   <form onsubmit={submit}>
     {#if answering}
       <div class="mb-3 rounded-lg bg-zinc-950/60 px-3 py-2.5 text-[13px] leading-5 text-zinc-300 ring-1 ring-zinc-800">
-        <div class="mb-1 text-[11px] font-medium text-indigo-300">{OwnerName()} {replyTo.kind === 'question' ? 'asks' : 'wrote'}</div>
+        <div class="mb-1 text-[11px] font-medium text-indigo-300">{OwnerName()} {replyTo.kind === 'question' ? tr('asks') : tr('wrote')}</div>
         <p class="whitespace-pre-wrap">{replyTo.text}</p>
       </div>
     {:else}
-      <div class="mb-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Kind">
+      <div class="mb-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label={tr('Kind')}>
         {#each KINDS as k (k.id)}
           <button
             type="button"
@@ -93,42 +94,42 @@
 
     <textarea
       class="input min-h-32 w-full resize-y text-sm leading-5"
-      placeholder={answering ? 'Your answer…' : hint}
+      placeholder={answering ? tr('Your answer…') : hint}
       bind:value={text}
       onkeydown={onKey}
-      aria-label={answering ? 'Your answer' : 'Your feedback'}
+      aria-label={answering ? tr('Your answer') : tr('Your feedback')}
       maxlength="3000"
     ></textarea>
 
     {#if !answering}
       <label class="mt-3 block text-xs text-zinc-500">
-        Your name <span class="text-zinc-600">(so {ownerName()} knows who wrote — optional)</span>
-        <input class="input mt-1 w-full text-sm" bind:value={name} maxlength="60" placeholder="e.g. Anna" autocomplete="given-name" />
+        {tr('Your name')} <span class="text-zinc-600">{tr('(so {owner} knows who wrote — optional)', { owner: ownerName() })}</span>
+        <input class="input mt-1 w-full text-sm" bind:value={name} maxlength="60" placeholder={tr('e.g. Anna')} autocomplete="given-name" />
       </label>
     {/if}
 
     <div class="mt-3 text-xs text-zinc-400">
       <div class="flex items-center gap-2 text-zinc-500">
-        App info (version, platform, sections) is sent along.
+        {tr('App info (version, platform, sections) is sent along.')}
         <button type="button" class="underline decoration-zinc-700 hover:text-zinc-300" onclick={() => (showDiag = !showDiag)} aria-expanded={showDiag}>
-          {showDiag ? 'hide' : 'show'}
+          {showDiag ? tr('hide') : tr('show')}
         </button>
       </div>
       {#if showDiag}
         <pre class="mt-2 whitespace-pre-wrap rounded-lg bg-zinc-950/60 px-3 py-2 font-mono text-[11px] leading-4 text-zinc-400 ring-1 ring-zinc-800">{diagLines.join('\n')}</pre>
-        <p class="mt-1 text-[11px] text-zinc-600">Only this — none of your tasks, notes or calendars.</p>
+        <p class="mt-1 text-[11px] text-zinc-600">{tr('Only this — none of your tasks, notes or calendars.')}</p>
       {/if}
     </div>
 
     {#if error}<p class="mt-3 text-xs text-rose-400" role="alert">{error}</p>{/if}
 
     <p class="mt-4 text-[11px] leading-4 text-zinc-600">
-      Goes to {ownerName()} via Telegram{answering ? '' : `. Answers show up on your Today page`}.
+      {answering ? tr('Goes to {owner} via Telegram.', { owner: ownerName() }) : tr('Goes to {owner} via Telegram. Answers show up on your Today page.', { owner: ownerName() })}
     </p>
     <div class="mt-3 flex items-center justify-end gap-2">
-      <button type="button" class="btn btn-ghost text-sm" onclick={() => (feedbackUi.open = false)}>Cancel</button>
+      <button type="button" class="btn btn-ghost text-sm" onclick={() => (feedbackUi.open = false)}>{tr('Cancel')}</button>
       <button type="submit" class="btn btn-primary text-sm" disabled={!text.trim() || sending}>
-        <Icon name="send" cls="w-3.5 h-3.5" />{sending ? 'Sending…' : 'Send'}
+        <Icon name="send" cls="w-3.5 h-3.5" />{sending ? tr('Sending…') : tr('Send')}
       </button>
     </div>
   </form>

@@ -3,6 +3,7 @@
 // panel); the time itself is the server-side timer. Switched on and off in the
 // timer card (components/NowCard.svelte) and in the panel. Runs from the Shell
 // (runPomodoro), so a round ends on time on every page.
+import { tr } from '../i18n/index.js';
 import { resolveId } from './offline.js';
 import { timer, watchTimer, startTimer, stopTimer } from './quests.svelte.js';
 import { toast } from './toast.svelte.js';
@@ -120,10 +121,10 @@ export function runPomodoro(lateMs = 0) {
       if (!timer.loaded) return; // know first whether its timer still runs
       if (isRunning(p.entryId)) stopTimer(new Date(p.endsAt).toISOString()).catch(() => {});
       setPomodoro({ ...p, phase: 'break', endsAt: p.endsAt + p.breakMin * 60000 });
-      announce('Time for a break.', `${p.breakMin} minutes, then the next round.`);
+      announce(tr('Time for a break.'), tr('{breakMin} minutes, then the next round.', { breakMin: p.breakMin }));
     } else {
       setPomodoro({ ...p, phase: 'ready' });
-      announce('Break over.', 'Ready for the next round?', p.taskId ? { label: 'Next round', run: () => nextRound().catch(() => {}) } : null);
+      announce(tr('Break over.'), tr('Ready for the next round?'), p.taskId ? { label: tr('Next round'), run: () => nextRound().catch(() => {}) } : null);
     }
   });
   // A round ends too when its timer was stopped (its task done, or from another

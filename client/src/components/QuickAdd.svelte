@@ -3,6 +3,7 @@
   // More sheet). A date, time or repeat in the text counts
   // (lib/quickDate.js) and is shown before saving; "Not a date" keeps the text as typed.
   // The dialog stays open after adding, for jotting down several in a row.
+  import { tr } from '../i18n/index.js';
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
@@ -54,21 +55,21 @@
       text = '';
       ignoreDate = false;
     } catch (err) {
-      error = `Couldn’t add it: ${err.message}`;
+      error = tr('Couldn’t add it: {message}', { message: err.message });
     } finally {
       saving = false;
     }
   }
 </script>
 
-<Modal bind:open title="Quick add task">
+<Modal bind:open title={tr('Quick add task')}>
   <form onsubmit={submit}>
     <input
       class="input w-full"
-      placeholder="e.g. Call the dentist tomorrow"
+      placeholder={tr('e.g. Call the dentist tomorrow')}
       bind:value={text}
       oninput={onInput}
-      aria-label="Task"
+      aria-label={tr('Task')}
       autocomplete="off"
     />
     <div class="mt-2 flex min-h-8 flex-wrap items-center gap-2 text-[13px] text-zinc-400">
@@ -76,15 +77,15 @@
         {#if due}
           <WhenLabel {due} {repeat} onclear={() => (ignoreDate = true)} />
         {:else}
-          <span>No date</span>
+          <span>{tr('No date')}</span>
         {/if}
       {:else}
-        <span>You can write the date too: “tomorrow 14:00”, “6 Jan”, “every Monday”, in English or German.</span>
+        <span>{tr('You can write the date too: “tomorrow 14:00”, “6 Jan”, “every Monday”, in English or German.')}</span>
       {/if}
     </div>
     {#if error}<p class="mt-2 text-xs text-rose-400" role="alert">{error}</p>{/if}
     {#if added.length}
-      <ul class="mt-3 space-y-1 border-t border-zinc-800 pt-3" aria-label="Added">
+      <ul class="mt-3 space-y-1 border-t border-zinc-800 pt-3" aria-label={tr('Added')}>
         {#each added as a, i (i)}
           <li class="flex items-center gap-2 text-[13px] text-zinc-400">
             <Icon name="check" cls="w-3.5 h-3.5 shrink-0 text-emerald-400" />
@@ -95,9 +96,9 @@
       </ul>
     {/if}
     <div class="mt-4 flex items-center justify-end gap-2">
-      <a href="#/tasks" class="btn btn-ghost mr-auto text-xs" onclick={() => (open = false)}>All tasks</a>
-      <button type="button" class="btn btn-ghost text-sm" onclick={() => (open = false)}>{added.length ? 'Done' : 'Cancel'}</button>
-      <button type="submit" class="btn btn-primary text-sm" disabled={!title || saving}>{saving ? 'Adding…' : 'Add'}</button>
+      <a href="#/tasks" class="btn btn-ghost mr-auto text-xs" onclick={() => (open = false)}>{tr('All tasks')}</a>
+      <button type="button" class="btn btn-ghost text-sm" onclick={() => (open = false)}>{added.length ? tr('Done') : tr('Cancel')}</button>
+      <button type="submit" class="btn btn-primary text-sm" disabled={!title || saving}>{saving ? tr('Adding…') : tr('Add')}</button>
     </div>
   </form>
 </Modal>

@@ -9,6 +9,7 @@
   //               'paste'   the link is pasted into Daydeck  { button, done }
   //               'login'   address, username, app password  { done }
   //   site        name in the window's title bar; accent = its colour
+  import { tr } from '../../i18n/index.js';
   import Icon from '../Icon.svelte';
 
   let { scene, site = '', accent = '#e4e4e7' } = $props();
@@ -26,13 +27,13 @@
       </div>
     {:else}
       <div class="space-y-1.5">
-        {#each ['cloud.example.com', 'your username', '••••••••••'] as v, i (i)}
+        {#each ['cloud.example.com', tr('your username'), '••••••••••'] as v, i (i)}
           <div class="rounded-md bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-700"><span class="g-type" style="--d: {300 + i * 600}ms">{v}</span></div>
         {/each}
       </div>
       <div class="mt-2 flex items-center justify-between gap-2">
         <span class="g-in flex items-center gap-1 text-[11px] text-emerald-300" style="--d: 3100ms"><Icon name="check" cls="w-3.5 h-3.5" />{scene.done}</span>
-        <span class="g-press shrink-0 rounded-md bg-indigo-500 px-2.5 py-1 text-[11px] font-medium text-white" style="--d: 2400ms">Connect</span>
+        <span class="g-press shrink-0 rounded-md bg-indigo-500 px-2.5 py-1 text-[11px] font-medium text-white" style="--d: 2400ms">{tr('Connect')}</span>
       </div>
     {/if}
   </div>

@@ -1,5 +1,6 @@
 // Shared state of the Quests section (ROADMAP.md, Phase 4): the quest list
 // and small helpers used by its tabs and by the quest chips on tasks.
+import { tr } from '../i18n/index.js';
 import { api } from './api.js';
 import { overlay } from './offlineView.js';
 import { addDays } from './util.js';
@@ -64,9 +65,8 @@ export const isTimed = (t) => t.kind !== 'exam' && tracksTime(questById(t.quest_
 /** Seconds as hours for quest stats: 0 → "0 h", 2700 → "45 m", 16200 → "4.5 h". */
 export function fmtHours(seconds) {
   const s = Number(seconds) || 0;
-  if (s > 0 && s < 3600) return `${Math.round(s / 60)} m`;
-  const h = Math.round((s / 3600) * 10) / 10;
-  return `${h % 1 === 0 ? h.toFixed(0) : h.toFixed(1)} h`;
+  if (s > 0 && s < 3600) return tr('{m} m', { m: Math.round(s / 60) });
+  return `${Math.round((s / 3600) * 10) / 10} h`;
 }
 
 /** Days from today until an ISO date (negative = past). */

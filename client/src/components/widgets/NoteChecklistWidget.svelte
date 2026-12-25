@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../../i18n/index.js';
   import Icon from '../../components/Icon.svelte';
   import { mdInline } from '../../lib/md.js';
 
@@ -41,7 +42,7 @@
 
 <div class="flex h-full min-h-0 flex-col">
   {#if notes.length === 0}
-    <p class="py-4 text-center text-sm text-zinc-400">No note widgets yet — use the “Widget” button on a note.</p>
+    <p class="py-4 text-center text-sm text-zinc-400">{tr('No note widgets yet — use the “Widget” button on a note.')}</p>
   {:else}
     {#if notes.length > 1}
       <div class="dd-note-tabs -mx-1 mb-2 flex shrink-0 gap-1.5 overflow-x-auto pb-1">
@@ -61,7 +62,7 @@
 
     {#if current}
       <div class="mb-1.5 flex shrink-0 items-center gap-2 text-[11px] text-zinc-500">
-        <button type="button" class="tap cursor-pointer text-zinc-400 hover:text-indigo-300" title="Open note" onclick={() => onOpen(current?.id)}>
+        <button type="button" class="tap cursor-pointer text-zinc-400 hover:text-indigo-300" title={tr('Open note')} onclick={() => onOpen(current?.id)}>
           {current.title} →
         </button>
         {#if items.length}
@@ -77,7 +78,7 @@
               class="tap mt-0.5 flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 transition-colors {it.done
                 ? 'bg-emerald-500/30 ring-emerald-400 text-emerald-300'
                 : 'ring-zinc-700 hover:ring-emerald-400'}"
-              aria-label="Toggle"
+              aria-label={tr('Toggle')}
               onclick={() => onToggle({ noteId: current.id, index: it.index })}
             >
               {#if it.done}<Icon name="check" cls="w-3 h-3" />{/if}
@@ -88,16 +89,16 @@
           </div>
         {/each}
         {#if items.length === 0}
-          <p class="py-2 text-center text-xs text-zinc-500">No checkboxes yet — add the first item below.</p>
+          <p class="py-2 text-center text-xs text-zinc-500">{tr('No checkboxes yet — add the first item below.')}</p>
         {/if}
       </div>
 
       <form class="mt-2 shrink-0" onsubmit={submitAdd}>
         <input
           class="input w-full text-sm"
-          placeholder="Add item…"
+          placeholder={tr('Add item…')}
           bind:value={newItem}
-          aria-label="Add checklist item to {current.title}"
+          aria-label={tr('Add checklist item to {title}', { title: current.title })}
         />
       </form>
     {/if}

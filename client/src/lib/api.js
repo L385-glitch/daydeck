@@ -1,3 +1,4 @@
+import { tr } from '../i18n/index.js';
 import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath, resolveBody } from './offline.js';
 import { overlay } from './offlineView.js';
 import { CLIENT_HEADER } from './client.js';
@@ -25,7 +26,7 @@ async function req(path, opts = {}) {
   // for the id of something new until then.
   const queue = () => {
     const id = queueMutation(method, path, hasBody ? opts.body : undefined, at);
-    if (!id) throw writeError(method, new Error('Offline'));
+    if (!id) throw writeError(method, new Error(tr('Offline')));
     return { queued: true, queued_id: id };
   };
   // Changes made offline go first, so the order stays right.
@@ -43,14 +44,14 @@ async function req(path, opts = {}) {
     if (method === 'GET') {
       const cached = cacheGet(path);
       if (cached) return overlay(path, cached.data); // last-known data while offline
-      throw new Error('Offline');
+      throw new Error(tr('Offline'));
     }
     if (canQueue) return queue();
-    throw writeError(method, new Error('Offline'));
+    throw writeError(method, new Error(tr('Offline')));
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw writeError(method, new Error(data.error || `HTTP ${res.status}`));
+    throw writeError(method, new Error(data.error || tr('HTTP {status}', { status: res.status })));
   }
   if (method !== 'GET') changed(method, path);
   if (res.status === 204) return null;

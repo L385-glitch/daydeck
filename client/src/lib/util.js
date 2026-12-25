@@ -1,3 +1,4 @@
+import { loc, tr } from '../i18n/index.js';
 const pad = (n) => String(n).padStart(2, '0');
 
 export function isoDate(d = new Date()) {
@@ -16,7 +17,7 @@ export function localDayIso(d) {
 }
 
 export function fmtTime(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Milliseconds as a compact duration, e.g. 31500000 -> "8h 45m", 4500000 -> "75m" */
@@ -24,14 +25,14 @@ export function fmtDuration(ms) {
   const totalMin = Math.max(0, Math.round(Number(ms) / 60000));
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
+  if (h === 0) return tr('{m}m', { m });
+  if (m === 0) return tr('{h}h', { h });
+  return tr('{h}h {m}m', { h, m });
 }
 
 /** Number with thousands separators, e.g. 2000 -> "2,000" */
 export function fmtNum(n, maxFrac = 0) {
-  return Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: maxFrac });
+  return Number(n ?? 0).toLocaleString(loc, { maximumFractionDigits: maxFrac });
 }
 
 export function fmtDateTime(iso) {
@@ -41,11 +42,11 @@ export function fmtDateTime(iso) {
 
 export function fmtDate(d) {
   const date = d instanceof Date ? d : new Date(d);
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function fmtMonthYear(y, m) {
-  return new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return new Date(y, m, 1).toLocaleDateString(loc, { month: 'long', year: 'numeric' });
 }
 
 /** "Today", "Tomorrow", "Wed, Dec 30" for a date, with or without a time ("2026-12-23T14:00"). */
@@ -54,29 +55,32 @@ export function relDay(value) {
   const today = todayIso();
   const t = addDays(new Date(), 1);
   const tm = addDays(new Date(), -1);
-  if (iso === today) return 'Today';
-  if (iso === localDayIso(t)) return 'Tomorrow';
-  if (iso === localDayIso(tm)) return 'Yesterday';
+  if (iso === today) return tr('Today');
+  if (iso === localDayIso(t)) return tr('Tomorrow');
+  if (iso === localDayIso(tm)) return tr('Yesterday');
   // Far away, the year matters: "Thu, Jan 6, 2028".
   if (Math.abs(Date.parse(iso) - Date.parse(today)) > 300 * 86400000) {
-    return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    return new Date(iso).toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   }
   return fmtDate(iso);
 }
 
 /** relDay inside a sentence: "today", "tomorrow", "Wed, Dec 30". */
-export const relDayIn = (value) => relDay(value).replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase());
+export function relDayIn(value) {
+  const s = relDay(value);
+  return [tr('Today'), tr('Tomorrow'), tr('Yesterday')].includes(s) ? s.toLowerCase() : s;
+}
 
 /** A task's due date as its chip shows it, with the time when it has one: "Today 14:00". */
 export const dueLabel = (due) => (due.length > 10 ? `${relDay(due)} ${due.slice(11, 16)}` : relDay(due));
 
-const EVERY = { daily: 'every day', weekly: 'every week', monthly: 'every month' };
+const EVERY = { daily: tr('every day'), weekly: tr('every week'), monthly: tr('every month') };
 export const repeatLabel = (repeat) => EVERY[repeat] || '';
 /** Date, time and repeat in words: "Wed 6 Jan, 14:00, every week". */
 export const whenLabel = (due, repeat = null) => [relDay(due), due.slice(11, 16), repeatLabel(repeat)].filter(Boolean).join(', ');
 
 export function fmtFullDate(d = new Date()) {
-  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  return d.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 /** 42 cells (6 weeks) covering the given month; each cell: { date, iso, inMonth } */
@@ -110,8 +114,8 @@ export function isoWeek(d) {
   return Math.ceil(((date - yearStart) / 86400000 + 1) / 7);
 }
 
-export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-export const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const WEEKDAYS = [tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat'), tr('Sun')];
+export const WEEKDAYS_FULL = [tr('Sunday'), tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday')];
 
 /**
  * A task's title as lists show it: study entries carry their course

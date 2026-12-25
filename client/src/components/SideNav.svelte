@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { attachDragReorder } from '../lib/dnd.js';
@@ -54,11 +55,11 @@
   <button
     type="button"
     onclick={onQuickAdd}
-    title="Quick add task ({quickKey})"
+    title={tr('Quick add task ({quickKey})', { quickKey })}
     class="mb-3 flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-300 ring-1 ring-zinc-800 hover:bg-zinc-900 hover:text-zinc-100"
   >
     <Icon name="plus" cls="w-[18px] h-[18px] shrink-0 text-indigo-400" />
-    <span class="flex-1 text-left {labelCls}">Quick add</span>
+    <span class="flex-1 text-left {labelCls}">{tr('Quick add')}</span>
     {#if showLabels}<kbd class="hidden rounded bg-zinc-800 px-1 font-mono text-[10px] text-zinc-500 md:inline {labelCls}">{quickKey}</kbd>{/if}
   </button>
 {/if}
@@ -94,36 +95,36 @@
     <button
       type="button"
       onclick={onNavModeToggle}
-      title={navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}
+      title={navMode === 'sidebar' ? tr('Bottom tabs') : tr('Sidebar')}
       class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
     >
       <Icon name={navMode === 'sidebar' ? 'panelBottom' : 'panelLeft'} cls="w-[18px] h-[18px] shrink-0" />
-      <span class={labelCls}>{navMode === 'sidebar' ? 'Bottom tabs' : 'Sidebar'}</span>
+      <span class={labelCls}>{navMode === 'sidebar' ? tr('Bottom tabs') : tr('Sidebar')}</span>
     </button>
   {/if}
   {#if onFeedback}
     <button
       type="button"
       onclick={onFeedback}
-      title={showLabels ? undefined : 'Send feedback'}
+      title={showLabels ? undefined : tr('Send feedback')}
       class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
     >
       <span class="relative shrink-0">
         <Icon name="message" cls="w-[18px] h-[18px]" />
-        {#if feedbackDot}<span class="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-zinc-950" aria-label="New"></span>{/if}
+        {#if feedbackDot}<span class="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-zinc-950" aria-label={tr('New')}></span>{/if}
       </span>
-      <span class={labelCls}>Feedback</span>
+      <span class={labelCls}>{tr('Feedback')}</span>
     </button>
   {/if}
   <a
     href="#/settings"
-    title={showLabels ? undefined : 'Settings'}
+    title={showLabels ? undefined : tr('Settings')}
     class="flex items-center gap-3 rounded-lg {itemPad} py-2 text-sm transition-colors {page === 'settings'
       ? 'bg-zinc-800/70 text-zinc-100'
       : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
     onclick={onNavigate}
   >
     <Icon name="gear" cls="w-[18px] h-[18px] shrink-0" />
-    <span class={labelCls}>Settings</span>
+    <span class={labelCls}>{tr('Settings')}</span>
   </a>
 </div>

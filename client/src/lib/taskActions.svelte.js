@@ -1,5 +1,6 @@
 // Saving and deleting a task from its window (components/TaskDialog.svelte),
 // shared by the pages that open it: Tasks, and Quests → Home and Quests.
+import { tr } from '../i18n/index.js';
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from './api.js';
 import { deferred, toast } from './toast.svelte.js';
@@ -13,7 +14,7 @@ export function removeTask(t, reload = () => {}) {
   removedTasks.add(t.id);
   const back = () => (removedTasks.delete(t.id), reload());
   deferred({
-    text: `Deleted “${taskTitle(t)}”`,
+    text: tr('Deleted “{title}”', { title: taskTitle(t) }),
     commit: () =>
       api.del(`/api/tasks/${t.id}`).catch((e) => {
         back(); // still there
@@ -44,6 +45,6 @@ export async function saveTask(t, draft) {
     kind: draft.kind,
     ...('quest_id' in draft ? { quest_id: draft.quest_id } : {}),
   });
-  if (r?.reminder_error) toast({ text: `Saved here, but the calendar reminder wasn’t changed: ${r.reminder_error}`, error: true });
+  if (r?.reminder_error) toast({ text: tr('Saved here, but the calendar reminder wasn’t changed: {reminder_error}', { reminder_error: r.reminder_error }), error: true });
   return r;
 }

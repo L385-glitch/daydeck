@@ -1,6 +1,7 @@
 import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
 import { clientOf } from '../../changes.js';
+import { tr } from '../../i18n.js';
 
 const KEEP_DELETED_DAYS = 30;
 
@@ -42,7 +43,7 @@ export default async function (app) {
   });
 
   app.post('/api/notes', (req, reply) => {
-    const title = String(req.body?.title ?? '').trim() || 'Untitled';
+    const title = String(req.body?.title ?? '').trim() || tr('Untitled');
     const body = String(req.body?.body ?? '');
     const r = db.prepare('INSERT INTO notes (title, body) VALUES (?, ?)').run(title, body);
     lastWriter.set(Number(r.lastInsertRowid), clientOf(req));
@@ -55,7 +56,7 @@ export default async function (app) {
     if (!cur) return reply.code(404).send({ error: 'not found' });
     const fields = {};
     const body = req.body || {};
-    if ('title' in body) fields.title = String(body.title || '').trim() || 'Untitled';
+    if ('title' in body) fields.title = String(body.title || '').trim() || tr('Untitled');
     if ('body' in body) fields.body = String(body.body ?? '');
     if ('pinned' in body) fields.pinned = body.pinned ? 1 : 0;
     if ('widget' in body) fields.widget = body.widget ? 1 : 0;

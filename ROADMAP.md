@@ -383,7 +383,16 @@ database: columns and tables that aren't used any more stay.
 - [x] Clean-up: guide texts, `docs/reference.md`, screenshots and the device check (`capture.mjs --devices`), unused parts of
       `WeekGrid` and icons. Checked: a filled v1.23 install updated, a new install, six screen sizes, and v1.23 on the
       updated database (rollback).
-- [ ] German (Settings → Language) as its own release, v1.31, after v1.30 has been tried.
+
+### German (v1.31, decided 2026-12-25)
+
+- [x] Settings → Language (also on the first-launch screen): English or Deutsch, one setting on the server (`language`), so
+      every device and the notifications follow. New installs start in the computer's language; installs that never chose stay
+      English and show dates as before. "du", Swiss spelling; "Quests" keeps its name; what people typed is never translated.
+- [x] Client: `i18n/index.js` (`tr`, `loc`) and `i18n/de.js`, English text = key. Server: `i18n.js` with its own `de.js`; error
+      messages are translated on their way out (`translateErrors`), notifications where they are made.
+- [x] Study planner: planned credits large above the module groups.
+- [ ] Desktop app: menus, tray, updater and dialogs.
 
 ### After v1.8 (2026-11-30)
 

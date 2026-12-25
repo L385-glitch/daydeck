@@ -1,5 +1,6 @@
 // Maps WMO weather codes (Open-Meteo `weather_code`) to a daydeck icon,
 // a Tailwind text color and a human-readable label.
+import { tr } from '../i18n/index.js';
 const ICONS = {
   0: 'sun',
   1: 'sun',
@@ -43,14 +44,14 @@ const COLORS = {
 };
 
 const LABELS = {
-  sun: 'Sunny',
-  cloudSun: 'Partly cloudy',
-  cloud: 'Overcast',
-  fog: 'Fog',
-  drizzle: 'Drizzle',
-  rain: 'Rain',
-  snow: 'Snow',
-  thunder: 'Thunderstorm',
+  sun: tr('Sunny'),
+  cloudSun: tr('Partly cloudy'),
+  cloud: tr('Overcast'),
+  fog: tr('Fog'),
+  drizzle: tr('Drizzle'),
+  rain: tr('Rain'),
+  snow: tr('Snow'),
+  thunder: tr('Thunderstorm'),
 };
 
 export function weatherFor(code) {

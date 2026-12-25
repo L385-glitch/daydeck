@@ -1,4 +1,5 @@
 // Layout math shared by the calendar views and widgets (no DOM, no Svelte).
+import { tr } from '../i18n/index.js';
 import { addDays, isoDate } from './util.js';
 
 const MIN = 60000;
@@ -131,10 +132,10 @@ export function untilLabel(ev, nowMs) {
   const mins = Math.round((s - nowMs) / MIN);
   if (mins < 0 || mins > 12 * 60) return null;
   if (mins < 1) return 'now';
-  if (mins < 60) return `in ${mins} min`;
+  if (mins < 60) return tr('in {mins} min', { mins });
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return m >= 15 && h < 3 ? `in ${h} h ${m} min` : `in ${h} h`;
+  return m >= 15 && h < 3 ? tr('in {h} h {m} min', { h, m }) : tr('in {h} h', { h });
 }
 
 /** Daydeck tasks with a date are in the calendar too: the link that opens one for editing, else null. */

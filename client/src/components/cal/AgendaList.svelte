@@ -1,6 +1,7 @@
 <script>
   // Event list grouped by day, Apple "Up Next" style: a colour bar, the title,
   // the time on its own line, and how soon the next event starts.
+  import { loc, tr } from '../../i18n/index.js';
   import { evColor, untilLabel, eventDays } from '../../lib/calLayout.js';
   import { fmtTime, isoDate, relDay } from '../../lib/util.js';
 
@@ -10,7 +11,7 @@
     onDay = null, // (iso) => void — click on a group heading
     dayExtra = null, // snippet(iso), e.g. weather next to the heading
     showHeadings = true,
-    emptyText = 'No events',
+    emptyText = tr('No events'),
     hidePast = false, // today: drop events that are over
   } = $props();
 
@@ -39,21 +40,21 @@
   function when(ev, iso) {
     if (ev.all_day) {
       const d = eventDays(ev);
-      return d.first === d.last ? 'All day' : `All day, until ${new Date(`${d.last}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+      return d.first === d.last ? tr('All day') : tr('All day, until {date}', { date: new Date(`${d.last}T12:00`).toLocaleDateString(loc, { day: 'numeric', month: 'short' }) });
     }
     const startsToday = isoDate(new Date(ev.start)) === iso;
     const endsToday = isoDate(new Date(new Date(ev.end).getTime() - 1)) === iso;
-    if (!startsToday && !endsToday) return 'All day';
-    if (!startsToday) return `Until ${fmtTime(ev.end)}`;
+    if (!startsToday && !endsToday) return tr('All day');
+    if (!startsToday) return tr('Until {time}', { time: fmtTime(ev.end) });
     return `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
   }
 
   const noon = (iso) => new Date(`${iso}T12:00`);
   function heading(iso) {
     const r = relDay(iso);
-    return ['Today', 'Tomorrow', 'Yesterday'].includes(r) ? r : noon(iso).toLocaleDateString(undefined, { weekday: 'long' });
+    return [tr('Today'), tr('Tomorrow'), tr('Yesterday')].includes(r) ? r : noon(iso).toLocaleDateString(loc, { weekday: 'long' });
   }
-  const subheading = (iso) => noon(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  const subheading = (iso) => noon(iso).toLocaleDateString(loc, { day: 'numeric', month: 'long' });
 </script>
 
 <div class="space-y-3">
@@ -72,7 +73,7 @@
         </button>
       {/if}
       {#if g.events.length === 0}
-        <p class="px-1 py-1 text-[13px] text-zinc-500">{g.iso === today && hidePast ? 'Nothing else today' : emptyText}</p>
+        <p class="px-1 py-1 text-[13px] text-zinc-500">{g.iso === today && hidePast ? tr('Nothing else today') : emptyText}</p>
       {/if}
       {#each g.events as ev (ev.id ?? ev.uid + ev.start)}
         {@const key = ev.id ?? ev.uid + ev.start}

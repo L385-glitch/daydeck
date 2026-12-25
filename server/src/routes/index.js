@@ -1,5 +1,6 @@
 import { watchChanges } from '../changes.js';
 import { initModules, registerModuleRoutes } from '../modules/index.js';
+import { translateErrors } from '../i18n.js';
 
 async function registerRoutes(app) {
   // Decide which modules are on before anything else touches the settings
@@ -11,6 +12,9 @@ async function registerRoutes(app) {
 
   // Which changes came from other devices (before the routes: it watches them).
   watchChanges(app);
+
+  // Error messages in the chosen language.
+  app.addHook?.('preSerialization', translateErrors);
 
   // Shell routes (not part of any module): app info, modules, notification settings, feedback.
   const [settings, modules, notifications, backup, feedback] = await Promise.all([

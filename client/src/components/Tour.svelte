@@ -5,6 +5,7 @@
   // around the real button or sidebar it talks about.
   //   1. Arrange your Today page — Edit, then move, resize, add widgets
   //   2. Put your sections in order — drag in the sidebar / More → Edit tabs
+  import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import { endTour } from '../lib/tour.svelte.js';
   import { PHONE_MAX } from '../lib/util.js';
@@ -17,24 +18,26 @@
   const STEPS = [
     {
       id: 'today',
-      title: 'Arrange your Today page',
-      text: `${phone ? 'Tap' : 'Click'} Edit, then drag widgets to move them or drag an edge to resize them. You can add more from the list.`,
+      title: tr('Arrange your Today page'),
+      text: phone
+        ? tr('Tap Edit, then drag widgets to move them or drag an edge to resize them. You can add more from the list.')
+        : tr('Click Edit, then drag widgets to move them or drag an edge to resize them. You can add more from the list.'),
       target: '[data-tour="today-edit"]',
       page: 'today',
     },
     {
       id: 'nav',
-      title: 'Put your sections in order',
+      title: tr('Put your sections in order'),
       text: phone
-        ? 'Tap More, then Edit tabs. The first four sections are the tabs at the bottom.'
-        : 'Drag a section in the sidebar up or down.',
+        ? tr('Tap More, then Edit tabs. The first four sections are the tabs at the bottom.')
+        : tr('Drag a section in the sidebar up or down.'),
       target: phone ? '[data-tour="more"]' : '[data-tour="nav"]',
-      note: 'You can replay this tour in Settings.',
+      note: tr('You can replay this tour in Settings.'),
     },
   ];
 
   // What the picture of step 1 is showing right now (9 s loop, see the CSS).
-  const ACTIONS = ['Move', 'Resize', 'Add'];
+  const ACTIONS = [tr('Move'), tr('Resize'), tr('Add')];
 
   let step = $state(0);
   const cur = $derived(STEPS[step]);
@@ -86,11 +89,11 @@
   class="tour fixed z-[60] rounded-2xl bg-zinc-900 p-4 shadow-2xl shadow-black/60 ring-1 ring-zinc-700 {phone ? 'inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)]' : 'bottom-6 right-6 w-[22rem]'}"
   class:still={reduceMotion}
   role="dialog"
-  aria-label="Quick tour"
+  aria-label={tr('Quick tour')}
 >
   <div class="flex items-center justify-between">
-    <span class="text-xs font-medium text-indigo-300">Quick tour, {step + 1} of {STEPS.length}</span>
-    <button type="button" class="btn btn-ghost -mr-2 !p-1.5" aria-label="Close the tour" onclick={endTour}><Icon name="x" cls="w-4 h-4" /></button>
+    <span class="text-xs font-medium text-indigo-300">{tr('Quick tour, {n} of {n2}', { n: step + 1, n2: STEPS.length })}</span>
+    <button type="button" class="btn btn-ghost -mr-2 !p-1.5" aria-label={tr('Close the tour')} onclick={endTour}><Icon name="x" cls="w-4 h-4" /></button>
   </div>
 
   <!-- the animation for this step -->
@@ -100,19 +103,19 @@
         <div class="absolute inset-0 flex flex-col gap-2 p-3 fade-in" aria-hidden="true">
           <div class="relative h-5 text-xs font-medium text-indigo-200">
             {#each ACTIONS as a, i (a)}<span class="act absolute left-0 top-0" style="animation-delay: {i * 3}s">{a}</span>{/each}
-            <span class="absolute right-0 top-0 flex items-center gap-1 text-zinc-300"><Icon name="edit" cls="w-3 h-3" /> Edit</span>
+            <span class="absolute right-0 top-0 flex items-center gap-1 text-zinc-300"><Icon name="edit" cls="w-3 h-3" /> {tr('Edit')}</span>
           </div>
           <div class="relative flex-1 text-xs">
-            <div class="w-a absolute left-0 top-0 grid h-[45%] w-[48%] place-items-center rounded-lg bg-indigo-500 text-white">Schedule</div>
-            <div class="w-b absolute left-[52%] top-0 grid h-[45%] w-[48%] place-items-center rounded-lg bg-zinc-800 text-zinc-300">Tasks</div>
-            <div class="w-c absolute left-0 top-[55%] grid h-[45%] place-items-center rounded-lg bg-zinc-800 text-zinc-300">Routines<span class="edge absolute inset-y-1.5 right-1 w-1 rounded-full bg-indigo-400"></span></div>
-            <div class="w-d absolute right-0 top-[55%] grid h-[45%] w-[32%] place-items-center rounded-lg bg-emerald-500/25 text-emerald-200">Notes</div>
+            <div class="w-a absolute left-0 top-0 grid h-[45%] w-[48%] place-items-center rounded-lg bg-indigo-500 text-white">{tr('Schedule')}</div>
+            <div class="w-b absolute left-[52%] top-0 grid h-[45%] w-[48%] place-items-center rounded-lg bg-zinc-800 text-zinc-300">{tr('Tasks')}</div>
+            <div class="w-c absolute left-0 top-[55%] grid h-[45%] place-items-center rounded-lg bg-zinc-800 text-zinc-300">{tr('Routines')}<span class="edge absolute inset-y-1.5 right-1 w-1 rounded-full bg-indigo-400"></span></div>
+            <div class="w-d absolute right-0 top-[55%] grid h-[45%] w-[32%] place-items-center rounded-lg bg-emerald-500/25 text-emerald-200">{tr('Notes')}</div>
           </div>
         </div>
       {:else}
         <div class="absolute inset-0 grid place-items-center fade-in" aria-hidden="true">
           <div class="relative h-[104px] w-40">
-            {#each [['calendar', 'Calendar'], ['tasks', 'Tasks'], ['study', 'Study']] as [icon, label], i (label)}
+            {#each [['calendar', tr('Calendar')], ['tasks', tr('Tasks')], ['study', tr('Study')]] as [icon, label], i (label)}
               <div
                 class="absolute inset-x-0 flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs {icon === 'study' ? 'lifted bg-indigo-500 text-white' : 'shift bg-zinc-800 text-zinc-300'}"
                 style="top: {i * 36}px"
@@ -138,12 +141,12 @@
       {/each}
     </div>
     {#if needsPage}
-      <a href="#/{cur.page}" class="btn btn-ghost ring-1 ring-zinc-700 text-xs">Open Today</a>
+      <a href="#/{cur.page}" class="btn btn-ghost ring-1 ring-zinc-700 text-xs">{tr('Open Today')}</a>
     {/if}
     {#if step > 0}
-      <button type="button" class="btn btn-ghost text-xs" onclick={() => step--}>Back</button>
+      <button type="button" class="btn btn-ghost text-xs" onclick={() => step--}>{tr('Back')}</button>
     {/if}
-    <button type="button" class="btn btn-primary px-4 text-sm" onclick={next}>{step < STEPS.length - 1 ? 'Next' : 'Done'}</button>
+    <button type="button" class="btn btn-primary px-4 text-sm" onclick={next}>{step < STEPS.length - 1 ? tr('Next') : tr('Done')}</button>
   </div>
 </div>
 

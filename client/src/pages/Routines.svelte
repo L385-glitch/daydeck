@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
   import { tick } from 'svelte';
   import { registerShortcut } from '../lib/shortcuts.js';
@@ -41,9 +42,9 @@
   const showManage = $derived(manage || all.length === 0);
 
   const SECTIONS = [
-    { id: 'morning', label: 'Morning' },
-    { id: 'afternoon', label: 'Afternoon' },
-    { id: 'evening', label: 'Evening' },
+    { id: 'morning', label: tr('Morning') },
+    { id: 'afternoon', label: tr('Afternoon') },
+    { id: 'evening', label: tr('Evening') },
   ];
 
   async function load() {
@@ -66,8 +67,8 @@
 
   // A routine for one weekday is done once a week: its streak counts weeks.
   const streakLabel = (r) => {
-    const unit = r.frequency === 'weekly' ? 'week' : 'day';
-    return `${r.streak} ${unit}${r.streak === 1 ? '' : 's'}`;
+    if (r.frequency === 'weekly') return r.streak === 1 ? tr('1 week') : tr('{streak} weeks', { streak: r.streak });
+    return r.streak === 1 ? tr('1 day') : tr('{streak} days', { streak: r.streak });
   };
 
   async function toggleMissed(r) {
@@ -114,9 +115,9 @@
   }
 
   function freqLabel(r) {
-    if (r.frequency === 'weekly') return `every ${WEEKDAYS_FULL[weekdayOf(r)]}`;
-    if (r.frequency === 'custom') return `${r.repeat_count}× per ${r.repeat_period === 'month' ? 'month' : 'week'}`;
-    return r.frequency;
+    if (r.frequency === 'weekly') return tr('every {WEEKDAYS_FULL}', { WEEKDAYS_FULL: WEEKDAYS_FULL[weekdayOf(r)] });
+    if (r.frequency === 'custom') return r.repeat_period === 'month' ? tr('{repeat_count}× per month', { repeat_count: r.repeat_count }) : tr('{repeat_count}× per week', { repeat_count: r.repeat_count });
+    return { daily: tr('daily##freq'), weekdays: tr('weekdays##freq'), weekends: tr('weekends##freq') }[r.frequency] || r.frequency;
   }
 
   async function saveEdit() {
@@ -129,9 +130,9 @@
   // first and point to Disable, which keeps it.
   async function remove(r) {
     const ok = await confirmDialog({
-      title: `Delete “${r.name}”?`,
-      message: 'Its check-ins and streak are deleted too. To pause it and keep its history, use Disable instead.',
-      confirmLabel: 'Delete',
+      title: tr('Delete “{name}”?', { name: r.name }),
+      message: tr('Its check-ins and streak are deleted too. To pause it and keep its history, use Disable instead.'),
+      confirmLabel: tr('Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -162,18 +163,18 @@
 <div>
   <header class="flex items-center justify-between mb-6">
     <div>
-      <h1 class="text-xl font-semibold text-zinc-100">Routines</h1>
-      <p class="mt-1 text-sm text-zinc-500">Habit check-ins for today — streaks keep counting if you finish before day end.</p>
+      <h1 class="text-xl font-semibold text-zinc-100">{tr('Routines')}</h1>
+      <p class="mt-1 text-sm text-zinc-500">{tr('Habit check-ins for today — streaks keep counting if you finish before day end.')}</p>
     </div>
     {#if all.length > 0}
       <button class="btn btn-ghost" onclick={() => (manage = !manage)} aria-expanded={manage}>
-        {manage ? 'Done' : 'Manage'}
+        {manage ? tr('Done') : tr('Manage')}
       </button>
     {/if}
   </header>
 
   {#if loading}
-    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+    <p class="text-zinc-600 text-sm py-8 text-center">{tr('Loading…')}</p>
   {:else}
     <div class="space-y-5">
       {#each SECTIONS as sec}
@@ -205,12 +206,12 @@
                       class="chip {r.period_satisfied
                         ? 'ring-emerald-500/30 text-emerald-300 bg-emerald-500/10'
                         : 'ring-sky-500/30 text-sky-300 bg-sky-500/10'}"
-                      title="Completed this {r.repeat_period === 'month' ? 'month' : 'week'}"
+                      title={r.repeat_period === 'month' ? tr('Completed this month') : tr('Completed this week')}
                     >
-                      {r.period_count}/{r.period_target} {r.repeat_period === 'month' ? 'this month' : 'this week'}
+                      {r.period_count}/{r.period_target} {r.repeat_period === 'month' ? tr('this month') : tr('this week')}
                     </span>
                   {:else if r.streak > 0}
-                    <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title="Current streak">{streakLabel(r)}</span>
+                    <span class="chip ring-orange-500/30 text-orange-300 bg-orange-500/10" title={tr('Current streak')}>{streakLabel(r)}</span>
                   {/if}
                 </button>
               {/each}
@@ -221,23 +222,23 @@
       {#if all.length === 0}
         <EmptyState
           icon="routines"
-          title="No routines yet"
-          text="Habits you tick off — every day, on certain weekdays, or a few times a week. Today's show up on the Today page, with a streak."
+          title={tr('No routines yet')}
+          text={tr('Habits you tick off — every day, on certain weekdays, or a few times a week. Today\'s show up on the Today page, with a streak.')}
           action={{
-            label: 'Add a routine',
+            label: tr('Add a routine'),
             onclick: focusNewRoutine,
           }}
         />
       {:else if due.length === 0}
         <p class="text-zinc-600 text-sm py-8 text-center">
-          Nothing due today.
-          {#if !manage}<button type="button" class="text-indigo-300 hover:text-indigo-200" onclick={() => (manage = true)}>Manage routines</button>{/if}
+          {tr('Nothing due today.')}
+          {#if !manage}<button type="button" class="text-indigo-300 hover:text-indigo-200" onclick={() => (manage = true)}>{tr('Manage routines')}</button>{/if}
         </p>
       {/if}
       {#if missed.length}
         <section class="card p-4">
-          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Yesterday</h2>
-          <p class="mb-2 mt-0.5 text-xs text-zinc-500">Done but not ticked off? Add it here, the streak continues.</p>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{tr('Yesterday')}</h2>
+          <p class="mb-2 mt-0.5 text-xs text-zinc-500">{tr('Done but not ticked off? Add it here, the streak continues.')}</p>
           <div class="flex flex-wrap gap-2">
             {#each missed as r (r.id)}
               <button
@@ -261,26 +262,26 @@
     {#if showManage}
     <div class="mt-8 pt-6 border-t border-zinc-800/60">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-200">All routines</h2>
+        <h2 class="text-sm font-semibold text-zinc-200">{tr('All routines')}</h2>
       </div>
 
       <!-- Create -->
       <form class="card mt-3 p-4 flex flex-col gap-2" onsubmit={saveNew}>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input id="new-routine" class="input flex-1" placeholder="New routine (e.g. Stretch 10 min)" bind:value={form.name} />
-          <button class="btn btn-primary" type="submit">Add</button>
+          <input id="new-routine" class="input flex-1" placeholder={tr('New routine (e.g. Stretch 10 min)')} bind:value={form.name} />
+          <button class="btn btn-primary" type="submit">{tr('Add')}</button>
         </div>
         <div class="flex flex-wrap gap-2">
-          <input class="input flex-1 min-w-40" placeholder="Description (optional)" bind:value={form.description} />
-          <select class="input" bind:value={form.frequency} aria-label="Frequency">
-            <option value="daily">Every day</option>
-            <option value="weekdays">Weekdays</option>
-            <option value="weekend">Weekends</option>
-            <option value="weekly">Weekly</option>
-            <option value="custom">Custom…</option>
+          <input class="input flex-1 min-w-40" placeholder={tr('Description (optional)')} bind:value={form.description} />
+          <select class="input" bind:value={form.frequency} aria-label={tr('Frequency')}>
+            <option value="daily">{tr('Every day')}</option>
+            <option value="weekdays">{tr('Weekdays')}</option>
+            <option value="weekend">{tr('Weekends')}</option>
+            <option value="weekly">{tr('Weekly')}</option>
+            <option value="custom">{tr('Custom…')}</option>
           </select>
           {#if form.frequency === 'weekly'}
-            <select class="input" bind:value={form.weekday} aria-label="Weekday">
+            <select class="input" bind:value={form.weekday} aria-label={tr('Weekday')}>
               {#each WEEKDAYS_FULL as wd, i}
                 <option value={i}>{wd}s</option>
               {/each}
@@ -293,18 +294,18 @@
                 min="1"
                 max={form.repeat_period === 'month' ? 28 : 7}
                 bind:value={form.repeat_count}
-                aria-label="Times"
+                aria-label={tr('Times')}
               />
-              <select class="input" bind:value={form.repeat_period} aria-label="Period">
-                <option value="week">times / week</option>
-                <option value="month">times / month</option>
+              <select class="input" bind:value={form.repeat_period} aria-label={tr('Period')}>
+                <option value="week">{tr('times / week')}</option>
+                <option value="month">{tr('times / month')}</option>
               </select>
             </div>
           {/if}
-          <select class="input" bind:value={form.time_of_day} aria-label="Time of day">
-            <option value="morning">Morning</option>
-            <option value="afternoon">Afternoon</option>
-            <option value="evening">Evening</option>
+          <select class="input" bind:value={form.time_of_day} aria-label={tr('Time of day')}>
+            <option value="morning">{tr('Morning')}</option>
+            <option value="afternoon">{tr('Afternoon')}</option>
+            <option value="evening">{tr('Evening')}</option>
           </select>
           {#if questsOn && quests.list.some((q) => q.status === 'active')}
             <QuestSelect bind:value={form.quest_id} />
@@ -321,34 +322,34 @@
               <button type="button" class="flex-1 min-w-0 text-left cursor-pointer" onclick={() => startEdit(r)}>
                 <span class="text-sm {r.active ? 'text-zinc-200' : 'text-zinc-500 line-through'}">{r.name}</span>
                   <span class="text-xs text-zinc-500 ml-2 capitalize">
-                    {freqLabel(r)} · {r.time_of_day}
+                    {freqLabel(r)} · {{ morning: tr('morning##day'), afternoon: tr('afternoon##day'), evening: tr('evening##day') }[r.time_of_day] || r.time_of_day}
                   </span>
               </button>
               {#if questsOn && r.quest_id}
                 <QuestChip quest={questById(r.quest_id)} cls="hidden sm:inline-flex" />
               {/if}
-              <button class="btn btn-ghost text-xs" onclick={() => flipActive(r)}>{r.active ? 'Disable' : 'Enable'}</button>
-              <button class="btn btn-ghost px-1.5" aria-label="Edit" onclick={() => startEdit(r)}>
+              <button class="btn btn-ghost text-xs" onclick={() => flipActive(r)}>{r.active ? tr('Disable') : tr('Enable')}</button>
+              <button class="btn btn-ghost px-1.5" aria-label={tr('Edit')} onclick={() => startEdit(r)}>
                 <Icon name="chevronRight" cls="w-3.5 h-3.5" />
               </button>
-              <button class="btn btn-danger px-1.5" aria-label="Delete" onclick={() => remove(r)}>
+              <button class="btn btn-danger px-1.5" aria-label={tr('Delete')} onclick={() => remove(r)}>
                 <Icon name="trash" cls="w-3.5 h-3.5" />
               </button>
             </div>
             {#if editing === r.id}
               <div class="mt-3 pl-5 flex flex-col gap-2">
-                <input class="input" bind:value={draft.name} aria-label="Name" />
-                <input class="input" bind:value={draft.description} placeholder="Description (optional)" aria-label="Description" />
+                <input class="input" bind:value={draft.name} aria-label={tr('Name')} />
+                <input class="input" bind:value={draft.description} placeholder={tr('Description (optional)')} aria-label={tr('Description')} />
                 <div class="flex flex-wrap gap-2">
-                  <select class="input" bind:value={draft.frequency} aria-label="Frequency">
-                    <option value="daily">Every day</option>
-                    <option value="weekdays">Weekdays</option>
-                    <option value="weekend">Weekends</option>
-                    <option value="weekly">Weekly</option>
-                    <option value="custom">Custom…</option>
+                  <select class="input" bind:value={draft.frequency} aria-label={tr('Frequency')}>
+                    <option value="daily">{tr('Every day')}</option>
+                    <option value="weekdays">{tr('Weekdays')}</option>
+                    <option value="weekend">{tr('Weekends')}</option>
+                    <option value="weekly">{tr('Weekly')}</option>
+                    <option value="custom">{tr('Custom…')}</option>
                   </select>
                   {#if draft.frequency === 'weekly'}
-                    <select class="input" bind:value={draft.weekday} aria-label="Weekday">
+                    <select class="input" bind:value={draft.weekday} aria-label={tr('Weekday')}>
                       {#each WEEKDAYS_FULL as wd, i}
                         <option value={i}>{wd}s</option>
                       {/each}
@@ -361,24 +362,24 @@
                         min="1"
                         max={draft.repeat_period === 'month' ? 28 : 7}
                         bind:value={draft.repeat_count}
-                        aria-label="Times"
+                        aria-label={tr('Times')}
                       />
-                      <select class="input" bind:value={draft.repeat_period} aria-label="Period">
-                        <option value="week">times / week</option>
-                        <option value="month">times / month</option>
+                      <select class="input" bind:value={draft.repeat_period} aria-label={tr('Period')}>
+                        <option value="week">{tr('times / week')}</option>
+                        <option value="month">{tr('times / month')}</option>
                       </select>
                     </div>
                   {/if}
-                  <select class="input" bind:value={draft.time_of_day} aria-label="Time of day">
-                    <option value="morning">Morning</option>
-                    <option value="afternoon">Afternoon</option>
-                    <option value="evening">Evening</option>
+                  <select class="input" bind:value={draft.time_of_day} aria-label={tr('Time of day')}>
+                    <option value="morning">{tr('Morning')}</option>
+                    <option value="afternoon">{tr('Afternoon')}</option>
+                    <option value="evening">{tr('Evening')}</option>
                   </select>
                   {#if questsOn}
                     <QuestSelect bind:value={draft.quest_id} />
                   {/if}
-                  <button class="btn btn-primary" onclick={saveEdit}>Save</button>
-                  <button class="btn btn-ghost" onclick={() => (editing = null)}>Cancel</button>
+                  <button class="btn btn-primary" onclick={saveEdit}>{tr('Save')}</button>
+                  <button class="btn btn-ghost" onclick={() => (editing = null)}>{tr('Cancel')}</button>
                 </div>
               </div>
             {/if}

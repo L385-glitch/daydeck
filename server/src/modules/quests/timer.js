@@ -7,6 +7,7 @@
 import { db } from '../../db.js';
 import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
 import { courseTitle, TASK_COURSE_JOIN, madeAt, SKEW_MS } from '../../routes/helpers.js';
+import { tr } from '../../i18n.js';
 
 export const REMIND_AFTER_MS = 3 * 3600 * 1000; // "still running?" reminder
 export const AUTO_STOP_AFTER_MS = 12 * 3600 * 1000; // forgotten timers end here
@@ -72,8 +73,8 @@ export function timerReminders({ now }) {
   return [
     {
       key: `quests:timer:${cur.id}`,
-      title: 'Timer still running',
-      message: `“${cur.title || 'Untitled'}” has been running for ${hours} h. Forgot to stop it? It stops by itself after 12 h.`,
+      title: tr('Timer still running'),
+      message: tr('“{title}” has been running for {hours} h. Forgot to stop it? It stops by itself after 12 h.', { title: cur.title || tr('Untitled'), hours }),
       tag: 'stopwatch',
       href: '#/quests/home',
     },

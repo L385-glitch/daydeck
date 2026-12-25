@@ -3,6 +3,7 @@
 //   $effect(() => registerShortcut('new', () => …));
 // Shortcuts never fire while typing in a field, with ⌘/Ctrl/Alt held, or
 // while a dialog is open.
+import { tr } from '../i18n/index.js';
 import { anyModalOpen } from './dialog.svelte.js';
 
 const handlers = {};
@@ -34,28 +35,28 @@ export function shortcutAllowed(e) {
 
 // Shown in the "?" overview.
 export const GLOBAL_SHORTCUTS = [
-  { keys: ['1', '…', '9'], text: 'Open a tab (in your tab order)' },
-  { keys: [','], text: 'Settings' },
-  { keys: ['N'], text: 'New item on this page (task, routine, note, course, event)' },
-  { keys: ['Ctrl', 'K'], text: 'Quick add a task from anywhere (⌘K on a Mac) — end with a date: “tomorrow”, “fri”, “12.1.”' },
-  { keys: ['?'], text: 'This overview' },
-  { keys: ['Esc'], text: 'Close a dialog' },
+  { keys: ['1', '…', '9'], text: tr('Open a tab (in your tab order)') },
+  { keys: [','], text: tr('Settings') },
+  { keys: ['N'], text: tr('New item on this page (task, routine, note, course, event)') },
+  { keys: ['Ctrl', 'K'], text: tr('Quick add a task from anywhere (⌘K on a Mac) — end with a date: “tomorrow”, “fri”, “12.1.”') },
+  { keys: ['?'], text: tr('This overview') },
+  { keys: ['Esc'], text: tr('Close a dialog') },
 ];
 
 export const PAGE_SHORTCUTS = {
   calendar: [
-    { keys: ['←', '→'], text: 'Previous / next' },
-    { keys: ['T'], text: 'Today' },
-    { keys: ['D', 'W', 'M'], text: 'Day / week / month view' },
-    { keys: ['N'], text: 'New event' },
+    { keys: ['←', '→'], text: tr('Previous / next') },
+    { keys: ['T'], text: tr('Today') },
+    { keys: ['D', 'W', 'M'], text: tr('Day / week / month view') },
+    { keys: ['N'], text: tr('New event') },
   ],
   notes: [
-    { keys: ['/'], text: 'Search notes' },
-    { keys: ['N'], text: 'New note' },
-    { keys: ['Ctrl', 'Alt', 'N'], text: 'New note, also while typing (⌘⌥N on a Mac)' },
+    { keys: ['/'], text: tr('Search notes') },
+    { keys: ['N'], text: tr('New note') },
+    { keys: ['Ctrl', 'Alt', 'N'], text: tr('New note, also while typing (⌘⌥N on a Mac)') },
   ],
-  tasks: [{ keys: ['N'], text: 'Add a task' }],
-  routines: [{ keys: ['N'], text: 'Add a routine' }],
-  study: [{ keys: ['N'], text: 'Add a course' }],
-  quests: [{ keys: ['N'], text: 'New item on this tab (quest, task)' }],
+  tasks: [{ keys: ['N'], text: tr('Add a task') }],
+  routines: [{ keys: ['N'], text: tr('Add a routine') }],
+  study: [{ keys: ['N'], text: tr('Add a course') }],
+  quests: [{ keys: ['N'], text: tr('New item on this tab (quest, task)') }],
 };

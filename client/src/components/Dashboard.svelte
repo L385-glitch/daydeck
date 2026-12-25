@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import { MIN_W, MAX_W, MIN_H, MAX_H } from '../lib/widgets.js';
 
@@ -160,7 +161,7 @@
         <button
           type="button"
           class="tap dd-grip -ml-1.5 cursor-grab rounded-md p-1 text-zinc-500 transition-colors hover:bg-zinc-800/60 hover:text-zinc-300"
-          aria-label="Drag to move {item.title}"
+          aria-label={tr('Drag to move {title}', { title: item.title })}
           onpointerdown={(e) => startDrag(e, item.id)}
         >
           <Icon name="grip" cls="w-4 h-4" />
@@ -178,14 +179,14 @@
         class="dd-resize dd-resize-w"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Drag to change {item.title} width"
+        aria-label={tr('Drag to change {title} width', { title: item.title })}
         onpointerdown={(e) => startResize(e, item.id, 'w')}
       ></div>
       <div
         class="dd-resize dd-resize-h"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Drag to change {item.title} height"
+        aria-label={tr('Drag to change {title} height', { title: item.title })}
         onpointerdown={(e) => startResize(e, item.id, 'h')}
       ></div>
     </div>

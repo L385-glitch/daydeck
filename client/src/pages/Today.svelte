@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import Dashboard from '../components/Dashboard.svelte';
@@ -187,7 +188,7 @@
     const t = setInterval(() => (hour = new Date().getHours()), 60_000);
     return () => clearInterval(t);
   });
-  const greeting = $derived(hour < 11 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+  const greeting = $derived(hour < 11 ? tr('Good morning') : hour < 17 ? tr('Good afternoon') : tr('Good evening'));
   const dateLabel = $derived(fmtFullDate(new Date()));
 
   const visibleIds = $derived(new Set(layout.map((l) => l.id)));
@@ -308,15 +309,15 @@
   async function completeTask(t) {
     try {
       const r = await api.patch(`/api/tasks/${t.id}`, { done: true });
-      if (r?.reminder_error) toast({ text: `Done here, but the calendar reminder wasn’t updated: ${r.reminder_error}`, error: true });
+      if (r?.reminder_error) toast({ text: tr('Done here, but the calendar reminder wasn’t updated: {reminder_error}', { reminder_error: r.reminder_error }), error: true });
       // A recurring task (or a repeating reminder's task) rolls over to its
       // next date instead of disappearing.
       const rolled = (t.repeat || t.source === 'reminder') && r && !r.done && r.due;
       allTasks = rolled ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
       toast({
-        text: rolled ? `“${t.title}” done — next one ${dueLabel(r.due)}` : `“${t.title}” done`,
+        text: rolled ? tr('“{title}” done — next one {date}', { title: t.title, date: dueLabel(r.due) }) : tr('“{title}” done', { title: t.title }),
         action: {
-          label: 'Undo',
+          label: tr('Undo'),
           run: async () => {
             await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due, done: false } : { done: false });
             allTasks = await api.get('/api/tasks').catch(() => allTasks);
@@ -324,7 +325,7 @@
         },
       });
     } catch (e) {
-      toast({ text: `Couldn’t complete “${t.title}”: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t complete “{title}”: {message}', { title: t.title, message: e.message }), error: true });
     }
   }
 
@@ -333,7 +334,7 @@
     try {
       await api.post('/api/tasks', { title, due: due || today, repeat });
     } catch (e) {
-      toast({ text: `Couldn’t add “${title}”: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t add “{title}”: {message}', { title, message: e.message }), error: true });
       return false;
     }
     allTasks = await api.get('/api/tasks').catch(() => allTasks);
@@ -346,7 +347,7 @@
       const updated = await api.post(`/api/notes/${noteId}/checklist/toggle`, { index });
       if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
     } catch (e) {
-      toast({ text: `Couldn’t update the checklist: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t update the checklist: {message}', { message: e.message }), error: true });
     }
   }
 
@@ -355,7 +356,7 @@
       const updated = await api.post(`/api/notes/${noteId}/checklist/add`, { text });
       if (updated && !updated.queued) linkedNotes = linkedNotes.map((n) => (n.id === noteId ? updated : n));
     } catch (e) {
-      toast({ text: `Couldn’t add “${text}”: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t add “{text}”: {message}', { text, message: e.message }), error: true });
     }
   }
 </script>
@@ -375,7 +376,7 @@
       data-tour="today-edit"
     >
       <Icon name="edit" cls="w-3.5 h-3.5" />
-      {editing ? 'Done' : 'Edit'}
+      {editing ? tr('Done') : tr('Edit')}
     </button>
   </header>
 
@@ -385,12 +386,11 @@
   {#if editing}
     <section class="card p-4 mb-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-200">Widgets</h2>
-        <button type="button" class="btn btn-ghost text-xs" onclick={resetLayout}>Reset layout</button>
+        <h2 class="text-sm font-semibold text-zinc-200">{tr('Widgets')}</h2>
+        <button type="button" class="btn btn-ghost text-xs" onclick={resetLayout}>{tr('Reset layout')}</button>
       </div>
       <p class="mt-1 text-xs text-zinc-400">
-        Drag a widget by its grip to move it, drag its right or bottom edge to resize it. Click a widget below to add or
-        remove it.
+        {tr('Drag a widget by its grip to move it, drag its right or bottom edge to resize it. Click a widget below to add or remove it.')}
       </p>
       <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {#each Object.keys(WIDGETS).filter(widgetEnabled) as id (id)}
@@ -416,13 +416,13 @@
   {/if}
 
   {#if loading}
-    <div class="py-10 text-center text-sm text-zinc-400">Loading…</div>
+    <div class="py-10 text-center text-sm text-zinc-400">{tr('Loading…')}</div>
   {:else if items.length === 0}
     <div class="card p-10 text-center">
-      <p class="text-sm text-zinc-400">Your Today page is empty.</p>
+      <p class="text-sm text-zinc-400">{tr('Your Today page is empty.')}</p>
       <button type="button" class="btn btn-primary mt-4" onclick={() => (editing = true)}>
         <Icon name="plus" cls="w-4 h-4" />
-        Add widgets
+        {tr('Add widgets')}
       </button>
     </div>
   {:else}

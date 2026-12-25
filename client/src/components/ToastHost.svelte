@@ -2,6 +2,7 @@
   // Renders lib/toast.svelte.js notices, bottom center (above the phone tab
   // bar). Also catches writes that failed where the page didn't handle the
   // error, so a failed save is never silent.
+  import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import { toasts, toast, dismiss } from '../lib/toast.svelte.js';
   import { noteError } from '../lib/feedback.svelte.js';
@@ -13,7 +14,7 @@
       e.preventDefault();
       noteError(err.message); // sent along with feedback as app info
       toast({
-        text: err.message === 'Offline' ? 'No connection — that change wasn’t saved' : `Couldn’t save: ${err.message}`,
+        text: err.message === 'Offline' ? tr('No connection — that change wasn’t saved') : tr('Couldn’t save: {message}', { message: err.message }),
         error: true,
       });
     };
@@ -46,7 +47,7 @@
             {t.action.label}
           </button>
         {/if}
-        <button type="button" class="tap shrink-0 rounded-lg p-1 text-zinc-500 hover:bg-zinc-700/70 hover:text-zinc-300" aria-label="Dismiss" onclick={() => dismiss(t.id)}>
+        <button type="button" class="tap shrink-0 rounded-lg p-1 text-zinc-500 hover:bg-zinc-700/70 hover:text-zinc-300" aria-label={tr('Dismiss')} onclick={() => dismiss(t.id)}>
           <Icon name="x" cls="w-3.5 h-3.5" />
         </button>
       </div>

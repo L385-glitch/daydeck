@@ -1,11 +1,12 @@
 <script>
   // Log time by hand, or fix a logged block: what (a task, or a title), quest,
   // day, start and end, note. A running timer can only move its start.
+  import { tr } from '../../i18n/index.js';
   import Modal from '../Modal.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
-  import { isoDate, taskTitle } from '../../lib/util.js';
+  import { fmtDuration, isoDate, taskTitle } from '../../lib/util.js';
 
   // entry: an existing entry, or { started_at, ended_at } for a new one.
   let { open = $bindable(false), entry = null, tasks = [], onsaved = () => {} } = $props();
@@ -69,19 +70,19 @@
   async function save() {
     error = '';
     if (!form.day || !form.start || (!running && !form.end)) {
-      error = 'Pick a day, a start and an end.';
+      error = tr('Pick a day, a start and an end.');
       return;
     }
     const { start, end } = range();
     if (!running && !(isNew ? end > start : end >= start)) {
-      error = 'The start and the end are the same.';
+      error = tr('The start and the end are the same.');
       return;
     }
     saving = true;
     try {
       if (isNew) {
         if (!form.task_id && !form.title.trim()) {
-          error = 'Pick a task or say what you did.';
+          error = tr('Pick a task or say what you did.');
           saving = false;
           return;
         }
@@ -111,50 +112,50 @@
   }
 
   async function remove() {
-    if (!(await confirmDialog({ title: 'Delete this time?', message: `“${entry.title || 'Untitled'}” is removed from the log.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete this time?'), message: tr('“{title}” is removed from the log.', { title: entry.title || tr('Untitled') }), confirmLabel: tr('Delete'), danger: true }))) return;
     await api.del(`/api/quests/entries/${entry.id}`);
     open = false;
     onsaved();
   }
 </script>
 
-<Modal bind:open title={isNew ? 'Log time' : running ? 'Running timer' : 'Logged time'} size="sm">
+<Modal bind:open title={isNew ? tr('Log time') : running ? tr('Running timer') : tr('Logged time')} size="sm">
   <form class="flex flex-col gap-3" onsubmit={(e) => (e.preventDefault(), save())}>
     {#if isNew}
-      <label class="text-xs text-zinc-500">Task
+      <label class="text-xs text-zinc-500">{tr('Task')}
         <select class="input mt-1 w-full" value={form.task_id ?? ''} onchange={(e) => pickTask(e.currentTarget.value)}>
-          <option value="">Something else…</option>
+          <option value="">{tr('Something else…')}</option>
           {#each tasks as t (t.id)}<option value={t.id}>{taskTitle(t)}</option>{/each}
         </select>
       </label>
       {#if !form.task_id}
-        <input class="input" placeholder="What did you do?" bind:value={form.title} aria-label="What" />
+        <input class="input" placeholder={tr('What did you do?')} bind:value={form.title} aria-label={tr('What')} />
       {/if}
     {:else}
-      <input class="input" bind:value={form.title} aria-label="What" />
+      <input class="input" bind:value={form.title} aria-label={tr('What')} />
     {/if}
-    <label class="text-xs text-zinc-500">Quest
+    <label class="text-xs text-zinc-500">{tr('Quest')}
       <QuestSelect bind:value={form.quest_id} cls="mt-1 w-full" />
     </label>
     <div class="grid grid-cols-3 gap-2">
-      <label class="col-span-3 text-xs text-zinc-500 sm:col-span-1">Day
+      <label class="col-span-3 text-xs text-zinc-500 sm:col-span-1">{tr('Day')}
         <input class="input mt-1 w-full" type="date" bind:value={form.day} />
       </label>
-      <label class="text-xs text-zinc-500">From
+      <label class="text-xs text-zinc-500">{tr('From')}
         <input class="input mt-1 w-full" type="time" bind:value={form.start} />
       </label>
-      <label class="text-xs text-zinc-500">To
+      <label class="text-xs text-zinc-500">{tr('To')}
         <input class="input mt-1 w-full disabled:opacity-50" type="time" bind:value={form.end} disabled={running} />
       </label>
     </div>
-    {#if !running && minutes > 0}<p class="-mt-1 text-xs text-zinc-500">{Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h ` : ''}{minutes % 60} min</p>{/if}
-    <input class="input" placeholder="Note (optional)" bind:value={form.note} aria-label="Note" />
+    {#if !running && minutes > 0}<p class="-mt-1 text-xs text-zinc-500">{fmtDuration(minutes * 60000)}</p>{/if}
+    <input class="input" placeholder={tr('Note (optional)')} bind:value={form.note} aria-label={tr('Note')} />
     {#if error}<p class="text-sm text-rose-400">{error}</p>{/if}
     <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
   </form>
   {#snippet footer()}
-    {#if !isNew}<button type="button" class="btn btn-danger mr-auto text-sm" onclick={remove}>Delete</button>{/if}
-    <button type="button" class="btn btn-ghost text-sm" onclick={() => (open = false)}>Cancel</button>
-    <button type="button" class="btn btn-primary text-sm" onclick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+    {#if !isNew}<button type="button" class="btn btn-danger mr-auto text-sm" onclick={remove}>{tr('Delete')}</button>{/if}
+    <button type="button" class="btn btn-ghost text-sm" onclick={() => (open = false)}>{tr('Cancel')}</button>
+    <button type="button" class="btn btn-primary text-sm" onclick={save} disabled={saving}>{saving ? tr('Saving…') : tr('Save')}</button>
   {/snippet}
 </Modal>

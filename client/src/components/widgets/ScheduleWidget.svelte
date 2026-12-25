@@ -5,6 +5,7 @@
   // height, so there's nothing to scroll. Narrow tiles scroll sideways and
   // start at today. Above the grid: today's and overdue reminders (to-dos of
   // synced calendars) with a checkbox — ticking one writes back to CalDAV.
+  import { loc, tr } from '../../i18n/index.js';
   import Icon from '../../components/Icon.svelte';
   import TimeGrid from '../cal/TimeGrid.svelte';
   import EmptyState from '../EmptyState.svelte';
@@ -21,7 +22,7 @@
   let otherEvents = $state(null);
   const week = $derived(weekDays(addDays(new Date(), offset * 7))); // the page remounts when the date changes
   const days = $derived(week.map((d) => d.iso));
-  const kw = $derived(`W${isoWeek(week[0].date)}`);
+  const kw = $derived(tr('W{week}', { week: isoWeek(week[0].date) }));
   const shownEvents = $derived(offset === 0 ? events : otherEvents || []);
 
   $effect(() => {
@@ -35,7 +36,7 @@
       .catch(() => offset === want && (otherEvents = []));
   });
   const rangeLabel = $derived(
-    `${week[0].date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${week[6].date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+    `${week[0].date.toLocaleDateString(loc, { day: 'numeric', month: 'short' })} – ${week[6].date.toLocaleDateString(loc, { day: 'numeric', month: 'short' })}`
   );
 
   let width = $state(0);
@@ -83,8 +84,8 @@
   }
   const remWhen = (r) => {
     const day = r.due.slice(0, 10);
-    if (day < todayIso) return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    return r.all_day ? 'today' : new Date(r.due).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    if (day < todayIso) return new Date(`${day}T12:00:00`).toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+    return r.all_day ? 'today' : new Date(r.due).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
   };
 </script>
 
@@ -102,9 +103,9 @@
   <EmptyState
     compact
     icon="calendar"
-    title="Your week shows up here"
-    text="Add your Google, Outlook, iCloud or university calendar."
-    action={{ label: 'Add a calendar', href: '#/calendar?accounts=1' }}
+    title={tr('Your week shows up here')}
+    text={tr('Add your Google, Outlook, iCloud or university calendar.')}
+    action={{ label: tr('Add a calendar'), href: '#/calendar?accounts=1' }}
   />
 {:else}
 <div class="flex h-full flex-col" bind:clientWidth={width}>
@@ -112,15 +113,15 @@
     <span class="truncate">{rangeLabel}</span>
     <div class="flex shrink-0 items-center">
       {#if offset !== 0}
-        <button type="button" class="tap rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" onclick={() => (offset = 0)}>This week</button>
+        <button type="button" class="tap rounded px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" onclick={() => (offset = 0)}>{tr('This week')}</button>
       {/if}
-      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Previous week" onclick={() => offset--}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
-      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label="Next week" onclick={() => offset++}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
+      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label={tr('Previous week')} onclick={() => offset--}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
+      <button type="button" class="tap grid h-6 w-6 place-items-center rounded hover:bg-zinc-800 hover:text-zinc-200" aria-label={tr('Next week')} onclick={() => offset++}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
     </div>
   </div>
   {#if offset === 0 && reminders.length}
-    <div class="mb-1.5 flex shrink-0 flex-wrap items-center gap-1.5" aria-label="Reminders">
-      <span class="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Reminders</span>
+    <div class="mb-1.5 flex shrink-0 flex-wrap items-center gap-1.5" aria-label={tr('Reminders')}>
+      <span class="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">{tr('Reminders')}</span>
       {#each reminders.slice(0, 6) as r (r.id)}
         {@const overdue = r.due.slice(0, 10) < todayIso}
         <span class="flex max-w-[14rem] items-center gap-1.5 rounded-full bg-zinc-800/70 py-0.5 pl-1 pr-2 text-[12px] text-zinc-200 ring-1 ring-zinc-700/60">
@@ -128,8 +129,8 @@
             type="button"
             class="tap grid h-4 w-4 shrink-0 place-items-center rounded ring-1 ring-zinc-500 hover:ring-emerald-400 disabled:opacity-50"
             style="--tw-ring-color: {r.calendar_color}"
-            aria-label={r.writable ? `Mark “${r.title}” as done` : `Open “${r.title}” in the calendar`}
-            title={r.writable ? 'Done' : 'From a read-only feed — open it in the calendar'}
+            aria-label={r.writable ? tr('Mark “{title}” as done', { title: r.title }) : tr('Open “{title}” in the calendar', { title: r.title })}
+            title={r.writable ? tr('Done') : tr('From a read-only feed — open it in the calendar')}
             disabled={ticking === r.id}
             onclick={() => tick(r)}
           >{#if ticking === r.id}<Icon name="check" cls="w-3 h-3 text-emerald-300" />{/if}</button>
@@ -137,7 +138,7 @@
           <span class="shrink-0 text-[10.5px] {overdue ? 'text-rose-300' : 'text-zinc-500'}">{remWhen(r)}</span>
         </span>
       {/each}
-      {#if reminders.length > 6}<a href="#/calendar" class="text-[11px] text-zinc-500 hover:text-zinc-300">+{reminders.length - 6} more</a>{/if}
+      {#if reminders.length > 6}<a href="#/calendar" class="text-[11px] text-zinc-500 hover:text-zinc-300">{tr('+{n} more', { n: reminders.length - 6 })}</a>{/if}
     </div>
     {#if remError}<p class="mb-1 text-[11px] text-rose-400" role="alert">{remError}</p>{/if}
   {/if}

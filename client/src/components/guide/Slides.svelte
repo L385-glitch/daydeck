@@ -9,9 +9,10 @@
   //
   // Animation classes for the pictures (see motion.css); each plays once and
   // ends in the finished picture, so "reduce motion" can simply switch them off.
+  import { tr } from '../../i18n/index.js';
   import './motion.css';
 
-  let { slides, stage, label, onDone = null, doneLabel = 'Got it' } = $props();
+  let { slides, stage, label, onDone = null, doneLabel = tr('Got it') } = $props();
 
   let index = $state(0);
   const cur = $derived(slides[index]);
@@ -75,7 +76,7 @@
         <button
           type="button"
           class="group px-1.5 py-3"
-          aria-label="Slide {i + 1} of {slides.length}: {s.title}"
+          aria-label={tr('Slide {n} of {n2}: {title}', { n: i + 1, n2: slides.length, title: s.title })}
           aria-current={i === index ? 'step' : undefined}
           onclick={() => (index = i)}
         >
@@ -84,10 +85,10 @@
       {/each}
     </div>
     {#if index > 0}
-      <button type="button" class="btn btn-ghost text-sm" onclick={back}>Back</button>
+      <button type="button" class="btn btn-ghost text-sm" onclick={back}>{tr('Back')}</button>
     {/if}
     {#if !last || onDone}
-      <button type="button" class="btn btn-primary px-4 text-sm" data-autofocus onclick={next}>{last ? doneLabel : 'Next'}</button>
+      <button type="button" class="btn btn-primary px-4 text-sm" data-autofocus onclick={next}>{last ? doneLabel : tr('Next')}</button>
     {/if}
   </div>
 </div>
