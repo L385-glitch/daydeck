@@ -1,5 +1,5 @@
-// Quests (ROADMAP.md, Phase 4): goals that group tasks, with a timer, a week
-// plan, a time log and a weekly review. Optional and opt-in: an update never
+// Quests (ROADMAP.md, Phase 4): things you work towards, holding tasks, with a
+// timer, a time log and a weekly review. Optional and opt-in: an update never
 // switches it on; the user picks it in Settings or on the first-launch screen.
 import { isModuleEnabled } from '../index.js';
 import { timerReminders, autoStopForgotten } from './timer.js';
@@ -26,7 +26,7 @@ export default {
   id: 'quests',
   // Core since 2026-12-09: always on, like Study (was an opt-in section).
   core: true,
-  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./direction.js'), () => import('./next.js')],
+  routes: [() => import('./routes.js'), () => import('./timer.js'), () => import('./review.js'), () => import('./exams.js'), () => import('./plans.js'), () => import('./areas.js'), () => import('./next.js')],
   jobs: [forgottenTimerJob],
   // Sunday 16:00: "How did your week go?" (review.js, reviewNudgeNotifications).
   // The old "write your weekly review" reminder (reviewReminder) stays unused.

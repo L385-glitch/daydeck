@@ -1,8 +1,7 @@
 <script>
-  // "How Quests works". Opens by itself once, before the first area, goal or
-  // quest exists, and from the button next to the Quests tabs. It starts with
-  // the part you use every day (a quest, its tasks, the timer); areas and goals
-  // come last, because they're optional.
+  // "How Quests works": a quest and its tasks, the timer, the weekly review.
+  // Opens by itself once, before the first quest exists, and from the button
+  // next to the Quests tabs.
   import Icon from '../Icon.svelte';
   import Slides from '../guide/Slides.svelte';
 
@@ -11,8 +10,8 @@
   const SLIDES = [
     {
       id: 'quest',
-      title: 'A quest is a goal for the next few weeks',
-      text: 'For example, passing an exam or finishing your thesis draft. Put the tasks for it inside.',
+      title: 'A quest is something you work towards',
+      text: 'For a few weeks, like passing an exam or finishing your thesis draft. Its tasks go inside.',
     },
     {
       id: 'timer',
@@ -24,22 +23,11 @@
       title: 'See where your time went',
       text: 'Calendar shows what you worked on, Review sums up your week. Forgot the timer? Add the time in Calendar.',
     },
-    {
-      id: 'layers',
-      title: 'Connect it to something bigger',
-      text: 'In Direction, a quest can belong to a goal for this year, and a goal to an area of your life. This is optional.',
-    },
   ];
 
   const TASKS = ['Exercise sheet 7', 'Summarise chapter 4', 'Old exam 2024'];
   // Hours per day of the example week, in % of the tallest.
   const WEEK = [55, 80, 35, 100, 60, 25, 10];
-  const LAYERS = [
-    ['Area', 'Study', 'years'],
-    ['Goal', 'Pass the first year', 'this year'],
-    ['Quest', 'Linear Algebra exam', 'weeks'],
-    ['Task', 'Exercise sheet 7', 'today'],
-  ];
 </script>
 
 <Slides slides={SLIDES} label="How Quests works" {onDone} {doneLabel}>
@@ -74,19 +62,6 @@
           {/each}
         </div>
         <div class="mt-1.5 flex gap-2.5 text-center text-xs text-zinc-400">{#each 'MTWTFSS' as d, i (i)}<span class="flex-1">{d}</span>{/each}</div>
-      </div>
-    {:else}
-      <div class="space-y-1.5">
-        {#each LAYERS as [layer, example, span], i (layer)}
-          <div
-            class="g-in flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] ring-1 {i >= 2 ? 'bg-indigo-500/15 ring-indigo-500/50' : 'bg-zinc-900 ring-zinc-700'}"
-            style="margin-left: {i * 12}px; --d: {300 + (3 - i) * 400}ms"
-          >
-            <span class="w-10 shrink-0 text-xs font-medium text-indigo-300">{layer}</span>
-            <span class="flex-1 whitespace-nowrap text-zinc-100">{example}</span>
-            <span class="whitespace-nowrap text-xs text-zinc-400">{span}</span>
-          </div>
-        {/each}
       </div>
     {/if}
   {/snippet}

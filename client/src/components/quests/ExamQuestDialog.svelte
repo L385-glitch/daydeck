@@ -1,8 +1,7 @@
 <script>
   // Turn an exam into a quest (from Tasks or from the Quests tab's
   // suggestions). The quest ends on the exam's day, keeps its course and
-  // joins the semester's exams goal (with a "Learn the course" task); the
-  // exam stays a task of its own (not one of the quest's), and the course's other open tasks and deadlines can join
+  // starts with a "Learn the course" task; the exam stays a task of its own (not one of the quest's), and the course's other open tasks and deadlines can join
   // too (they become tasks of the quest — never quests of their own).
   import Icon from '../Icon.svelte';
   import Modal from '../Modal.svelte';
@@ -76,7 +75,7 @@
       <p class="-mt-1 text-[11px] text-zinc-500">
         {#if exam.due}Ends on the exam day.{/if}
         {#if exam.course_name}Keeps the course <span class="text-zinc-300">{exam.course_name}</span>.{/if}
-        It goes under the goal <span class="text-zinc-300">Pass all exams this semester</span> and starts with one task,
+        It starts with one task,
         <span class="text-zinc-300">{exam.course_name ? 'Learn the course' : 'Learn for the exam'}</span>, ready to focus on.
         The exam stays in Tasks and Study as it is.
       </p>

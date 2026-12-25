@@ -101,7 +101,7 @@ export default async function (app) {
   }));
 
   // { task_id }; optional source 'focus'. Only tasks are timed — never a
-  // quest (or a goal/area) on its own, and never an exam: an exam is the
+  // quest on its own, and never an exam: an exam is the
   // quest's date, you study for it through the quest's tasks ("Learn the
   // course"). Time without a task can still be logged by hand
   // (POST /api/quests/entries); old quest-only entries stay.

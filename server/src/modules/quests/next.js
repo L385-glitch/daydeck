@@ -1,4 +1,4 @@
-// "Next up": open tasks ranked by importance, from the Direction tree.
+// "Next up": open tasks ranked by importance.
 //
 //   GET /api/quests/next?today=YYYY-MM-DD&limit=8
 //
@@ -6,11 +6,11 @@
 //   1. Due within URGENT_DAYS (or overdue) — a close deadline jumps the queue,
 //      soonest first.
 //   2. Then one next step per quest, then the second step of each, …: within a
-//      round, by the tree — area order, goal order inside the area, quest
-//      order. A quest's steps are its tasks by date (undated last), priority.
+//      round, in the order of the areas and their quests. A quest's steps
+//      are its tasks by date (undated last), priority.
 //      Quests in no area come after those in areas.
 //   3. Tasks without a quest last, by date and priority.
-// Each item carries its "why" (quest, goal, area) and the reason it's here.
+// Each item carries its "why" (quest, area) and the reason it's here.
 import { db } from '../../db.js';
 import { TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
 import { isDay, effectiveAreaSql } from './lib.js';
@@ -29,11 +29,8 @@ export function nextUp({ today, limit = 8 }) {
   const areas = db.prepare('SELECT id, title, color, icon FROM quest_areas ORDER BY sort_order, id').all();
   const areaRank = new Map(areas.map((a, i) => [a.id, i]));
   const areaById = new Map(areas.map((a) => [a.id, a]));
-  const goals = db.prepare("SELECT id, title, area_id FROM quest_goals WHERE status = 'active' ORDER BY sort_order, id").all();
-  const goalRank = new Map(goals.map((g, i) => [g.id, i]));
-  const goalById = new Map(goals.map((g) => [g.id, g]));
   const quests = db
-    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.goal_id, q.sort_order, ${effectiveAreaSql('q')} AS in_area_id FROM quests q WHERE q.status = 'active'`)
+    .prepare(`SELECT q.id, q.title, q.color, q.icon, q.sort_order, ${effectiveAreaSql('q')} AS in_area_id FROM quests q WHERE q.status = 'active'`)
     .all();
   const questById = new Map(quests.map((q) => [q.id, q]));
 
@@ -58,21 +55,19 @@ export function nextUp({ today, limit = 8 }) {
 
   const ranked = tasks.map((t) => {
     const q = questById.get(t.quest_id) || null;
-    const g = q?.goal_id ? goalById.get(q.goal_id) || null : null;
     const a = q?.in_area_id ? areaById.get(q.in_area_id) || null : null;
     const urgent = isUrgent(t);
     const key = urgent
-      ? [0, t.due.slice(0, 10), 0, 0, 0]
+      ? [0, t.due.slice(0, 10), 0, 0]
       : q
-        ? [1, step.get(t.id), a ? areaRank.get(a.id) : BIG, g ? goalRank.get(g.id) : BIG, q.sort_order]
-        : [2, 0, 0, 0, 0];
+        ? [1, step.get(t.id), a ? areaRank.get(a.id) : BIG, q.sort_order]
+        : [2, 0, 0, 0];
     return {
       task: t,
       key,
-      reason: urgent ? (t.due.slice(0, 10) < today ? 'overdue' : 'due') : q ? (g ? 'goal' : a ? 'area' : 'quest') : 'other',
+      reason: urgent ? (t.due.slice(0, 10) < today ? 'overdue' : 'due') : q ? (a ? 'area' : 'quest') : 'other',
       why: {
         quest: q && { id: q.id, title: q.title, color: q.color, icon: q.icon },
-        goal: g && { id: g.id, title: g.title },
         area: a && { id: a.id, title: a.title, color: a.color, icon: a.icon },
       },
     };

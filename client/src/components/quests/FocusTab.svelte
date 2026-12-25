@@ -1,6 +1,6 @@
 <script>
   // Focus tab: one task, a big clock. Only tasks can be focused on — a quest
-  // (or a goal or area) is never timed directly; starting from a quest means
+  // is never timed directly; starting from a quest means
   // picking or adding one of its tasks. Stopwatch by default; optional Pomodoro
   // (focus rounds with short breaks). The time itself is the server-side timer,
   // so it survives reloads and shows on other devices; the Pomodoro phase is
@@ -8,8 +8,6 @@
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import QuestChip from './QuestChip.svelte';
-  import WhyLine from './WhyLine.svelte';
-  import { loadDirection } from '../../lib/direction.svelte.js';
   import { api } from '../../lib/api.js';
   import { untrack } from 'svelte';
   import { pomodoro, setPomodoro, startRound, pomodoroLeft } from '../../lib/pomodoro.svelte.js';
@@ -70,8 +68,7 @@
   let firstLoad = true;
 
   async function load() {
-    loadDirection();
-    const { from, to } = dayRange();
+      const { from, to } = dayRange();
     try {
       const [t, e] = await Promise.all([
         api.get('/api/tasks'),
@@ -271,7 +268,7 @@
         <option value={String(t.id)}>{taskTitle(t)}{!t.due || t.due.slice(0, 10) > today ? '' : t.due.slice(0, 10) < today ? ' · overdue' : ' · today'}</option>
       {/each}
     </select>
-    {#if quest}<div class="mt-2 flex flex-col items-center gap-1"><QuestChip {quest} /><WhyLine questId={quest.id} /></div>{/if}
+    {#if quest}<div class="mt-2 flex flex-col items-center gap-1"><QuestChip {quest} /></div>{/if}
   </div>
   {/if}
 

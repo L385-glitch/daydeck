@@ -501,11 +501,8 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   const listed = (await call('GET', '/api/quests')).body.find((x) => x.id === q.id);
   assert.equal(listed.course_name, 'Statistics I');
 
-  // It joined the semester's exams goal and got a "Learn the course" task to focus on.
-  const goal = db.prepare('SELECT * FROM quest_goals WHERE id = ?').get(q.goal_id);
-  assert.equal(goal.title, 'Pass all exams this semester');
-  assert.equal(goal.kind, 'exams');
-  assert.equal(goal.target_date, future);
+  // No goals any more (v1.30); it got a "Learn the course" task to focus on.
+  assert.equal(q.goal_id, null);
   const learn = db.prepare("SELECT * FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(q.id);
   assert.ok(learn, 'learn task');
   assert.equal(learn.course_id, Number(course));
@@ -515,47 +512,28 @@ await t('an exam becomes a quest: named after its course, ends on the exam day, 
   assert.equal((await call('POST', '/api/quests/timer/start', { task_id: learn.id })).code, 200, 'ready to focus on');
   await call('POST', '/api/quests/timer/stop');
 
-  // A later exam (no course) joins the same goal and moves its date.
+  // An exam without a course: "Learn for the exam".
   const later = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
   const exam2 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Language test', ?, 'exam')").run(later).lastInsertRowid;
   const q2 = (await call('POST', `/api/quests/from-exam/${exam2}`)).body.quest;
-  assert.equal(q2.goal_id, goal.id, 'one goal per semester');
-  assert.equal(db.prepare('SELECT target_date FROM quest_goals WHERE id = ?').get(goal.id).target_date, later);
   assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(q2.id), 'no course → "Learn for the exam"');
 
-  // Once that semester's date has passed, the next exam starts a new goal.
-  db.prepare("UPDATE quest_goals SET target_date = '2000-01-01' WHERE id = ?").run(goal.id);
-  const exam3 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Next term exam', ?, 'exam')").run(later).lastInsertRowid;
-  const q3 = (await call('POST', `/api/quests/from-exam/${exam3}`)).body.quest;
-  assert.notEqual(q3.goal_id, goal.id, 'a new semester, a new goal');
-
-  // Exam quests made before this existed: joined once, by the backfill.
+  // Exam quests made before this existed: updated once, by the backfill.
   const { backfillExamQuests } = await imp('modules/quests/exams.js');
   const exam4 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Old exam quest', ?, 'exam')").run(later).lastInsertRowid;
   const old = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id) VALUES ('Old', ?, ?)").run(later, exam4).lastInsertRowid;
   db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(old, exam4);
   db.prepare("DELETE FROM settings WHERE key = 'quests_exam_goal_backfill'").run();
-  // ...and one placed by hand: keeps its place, still loses the exam as a task.
-  const exam5 = db.prepare("INSERT INTO tasks (title, due, kind) VALUES ('Placed exam', ?, 'exam')").run(later).lastInsertRowid;
-  const area5 = (await call('POST', '/api/quests/areas', { title: 'Elsewhere' })).body;
-  const placed = db.prepare("INSERT INTO quests (title, ends_on, exam_task_id, area_id) VALUES ('Placed', ?, ?, ?)").run(later, exam5, area5.id).lastInsertRowid;
-  db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?').run(placed, exam5);
-  // Every active exam quest is looked at (the 3 made above, "Old" and "Placed").
-  assert.equal(backfillExamQuests(), 5);
+  // Every active exam quest is looked at (the 2 made above and "Old").
+  assert.equal(backfillExamQuests(), 3);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(q.id).n, 1, 'no second learn task');
-  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(old).goal_id, q3.goal_id);
   assert.equal(db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(exam4).quest_id, null, 'exam left the quest');
   assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn for the exam'").get(old));
-  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(placed).goal_id, null, 'placed by hand: stays');
-  assert.equal(db.prepare('SELECT quest_id FROM tasks WHERE id = ?').get(exam5).quest_id, null);
-  db.prepare('DELETE FROM quests WHERE id = ?').run(placed);
-  await call('DELETE', `/api/quests/areas/${area5.id}`);
   assert.equal(backfillExamQuests(), 0, 'only once');
 
-  for (const x of [q2, q3]) await call('DELETE', `/api/quests/${x.id}`);
+  for (const x of [q2]) await call('DELETE', `/api/quests/${x.id}`);
   db.prepare('DELETE FROM quests WHERE id = ?').run(old);
-  for (const id of [exam2, exam3, exam4, exam5]) db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
-  db.prepare("DELETE FROM quest_goals WHERE kind = 'exams'").run();
+  for (const id of [exam2, exam4]) db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
 });
 
 await t('plans are a layer: planning never changes a task or the calendar', async () => {
@@ -611,23 +589,18 @@ await t('ending a quest with "delete" keeps entries that are also in the calenda
   db.prepare('DELETE FROM tasks WHERE id = ?').run(cal.id);
 });
 
-await t('direction: areas with a vision, goals, quests linked up the chain', async () => {
-  on();
-  const study = (await call('POST', '/api/quests/areas', { title: 'Study', vision: 'A researcher in ML', kind: 'study', color: '#22c55e' })).body;
+await t('areas group quests; course and exam quests land in the study area by themselves', async () => {
+  const study = (await call('POST', '/api/quests/areas', { title: 'Study', vision: 'Finish the bachelor', color: '#22c55e' })).body;
   const health = (await call('POST', '/api/quests/areas', { title: 'Health', kind: 'nonsense' })).body;
-  assert.equal(study.kind, 'study');
+  assert.equal(study.kind, 'study', 'an area called Study is the study area, if there is none yet');
+  assert.equal((await call('POST', '/api/quests/areas', { title: 'Uni' })).body.kind, null, 'only the first one');
+  db.prepare("DELETE FROM quest_areas WHERE title = 'Uni'").run();
   assert.equal(health.kind, null, 'unknown kind → none');
   assert.equal((await call('POST', '/api/quests/areas', { title: ' ' })).code, 400);
 
-  const goal = (await call('POST', '/api/quests/goals', { title: 'Finish the bachelor', area_id: study.id, target_date: '2027-07-31' })).body;
-  assert.equal(goal.area_id, study.id);
-  assert.equal((await call('POST', '/api/quests/goals', { title: 'x', area_id: 99999 })).body.area_id, null, 'unknown area → none');
-
-  // A quest under a goal is in the goal's area (its own area is cleared)
-  const q1 = (await call('POST', '/api/quests', { title: 'Thesis draft', goal_id: goal.id, area_id: health.id })).body;
-  assert.equal(q1.goal_id, goal.id);
-  assert.equal(q1.area_id, null);
   const q2 = (await call('POST', '/api/quests', { title: 'Run 3x a week', area_id: health.id })).body;
+  assert.equal((await call('POST', '/api/quests', { title: 'x', area_id: 99999 })).body.area_id, null, 'unknown area → none');
+  db.prepare("DELETE FROM quests WHERE title = 'x'").run();
   const course = db.prepare("INSERT INTO courses (name) VALUES ('Linear Algebra')").run().lastInsertRowid;
   const q3 = (await call('POST', '/api/quests', { title: 'LA exam' })).body;
   db.prepare('UPDATE quests SET course_id = ? WHERE id = ?').run(course, q3.id);
@@ -637,55 +610,78 @@ await t('direction: areas with a vision, goals, quests linked up the chain', asy
 
   const list = (await call('GET', '/api/quests')).body;
   const byId = (id) => list.find((x) => x.id === id);
-  assert.equal(byId(q1.id).in_area_id, study.id, 'through the goal');
-  assert.equal(byId(q1.id).goal_title, 'Finish the bachelor');
   assert.equal(byId(q2.id).in_area_id, health.id, 'its own area');
   assert.equal(byId(q3.id).in_area_id, study.id, 'a course quest lands in the study area');
   assert.equal(byId(q4.id).in_area_id, study.id, 'an exam quest without a course lands there too');
+  assert.equal((await call('PATCH', `/api/quests/${q4.id}`, { area_id: health.id })).body.area_id, health.id, 'unless put elsewhere');
 
   const dir = (await call('GET', '/api/quests/direction')).body;
   assert.deepEqual(dir.areas.map((a) => a.title), ['Study', 'Health']);
-  assert.equal(dir.goals.find((g) => g.id === goal.id).active_quests, 1);
-
-  // Order, status, delete (children stay, unlinked)
+  assert.deepEqual(dir.goals, [], 'older desktop apps still get a list');
   assert.deepEqual((await call('PUT', '/api/quests/areas/order', { ids: [health.id, study.id] })).body.areas.map((a) => a.id), [health.id, study.id]);
-  const done = (await call('PATCH', `/api/quests/goals/${goal.id}`, { status: 'achieved' })).body;
-  assert.equal(done.status, 'achieved');
-  assert.ok(done.completed_at);
-  assert.equal((await call('PATCH', `/api/quests/goals/${goal.id}`, { status: 'maybe' })).code, 400);
-  assert.equal((await call('DELETE', `/api/quests/goals/${goal.id}`)).code, 204);
-  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(q1.id).goal_id, null, 'quest stays, unlinked');
-  assert.equal((await call('DELETE', `/api/quests/areas/${health.id}`)).code, 204);
-  assert.equal(db.prepare('SELECT area_id FROM quests WHERE id = ?').get(q2.id).area_id, null);
 
-  // Review: time rolls up to goals and areas
-  const area2 = (await call('POST', '/api/quests/areas', { title: 'Career' })).body;
-  const goal2 = (await call('POST', '/api/quests/goals', { title: 'Get an internship', area_id: area2.id })).body;
-  await call('PATCH', `/api/quests/${q2.id}`, { goal_id: goal2.id });
-  await call('POST', '/api/quests/entries', { title: 'Applications', quest_id: q2.id, started_at: '2026-03-03T09:00:00Z', ended_at: '2026-03-03T11:00:00Z' });
+  // Review: time per area
+  await call('POST', '/api/quests/entries', { title: 'Running', quest_id: q2.id, started_at: '2026-03-03T09:00:00Z', ended_at: '2026-03-03T11:00:00Z' });
   const rv = (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body;
-  assert.equal(rv.areas.find((x) => x.id === area2.id).seconds, 7200, 'area');
-  assert.equal(rv.goals.find((x) => x.id === goal2.id).seconds, 7200, 'goal');
+  assert.equal(rv.areas.find((x) => x.id === health.id).seconds, 7200);
   assert.equal(rv.areas.find((x) => x.id === study.id).seconds, 0, 'other areas show 0');
-  assert.equal(rv.coherence.goal_seconds, 7200, 'all quest time that week served a goal');
-  assert.ok(rv.coherence.no_path.some((g) => g.title === 'Finish the bachelor') === false, 'deleted goals are not listed');
-  await call('DELETE', `/api/quests/areas/${area2.id}`);
-  await call('DELETE', `/api/quests/goals/${goal2.id}`);
+  assert.equal(rv.unlinked_seconds, 0);
 
-  for (const q of [q1, q2, q3, q4]) await call('DELETE', `/api/quests/${q.id}`);
+  assert.equal((await call('DELETE', `/api/quests/areas/${health.id}`)).code, 204);
+  assert.equal(db.prepare('SELECT area_id FROM quests WHERE id = ?').get(q2.id).area_id, null, 'the quest stays');
+  for (const q of [q2, q3, q4]) await call('DELETE', `/api/quests/${q.id}`);
   db.prepare('DELETE FROM tasks WHERE id = ?').run(loneExam);
   db.prepare("DELETE FROM tasks WHERE title = 'Learn for the exam'").run();
-  db.prepare("DELETE FROM quest_goals WHERE kind = 'exams'").run();
   await call('DELETE', `/api/quests/areas/${study.id}`);
   db.prepare('DELETE FROM courses WHERE id = ?').run(course);
 });
 
-await t('next up: deadlines first, then one step per quest in the order of the tree', async () => {
+await t('goals from before v1.30 become areas, once; nothing is deleted', async () => {
+  const { goalsToAreas } = await imp('modules/quests/areas.js');
+  const ins = (sql, ...v) => Number(db.prepare(sql).run(...v).lastInsertRowid);
+  const work = ins("INSERT INTO quest_areas (title) VALUES ('Work')");
+  const goal = (title, area, kind = null) => ins('INSERT INTO quest_goals (title, area_id, kind) VALUES (?, ?, ?)', title, area, kind);
+  const inArea = goal('Get promoted', work);
+  const alone = goal('Get fit', null);
+  const exams = goal('Pass all exams this semester', null, 'exams');
+  const empty = goal('Learn Italian', null);
+  const quest = (title, goalId, area = null) => ins('INSERT INTO quests (title, goal_id, area_id, color) VALUES (?, ?, ?, ?)', title, goalId, area, '#10b981');
+  const a = quest('Certificate', inArea);
+  const b = quest('Run 5k', alone);
+  const c = quest('Swim', alone);
+  const d = quest('Maths exam', exams);
+  const e = quest('Placed by hand', alone, work);
+  const f = quest('Loose', null);
+  db.prepare("UPDATE quests SET status = 'completed' WHERE id = ?").run(c);
+  db.prepare("DELETE FROM settings WHERE key = 'quests_goals_to_areas'").run();
+
+  assert.equal(goalsToAreas(), 4);
+  const areaOf = (id) => db.prepare('SELECT a.title, a.kind FROM quests q LEFT JOIN quest_areas a ON a.id = q.area_id WHERE q.id = ?').get(id);
+  assert.equal(areaOf(a).title, 'Work', 'the goal’s area');
+  assert.equal(areaOf(b).title, 'Get fit', 'a goal without an area becomes one');
+  assert.equal(areaOf(c).title, 'Get fit', 'completed quests stay with them');
+  assert.deepEqual(areaOf(d), { title: 'Study', kind: 'study' }, 'the exams goal: Study');
+  assert.equal(areaOf(e).title, 'Work', 'placed by hand: stays');
+  assert.equal(areaOf(f).title, null);
+  assert.ok(!db.prepare("SELECT 1 AS x FROM quest_areas WHERE title = 'Learn Italian'").get(), 'a goal without quests has nothing to group');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM quest_goals').get().n, 4, 'goals stay in the database');
+  assert.equal(db.prepare('SELECT goal_id FROM quests WHERE id = ?').get(b).goal_id, alone);
+
+  await call('PATCH', `/api/quests/${b}`, { area_id: null });
+  assert.equal(goalsToAreas(), 0, 'only once');
+  assert.equal(areaOf(b).title, null, 'moved out afterwards: stays out');
+
+  for (const id of [a, b, c, d, e, f]) db.prepare('DELETE FROM quests WHERE id = ?').run(id);
+  db.prepare('DELETE FROM quest_goals').run();
+  db.prepare('DELETE FROM quest_areas').run();
+  void empty;
+});
+
+await t('next up: deadlines first, then one step per quest in the order of the areas', async () => {
   on();
   const A = (await call('POST', '/api/quests/areas', { title: 'Study' })).body;
   const B = (await call('POST', '/api/quests/areas', { title: 'Health' })).body;
-  const gA = (await call('POST', '/api/quests/goals', { title: 'Bachelor', area_id: A.id })).body;
-  const qA = (await call('POST', '/api/quests', { title: 'Thesis', goal_id: gA.id })).body;
+  const qA = (await call('POST', '/api/quests', { title: 'Thesis', area_id: A.id })).body;
   const qB = (await call('POST', '/api/quests', { title: 'Running', area_id: B.id })).body;
   const qN = (await call('POST', '/api/quests', { title: 'Loose quest' })).body;
   const mk = async (title, extra) => (await call('POST', '/api/tasks', { title, ...extra })).body;
@@ -697,17 +693,6 @@ await t('next up: deadlines first, then one step per quest in the order of the t
   const t6 = await mk('Physio', { quest_id: qB.id, due: '2030-01-02' });
   const mine = [t1, t2, t3, t4, t5, t6].map((x) => x.id);
 
-  // Review → coherence: a goal without quests has no path
-  const lonely = (await call('POST', '/api/quests/goals', { title: 'Learn Italian', area_id: A.id })).body;
-  const coherence = async () => (await call('GET', '/api/quests/review?from=2026-03-02T00:00:00Z&to=2026-03-09T00:00:00Z&week=2026-03-02')).body.coherence;
-  assert.ok(!(await coherence()).quiet.some((g) => g.id === gA.id), 'a new goal has not been quiet for weeks');
-  db.prepare("UPDATE quest_goals SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(gA.id);
-  const coh = await coherence();
-  assert.ok(coh.no_path.some((g) => g.id === lonely.id), 'no path');
-  assert.ok(coh.quiet.some((g) => g.id === gA.id), 'a goal whose quests got no time is quiet');
-  assert.ok(coh.unlinked_quests >= 1, 'the loose quest');
-  await call('DELETE', `/api/quests/goals/${lonely.id}`);
-
   const r = await call('GET', '/api/quests/next?today=2030-01-01&limit=50');
   assert.equal(r.code, 200);
   const order = r.body.filter((x) => mine.includes(x.id)).map((x) => x.title);
@@ -715,14 +700,12 @@ await t('next up: deadlines first, then one step per quest in the order of the t
   const physio = r.body.find((x) => x.id === t6.id);
   assert.equal(physio.reason, 'due');
   const outline = r.body.find((x) => x.id === t2.id);
-  assert.equal(outline.reason, 'goal');
-  assert.equal(outline.why.goal.title, 'Bachelor');
+  assert.equal(outline.reason, 'area');
   assert.equal(outline.why.area.title, 'Study');
   assert.equal((await call('GET', '/api/quests/next')).code, 400, 'today is required');
 
   for (const id of mine) await call('DELETE', `/api/tasks/${id}`);
   for (const q of [qA, qB, qN]) await call('DELETE', `/api/quests/${q.id}`);
-  await call('DELETE', `/api/quests/goals/${gA.id}`);
   for (const a of [A, B]) await call('DELETE', `/api/quests/areas/${a.id}`);
 });
 

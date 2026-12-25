@@ -358,6 +358,11 @@ database: columns and tables that aren't used any more stay.
       Tasks show their quest's name. Saved layouts that still have them skip them.
 - [x] Weekly hours per quest removed (form, exam form, Home, Quests, Direction, Calendar, Review). `quests.weekly_hours`
       stays, unused. Work's weekly target is something else and stays.
+- [x] Goals removed; areas are optional labels. Once per install (`goalsToAreas`, marker `quests_goals_to_areas`): quests
+      under a goal move into the goal's area, a goal without an area becomes one, the exams goal's quests go to Study.
+      `quest_goals` / `quests.goal_id` stay, unused. The Direction tab (and "Start from the top") is merged into Quests:
+      small cards, at most five in a row, grouped by area; a click opens the quest with its tasks (`QuestWindow`).
+      Shorter quest form: name, done by; area and colour under "More options". Old `#/quests/direction` links lead there.
 
 ### After v1.8 (2026-11-30)
 

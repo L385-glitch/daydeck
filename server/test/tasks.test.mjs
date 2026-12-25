@@ -102,9 +102,8 @@ await t('a task shows all day, or at its time in the user’s zone', async () =>
 });
 
 console.log('exam quests and routines');
-await t('moving an exam moves its quest and the exams goal', async () => {
+await t('moving an exam moves its quest', async () => {
   const quest = (id) => db.prepare('SELECT * FROM quests WHERE id = ?').get(id);
-  const goal = (q) => db.prepare('SELECT target_date FROM quest_goals WHERE id = ?').get(quest(q).goal_id).target_date;
   const make = async (due) => {
     const exam = await add({ title: 'Exam', kind: 'exam', due });
     return { exam: exam.id, quest: (await call('POST', `/api/quests/from-exam/${exam.id}`)).body.quest.id };
@@ -112,11 +111,8 @@ await t('moving an exam moves its quest and the exams goal', async () => {
   const [a, b] = [await make(`${day(20)}T09:00`), await make(day(30))];
   await patch(a.exam, { due: `${day(25)}T14:00` });
   assert.equal(quest(a.quest).ends_on, day(25));
-  assert.equal(goal(a.quest), day(30), 'the goal is about the latest exam');
-  await patch(b.exam, { due: day(40) });
-  assert.equal(goal(a.quest), day(40));
   await patch(b.exam, { due: day(22) });
-  assert.equal(goal(a.quest), day(25), 'and comes back with it');
+  assert.equal(quest(b.quest).ends_on, day(22));
   await patch(a.exam, { due: `${day(25)}T16:00` });
   assert.equal(quest(a.quest).ends_on, day(25), 'only the time changed');
   // An end set by hand stays; no date → no end.

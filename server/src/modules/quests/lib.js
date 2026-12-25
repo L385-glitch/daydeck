@@ -22,7 +22,6 @@ export const QUEST_SCHEMA = [
   { col: 'icon', cast: castIcon },
   { col: 'starts_on', cast: castDay },
   { col: 'ends_on', cast: castDay },
-  { col: 'goal_id', cast: (v) => rowIdOrNull('quest_goals', v) },
   { col: 'area_id', cast: (v) => rowIdOrNull('quest_areas', v) },
 ];
 
@@ -35,13 +34,11 @@ export function rowIdOrNull(table, v) {
 }
 
 /**
- * The area a quest is in: its own, else its goal's, else — for a quest linked
- * to a course or made from an exam — the first area of kind 'study'. null
- * when it's in none.
+ * The area a quest is in: its own, else — for a quest linked to a course or
+ * made from an exam — the first area of kind 'study'. null when it's in none.
  */
 export function effectiveAreaSql(q = 'q') {
   return `COALESCE(${q}.area_id,
-    (SELECT g.area_id FROM quest_goals g WHERE g.id = ${q}.goal_id),
     CASE WHEN ${q}.course_id IS NOT NULL OR ${q}.exam_task_id IS NOT NULL THEN (SELECT a.id FROM quest_areas a WHERE a.kind = 'study' ORDER BY a.sort_order, a.id LIMIT 1) END)`;
 }
 
@@ -90,8 +87,8 @@ export function entriesBetween(fromIso, toIso) {
 export function questsWithStats({ from = null, to = null, weeks = 0 } = {}) {
   const quests = db
     .prepare(
-      `SELECT q.*, c.name AS course_name, g.title AS goal_title, ${effectiveAreaSql('q')} AS in_area_id
-         FROM quests q LEFT JOIN courses c ON c.id = q.course_id LEFT JOIN quest_goals g ON g.id = q.goal_id
+      `SELECT q.*, c.name AS course_name, ${effectiveAreaSql('q')} AS in_area_id
+         FROM quests q LEFT JOIN courses c ON c.id = q.course_id
         ORDER BY (q.status != 'active') ASC, q.sort_order ASC, q.id ASC`
     )
     .all();

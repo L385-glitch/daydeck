@@ -1,4 +1,4 @@
-// Quests module routes (ROADMAP.md, Phase 4): quests = goals that group tasks.
+// Quests module routes (ROADMAP.md, Phase 4): quests group tasks.
 // Tasks stay in the Tasks module's table; a task joins a quest via
 // tasks.quest_id (set through PATCH /api/tasks/:id).
 import { db } from '../../db.js';
@@ -12,9 +12,6 @@ function cleanQuest(body, { partial }) {
     if (partial && !(col in (body || {}))) continue;
     out[col] = cast(body?.[col]);
   }
-  // A quest under a goal is in the goal's area; its own area is only for
-  // quests without a goal.
-  if (out.goal_id) out.area_id = null;
   return out;
 }
 

@@ -1,5 +1,5 @@
 // A brand-new install: Quests switched on, a course and an exam added in
-// Study → the exam is suggested as a quest (and lands in the exams goal).
+// Study → the exam is suggested as a quest (and lands in the Study area).
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -26,19 +26,16 @@ await t('an exam added in Study is suggested once Quests is on', async () => {
   assert.equal(sug.exams[0].id, exam.id);
 });
 
-await t('without any areas yet, "Make it a quest" still makes the goal and the learn task', async () => {
+await t('without any areas yet, "Make it a quest" still makes the learn task', async () => {
   const exam = db.prepare("SELECT id FROM tasks WHERE kind = 'exam'").get();
   const r = await call('POST', `/api/quests/from-exam/${exam.id}`, {});
   assert.equal(r.code, 200, JSON.stringify(r.body));
-  const goal = db.prepare('SELECT * FROM quest_goals WHERE id = ?').get(r.body.quest.goal_id);
-  assert.equal(goal.title, 'Pass all exams this semester');
-  assert.equal(goal.area_id, null, 'no Study area yet');
   assert.ok(db.prepare("SELECT 1 AS x FROM tasks WHERE quest_id = ? AND title = 'Learn the course'").get(r.body.quest.id));
   assert.equal((await call('GET', '/api/quests/suggestions')).body.exams.length, 0, 'no longer suggested');
-  // A Study area made later: the goal moves in with the next exam.
-  const area = (await call('POST', '/api/quests/areas', { title: 'Study', kind: 'study' })).body;
-  const exam2 = (await call('POST', '/api/study/items', { title: 'Exam 2', kind: 'exam', due: inDays(40) })).body;
-  await call('POST', `/api/quests/from-exam/${exam2.id}`, {});
-  assert.equal(db.prepare('SELECT area_id FROM quest_goals WHERE id = ?').get(goal.id).area_id, area.id);
+  const area = () => db.prepare('SELECT COUNT(*) AS n FROM quest_areas').get().n;
+  assert.equal(area(), 0, 'no area is made for a new user');
+  // A Study area made later collects it.
+  const study = (await call('POST', '/api/quests/areas', { title: 'Study' })).body;
+  assert.equal((await call('GET', '/api/quests')).body.find((q) => q.id === r.body.quest.id).in_area_id, study.id);
 });
 summary();

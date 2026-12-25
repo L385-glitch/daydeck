@@ -1,8 +1,6 @@
 // Exams that could be quests (GET /api/quests/suggestions), shared by the
-// Quests tab (dropdown + Study area group) and the Direction tab (Study area
-// card). Dismissing one hides it everywhere on this browser.
+// Quests tab. Dismissing one hides it on this browser.
 import { api } from './api.js';
-import { direction } from './direction.svelte.js';
 
 const DISMISS_KEY = 'daydeck-exam-suggestions-dismissed';
 
@@ -40,6 +38,3 @@ export function dismissExam(id) {
     /* ignore */
   }
 }
-
-/** The area exams belong to: the first area of kind 'study' (same rule as the server). */
-export const studyArea = () => direction.areas.find((a) => a.kind === 'study') || null;

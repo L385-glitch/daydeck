@@ -1,0 +1,157 @@
+<script>
+  // One quest, opened from its card: its tasks (tick off, ▶, add), tasks of its
+  // course that could join, and the ways to edit, complete or reopen it.
+  // The lists come from the Quests tab, which reloads after every change.
+  import Icon from '../Icon.svelte';
+  import Modal from '../Modal.svelte';
+  import { api } from '../../lib/api.js';
+  import { fmtDate, relDay, taskTitle, todayIso } from '../../lib/util.js';
+  import { fmtHours, timer, startTimer, stopTimer } from '../../lib/quests.svelte.js';
+
+  let {
+    open = $bindable(false),
+    quest = null,
+    tasks = [], // all of the quest's tasks
+    toAdd = [], // open tasks of its course that aren't in a quest
+    canMove = [false, false], // earlier / later in its group
+    onchange = () => {},
+    onedit = () => {},
+    onend = () => {},
+    onmove = () => {},
+  } = $props();
+
+  let title = $state('');
+  let error = $state('');
+  let showDone = $state(false);
+  let lastId = null;
+  $effect(() => {
+    if (open && quest?.id !== lastId) {
+      lastId = quest?.id ?? null;
+      title = error = '';
+      showDone = false;
+    }
+    if (!open) lastId = null;
+  });
+
+  const today = todayIso();
+  const active = $derived(quest?.status === 'active');
+  const openTasks = $derived(
+    tasks.filter((t) => !t.done && t.kind !== 'exam').sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.id - b.id)
+  );
+  const doneTasks = $derived(tasks.filter((t) => t.done).sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || '')));
+  const line = $derived.by(() => {
+    if (!quest) return '';
+    if (!active) return `${quest.status === 'completed' ? 'Completed' : 'Archived'}${quest.completed_at ? ` ${fmtDate(quest.completed_at)}` : ''}, ${fmtHours(quest.total_seconds)} in total`;
+    return [quest.ends_on ? `Until ${fmtDate(`${quest.ends_on}T12:00`)}` : 'No end date', `${fmtHours(quest.range_seconds)} this week`, `${fmtHours(quest.total_seconds)} in total`].join(', ');
+  });
+
+  async function run(fn) {
+    error = '';
+    try {
+      await fn();
+    } catch (e) {
+      error = e.message;
+    }
+    onchange();
+  }
+  const toggle = (t) => run(() => api.patch(`/api/tasks/${t.id}`, { done: !t.done }));
+  const join = (ids) => run(() => api.post(`/api/quests/${quest.id}/tasks`, { task_ids: ids }));
+  const reopen = () => run(async () => (await api.post(`/api/quests/${quest.id}/reopen`), (open = false)));
+  function play(t) {
+    const running = timer.running?.task_id === t.id;
+    run(() => (running ? stopTimer() : startTimer({ task_id: t.id })));
+  }
+  function add(e) {
+    e.preventDefault();
+    const text = title.trim();
+    if (!text) return;
+    title = '';
+    run(() => api.post('/api/tasks', { title: text, quest_id: quest.id }));
+  }
+</script>
+
+<Modal bind:open title={quest ? `${quest.icon ? `${quest.icon} ` : ''}${quest.title}` : ''}>
+  {#if quest}
+    <div class="-mt-3 flex items-center gap-2">
+      <p class="min-w-0 flex-1 text-[13px] text-zinc-400">{line}</p>
+      {#if canMove[0] || canMove[1]}
+        <span class="flex shrink-0">
+          <button type="button" class="btn btn-ghost !p-1.5 disabled:!opacity-20" aria-label="Move the quest earlier" title="Move earlier" disabled={!canMove[0]} onclick={() => onmove(quest, -1)}><Icon name="chevronLeft" cls="w-3.5 h-3.5" /></button>
+          <button type="button" class="btn btn-ghost !p-1.5 disabled:!opacity-20" aria-label="Move the quest later" title="Move later" disabled={!canMove[1]} onclick={() => onmove(quest, 1)}><Icon name="chevronRight" cls="w-3.5 h-3.5" /></button>
+        </span>
+      {/if}
+    </div>
+    {#if quest.description}<p class="mt-2 whitespace-pre-line text-[13px] text-zinc-400">{quest.description}</p>{/if}
+
+    <ul class="mt-3 flex flex-col divide-y divide-zinc-800">
+      {#each openTasks as t (t.id)}
+        {@const running = timer.running?.task_id === t.id}
+        <li class="flex min-h-11 items-center gap-3 py-1">
+          <button type="button" class="tap h-5 w-5 shrink-0 rounded-full ring-1 ring-zinc-600 hover:ring-indigo-400" aria-label="Mark “{taskTitle(t)}” done" onclick={() => toggle(t)}></button>
+          <span class="min-w-0 flex-1 text-sm text-zinc-100">{taskTitle(t)}</span>
+          {#if t.due}<span class="shrink-0 text-xs {t.due.slice(0, 10) < today ? 'text-rose-300' : 'text-zinc-500'}">{relDay(t.due.slice(0, 10))}</span>{/if}
+          {#if active}
+            <button
+              type="button"
+              class="tap grid h-8 w-8 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300'}"
+              aria-label={running ? `Stop the timer on “${taskTitle(t)}”` : `Start the timer on “${taskTitle(t)}”`}
+              title={running ? 'Stop' : 'Start the timer'}
+              onclick={() => play(t)}
+            ><Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" /></button>
+          {/if}
+        </li>
+      {:else}
+        {#if active}<li class="py-2 text-sm text-zinc-500">What’s the next step? Add a task.</li>{/if}
+      {/each}
+    </ul>
+
+    {#if active}
+      <form class="mt-3 flex gap-2" onsubmit={add}>
+        <input class="input min-w-0 flex-1" placeholder="Add a task" bind:value={title} aria-label="New task" />
+        <button type="submit" class="btn btn-line" disabled={!title.trim()}>Add</button>
+      </form>
+      {#if toAdd.length}
+        <div class="mt-3 rounded-lg bg-indigo-500/[0.06] p-2.5 ring-1 ring-indigo-500/20">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-indigo-200">Open in {quest.course_name}, not in this quest yet</span>
+            <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-indigo-200" onclick={() => join(toAdd.map((t) => t.id))}>Add all</button>
+          </div>
+          <ul class="mt-1">
+            {#each toAdd as t (t.id)}
+              <li class="flex items-center gap-2 py-0.5 text-[13px] text-zinc-300">
+                <span class="min-w-0 flex-1 truncate">{t.title}</span>
+                {#if t.due}<span class="text-xs text-zinc-500">{relDay(t.due.slice(0, 10))}</span>{/if}
+                <button type="button" class="tap btn btn-ghost !p-1.5 text-indigo-300" aria-label="Add “{t.title}” to this quest" onclick={() => join([t.id])}><Icon name="plus" cls="w-3.5 h-3.5" /></button>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    {/if}
+
+    {#if doneTasks.length}
+      <button type="button" class="btn btn-ghost -ml-2.5 mt-3 !px-2.5 !py-1.5 text-[13px] text-zinc-400" aria-expanded={showDone} onclick={() => (showDone = !showDone)}>
+        <Icon name="chevronRight" cls="w-3.5 h-3.5 transition-transform {showDone ? 'rotate-90' : ''}" />{doneTasks.length} done
+      </button>
+      {#if showDone}
+        <ul class="mt-1 max-h-56 overflow-y-auto">
+          {#each doneTasks as t (t.id)}
+            <li class="flex items-center gap-3 py-1.5">
+              <button type="button" class="tap grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/60" aria-label="Mark “{taskTitle(t)}” not done" onclick={() => toggle(t)}><Icon name="check" cls="w-3 h-3" /></button>
+              <span class="min-w-0 flex-1 text-sm text-zinc-500 line-through">{taskTitle(t)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+    {#if error}<p class="mt-2 text-sm text-rose-400" role="alert">{error}</p>{/if}
+  {/if}
+  {#snippet footer()}
+    {#if active}
+      <button type="button" class="btn btn-ghost mr-auto text-sm" onclick={() => onend(quest)}><Icon name="check" cls="w-4 h-4" /> Complete quest</button>
+    {:else}
+      <button type="button" class="btn btn-ghost mr-auto text-sm" onclick={reopen}>Reopen</button>
+    {/if}
+    <button type="button" class="btn btn-line text-sm" onclick={() => onedit(quest)}>Edit quest</button>
+  {/snippet}
+</Modal>
