@@ -20,7 +20,7 @@
   import { registerShortcut } from '../../lib/shortcuts.js';
   import { fitBlocks } from '../../lib/calLayout.js';
   import { relDay, todayIso, localDayIso, taskTitle } from '../../lib/util.js';
-  import { quests, loadQuests, questById, timer, watchTimer, startTimer, stopTimer, entrySeconds, dayRange, fmtHours, fmtClock } from '../../lib/quests.svelte.js';
+  import { quests, loadQuests, questById, isTimed, timer, watchTimer, startTimer, stopTimer, entrySeconds, dayRange, fmtHours, fmtClock } from '../../lib/quests.svelte.js';
 
   const OTHER_KEY = 'daydeck-quest-home-other';
   const today = todayIso();
@@ -352,7 +352,7 @@
     <span class="absolute inset-y-2 left-0 w-1 rounded-r" style="background: {q?.color || '#52525b'}"></span>
     <div class="flex items-start gap-2">
       <div class="min-w-0 flex-1">
-        {#if t.kind === 'exam'}
+        {#if !isTimed(t)}
           <span class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{taskTitle(t)}</span>
         {:else}
           <a href="#/quests/focus?task={t.id}" class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" title="Focus on it">{taskTitle(t)}</a>
@@ -382,7 +382,7 @@
       {#if secs >= 1}
         <span class="font-mono text-[13px] tabular-nums {running ? 'text-indigo-200' : 'text-zinc-400'}" title="Time on it today">{fmtClock(secs)}</span>
       {/if}
-      {#if !t.done && t.kind !== 'exam'}
+      {#if !t.done && (isTimed(t) || running)}
         <button
           type="button"
           class="tap grid h-7 w-7 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30' : 'text-zinc-300 hover:bg-zinc-800 hover:text-indigo-300'}"

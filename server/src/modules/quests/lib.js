@@ -23,6 +23,7 @@ export const QUEST_SCHEMA = [
   { col: 'starts_on', cast: castDay },
   { col: 'ends_on', cast: castDay },
   { col: 'area_id', cast: (v) => rowIdOrNull('quest_areas', v) },
+  { col: 'track_time', cast: (v) => (v === false || v === 0 || v === '0' ? 0 : 1) },
 ];
 
 /** An id that exists in `table` (one of ours), or null. */
@@ -40,6 +41,15 @@ export function rowIdOrNull(table, v) {
 export function effectiveAreaSql(q = 'q') {
   return `COALESCE(${q}.area_id,
     CASE WHEN ${q}.course_id IS NOT NULL OR ${q}.exam_task_id IS NOT NULL THEN (SELECT a.id FROM quest_areas a WHERE a.kind = 'study' ORDER BY a.sort_order, a.id LIMIT 1) END)`;
+}
+
+/**
+ * Is time tracked on a new quest? As on the last quest made in the same area
+ * (null: in no area), so you rarely have to say it. The first one: yes.
+ */
+export function defaultTrackTime(areaId) {
+  const last = db.prepare(`SELECT q.track_time FROM quests q WHERE ${effectiveAreaSql('q')} IS ? ORDER BY q.id DESC LIMIT 1`).get(areaId ?? null);
+  return last && areaId ? last.track_time : 1;
 }
 
 /** A valid quest id (number) or null. */

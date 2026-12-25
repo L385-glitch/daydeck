@@ -636,6 +636,31 @@ await t('areas group quests; course and exam quests land in the study area by th
   db.prepare('DELETE FROM courses WHERE id = ?').run(course);
 });
 
+await t('track time: on by default, a new quest follows the last one in its area', async () => {
+  const mk = async (body) => (await call('POST', '/api/quests', body)).body;
+  const home = (await call('POST', '/api/quests/areas', { title: 'Home' })).body;
+  const uni = (await call('POST', '/api/quests/areas', { title: 'Study' })).body;
+  const a = await mk({ title: 'Paint the kitchen', area_id: home.id });
+  assert.equal(a.track_time, 1, 'the first one');
+  const b = await mk({ title: 'Tidy the cellar', area_id: home.id, track_time: false });
+  assert.equal(b.track_time, 0);
+  assert.equal((await mk({ title: 'Fix the shelf', area_id: home.id })).track_time, 0, 'like the last one there');
+  assert.equal((await mk({ title: 'Elsewhere' })).track_time, 1, 'in no area: on');
+  assert.equal((await call('PATCH', `/api/quests/${b.id}`, { track_time: true })).body.track_time, 1);
+  assert.equal((await call('PATCH', `/api/quests/${b.id}`, { title: 'Cellar' })).body.track_time, 1, 'left alone');
+  await mk({ title: 'Reading list', area_id: uni.id, track_time: 0 });
+  const exam = db.prepare("INSERT INTO tasks (title, kind, due) VALUES ('Oral exam', 'exam', '2030-01-20')").run().lastInsertRowid;
+  assert.equal((await call('POST', `/api/quests/from-exam/${exam}`)).body.quest.track_time, 0, 'exam quests too');
+  // The timer still works on its tasks (from the opened task), and logged time stays.
+  const t0 = (await call('POST', '/api/tasks', { title: 'Buy paint', quest_id: a.id })).body;
+  await call('PATCH', `/api/quests/${a.id}`, { track_time: false });
+  assert.equal((await call('POST', '/api/quests/timer/start', { task_id: t0.id })).code, 200);
+  await call('POST', '/api/quests/timer/stop');
+  db.prepare("DELETE FROM quests WHERE title IN ('Paint the kitchen', 'Cellar', 'Fix the shelf', 'Elsewhere', 'Reading list', 'Oral exam')").run();
+  db.prepare("DELETE FROM tasks WHERE title IN ('Oral exam', 'Buy paint', 'Learn for the exam')").run();
+  db.prepare('DELETE FROM quest_areas').run();
+});
+
 await t('goals from before v1.30 become areas, once; nothing is deleted', async () => {
   const { goalsToAreas } = await imp('modules/quests/areas.js');
   const ins = (sql, ...v) => Number(db.prepare(sql).run(...v).lastInsertRowid);

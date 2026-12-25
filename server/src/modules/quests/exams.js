@@ -12,7 +12,7 @@
 // the Study area, if there is one (lib.js, effectiveAreaSql).
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, TASK_COURSE_JOIN, withCourseTitle } from '../../routes/helpers.js';
-import { QUEST_COLORS } from './lib.js';
+import { QUEST_COLORS, defaultTrackTime } from './lib.js';
 
 const TASK_SELECT = `SELECT t.*, c.name AS course_name, c.color AS course_color FROM tasks t ${TASK_COURSE_JOIN}`;
 const getTask = (id) => withCourseTitle(db.prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id));
@@ -132,14 +132,15 @@ export default async function (app) {
     const taskIds = (Array.isArray(body.task_ids) ? body.task_ids : []).map(Number).filter((id) => allowed.has(id));
 
     const quest = db.transaction(() => {
+      const study = db.prepare("SELECT id FROM quest_areas WHERE kind = 'study' ORDER BY sort_order, id LIMIT 1").get();
       const order = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM quests WHERE status = 'active'").get().n;
       const id = Number(
         db
           .prepare(
-            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, status, sort_order, course_id, exam_task_id, updated_at)
-             VALUES (?, '', ?, ?, ?, ?, 'active', ?, ?, ?, ?)`
+            `INSERT INTO quests (title, description, color, icon, starts_on, ends_on, status, sort_order, course_id, exam_task_id, track_time, updated_at)
+             VALUES (?, '', ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`
           )
-          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, nowIso()).lastInsertRowid
+          .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, defaultTrackTime(study?.id), nowIso()).lastInsertRowid
       );
       addLearnTask(id, exam.course_id);
       const join = db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?');

@@ -363,6 +363,9 @@ database: columns and tables that aren't used any more stay.
       `quest_goals` / `quests.goal_id` stay, unused. The Direction tab (and "Start from the top") is merged into Quests:
       small cards, at most five in a row, grouped by area; a click opens the quest with its tasks (`QuestWindow`).
       Shorter quest form: name, done by; area and colour under "More options". Old `#/quests/direction` links lead there.
+- [x] "Track time" per quest (`quests.track_time`, default on, also for existing quests). On: ▶ on its tasks and hours on its
+      card. Off: tasks are just ticked off, the card shows how many are done. A new quest starts like the last one in its
+      area. Tasks without a quest are to-dos: no ▶ in lists (it's in the opened task). Rule in one place: `isTimed()`.
 
 ### After v1.8 (2026-11-30)
 
