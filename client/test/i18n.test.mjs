@@ -18,7 +18,7 @@ const files = (dir) =>
   });
 
 // Same in every language: names, units, addresses. And the FHNW portal, which is in German.
-const SAME = /^(Daydeck|PDF|ECTS|ntfy|Open-Meteo|program\.json|WEATHER_LAT|WEATHER_LON|Esc|OK|https?:|Umwelt|Pomodoro|Language \/ Sprache)|^[^A-Za-zÀ-ž]*$/;
+const SAME = /^(Daydeck|PDF|ECTS|ntfy|Open-Meteo|program\.json|WEATHER_LAT|WEATHER_LON|Esc|OK|https?:\S*$|Umwelt|Pomodoro|Language \/ Sprache)|^[^A-Za-zÀ-ž]*$/;
 const FHNW = 'components/FhnwTimetableGuide.svelte';
 const ATTRS = /^(title|placeholder|aria-label|alt|label|text|summary|description|submitLabel|cancelLabel|doneLabel|fitTitle)$/;
 

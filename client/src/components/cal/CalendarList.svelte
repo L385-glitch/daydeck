@@ -237,7 +237,7 @@
           {#if onhelp}<button type="button" class="tap font-normal text-indigo-300 hover:text-indigo-200" onclick={onhelp}>{tr('Where do I find it?')}</button>{/if}
         </div>
         <!-- svelte-ignore a11y_autofocus -->
-        <input id="dd-feed-url" class="input w-full font-mono text-xs" placeholder="https://… or webcal://…" bind:value={feed.url} required autofocus data-autofocus />
+        <input id="dd-feed-url" class="input w-full font-mono text-xs" placeholder={tr('https://… or webcal://…')} bind:value={feed.url} required autofocus data-autofocus />
       </div>
       <label class="block space-y-1 text-xs font-medium text-zinc-300">
         {tr('Name')}

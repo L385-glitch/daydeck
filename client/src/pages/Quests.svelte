@@ -92,7 +92,7 @@
     {/each}
   </nav>
     <button type="button" class="btn btn-ghost mb-1 shrink-0 !p-2 text-zinc-400" title={tr('How Quests works')} aria-label={tr('How Quests works')} onclick={() => (guideOpen = true)}><Icon name="help" cls="w-4 h-4" /></button>
-    <button type="button" class="btn btn-line mb-1 shrink-0 !py-1.5 text-[13px]" title={tr('Forgot the timer? Add the time here')} onclick={logTime}>{tr('Log time')}</button>
+    <button type="button" class="btn btn-line mb-1 shrink-0 !py-1.5 text-[13px]" title={tr('Forgot the timer? Add the time here')} onclick={logTime}>{tr('Log time##button')}</button>
   </div>
 
   <!-- The running timer; everything else fades while it runs ("Dim the rest"). -->

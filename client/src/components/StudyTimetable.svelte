@@ -128,7 +128,7 @@
       {/if}
       <label class="block space-y-1 text-xs font-medium text-zinc-300">
         {tr('Timetable link')}
-        <input class="input w-full font-mono text-xs" placeholder="https://… or webcal://…" bind:value={url} required />
+        <input class="input w-full font-mono text-xs" placeholder={tr('https://… or webcal://…')} bind:value={url} required />
       </label>
       <label class="block space-y-1 text-xs font-medium text-zinc-300">
         {tr('Name')}

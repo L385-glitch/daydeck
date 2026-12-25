@@ -96,7 +96,7 @@
       <p class="mb-2 text-xs leading-5 text-amber-300">{tr('Your server {fallbackFrom} couldn\'t be reached at launch — showing this computer\'s data for now.', { fallbackFrom: backend.fallbackFrom })}</p>
     {/if}
     <div class="flex flex-wrap gap-2">
-      <input class="input flex-1 min-w-52 font-mono text-xs" placeholder="http://<server-address>:3000" bind:value={serverUrl} aria-label={tr('Daydeck server address')} />
+      <input class="input flex-1 min-w-52 font-mono text-xs" placeholder={tr('http://<server-address>:3000')} bind:value={serverUrl} aria-label={tr('Daydeck server address')} />
       <button class="btn btn-ghost text-xs ring-1 ring-zinc-700" onclick={testServer} disabled={busy || !serverUrl.trim()}>{tr('Test')}</button>
       <button class="btn btn-primary text-xs" onclick={() => useServer(serverUrl)} disabled={busy || !serverUrl.trim()}>{tr('Connect')}</button>
     </div>
