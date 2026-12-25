@@ -1,9 +1,12 @@
 <script>
   // Tasks: one field to add (it understands dates, lib/quickDate.js; "Details"
-  // has date, time, repeat and quest to click), and the list by date. Overdue,
-  // today and the next 7 days are open; later, undated and completed tasks are
-  // folded with their count (remembered on this device). A click on a task
-  // opens it (TaskDialog): notes, repeat, type, quest and delete.
+  // has date, time, repeat and quest to click), then two columns. Left: to-dos
+  // without a quest, by date — today (with what's late, its date in red) and the
+  // next 7 days are open; later, undated and completed ones are folded with
+  // their count (remembered on this device). Right: the tasks of each quest, the
+  // next three and the rest behind "n more", with ▶ to focus on the quest.
+  // Without quest tasks there's only the list. A click on a task opens it
+  // (TaskDialog): notes, repeat, type, quest and delete.
   // #/tasks?id=12 (e.g. a task clicked on Today) opens that task.
   import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
@@ -14,6 +17,7 @@
   import TaskDialog from '../components/TaskDialog.svelte';
   import WhenLabel from '../components/WhenLabel.svelte';
   import QuestSelect from '../components/quests/QuestSelect.svelte';
+  import FocusButton from '../components/quests/FocusButton.svelte';
   import { api } from '../lib/api.js';
   import { toast } from '../lib/toast.svelte.js';
   import { removedTasks } from '../lib/taskActions.svelte.js';
@@ -49,9 +53,14 @@
   // ---------- the list ----------
   const day = (t) => t.due?.slice(0, 10); // without the time, if it has one
   const byDue = (a, b) => a.due.localeCompare(b.due) || a.id - b.id;
-  const groupOf = (t) => (t.done ? 'done' : !t.due ? 'none' : day(t) < today ? 'overdue' : day(t) === today ? 'today' : day(t) <= weekEnd ? 'week' : 'later');
+  // A task of an active quest is listed under it; everything else is a to-do.
+  const questOf = (t) => {
+    const q = questsOn ? questById(t.quest_id) : null;
+    return q?.status === 'active' ? q : null;
+  };
+  const late = (t) => !t.done && t.due && day(t) < today;
+  const groupOf = (t) => (t.done ? 'done' : questOf(t) ? `quest-${t.quest_id}` : !t.due ? 'none' : day(t) <= today ? 'today' : day(t) <= weekEnd ? 'week' : 'later');
   const GROUPS = [
-    ['overdue', tr('Overdue')],
     ['today', tr('Today')],
     ['week', tr('Next 7 days')],
     ['later', tr('Later')],
@@ -60,13 +69,24 @@
   ];
   const groups = $derived.by(() => {
     const by = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
-    for (const t of tasks) by[groupOf(t)].push(t);
-    for (const key of ['overdue', 'today', 'week', 'later']) by[key].sort(byDue);
+    for (const t of tasks) by[groupOf(t)]?.push(t);
+    for (const key of ['today', 'week', 'later']) by[key].sort(byDue);
     by.done.sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || ''));
     return GROUPS.map(([key, label]) => ({ key, label, items: by[key] })).filter((g) => g.items.length);
   });
+  // The quest with the nearest date first.
+  const byQuest = $derived.by(() => {
+    const by = new Map();
+    for (const t of tasks) if (!t.done && questOf(t)) by.set(t.quest_id, [...(by.get(t.quest_id) || []), t]);
+    const at = (t) => t.due || '9999';
+    return [...by]
+      .map(([id, items]) => ({ quest: questById(id), items: items.sort((a, b) => at(a).localeCompare(at(b)) || a.id - b.id) }))
+      .sort((a, b) => at(a.items[0]).localeCompare(at(b.items[0])) || (a.quest.ends_on || '9999').localeCompare(b.quest.ends_on || '9999') || a.quest.id - b.quest.id);
+  });
+  const FIRST = 3; // tasks shown per quest
+  let wide = $state([]); // quests showing all their tasks
   const openCount = $derived(tasks.filter((t) => !t.done).length);
-  const late = $derived(groups.find((g) => g.key === 'overdue')?.items.length || 0);
+  const lateCount = $derived(tasks.filter(late).length);
 
   const FOLDS = ['later', 'none', 'done'];
   const FOLD_KEY = 'daydeck.tasks.unfolded';
@@ -101,6 +121,7 @@
   async function point(t) {
     const g = groupOf(t);
     if (FOLDS.includes(g) && !unfolded.includes(g)) fold(g, true);
+    if (questOf(t) && !wide.includes(t.quest_id)) wide = [...wide, t.quest_id];
     marked = t.id;
     await tick();
     document.getElementById(`task-${t.id}`)?.scrollIntoView({ block: 'nearest' });
@@ -194,7 +215,7 @@
   }
 
   const KIND = { exam: { label: tr('Exam'), cls: 'text-rose-300' }, deadline: { label: tr('Deadline'), cls: 'text-amber-300' } };
-  const when = (t, group) => (group === 'today' && !t.done ? t.due.slice(11, 16) : dueLabel(t.due));
+  const when = (t, group) => (group === 'today' && !late(t) ? t.due.slice(11, 16) : dueLabel(t.due));
 
   // N: add a task
   $effect(() => registerShortcut('new', () => document.getElementById('new-task')?.focus()));
@@ -203,7 +224,7 @@
 <div>
   <header class="mb-4">
     <h1 class="text-xl font-semibold text-zinc-100">{tr('Tasks')}</h1>
-    {#if !loading}<p class="mt-1 text-sm text-zinc-400">{tr('{openCount} open', { openCount })}{#if late}<span class="text-rose-300">{tr(', {late} overdue', { late })}</span>{/if}</p>{/if}
+    {#if !loading}<p class="mt-1 text-sm text-zinc-400">{tr('{openCount} open', { openCount })}{#if lateCount}<span class="text-rose-300">{tr(', {late} overdue', { late: lateCount })}</span>{/if}</p>{/if}
   </header>
 
   <form class="rounded-xl bg-zinc-900 p-1.5 ring-1 ring-zinc-700 focus-within:ring-indigo-500/70" onsubmit={add}>
@@ -254,55 +275,75 @@
 
   {#if loading}
     <p class="py-8 text-center text-sm text-zinc-600">{tr('Loading…')}</p>
-  {:else if !groups.length}
+  {:else if !groups.length && !byQuest.length}
     <EmptyState icon="tasks" title={tr('No tasks yet')} text={tr('Add one above. With a date it also shows on Today and in the calendar, and Daydeck reminds you when it’s due.')} />
   {:else}
-    {#each groups as g (g.key)}
-      {@const folds = FOLDS.includes(g.key)}
-      {@const open = !folds || unfolded.includes(g.key)}
-      <section class="mt-6" aria-label={g.label}>
-        {#if folds}
-          <h2>
-            <button type="button" class="tap flex items-center gap-1.5 rounded-lg py-1 text-[15px] font-semibold text-zinc-300 hover:text-zinc-100" aria-expanded={open} onclick={() => fold(g.key, !open)}>
-              <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-500 transition-transform {open ? 'rotate-90' : ''}" />{g.label} <span class="font-normal text-zinc-500">{g.items.length}</span>
-            </button>
-          </h2>
+    <div class="mt-6 grid items-start gap-4 {byQuest.length ? 'lg:grid-cols-2' : ''}">
+      <section class="card p-2.5 pt-3.5" aria-label={tr('To-dos')}>
+        {#if byQuest.length}<h2 class="px-2 text-[16px] font-semibold text-zinc-100">{tr('To-dos')}</h2>{/if}
+        {#each groups as g, i (g.key)}
+          {@const folds = FOLDS.includes(g.key)}
+          {@const open = !folds || unfolded.includes(g.key)}
+          <div class={i || byQuest.length ? 'mt-3' : ''}>
+            {#if folds}
+              <h3>
+                <button type="button" class="tap flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-zinc-400 hover:text-zinc-100" aria-expanded={open} onclick={() => fold(g.key, !open)}>
+                  <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-500 transition-transform {open ? 'rotate-90' : ''}" />{g.label} <span class="font-normal text-zinc-500">{g.items.length}</span>
+                </button>
+              </h3>
+            {:else}
+              <h3 class="px-2 py-1 text-[13px] font-medium text-zinc-400">{g.label}</h3>
+            {/if}
+            {#if open}
+              <ul>{#each g.key === 'done' && !allDone ? g.items.slice(0, SHOWN) : g.items as t (t.id)}{@render row(t, g.key)}{/each}</ul>
+              {#if g.key === 'done' && !allDone && g.items.length > SHOWN}
+                <button type="button" class="btn btn-ghost ml-1 !px-2 text-[13px] text-zinc-400" onclick={() => (allDone = true)}>{tr('Show all {n}', { n: g.items.length })}</button>
+              {/if}
+            {/if}
+          </div>
         {:else}
-          <h2 class="py-1 text-[15px] font-semibold {g.key === 'overdue' ? 'text-rose-300' : 'text-zinc-100'}">{g.label} <span class="font-normal text-zinc-500">{g.items.length}</span></h2>
-        {/if}
-        {#if open}
-          <ul class="card mt-1.5 divide-y divide-zinc-800/80 overflow-hidden">
-            {#each g.key === 'done' && !allDone ? g.items.slice(0, SHOWN) : g.items as t (t.id)}
-              {@const quest = questsOn ? questById(t.quest_id) : null}
-              {@const kind = KIND[t.kind]}
-              <li id="task-{t.id}" class="flex min-h-[3.25rem] items-center gap-1 pl-1.5 pr-4 transition-colors duration-700 {marked === t.id ? 'bg-indigo-500/20' : 'hover:bg-zinc-800/40'}">
-                <button type="button" class="tap grid h-9 w-9 shrink-0 place-items-center rounded-full" aria-label={t.done ? tr('Mark “{title}” not done', { title: taskTitle(t) }) : tr('Mark “{title}” done', { title: taskTitle(t) })} onclick={() => toggle(t)}>
-                  <span class="grid h-5 w-5 place-items-center rounded-full ring-[1.5px] transition-colors {t.done ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/70' : 'text-transparent ring-zinc-600 hover:ring-indigo-400'}"><Icon name="check" cls="w-3 h-3" /></span>
-                </button>
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 text-left" onclick={() => show(t)}>
-                  <span class="min-w-0 flex-1">
-                    <span class="block text-[15px] leading-snug [overflow-wrap:anywhere] {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{t.title}{#if t.source === 'reminder'}<span title={tr('From a calendar reminder. Ticking it off ticks the reminder off too.')}><Icon name="bell" cls="ml-1.5 inline w-3 h-3 -translate-y-px text-zinc-500" /></span>{/if}</span>
-                    {#if quest || t.course_name || kind}
-                      <span class="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-zinc-400">
-                        {#if kind}<span class="shrink-0 {t.done ? '' : kind.cls}">{kind.label}</span>{/if}
-                        {#if quest}<span class="flex min-w-0 items-center gap-1.5"><span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: {quest.color}"></span><span class="truncate">{quest.title}</span></span>
-                        {:else if t.course_name}<span class="truncate">{t.course_name}</span>{/if}
-                      </span>
-                    {/if}
-                  </span>
-                  {#if t.repeat && !t.done}<span title={repeatLabel(t.repeat)} class="shrink-0 text-zinc-500"><Icon name="routines" cls="w-3.5 h-3.5" /><span class="sr-only">{repeatLabel(t.repeat)}</span></span>{/if}
-                  {#if t.due && when(t, g.key)}<span class="shrink-0 text-[13px] tabular-nums {g.key === 'overdue' ? 'text-rose-300' : 'text-zinc-400'}">{when(t, g.key)}</span>{/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-          {#if g.key === 'done' && !allDone && g.items.length > SHOWN}
-            <button type="button" class="btn btn-ghost mt-1.5 !px-2 text-[13px] text-zinc-400" onclick={() => (allDone = true)}>{tr('Show all {n}', { n: g.items.length })}</button>
-          {/if}
-        {/if}
+          <p class="px-2 py-3 text-sm text-zinc-400">{tr('No to-dos.')}</p>
+        {/each}
       </section>
-    {/each}
+      {#if byQuest.length}
+        <section class="card p-2.5 pt-3.5" aria-label={tr('Quests')}>
+          <h2 class="px-2 text-[16px] font-semibold text-zinc-100">{tr('Quests')}</h2>
+          {#each byQuest as { quest, items } (quest.id)}
+            {@const all = wide.includes(quest.id)}
+            <div class="mt-3">
+              <div class="flex items-center gap-2 pl-2">
+                <span class="h-[9px] w-[9px] shrink-0 rounded-full" style="background: {quest.color}"></span>
+                <h3 class="min-w-0 flex-1"><a href="#/quests/quests?id={quest.id}" class="block truncate text-sm font-semibold text-zinc-200 hover:text-white">{quest.icon ? `${quest.icon} ` : ''}{quest.title}</a></h3>
+                <FocusButton {quest} />
+              </div>
+              <ul>{#each all ? items : items.slice(0, FIRST) as t (t.id)}{@render row(t, 'quest')}{/each}</ul>
+              {#if items.length > FIRST}
+                <button type="button" class="btn btn-ghost ml-8 !px-2 !py-1.5 text-[13px] text-zinc-400" aria-expanded={all} onclick={() => (wide = all ? wide.filter((x) => x !== quest.id) : [...wide, quest.id])}>{all ? tr('Show fewer') : tr('{n} more', { n: items.length - FIRST })}</button>
+              {/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
+    </div>
   {/if}
 </div>
+
+{#snippet row(t, group)}
+  {@const kind = t.done ? null : KIND[t.kind]}
+  {@const date = t.due ? when(t, group) : ''}
+  <li id="task-{t.id}" class="flex min-h-11 items-center gap-0.5 rounded-lg pr-2 transition-colors duration-700 {marked === t.id ? 'bg-indigo-500/20' : 'hover:bg-zinc-800/50'}">
+    <button type="button" class="tap grid h-9 w-9 shrink-0 place-items-center rounded-full" aria-label={t.done ? tr('Mark “{title}” not done', { title: taskTitle(t) }) : tr('Mark “{title}” done', { title: taskTitle(t) })} onclick={() => toggle(t)}>
+      <span class="grid h-5 w-5 place-items-center rounded-full ring-[1.5px] transition-colors {t.done ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/70' : 'text-transparent ring-zinc-600 hover:ring-indigo-400'}"><Icon name="check" cls="w-3 h-3" /></span>
+    </button>
+    <button type="button" class="flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 text-left" onclick={() => show(t)}>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[15px] leading-snug [overflow-wrap:anywhere] {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{t.title}{#if t.source === 'reminder'}<span title={tr('From a calendar reminder. Ticking it off ticks the reminder off too.')}><Icon name="bell" cls="ml-1.5 inline w-3 h-3 -translate-y-px text-zinc-500" /></span>{/if}</span>
+        {#if group !== 'quest' && t.course_name}<span class="block truncate text-[12.5px] text-zinc-500">{t.course_name}</span>{/if}
+      </span>
+      {#if t.repeat && !t.done}<span title={repeatLabel(t.repeat)} class="shrink-0 text-zinc-500"><Icon name="routines" cls="w-3.5 h-3.5" /><span class="sr-only">{repeatLabel(t.repeat)}</span></span>{/if}
+      {#if kind || date}<span class="shrink-0 text-right text-[13px] tabular-nums {late(t) ? 'text-rose-300' : kind ? kind.cls : 'text-zinc-400'}">{[kind?.label, date].filter(Boolean).join(' · ')}</span>{/if}
+    </button>
+  </li>
+{/snippet}
 
 <TaskDialog bind:open={dialogOpen} task={opened} onchange={load} />
