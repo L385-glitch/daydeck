@@ -1,6 +1,6 @@
 <script>
-  // Create or edit a quest: title, icon, colour, description, dates, an
-  // optional hours-per-week target, and the goal (or area) it serves.
+  // Create or edit a quest: title, icon, colour, description, dates, and the
+  // goal (or area) it serves.
   import Modal from '../Modal.svelte';
   import { api } from '../../lib/api.js';
   import { confirmDialog } from '../../lib/dialog.svelte.js';
@@ -23,7 +23,6 @@
       description: quest?.description ?? '',
       starts_on: quest?.starts_on ?? '',
       ends_on: quest?.ends_on ?? '',
-      weekly_hours: quest?.weekly_hours ?? '',
       // "g:ID" (a goal), "a:ID" (an area without a goal) or "" (nothing)
       serves: quest?.goal_id ? `g:${quest.goal_id}` : quest?.area_id ? `a:${quest.area_id}` : '',
     };
@@ -46,7 +45,6 @@
       area_id: k === 'a' ? Number(sid) : null,
       starts_on: form.starts_on || null,
       ends_on: form.ends_on || null,
-      weekly_hours: form.weekly_hours === '' ? null : Number(form.weekly_hours),
     };
     try {
       if (quest) await api.patch(`/api/quests/${quest.id}`, body);
@@ -121,9 +119,6 @@
         </select>
       </label>
     {/if}
-    <label class="text-xs text-zinc-500">Hours per week (optional target)
-      <input class="input mt-1 w-full" type="number" min="0" max="168" step="0.5" placeholder="e.g. 10" bind:value={form.weekly_hours} />
-    </label>
     {#if error}<p class="text-sm text-rose-400">{error}</p>{/if}
     <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
   </form>

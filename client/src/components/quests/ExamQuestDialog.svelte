@@ -12,7 +12,7 @@
   // exam: a task of kind 'exam' (course_tasks optional: loaded if missing).
   let { open = $bindable(false), exam = null, onsaved = () => {} } = $props();
 
-  let form = $state({ title: '', icon: '🎓', weekly_hours: '' });
+  let form = $state({ title: '', icon: '🎓' });
   let courseTasks = $state([]);
   let picked = $state(new Set());
   let error = $state('');
@@ -21,7 +21,7 @@
   $effect(() => {
     if (!open || !exam) return;
     error = '';
-    form = { title: exam.course_name ? `${exam.course_name} exam` : exam.title, icon: '🎓', weekly_hours: '' };
+    form = { title: exam.course_name ? `${exam.course_name} exam` : exam.title, icon: '🎓' };
     const use = (list) => {
       courseTasks = list || [];
       picked = new Set(courseTasks.map((t) => t.id));
@@ -50,7 +50,6 @@
       const r = await api.post(`/api/quests/from-exam/${exam.id}`, {
         title: form.title,
         icon: form.icon,
-        weekly_hours: form.weekly_hours === '' ? null : Number(form.weekly_hours),
         task_ids: [...picked],
       });
       open = false;
@@ -81,9 +80,6 @@
         <span class="text-zinc-300">{exam.course_name ? 'Learn the course' : 'Learn for the exam'}</span>, ready to focus on.
         The exam stays in Tasks and Study as it is.
       </p>
-      <label class="text-xs text-zinc-500">Hours per week (optional target)
-        <input class="input mt-1 w-full" type="number" min="0" max="168" step="0.5" placeholder="e.g. 6" bind:value={form.weekly_hours} />
-      </label>
 
       {#if courseTasks.length}
         <div>

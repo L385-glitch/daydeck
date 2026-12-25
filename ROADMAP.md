@@ -356,6 +356,8 @@ database: columns and tables that aren't used any more stay.
 
 - [x] Today: the Quests and Notes widgets are gone (the Note checklist stays: it appears when a note is flagged).
       Tasks show their quest's name. Saved layouts that still have them skip them.
+- [x] Weekly hours per quest removed (form, exam form, Home, Quests, Direction, Calendar, Review). `quests.weekly_hours`
+      stays, unused. Work's weekly target is something else and stays.
 
 ### After v1.8 (2026-11-30)
 

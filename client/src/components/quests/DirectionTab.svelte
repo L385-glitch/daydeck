@@ -355,7 +355,6 @@
 
 {#snippet questCard(q, linkable = false)}
   {@const open = openTasksOf(q.id)}
-  {@const target = q.weekly_hours ? q.weekly_hours * 3600 : 0}
   {@const week = q.range_seconds || 0}
   {@const questRunning = !!timer.running && timer.running.quest_id === q.id}
   <article class="overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-zinc-800 {questRunning ? 'dd-running-ring' : ''}" style="box-shadow: inset 3px 0 0 {q.color}; --dd-ring: {q.color}" aria-label="Quest: {q.title}">
@@ -363,12 +362,9 @@
       <p class="layer">Quest</p>
       <button type="button" class="tap w-full text-left text-[14px] font-semibold leading-snug text-zinc-100 hover:text-white" onclick={() => openQuest(q)}>{q.icon ? `${q.icon} ` : ''}{q.title}</button>
       <p class="mt-0.5 flex flex-wrap gap-x-2 text-[11px] tabular-nums text-zinc-500">
-        <span title="This week">{fmtHours(week)}{target ? ` / ${fmtHours(target)}` : ''} this week</span>
+        <span title="This week">{fmtHours(week)} this week</span>
         {#if q.ends_on}<span title={q.ends_on}>· ends {relDay(q.ends_on)}</span>{/if}
       </p>
-      {#if target}
-        <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-800"><div class="h-full rounded-full" style="width: {Math.min(100, (week / target) * 100)}%; background: {q.color}"></div></div>
-      {/if}
     </div>
     <!-- tasks: small horizontal cards -->
     <ul class="flex flex-col gap-1 px-2 pb-2 pl-3">

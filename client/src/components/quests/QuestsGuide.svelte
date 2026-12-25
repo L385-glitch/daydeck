@@ -62,8 +62,7 @@
           {/each}
         </div>
         {#if timing}
-          <div class="mt-3 flex justify-between text-xs text-zinc-400"><span>This week</span><span>4 h of 6 h</span></div>
-          <div class="mt-1 h-2 overflow-hidden rounded-full bg-zinc-800"><div class="g-fill h-full w-2/3 rounded-full bg-indigo-500" style="--d: 1500ms"></div></div>
+          <div class="mt-3 flex justify-between text-xs text-zinc-400"><span>This week</span><span class="g-in font-semibold text-zinc-100" style="--d: 1500ms">4 h</span></div>
         {/if}
       </div>
     {:else if s.id === 'review'}
