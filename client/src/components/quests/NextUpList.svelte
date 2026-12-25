@@ -1,23 +1,21 @@
 <script>
-  // "Next up": open tasks ranked by importance (GET /api/quests/next) — a
-  // close deadline first, then one next step per quest in the order of the
-  // areas and their quests, then the second steps, then the rest.
-  // Each row: why it's here, ▶ to start the timer, and (with onPlan) "+ Today"
-  // to plan it for today without changing its date.
+  // "What's next in your quests" on Home: open quest tasks ranked by
+  // importance (GET /api/quests/next), without those in `exclude` (already in
+  // today's list). "Today" plans one for today without changing its date.
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import { api } from '../../lib/api.js';
   import { todayIso, relDay, taskTitle } from '../../lib/util.js';
-  import { timer, startTimer, stopTimer, isTimed } from '../../lib/quests.svelte.js';
 
-  let { limit = 5, onPlan = null, plannedIds = new Set(), reload = 0 } = $props();
+  let { limit = 5, onPlan, exclude = new Set(), reload = 0 } = $props();
 
   let items = $state([]);
   let loaded = $state(false);
+  const shown = $derived(items.filter((t) => !exclude.has(t.id)).slice(0, limit));
 
   async function load() {
     try {
-      items = await api.get(`/api/quests/next?today=${todayIso()}&limit=${limit}`);
+      items = await api.get(`/api/quests/next?today=${todayIso()}&limit=50`);
     } catch {
       /* offline */
     } finally {
@@ -29,53 +27,18 @@
     load();
   });
   $effect(() => onRefresh(load));
-
-  async function play(t) {
-    if (timer.running?.task_id === t.id) await stopTimer();
-    else await startTimer({ task_id: t.id });
-  }
-  const REASON = {
-    overdue: { label: 'overdue', cls: 'bg-rose-500/10 text-rose-300 ring-rose-500/30' },
-    due: { label: 'due', cls: 'bg-amber-500/10 text-amber-300 ring-amber-500/30' },
-  };
 </script>
 
-{#if !loaded}
-  <p class="py-3 text-center text-xs text-zinc-600">Loading…</p>
-{:else if !items.length}
-  <p class="py-3 text-center text-xs text-zinc-500">Nothing open — all caught up.</p>
+{#if loaded && !shown.length}
+  <p class="px-2 py-2 text-[13px] text-zinc-400">Nothing else open in your quests.</p>
 {:else}
-  <ol class="flex flex-col gap-1.5">
-    {#each items as t, i (t.id)}
-      {@const running = timer.running?.task_id === t.id}
-      {@const r = REASON[t.reason]}
-      <li class="flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-zinc-800/40 {running ? 'dd-running-ring' : ''}" style="--dd-ring: {t.why.quest?.color || '#6366f1'}">
-        <span class="w-4 shrink-0 text-right text-[11px] tabular-nums text-zinc-600">{i + 1}</span>
-        <span class="h-6 w-1 shrink-0 rounded-full" style="background: {t.why.quest?.color || '#3f3f46'}"></span>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-1.5">
-            <span class="truncate text-[13.5px] text-zinc-100">{taskTitle(t)}</span>
-            {#if r}<span class="chip shrink-0 !py-0 text-[10px] {r.cls}">{r.label} {relDay(t.due.slice(0, 10))}</span>{/if}
-          </span>
-          {#if t.why.quest}
-            <span class="flex min-w-0 items-center gap-1 truncate text-[11px] text-zinc-500">
-              <span class="truncate">{t.why.quest.title}</span>
-              {#if t.why.area}<span class="truncate text-zinc-600">· {t.why.area.title}</span>{/if}
-            </span>
-          {/if}
-        </span>
-        {#if onPlan && !plannedIds.has(t.id)}
-          <button type="button" class="btn btn-ghost shrink-0 !px-1.5 !py-1 text-[11px] text-zinc-400" title="Plan for today (its date stays)" onclick={() => onPlan(t)}><Icon name="plus" cls="w-3 h-3" />Today</button>
-        {/if}
-        {#if isTimed(t) || running}<button
-          type="button"
-          class="tap grid h-7 w-7 shrink-0 place-items-center rounded-full {running ? 'bg-rose-500/15 text-rose-300' : 'text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300'}"
-          aria-label={running ? `Stop the timer on “${taskTitle(t)}”` : `Start the timer on “${taskTitle(t)}”`}
-          onclick={() => play(t)}
-        >
-          <Icon name={running ? 'stop' : 'play'} cls="w-3.5 h-3.5" />
-        </button>{/if}
+  <ul class="divide-y divide-zinc-800/70">
+    {#each shown as t (t.id)}
+      <li class="flex min-h-11 items-center gap-2.5 px-2 py-1.5">
+        <span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: {t.why.quest?.color || '#3f3f46'}"></span>
+        <span class="min-w-0 flex-1 text-sm text-zinc-200">{taskTitle(t)}<span class="text-[13px] text-zinc-500">{` ${t.why.quest?.title || ''}${t.due ? `, ${relDay(t.due.slice(0, 10))}` : ''}`}</span></span>
+        <button type="button" class="btn btn-ghost shrink-0 !px-2 !py-1 text-[13px] text-zinc-300" title="Do it today (its date stays)" onclick={() => onPlan(t)}><Icon name="plus" cls="w-3.5 h-3.5" />Today</button>
       </li>
     {/each}
-  </ol>
+  </ul>
 {/if}

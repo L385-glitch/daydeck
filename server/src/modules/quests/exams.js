@@ -113,9 +113,9 @@ export default async function (app) {
     return { exams: examSuggestions(), add_tasks };
   });
 
-  // Make an exam a quest: { title?, icon?, color?, task_ids?: [...] }.
+  // Make an exam a quest: { title?, icon?, color?, task_ids?: [...], learn_task? }.
   // The quest ends on the exam's day and keeps its course; it gets a "Learn the
-  // course" task, and the picked tasks (of the same course) join it. The exam itself stays out of the quest's tasks.
+  // course" task (unless learn_task is false), and the picked tasks (of the same course) join it. The exam itself stays out of the quest's tasks.
   app.post('/api/quests/from-exam/:taskId', (req, reply) => {
     const exam = getTask(Number(req.params.taskId));
     if (!exam) return reply.code(404).send({ error: 'exam not found' });
@@ -142,7 +142,7 @@ export default async function (app) {
           )
           .run(title, color, icon, new Date().toISOString().slice(0, 10), endsOn, order, exam.course_id ?? null, exam.id, defaultTrackTime(study?.id), nowIso()).lastInsertRowid
       );
-      addLearnTask(id, exam.course_id);
+      if (body.learn_task !== false) addLearnTask(id, exam.course_id);
       const join = db.prepare('UPDATE tasks SET quest_id = ? WHERE id = ?');
       for (const t of taskIds) join.run(id, t);
       return db.prepare('SELECT * FROM quests WHERE id = ?').get(id);
