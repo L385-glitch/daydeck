@@ -75,7 +75,7 @@ export function timerReminders({ now }) {
       title: 'Timer still running',
       message: `“${cur.title || 'Untitled'}” has been running for ${hours} h. Forgot to stop it? It stops by itself after 12 h.`,
       tag: 'stopwatch',
-      href: '#/quests/focus',
+      href: '#/quests/home',
     },
   ];
 }

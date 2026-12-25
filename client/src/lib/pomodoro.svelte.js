@@ -1,47 +1,85 @@
 // The Pomodoro: focus rounds with short breaks on top of the Quests timer.
-// Its phase is kept on this device; the time itself is the server-side timer.
-// Runs from the Shell (runPomodoro), so a round ends on time on every page,
-// not only while the Focus tab is open.
+// Its phase is kept on this device (shared by the main window and the menu-bar
+// panel); the time itself is the server-side timer. Switched on and off in the
+// timer card (components/NowCard.svelte) and in the panel. Runs from the Shell
+// (runPomodoro), so a round ends on time on every page.
 import { resolveId } from './offline.js';
-import { timer, watchTimer, stopTimer } from './quests.svelte.js';
+import { timer, watchTimer, startTimer, stopTimer } from './quests.svelte.js';
 import { toast } from './toast.svelte.js';
 
 const KEY = 'daydeck-pomodoro';
-const read = () => {
+const LEN_KEY = 'daydeck-pomodoro-lengths';
+const load = (key) => {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || null;
+    return JSON.parse(localStorage.getItem(key)) || null;
   } catch {
     return null;
   }
 };
-
-// current: { entryId, phase: 'focus' | 'break', endsAt, focusMin, breakMin } or null
-export const pomodoro = $state({ current: read(), notice: '' });
-
-export function setPomodoro(value) {
-  pomodoro.current = value;
+const store = (key, value) => {
   try {
-    if (value) localStorage.setItem(KEY, JSON.stringify(value));
-    else localStorage.removeItem(KEY);
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
   } catch {
     /* private mode */
   }
+};
+
+/** Focus / break in minutes, as offered in the timer card. */
+export const LENGTHS = [
+  { focus: 25, break: 5 },
+  { focus: 45, break: 10 },
+  { focus: 60, break: 15 },
+];
+
+// current: { entryId, taskId, questId, title, phase: 'focus' | 'break' | 'ready', endsAt, focusMin, breakMin } or null.
+// 'ready' = the break is over and the next round hasn't been started yet.
+export const pomodoro = $state({ current: load(KEY), lengths: load(LEN_KEY) || LENGTHS[0] });
+if (typeof window !== 'undefined') {
+  // Switched on, off or on to the next phase in another window.
+  window.addEventListener('storage', (e) => e.key === KEY && (pomodoro.current = load(KEY)));
 }
 
-export function startRound(entryId, { focus, break: pause }) {
+export function setPomodoro(value) {
+  pomodoro.current = value;
+  store(KEY, value);
+}
+
+/** Start a round on the running timer (from now), with the lengths used last or new ones. */
+export function startRound(lengths = pomodoro.lengths) {
+  const r = timer.running;
+  if (!r) return;
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-  pomodoro.notice = '';
-  setPomodoro({ entryId, phase: 'focus', endsAt: Date.now() + focus * 60000, focusMin: focus, breakMin: pause });
+  pomodoro.lengths = { focus: lengths.focus, break: lengths.break };
+  store(LEN_KEY, pomodoro.lengths);
+  setPomodoro({
+    entryId: r.id,
+    taskId: r.task_id,
+    questId: r.quest_id,
+    title: r.title,
+    phase: 'focus',
+    endsAt: Date.now() + lengths.focus * 60000,
+    focusMin: lengths.focus,
+    breakMin: lengths.break,
+  });
+}
+
+/** After a break: time the same task again, in a new round. */
+export async function nextRound() {
+  const p = pomodoro.current;
+  if (!p?.taskId) return setPomodoro(null);
+  await startTimer({ task_id: p.taskId });
+  startRound({ focus: p.focusMin, break: p.breakMin });
 }
 
 /** Seconds left in the current phase. */
 export const pomodoroLeft = () => (pomodoro.current ? Math.max(0, Math.round((pomodoro.current.endsAt - timer.now) / 1000)) : 0);
+/** In a break, or after it: the timer card stays although no timer is running. */
+export const onBreak = () => pomodoro.current?.phase === 'break' || pomodoro.current?.phase === 'ready';
 
-function announce(title, body) {
-  pomodoro.notice = `${title} ${body}`;
-  if (!window.location.hash.startsWith('#/quests/focus')) {
-    toast({ text: `${title} ${body}`, action: { label: 'Open Focus', run: () => (window.location.hash = '#/quests/focus') }, timeout: 30_000 });
-  }
+function announce(title, body, action = null) {
+  // On Today and in Quests the timer card says it already.
+  if (!/^#\/(quests|today|panel)|^#?\/?$/.test(window.location.hash)) toast({ text: `${title} ${body}`, action, timeout: 30_000 });
   try {
     if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, silent: false });
   } catch {
@@ -65,27 +103,34 @@ function announce(title, body) {
 // Is this the running entry? (One started offline gets its real id later.)
 const isRunning = (id) => !!timer.running && resolveId(timer.running.id) === resolveId(id);
 
-/** Call once while setting up a component that is always there (it uses $effect). */
-export function runPomodoro() {
+/**
+ * Call once while setting up a component that is always there (it uses $effect).
+ * The menu-bar panel runs one too, a few seconds late (`lateMs`): it only steps
+ * in when the main window is closed.
+ */
+export function runPomodoro(lateMs = 0) {
   $effect(() => (pomodoro.current ? watchTimer() : undefined));
 
   // Phase changes (also catches up after Daydeck was closed).
   $effect(() => {
     const p = pomodoro.current;
-    if (!p || timer.now < p.endsAt) return;
+    if (!p || p.phase === 'ready' || timer.now < p.endsAt + lateMs) return;
+    if (lateMs && load(KEY)?.phase !== p.phase) return void (pomodoro.current = load(KEY)); // the main window did it
     if (p.phase === 'focus') {
       if (!timer.loaded) return; // know first whether its timer still runs
       if (isRunning(p.entryId)) stopTimer(new Date(p.endsAt).toISOString()).catch(() => {});
       setPomodoro({ ...p, phase: 'break', endsAt: p.endsAt + p.breakMin * 60000 });
       announce('Time for a break.', `${p.breakMin} minutes, then the next round.`);
     } else {
-      setPomodoro(null);
-      announce('Break over.', 'Ready for the next round?');
+      setPomodoro({ ...p, phase: 'ready' });
+      announce('Break over.', 'Ready for the next round?', p.taskId ? { label: 'Next round', run: () => nextRound().catch(() => {}) } : null);
     }
   });
-  // A round whose timer was stopped (its task done, or from another device) ends too.
+  // A round ends too when its timer was stopped (its task done, or from another
+  // device), and a break when something else is being timed.
   $effect(() => {
     const p = pomodoro.current;
-    if (p?.phase === 'focus' && timer.loaded && timer.now < p.endsAt && !isRunning(p.entryId)) setPomodoro(null);
+    if (!p || !timer.loaded) return;
+    if (p.phase === 'focus' ? timer.now < p.endsAt && !isRunning(p.entryId) : timer.running && !isRunning(p.entryId)) setPomodoro(null);
   });
 }

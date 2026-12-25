@@ -10,7 +10,8 @@
   import NowCard from '../components/NowCard.svelte';
   import FeedbackInbox from '../components/FeedbackInbox.svelte';
   import { isEnabled } from '../modules/state.svelte.js';
-  import { timer, watchTimer } from '../lib/quests.svelte.js';
+  import { timer, watchTimer, calm } from '../lib/quests.svelte.js';
+  import { onBreak } from '../lib/pomodoro.svelte.js';
 
   const today = todayIso();
   const STORAGE_KEY = 'daydeck.today.layout.v1';
@@ -201,26 +202,12 @@
     })
   );
 
-  // While a task is being timed: the Now card on top, and (unless switched
+  // While a task is being timed: the timer card on top, and (unless switched
   // off) the other widgets fade until you point at one.
   const questsOn = $derived(isEnabled('quests'));
   $effect(() => (questsOn ? watchTimer() : undefined));
-  const CALM_KEY = 'daydeck.today.calm';
-  let calm = $state((() => {
-    try {
-      return localStorage.getItem(CALM_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  })());
-  $effect(() => {
-    try {
-      localStorage.setItem(CALM_KEY, calm ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  });
-  const focusing = $derived(questsOn && !!timer.running && !editing);
+  const showTimer = $derived(questsOn && !editing && (!!timer.running || onBreak()));
+  const dim = $derived(showTimer && !!timer.running && calm.on);
 
   function reorder(ids) {
     const byId = new Map(layout.map((l) => [l.id, l]));
@@ -439,8 +426,8 @@
       </button>
     </div>
   {:else}
-    {#if focusing}<NowCard bind:calm />{/if}
-    <div class="today-grid" class:calm={focusing && calm}>
+    {#if showTimer}<NowCard />{/if}
+    <div class="today-grid" class:calm={dim}>
     <Dashboard items={items} onReorder={reorder} onResize={resize}>
       {#snippet body(item)}
         {@const M = WIDGETS[item.id].component}

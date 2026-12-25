@@ -52,7 +52,7 @@
       <li class="flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-zinc-800/40 {running ? 'dd-running-ring' : ''}" style="--dd-ring: {t.why.quest?.color || '#6366f1'}">
         <span class="w-4 shrink-0 text-right text-[11px] tabular-nums text-zinc-600">{i + 1}</span>
         <span class="h-6 w-1 shrink-0 rounded-full" style="background: {t.why.quest?.color || '#3f3f46'}"></span>
-        <a href="#/quests/focus?task={t.id}" class="min-w-0 flex-1" title="Focus on it">
+        <span class="min-w-0 flex-1">
           <span class="flex items-center gap-1.5">
             <span class="truncate text-[13.5px] text-zinc-100">{taskTitle(t)}</span>
             {#if r}<span class="chip shrink-0 !py-0 text-[10px] {r.cls}">{r.label} {relDay(t.due.slice(0, 10))}</span>{/if}
@@ -63,7 +63,7 @@
               {#if t.why.area}<span class="truncate text-zinc-600">· {t.why.area.title}</span>{/if}
             </span>
           {/if}
-        </a>
+        </span>
         {#if onPlan && !plannedIds.has(t.id)}
           <button type="button" class="btn btn-ghost shrink-0 !px-1.5 !py-1 text-[11px] text-zinc-400" title="Plan for today (its date stays)" onclick={() => onPlan(t)}><Icon name="plus" cls="w-3 h-3" />Today</button>
         {/if}

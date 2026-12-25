@@ -352,11 +352,7 @@
     <span class="absolute inset-y-2 left-0 w-1 rounded-r" style="background: {q?.color || '#52525b'}"></span>
     <div class="flex items-start gap-2">
       <div class="min-w-0 flex-1">
-        {#if !isTimed(t)}
-          <span class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{taskTitle(t)}</span>
-        {:else}
-          <a href="#/quests/focus?task={t.id}" class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" title="Focus on it">{taskTitle(t)}</a>
-        {/if}
+        <span class="block text-[15px] leading-snug {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100'}">{taskTitle(t)}</span>
       </div>
       {#if r.plan}
         <button type="button" class="btn btn-ghost !p-1 text-zinc-600 opacity-0 transition-opacity hover:text-zinc-300 focus:opacity-100 group-hover:opacity-100" aria-label="Remove “{taskTitle(t)}” from today" title="Remove from today (the task stays)" onclick={() => unplan(r.plan)}>

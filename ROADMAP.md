@@ -366,6 +366,9 @@ database: columns and tables that aren't used any more stay.
 - [x] "Track time" per quest (`quests.track_time`, default on, also for existing quests). On: ▶ on its tasks and hours on its
       card. Off: tasks are just ticked off, the card shows how many are done. A new quest starts like the last one in its
       area. Tasks without a quest are to-dos: no ▶ in lists (it's in the opened task). Rule in one place: `isTimed()`.
+- [x] The Focus tab is gone, its features are in the timer card (`NowCard`, on Today and every Quests tab): Stop, Done,
+      Pomodoro (25/5, 45/10, 60/15; the card stays through the break and offers the next round) and "Dim the rest", now in
+      Quests too. The menu-bar panel has a Pomodoro button. Old `#/quests/focus` links lead to Home, the task or the quest.
 
 ### After v1.8 (2026-11-30)
 

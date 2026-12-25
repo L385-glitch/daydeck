@@ -6,14 +6,24 @@
   // are no quests yet.
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
-  import TimerBar from '../components/quests/TimerBar.svelte';
+  import NowCard from '../components/NowCard.svelte';
   import QuestsGuide from '../components/quests/QuestsGuide.svelte';
   import { QUEST_TABS, MOVED_TABS } from '../modules/quests/tabs.js';
-  import { quests, loadQuests } from '../lib/quests.svelte.js';
+  import { quests, loadQuests, timer, watchTimer, calm } from '../lib/quests.svelte.js';
 
   const readTab = () => {
     let id = (window.location.hash || '').replace(/^#\//, '').split('?')[0].split('/')[1] || '';
-    if (MOVED_TABS[id]) history.replaceState(null, '', `#/quests/${(id = MOVED_TABS[id])}`);
+    if (MOVED_TABS[id]) {
+      // A link to a task's or a quest's Focus: open the task, or the quest.
+      const q = new URLSearchParams(window.location.hash.split('?')[1] || '');
+      if (id === 'focus' && q.get('task')) {
+        window.location.replace(`#/tasks?id=${q.get('task')}`);
+        return QUEST_TABS[0].id;
+      }
+      const quest = id === 'focus' && q.get('quest');
+      id = quest ? 'quests' : MOVED_TABS[id];
+      history.replaceState(null, '', `#/quests/${id}${quest ? `?id=${quest}` : ''}`);
+    }
     return QUEST_TABS.some((t) => t.id === id) ? id : QUEST_TABS[0].id;
   };
   let tab = $state(readTab());
@@ -28,6 +38,8 @@
     const on = tabBar?.querySelector(`[href="#/quests/${tab}"]`);
     if (on) tabBar.scrollLeft = on.offsetLeft - tabBar.offsetLeft - (tabBar.clientWidth - on.offsetWidth) / 2;
   });
+  $effect(() => watchTimer());
+  const dim = $derived(!!timer.running && calm.on);
   const Current = $derived(QUEST_TABS.find((t) => t.id === tab)?.component);
 
   const SEEN_KEY = 'daydeck.quests.layersBriefingSeen';
@@ -58,7 +70,7 @@
     <h1 class="text-xl font-semibold text-zinc-100">Quests</h1>
   </header>
 
-  <div class="mb-5 flex items-center gap-2">
+  <div class="calm-area mb-5 flex items-center gap-2" class:calm={dim}>
   <nav bind:this={tabBar} class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 pb-1" aria-label="Quests tabs">
     {#each QUEST_TABS as t (t.id)}
       {@const on = t.id === tab}
@@ -85,12 +97,14 @@
     </button>
   </div>
 
-  <!-- The running timer, on every tab but Focus (which is the big version). -->
-  {#if tab !== 'focus'}<TimerBar />{/if}
+  <!-- The running timer; everything else fades while it runs ("Dim the rest"). -->
+  <NowCard />
 
-  {#key tab}
-    <Current />
-  {/key}
+  <div class="calm-area" class:calm={dim}>
+    {#key tab}
+      <Current />
+    {/key}
+  </div>
 </div>
 
 <Modal open={briefingOpen} onclose={closeBriefing} title="How Quests works" size="lg">
