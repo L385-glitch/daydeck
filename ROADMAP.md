@@ -384,6 +384,19 @@ database: columns and tables that aren't used any more stay.
       `WeekGrid` and icons. Checked: a filled v1.23 install updated, a new install, six screen sizes, and v1.23 on the
       updated database (rollback).
 
+### Focus on quests, routines (v1.32, decided 2026-12-25)
+
+Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and routines for ticking off.
+
+- [x] Server: focus on a quest without a task (`POST /api/quests/timer/start {quest_id}`); what was ticked off is listed with
+      the session (`did`); quests without time tracking use a `source = 'quiet'` row that no sum counts. `{task_id}` still works
+      for older desktop apps.
+- [ ] Quests → Home: only the quests with Focus; while focusing only that quest. Small bar on every other page.
+- [ ] ▶ only on quests: quest cards, Tasks page, Today, menu bar.
+- [ ] Tasks page: to-dos left, quests right.
+- [ ] Repeating tasks and routines are one thing (routines), with custom repeat; never overdue, no time, not in the calendar.
+- [ ] Review: routines next to time.
+
 ### German (v1.31, decided 2026-12-25)
 
 - [x] Settings → Language (also on the first-launch screen): English or Deutsch, one setting on the server (`language`), so

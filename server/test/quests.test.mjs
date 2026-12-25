@@ -169,10 +169,7 @@ await t('start: snapshots the task’s quest and title; one timer at a time', as
   assert.equal(r.body.running.quest_id, qa.id);
   assert.equal(r.body.running.title, 'Timed task');
   assert.equal(r.body.running.quest_title, 'Timer quest');
-  // Only tasks are timed: a title or a quest on its own is refused.
-  assert.equal((await call('POST', '/api/quests/timer/start', { title: 'Emails' })).code, 400);
-  assert.equal((await call('POST', '/api/quests/timer/start', { title: 'Thesis', quest_id: qa.id })).code, 400);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries WHERE ended_at IS NULL AND task_id IS NULL').get().n, 0);
+  assert.equal((await call('POST', '/api/quests/timer/start', { title: 'Emails' })).code, 400, 'a title is not enough');
   const tb = (await call('POST', '/api/tasks', { title: 'Emails' })).body;
   const r2 = await call('POST', '/api/quests/timer/start', { task_id: tb.id });
   assert.equal(r2.body.running.task_id, tb.id);
@@ -181,6 +178,48 @@ await t('start: snapshots the task’s quest and title; one timer at a time', as
   assert.ok(db.prepare('SELECT ended_at FROM time_entries WHERE task_id = ? ORDER BY id DESC').get(ta.id).ended_at, 'first one stopped');
   assert.equal((await call('POST', '/api/quests/timer/start', {})).code, 400);
   assert.equal((await call('POST', '/api/quests/timer/start', { task_id: 99999 })).code, 400);
+});
+await t('focus on a quest: no task needed, and what was ticked off meanwhile is listed', async () => {
+  const q = (await call('POST', '/api/quests', { title: 'Focus quest' })).body;
+  const one = (await call('POST', '/api/tasks', { title: 'Step one', quest_id: q.id })).body;
+  const other = (await call('POST', '/api/tasks', { title: 'Elsewhere', quest_id: qa.id })).body;
+  const cards = (await call('POST', '/api/routines', { name: 'Flash cards', quest_id: q.id })).body;
+  const a = (await call('POST', '/api/quests/timer/start', { quest_id: q.id })).body.running;
+  assert.deepEqual([a.quest_id, a.task_id, a.title, a.did], [q.id, null, 'Focus quest', []]);
+  assert.equal((await call('POST', '/api/quests/timer/start', { quest_id: q.id })).body.running.id, a.id, 'pressed twice: goes on');
+  await call('PATCH', `/api/tasks/${one.id}`, { done: true });
+  await call('PATCH', `/api/tasks/${other.id}`, { done: true });
+  await call('POST', `/api/routines/${cards.id}/log`, { date: new Date().toISOString().slice(0, 10), done: true });
+  const run = (await call('GET', '/api/quests/timer')).body.running;
+  assert.equal(run.id, a.id, 'ticking off a task doesn’t end it');
+  assert.deepEqual(run.did, ['Step one', 'Flash cards']);
+  await call('PATCH', `/api/tasks/${one.id}`, { done: false });
+  assert.deepEqual((await call('GET', '/api/quests/timer')).body.running.did, ['Flash cards'], 'undone again');
+  assert.deepEqual((await call('POST', '/api/quests/timer/stop')).body.stopped.did, ['Flash cards']);
+  await call('POST', '/api/quests/timer/start', { quest_id: q.id });
+  await call('POST', `/api/quests/${q.id}/end`, {});
+  assert.equal((await call('GET', '/api/quests/timer')).body.running, null, 'completing the quest ends it');
+  assert.equal((await call('POST', '/api/quests/timer/start', { quest_id: q.id })).code, 400, 'not on a completed one');
+  await call('DELETE', `/api/routines/${cards.id}`);
+});
+await t('focus on a quest whose time isn’t tracked: shown everywhere, counted nowhere', async () => {
+  const q = (await call('POST', '/api/quests', { title: 'Quiet quest', track_time: false })).body;
+  const before = db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n;
+  const run = (await call('POST', '/api/quests/timer/start', { quest_id: q.id })).body.running;
+  assert.equal(run.source, 'quiet');
+  db.prepare('UPDATE time_entries SET started_at = ? WHERE id = ?').run(ago(4), run.id);
+  assert.deepEqual(timer.timerReminders({ now: Date.now() }), [], 'no “still running?”');
+  const span = `from=${encodeURIComponent(ago(24))}&to=${encodeURIComponent(ago(-1))}`;
+  const stats = (await call('GET', `/api/quests?${span}`)).body.find((x) => x.id === q.id);
+  assert.deepEqual([stats.total_seconds, stats.range_seconds], [0, 0]);
+  assert.ok(!(await call('GET', `/api/quests/entries?${span}`)).body.some((e) => e.id === run.id));
+  assert.deepEqual((await call('POST', '/api/quests/timer/stop')).body, { stopped: null, running: null });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n, before);
+  await call('POST', '/api/quests/timer/start', { quest_id: q.id });
+  db.prepare('UPDATE time_entries SET started_at = ? WHERE ended_at IS NULL').run(ago(13));
+  timer.autoStopForgotten();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n, before, 'a forgotten one ends too');
+  await call('POST', '/api/quests/timer/start', { task_id: ta.id });
 });
 await t('stop (also at a given earlier time, never before the start)', async () => {
   const run = (await call('GET', '/api/quests/timer')).body.running;
