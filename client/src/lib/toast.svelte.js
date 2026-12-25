@@ -10,6 +10,7 @@
 //   // closed), `undo` puts the item back.
 //   deferred({ text: 'Deleted “Milk”', commit: () => api.del(…), undo: () => … });
 
+import { tr } from '../i18n/index.js';
 export const toasts = $state({ list: [] });
 
 let seq = 0;
@@ -50,7 +51,7 @@ export function deferred({ text, commit, undo, timeout = 6000 }) {
     pending.delete(key);
     Promise.resolve()
       .then(commit)
-      .catch((e) => toast({ text: `Couldn’t finish: ${e.message}`, error: true }));
+      .catch((e) => toast({ text: tr('Couldn’t finish: {message}', { message: e.message }), error: true }));
   };
   pending.set(key, run);
   const id = toast({
@@ -58,7 +59,7 @@ export function deferred({ text, commit, undo, timeout = 6000 }) {
     timeout,
     onexpire: run,
     action: {
-      label: 'Undo',
+      label: tr('Undo'),
       run: () => {
         if (!pending.delete(key)) return;
         undo?.();

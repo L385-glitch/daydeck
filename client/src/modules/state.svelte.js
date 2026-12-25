@@ -7,6 +7,7 @@
 // any component can use it without a circular import.
 import { api } from '../lib/api.js';
 import { cacheGet, saveCache } from '../lib/offline.js';
+import { browserLanguage, lang, useLanguage } from '../i18n/index.js';
 
 const cached = cacheGet('/api/modules')?.data || null;
 
@@ -36,12 +37,24 @@ export function isEnabled(id) {
 
 export async function loadModules() {
   try {
-    apply(await api.get('/api/modules'));
+    const s = await api.get('/api/modules');
+    apply(s);
+    useLanguage(s?.language);
+    // A new install starts in the computer's language (the first screen can change it).
+    if (s && !s.setup_done && s.language === null && browserLanguage && browserLanguage !== lang) await saveLanguage(browserLanguage);
   } catch {
     /* offline and nothing cached: keep everything on */
   } finally {
     moduleState.loaded = true;
   }
+}
+
+/** Change the language, for every device. Not while offline: the server has to know it. */
+export async function saveLanguage(id) {
+  const res = await api.put('/api/language', { language: id });
+  if (!res || res.queued) return;
+  saveCache('/api/modules', res);
+  useLanguage(id);
 }
 
 /** Save the set of enabled module ids (core modules are kept by the server). */

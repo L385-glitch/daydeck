@@ -11,6 +11,7 @@ import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
+import { tr } from '../i18n/index.js';
 import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableHeader from '@tiptap/extension-table-header';
@@ -70,7 +71,7 @@ export function createNoteEditor(element, { markdown = '', editable = true, onUp
         placeholder: ({ node, pos }) => (pos === 0 ? 'Title' : node.type.name === 'paragraph' ? '' : ''),
       }),
       TaskList,
-      TaskItem.configure({ nested: true }),
+      TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => tr('Tick “{text}”', { text: node.textContent }) } }),
       Table.configure({ resizable: false }),
       TableRow,
       TableHeader,

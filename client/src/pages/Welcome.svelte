@@ -12,7 +12,9 @@
   //   extras    city for the weather (+ add a calendar when there was no timetable step)
   // Quests isn't part of this: it explains itself the first time it's opened.
   // Afterwards a short tour (Tour.svelte) shows how to arrange Today and the sidebar.
+  import { tr } from '../i18n/index.js';
   import Icon from '../components/Icon.svelte';
+  import LanguagePicker from '../components/LanguagePicker.svelte';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import ModePicker from '../components/ModePicker.svelte';
@@ -38,12 +40,12 @@
 
   const STEPS = $derived(
     [
-      { id: 'intro', label: 'Welcome to Daydeck' },
-      desktop && !isServerDisplay() ? { id: 'mode', label: 'Where is your data?' } : null,
-      { id: 'sections', label: 'What do you want to use?' },
-      isEnabled('study') && !studyLevel ? { id: 'study', label: 'What do you study?' } : null,
-      isEnabled('study') && !studyLevel ? { id: 'timetable', label: 'Add your timetable' } : null,
-      { id: 'extras', label: 'Almost done' },
+      { id: 'intro', label: tr('Welcome to Daydeck') },
+      desktop && !isServerDisplay() ? { id: 'mode', label: tr('Where is your data?') } : null,
+      { id: 'sections', label: tr('What do you want to use?') },
+      isEnabled('study') && !studyLevel ? { id: 'study', label: tr('What do you study?') } : null,
+      isEnabled('study') && !studyLevel ? { id: 'timetable', label: tr('Add your timetable') } : null,
+      { id: 'extras', label: tr('Almost done') },
     ].filter(Boolean)
   );
   let stepId = $state('intro');
@@ -91,7 +93,7 @@
       await saveModules(chosenIds());
       go(1);
     } catch (e) {
-      error = `Couldn't save: ${e.message}`;
+      error = tr('Couldn\'t save: {message}', { message: e.message });
     } finally {
       saving = false;
     }
@@ -107,7 +109,7 @@
       await saveModules(chosenIds(), { setupDone: true });
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
-      error = `Couldn't save: ${e.message}`;
+      error = tr('Couldn\'t save: {message}', { message: e.message });
       saving = false;
     }
   }
@@ -118,36 +120,39 @@
     <!-- progress -->
     <div class="flex items-center gap-3">
       <img src="/logo.svg" alt="" class="h-8 w-8" />
-      <div class="flex flex-1 gap-1.5" role="progressbar" aria-label="Setup" aria-valuemin="1" aria-valuemax={STEPS.length} aria-valuenow={stepIndex + 1}>
+      <div class="flex flex-1 gap-1.5" role="progressbar" aria-label={tr('Setup')} aria-valuemin="1" aria-valuemax={STEPS.length} aria-valuenow={stepIndex + 1}>
         {#each STEPS as s, i (s.id)}
           <span class="h-1 flex-1 rounded-full transition-colors {i <= stepIndex ? 'bg-indigo-400' : 'bg-zinc-800'}"></span>
         {/each}
       </div>
-      <span class="text-xs tabular-nums text-zinc-400">{stepIndex + 1} of {STEPS.length}</span>
+      <span class="text-xs tabular-nums text-zinc-400">{tr('{n} of {n2}', { n: stepIndex + 1, n2: STEPS.length })}</span>
     </div>
-    <h1 class="mt-6 text-2xl font-semibold text-zinc-100">{STEPS[stepIndex].label}</h1>
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-semibold text-zinc-100">{STEPS[stepIndex].label}</h1>
+      {#if stepId === 'intro'}<LanguagePicker />{/if}
+    </div>
 
     {#if stepId === 'intro'}
       <div class="card mt-5 p-4 sm:p-5">
-        <HowItWorks onDone={() => go(1)} doneLabel="Set it up" />
+        <HowItWorks onDone={() => go(1)} doneLabel={tr('Set it up')} />
       </div>
       <div class="mt-3 text-right">
-        <button type="button" class="btn btn-ghost text-[13px] text-zinc-400" onclick={() => go(1)}>Skip intro</button>
+        <button type="button" class="btn btn-ghost text-[13px] text-zinc-400" onclick={() => go(1)}>{tr('Skip intro')}</button>
       </div>
     {:else if stepId === 'mode'}
       <p class="mt-2 text-sm text-zinc-400 leading-6">
-        New to Daydeck? Pick Standalone. If you already run a Daydeck server, pick Server display. You can switch later in Settings.
+        {tr('New to Daydeck? Pick Standalone. If you already run a Daydeck server, pick Server display. You can switch later in Settings.')}
       </p>
       <div class="card mt-5 p-4"><ModePicker /></div>
       <div class="mt-6 flex items-center justify-between">
-        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
-        <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>Continue standalone</button>
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>{tr('← Back')}</button>
+        <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>{tr('Continue standalone')}</button>
       </div>
     {:else if stepId === 'sections'}
-      <p class="mt-2 text-sm text-zinc-400 leading-6">You can change this at any time in Settings.</p>
+      <p class="mt-2 text-sm text-zinc-400 leading-6">{tr('You can change this at any time in Settings.')}</p>
 
       <div class="card mt-5 p-4">
-        <h2 class="text-[13px] font-medium text-zinc-300">Always included</h2>
+        <h2 class="text-[13px] font-medium text-zinc-300">{tr('Always included')}</h2>
         <div class="mt-2 flex flex-wrap gap-2">
           {#each CORE_MODULES as m (m.id)}
             <span class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 ring-1 ring-zinc-800" title={m.description}>
@@ -157,7 +162,7 @@
           {/each}
         </div>
 
-        <h2 class="mt-5 text-[13px] font-medium text-zinc-300">Optional</h2>
+        <h2 class="mt-5 text-[13px] font-medium text-zinc-300">{tr('Optional')}</h2>
         <div class="mt-2 grid gap-2">
           {#each OPTIONAL_MODULES as m (m.id)}
             {@const on = picked.has(m.id)}
@@ -181,70 +186,70 @@
       </div>
 
       <div class="mt-6 flex items-center justify-between">
-        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>{tr('← Back')}</button>
         <button type="button" class="btn btn-primary px-5" onclick={saveSections} disabled={saving}>
-          {saving ? 'Saving…' : 'Continue'}
+          {saving ? tr('Saving…') : tr('Continue')}
         </button>
       </div>
     {:else if stepId === 'study'}
       <p class="mt-2 text-sm text-zinc-400 leading-6">
-        Study keeps your courses, exams and grades together. Not a student?
-        <button type="button" class="text-indigo-300 underline underline-offset-2 hover:text-indigo-200" onclick={skipStudy}>Skip this</button>
+        {tr('Study keeps your courses, exams and grades together. Not a student?')}
+        <button type="button" class="text-indigo-300 underline underline-offset-2 hover:text-indigo-200" onclick={skipStudy}>{tr('Skip this')}</button>
       </p>
       <div class="mt-5">
-        <StudySetup wide submitLabel="Save and continue" cancelLabel="Skip for now" onDone={studyDone} onCancel={skipStudy} />
+        <StudySetup wide submitLabel={tr('Save and continue')} cancelLabel={tr('Skip for now')} onDone={studyDone} onCancel={skipStudy} />
       </div>
       <div class="mt-4">
-        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>{tr('← Back')}</button>
       </div>
     {:else if stepId === 'timetable'}
       <p class="mt-2 text-sm text-zinc-400 leading-6">
-        Daydeck creates your courses from it and shows your lectures on Today.
+        {tr('Daydeck creates your courses from it and shows your lectures on Today.')}
       </p>
       <div class="card mt-5 p-4 sm:p-5">
         <StudyTimetable hint={calendarHint} guide={calendarGuide} onChange={() => (timetableSet = true)} />
       </div>
       <div class="mt-6 flex items-center justify-between">
-        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>← Back</button>
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)}>{tr('← Back')}</button>
         {#if timetableSet}
-          <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>Continue</button>
+          <button type="button" class="btn btn-primary px-5" onclick={() => go(1)}>{tr('Continue')}</button>
         {:else}
-          <button type="button" class="btn btn-ghost text-xs" onclick={() => go(1)}>Skip for now</button>
+          <button type="button" class="btn btn-ghost text-xs" onclick={() => go(1)}>{tr('Skip for now')}</button>
         {/if}
       </div>
     {:else}
-      <p class="mt-2 text-sm text-zinc-400 leading-6">This is optional. You can also do it later.</p>
+      <p class="mt-2 text-sm text-zinc-400 leading-6">{tr('This is optional. You can also do it later.')}</p>
 
       <div class="card mt-5 p-4">
         <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-          <Icon name="sun" cls="w-4 h-4 text-amber-400" /> Show the weather
+          <Icon name="sun" cls="w-4 h-4 text-amber-400" /> {tr('Show the weather')}
         </h2>
-        <p class="mt-1 text-xs text-zinc-500">Pick your city to see the forecast on Today and in the calendar.</p>
+        <p class="mt-1 text-xs text-zinc-500">{tr('Pick your city to see the forecast on Today and in the calendar.')}</p>
         <div class="mt-3"><WeatherLocation /></div>
       </div>
 
       {#if hadTimetableStep}
-        <p class="mt-4 text-xs text-zinc-500">You can add your Google, Outlook or iCloud calendar on the Calendar page.</p>
+        <p class="mt-4 text-xs text-zinc-500">{tr('You can add your Google, Outlook or iCloud calendar on the Calendar page.')}</p>
       {:else}
       <div class="card mt-4 p-4 flex items-center justify-between gap-3">
         <div>
           <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-            <Icon name="calendar" cls="w-4 h-4 text-indigo-400" /> Add your calendar
+            <Icon name="calendar" cls="w-4 h-4 text-indigo-400" /> {tr('Add your calendar')}
           </h2>
           <p class="mt-1 text-xs text-zinc-500">
-            For example from Google, Outlook or iCloud. Daydeck shows you how.
+            {tr('For example from Google, Outlook or iCloud. Daydeck shows you how.')}
           </p>
         </div>
         <button type="button" class="btn btn-ghost shrink-0 ring-1 ring-zinc-700 text-xs" onclick={() => finish('#/calendar')} disabled={saving}>
-          Add calendar
+          {tr('Add calendar')}
         </button>
       </div>
       {/if}
 
       <div class="mt-6 flex items-center justify-between">
-        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>← Back</button>
+        <button type="button" class="btn btn-ghost text-xs" onclick={() => go(-1)} disabled={saving}>{tr('← Back')}</button>
         <button type="button" class="btn btn-primary px-5" onclick={() => finish()} disabled={saving}>
-          {saving ? 'Saving…' : 'Get started'}
+          {saving ? tr('Saving…') : tr('Get started')}
         </button>
       </div>
     {/if}

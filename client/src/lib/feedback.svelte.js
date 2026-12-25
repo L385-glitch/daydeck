@@ -8,6 +8,7 @@
 //
 // Feedback is hidden everywhere while the server has no relay address
 // (feedback.enabled stays false).
+import { loc, tr } from '../i18n/index.js';
 import { api } from './api.js';
 import { desktop } from './desktop.js';
 
@@ -84,17 +85,14 @@ export function openFeedback({ kind = 'bug', replyTo = null } = {}) {
 }
 
 /** "Luca", or "the developer" when the relay doesn't say. */
-export const ownerName = () => feedback.owner || 'the developer';
-export const OwnerName = () => {
-  const n = ownerName();
-  return n === 'the developer' ? 'The developer' : n;
-};
+export const ownerName = () => feedback.owner || tr('the developer');
+export const OwnerName = () => feedback.owner || tr('The developer');
 
 // The last save that failed without the page handling it (components/ToastHost.svelte
 // notes it): often exactly what a bug report is about.
 let lastError = '';
 export function noteError(text) {
-  lastError = `${text} (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+  lastError = `${text} (${new Date().toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })})`;
 }
 
 /** What this window adds to "app info" (the server adds version, platform and sections). */

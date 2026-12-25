@@ -3,6 +3,7 @@
   // centered card (bottom sheet on phones), title + close button, Escape and
   // backdrop click close it, focus moves in on open and back on close. Only
   // the top-most modal reacts to Escape (see lib/modalLayer.js).
+  import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import { modalLayer } from '../lib/modalLayer.js';
 
@@ -52,7 +53,7 @@
         <div class="mb-4 flex items-center justify-between gap-3">
           <h2 class="text-[15px] font-semibold text-zinc-100">{title}</h2>
           {#if dismissible}
-            <button type="button" class="btn btn-ghost -mr-2 !p-1.5" onclick={close} aria-label="Close" data-close><Icon name="x" cls="w-4 h-4" /></button>
+            <button type="button" class="btn btn-ghost -mr-2 !p-1.5" onclick={close} aria-label={tr('Close')} data-close><Icon name="x" cls="w-4 h-4" /></button>
           {/if}
         </div>
       {/if}

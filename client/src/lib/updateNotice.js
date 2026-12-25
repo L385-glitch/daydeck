@@ -6,6 +6,7 @@
 //     showing a server, and the desktop app's own built-in backend;
 //   - the desktop app itself (desktop.getState().version), which updates on
 //     its own even when it shows a server.
+import { tr } from '../i18n/index.js';
 import { api } from './api.js';
 import { desktop } from './desktop.js';
 import { toast } from './toast.svelte.js';
@@ -39,7 +40,7 @@ function announce(text, version) {
   toast({
     text,
     timeout: 12000,
-    action: { label: 'What’s new', run: () => window.open(`${RELEASES}${version}`, '_blank', 'noopener') },
+    action: { label: tr('What’s new'), run: () => window.open(`${RELEASES}${version}`, '_blank', 'noopener') },
   });
 }
 
@@ -63,7 +64,7 @@ export async function announceUpdates() {
   const appNew = isNewSince(APP_KEY, appVersion);
 
   // The desktop app with its own backend: both are the same version — say it once.
-  if (appNew && serverNew && appVersion === server) return announce(`Daydeck updated to ${appVersion} ✓`, appVersion);
-  if (appNew) announce(`Daydeck app updated to ${appVersion} ✓`, appVersion);
-  if (serverNew) announce(desktop ? `Your Daydeck server was updated to ${server} ✓` : `Daydeck updated to ${server} ✓`, server);
+  if (appNew && serverNew && appVersion === server) return announce(tr('Daydeck updated to {appVersion} ✓', { appVersion }), appVersion);
+  if (appNew) announce(tr('Daydeck app updated to {appVersion} ✓', { appVersion }), appVersion);
+  if (serverNew) announce(desktop ? tr('Your Daydeck server was updated to {server} ✓', { server }) : tr('Daydeck updated to {server} ✓', { server }), server);
 }

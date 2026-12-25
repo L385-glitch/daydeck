@@ -1,4 +1,5 @@
 <script>
+  import { loc, tr } from '../i18n/index.js';
   import { phoneQuery } from '../lib/util.js';
   import { registerShortcut } from '../lib/shortcuts.js';
   import { confirmDialog, promptDialog } from '../lib/dialog.svelte.js';
@@ -51,11 +52,11 @@
     const now = new Date();
     const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const days = Math.round((startOf(now) - startOf(d)) / 864e5);
-    if (days <= 0) return 'Today';
-    if (days === 1) return 'Yesterday';
-    if (days < 7) return 'Previous 7 Days';
-    if (days < 30) return 'Previous 30 Days';
-    return d.toLocaleDateString(undefined, d.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' });
+    if (days <= 0) return tr('Today');
+    if (days === 1) return tr('Yesterday');
+    if (days < 7) return tr('Previous 7 Days');
+    if (days < 30) return tr('Previous 30 Days');
+    return d.toLocaleDateString(loc, d.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' });
   }
   const groups = $derived.by(() => {
     const out = [];
@@ -64,20 +65,20 @@
       if (!g) out.push((g = { label, notes: [] }));
       g.notes.push(n);
     };
-    for (const n of filtered) add(!showDeleted && n.pinned ? 'Pinned' : groupLabel(stamp(n)), n);
+    for (const n of filtered) add(!showDeleted && n.pinned ? tr('Pinned') : groupLabel(stamp(n)), n);
     return out;
   });
 
   function shortDate(iso) {
     const d = new Date(iso);
     const today = new Date().toDateString() === d.toDateString();
-    if (today) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (today) return d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
     const days = (Date.now() - d.getTime()) / 864e5;
-    if (days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
-    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric', year: '2-digit' });
+    if (days < 7) return d.toLocaleDateString(loc, { weekday: 'long' });
+    return d.toLocaleDateString(loc, { day: 'numeric', month: 'numeric', year: '2-digit' });
   }
   const longDate = (iso) =>
-    `${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} at ${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    tr('{date} at {date2}', { date: new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }), date2: new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) });
 
   // ---- loading ------------------------------------------------------------------------
   async function load() {
@@ -137,7 +138,7 @@
     clearTimeout(saveTimer);
     if (!editor || !dirty || loadedId == null) return;
     const id = loadedId;
-    const title = getTitle(editor) || 'New Note';
+    const title = getTitle(editor) || tr('New Note');
     const body = getMarkdown(editor);
     dirty = false;
     status = 'saving';
@@ -171,8 +172,8 @@
     if (!other) return;
     if (!notes.some((n) => n.id === other.id)) notes = [...notes, other].sort(byDate);
     toast({
-      text: `This note was also changed on another device. That text is kept as “${other.title}”.`,
-      action: { label: 'Open', run: () => (gone ? (window.location.hash = `#/notes?id=${other.id}`) : open(other)) },
+      text: tr('This note was also changed on another device. That text is kept as “{title}”.', { title: other.title }),
+      action: { label: tr('Open'), run: () => (gone ? (window.location.hash = `#/notes?id=${other.id}`) : open(other)) },
       timeout: 15_000,
     });
   }
@@ -213,11 +214,11 @@
     await leaveNote();
     showDeleted = false;
     query = '';
-    let n = await api.post('/api/notes', { title: 'New Note', body: '# ' });
+    let n = await api.post('/api/notes', { title: tr('New Note'), body: '# ' });
     if (n.queued) {
       // Offline: goes by its stand-in id until it is sent (onSynced).
       const now = new Date().toISOString();
-      n = { id: n.queued_id, title: 'New Note', body: '# ', pinned: 0, widget: 0, created_at: now, updated_at: now, deleted_at: null };
+      n = { id: n.queued_id, title: tr('New Note'), body: '# ', pinned: 0, widget: 0, created_at: now, updated_at: now, deleted_at: null };
     }
     notes = [n, ...notes].sort((a, b) => b.pinned - a.pinned);
     selId = n.id;
@@ -265,7 +266,7 @@
     }
   }
   async function purge(n) {
-    if (!(await confirmDialog({ title: 'Delete permanently?', message: `"${n.title}" is deleted for good. This cannot be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete permanently?'), message: tr('"{title}" is deleted for good. This cannot be undone.', { title: n.title }), confirmLabel: tr('Delete'), danger: true }))) return;
     await api.del(`/api/notes/${n.id}?permanent=1`);
     destroyEditor();
     selId = null;
@@ -283,14 +284,14 @@
   // ---- toolbar ------------------------------------------------------------------------
   const chain = () => editor.chain().focus();
   const STYLES = [
-    { id: 'title', label: 'Title', cls: 'text-lg font-bold', run: () => chain().setHeading({ level: 1 }).run(), active: () => editor.isActive('heading', { level: 1 }) },
-    { id: 'heading', label: 'Heading', cls: 'text-base font-bold', run: () => chain().setHeading({ level: 2 }).run(), active: () => editor.isActive('heading', { level: 2 }) },
-    { id: 'subheading', label: 'Subheading', cls: 'text-[15px] font-semibold', run: () => chain().setHeading({ level: 3 }).run(), active: () => editor.isActive('heading', { level: 3 }) },
-    { id: 'body', label: 'Body', cls: 'text-sm', run: () => chain().setParagraph().run(), active: () => editor.isActive('paragraph') && !editor.isActive('bulletList') && !editor.isActive('orderedList') && !editor.isActive('taskList') },
-    { id: 'mono', label: 'Monostyled', cls: 'font-mono text-[13px]', run: () => chain().toggleCodeBlock().run(), active: () => editor.isActive('codeBlock') },
-    { id: 'bullet', label: '• Bulleted List', cls: 'text-sm', run: () => chain().toggleBulletList().run(), active: () => editor.isActive('bulletList') },
-    { id: 'number', label: '1. Numbered List', cls: 'text-sm', run: () => chain().toggleOrderedList().run(), active: () => editor.isActive('orderedList') },
-    { id: 'quote', label: '| Block Quote', cls: 'text-sm', run: () => chain().toggleBlockquote().run(), active: () => editor.isActive('blockquote') },
+    { id: 'title', label: tr('Title'), cls: 'text-lg font-bold', run: () => chain().setHeading({ level: 1 }).run(), active: () => editor.isActive('heading', { level: 1 }) },
+    { id: 'heading', label: tr('Heading'), cls: 'text-base font-bold', run: () => chain().setHeading({ level: 2 }).run(), active: () => editor.isActive('heading', { level: 2 }) },
+    { id: 'subheading', label: tr('Subheading'), cls: 'text-[15px] font-semibold', run: () => chain().setHeading({ level: 3 }).run(), active: () => editor.isActive('heading', { level: 3 }) },
+    { id: 'body', label: tr('Body'), cls: 'text-sm', run: () => chain().setParagraph().run(), active: () => editor.isActive('paragraph') && !editor.isActive('bulletList') && !editor.isActive('orderedList') && !editor.isActive('taskList') },
+    { id: 'mono', label: tr('Monostyled'), cls: 'font-mono text-[13px]', run: () => chain().toggleCodeBlock().run(), active: () => editor.isActive('codeBlock') },
+    { id: 'bullet', label: tr('• Bulleted List'), cls: 'text-sm', run: () => chain().toggleBulletList().run(), active: () => editor.isActive('bulletList') },
+    { id: 'number', label: tr('1. Numbered List'), cls: 'text-sm', run: () => chain().toggleOrderedList().run(), active: () => editor.isActive('orderedList') },
+    { id: 'quote', label: tr('| Block Quote'), cls: 'text-sm', run: () => chain().toggleBlockquote().run(), active: () => editor.isActive('blockquote') },
   ];
   let styleMenu = $state(false);
   const is = (name, attrs) => (ui, editor ? editor.isActive(name, attrs) : false);
@@ -298,7 +299,7 @@
 
   async function setLink() {
     const prev = editor.getAttributes('link').href || '';
-    const url = await promptDialog({ title: prev ? 'Edit link' : 'Add link', value: prev || 'https://', placeholder: 'https://…', confirmLabel: 'Save', message: prev ? 'Leave empty to remove the link.' : '' });
+    const url = await promptDialog({ title: prev ? tr('Edit link') : tr('Add link'), value: prev || 'https://', placeholder: 'https://…', confirmLabel: tr('Save'), message: prev ? tr('Leave empty to remove the link.') : '' });
     if (url === null) return;
     if (!url.trim() || url.trim() === 'https://') chain().extendMarkRange('link').unsetLink().run();
     else chain().extendMarkRange('link').setLink({ href: url.trim() }).run();
@@ -312,7 +313,7 @@
   function takeUnsaved() {
     if (!editor || !dirty || loadedId == null) return null;
     dirty = false;
-    return { url: `/api/notes/${loadedId}`, body: { title: getTitle(editor) || 'New Note', body: getMarkdown(editor), base } };
+    return { url: `/api/notes/${loadedId}`, body: { title: getTitle(editor) || tr('New Note'), body: getMarkdown(editor), base } };
   }
   function flushOnUnload() {
     const u = takeUnsaved();
@@ -403,9 +404,9 @@
   <!-- Note list -->
   <aside class="flex w-full shrink-0 flex-col border-zinc-800 md:w-80 md:border-r {isMobile && mobileEditing ? 'hidden' : ''}">
     <div class="flex items-center gap-2 px-4 pb-2 pt-4">
-      <h1 class="flex-1 text-xl font-bold text-zinc-100">{showDeleted ? 'Recently Deleted' : 'Notes'}</h1>
+      <h1 class="flex-1 text-xl font-bold text-zinc-100">{showDeleted ? tr('Recently Deleted') : tr('Notes')}</h1>
       {#if !showDeleted}
-        <button class="btn btn-ghost !p-2 !text-amber-300 hover:!text-amber-200" onclick={newNote} title="New note (⌘⌥N)" aria-label="New note">
+        <button class="btn btn-ghost !p-2 !text-amber-300 hover:!text-amber-200" onclick={newNote} title={tr('New note (⌘⌥N)')} aria-label={tr('New note')}>
           <Icon name="compose" cls="w-5 h-5" />
         </button>
       {/if}
@@ -413,27 +414,27 @@
     <div class="px-3 pb-2">
       <label class="flex items-center gap-2 rounded-lg bg-zinc-800/70 px-2.5 py-1.5 text-zinc-500 focus-within:ring-1 focus-within:ring-zinc-600">
         <Icon name="search" cls="w-4 h-4 shrink-0" />
-        <input id="notes-search" class="min-w-0 flex-1 bg-transparent text-sm text-zinc-200 placeholder-zinc-500 outline-none" placeholder="Search" bind:value={query} aria-label="Search notes" />
-        {#if query}<button class="text-zinc-500 hover:text-zinc-300" aria-label="Clear search" onclick={() => (query = '')}><Icon name="x" cls="w-3.5 h-3.5" /></button>{/if}
+        <input id="notes-search" class="min-w-0 flex-1 bg-transparent text-sm text-zinc-200 placeholder-zinc-500 outline-none" placeholder={tr('Search')} bind:value={query} aria-label={tr('Search notes')} />
+        {#if query}<button class="text-zinc-500 hover:text-zinc-300" aria-label={tr('Clear search')} onclick={() => (query = '')}><Icon name="x" cls="w-3.5 h-3.5" /></button>{/if}
       </label>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
       {#if loading}
-        <p class="py-8 text-center text-sm text-zinc-600">Loading…</p>
+        <p class="py-8 text-center text-sm text-zinc-600">{tr('Loading…')}</p>
       {:else if !filtered.length && !query && !showDeleted}
         <EmptyState
           compact
           icon="notes"
-          title={unreachable ? 'Your notes can’t be loaded right now' : 'No notes yet'}
+          title={unreachable ? tr('Your notes can’t be loaded right now') : tr('No notes yet')}
           text={unreachable
-            ? 'Daydeck can’t be reached. You can still write a new note: it is kept on this device and saved when the connection is back.'
-            : 'Notes with checklists, tables and links. Flag one as a widget to tick its checklist right on Today.'}
-          action={{ label: 'New note', onclick: newNote }}
+            ? tr('Daydeck can’t be reached. You can still write a new note: it is kept on this device and saved when the connection is back.')
+            : tr('Notes with checklists, tables and links. Flag one as a widget to tick its checklist right on Today.')}
+          action={{ label: tr('New note'), onclick: newNote }}
         />
       {:else if !filtered.length}
         <p class="px-3 py-8 text-center text-sm text-zinc-500">
-          {query ? 'No matching notes.' : 'Nothing here. Deleted notes stay for 30 days.'}
+          {query ? tr('No matching notes.') : tr('Nothing here. Deleted notes stay for 30 days.')}
         </p>
       {/if}
       {#each groups as g (g.label)}
@@ -448,11 +449,11 @@
           >
             <span class="flex items-center gap-1.5">
               {#if n.widget && !showDeleted}<Icon name="checklist" cls="w-3 h-3 shrink-0 text-indigo-300" />{/if}
-              <span class="truncate text-sm font-semibold {active ? 'text-zinc-50' : 'text-zinc-100'}">{n.title || 'New Note'}</span>
+              <span class="truncate text-sm font-semibold {active ? 'text-zinc-50' : 'text-zinc-100'}">{n.title || tr('New Note')}</span>
             </span>
             <span class="mt-0.5 flex gap-2 text-xs">
               <span class="shrink-0 tabular-nums text-zinc-400">{shortDate(stamp(n))}</span>
-              <span class="truncate text-zinc-500">{snippetOf(n) || 'No additional text'}</span>
+              <span class="truncate text-zinc-500">{snippetOf(n) || tr('No additional text')}</span>
             </span>
           </button>
         {/each}
@@ -465,9 +466,9 @@
       onclick={toggleTrashView}
     >
       {#if showDeleted}
-        <Icon name="chevronLeft" cls="w-4 h-4" /> All notes
+        <Icon name="chevronLeft" cls="w-4 h-4" /> {tr('All notes')}
       {:else}
-        <Icon name="trash" cls="w-4 h-4" /> Recently Deleted
+        <Icon name="trash" cls="w-4 h-4" /> {tr('Recently Deleted')}
       {/if}
     </button>
   </aside>
@@ -477,36 +478,36 @@
     {#if selected}
       <div class="flex items-center gap-1 overflow-x-auto border-b border-zinc-800 px-2 py-1.5 [scrollbar-width:none]">
         {#if isMobile}
-          <button class="btn btn-ghost !px-1.5 !text-amber-300" onclick={async () => { await leaveNote(); mobileEditing = false; destroyEditor(); selId = null; }} aria-label="Back to notes">
-            <Icon name="chevronLeft" cls="w-5 h-5" /> Notes
+          <button class="btn btn-ghost !px-1.5 !text-amber-300" onclick={async () => { await leaveNote(); mobileEditing = false; destroyEditor(); selId = null; }} aria-label={tr('Back to notes')}>
+            <Icon name="chevronLeft" cls="w-5 h-5" /> {tr('Notes')}
           </button>
         {/if}
         {#if inTrash}
-          <span class="px-2 text-[13px] text-zinc-500">Deleted notes can't be edited.</span>
+          <span class="px-2 text-[13px] text-zinc-500">{tr('Deleted notes can\'t be edited.')}</span>
           <span class="flex-1"></span>
-          <button class="btn btn-ghost text-[13px] !text-amber-300" onclick={() => restore(selected)}><Icon name="restore" cls="w-4 h-4" /> Recover</button>
-          <button class="btn btn-ghost text-[13px] !text-rose-400" onclick={() => purge(selected)}>Delete permanently</button>
+          <button class="btn btn-ghost text-[13px] !text-amber-300" onclick={() => restore(selected)}><Icon name="restore" cls="w-4 h-4" /> {tr('Recover')}</button>
+          <button class="btn btn-ghost text-[13px] !text-rose-400" onclick={() => purge(selected)}>{tr('Delete permanently')}</button>
         {:else}
           <div class="relative">
-            <button class="tool" title="Text style" aria-label="Text style" aria-expanded={styleMenu} onclick={() => (styleMenu = !styleMenu)}>
+            <button class="tool" title={tr('Text style')} aria-label={tr('Text style')} aria-expanded={styleMenu} onclick={() => (styleMenu = !styleMenu)}>
               <Icon name="textFormat" cls="w-[18px] h-[18px]" />
             </button>
           </div>
-          <button class="tool" class:on={is('taskList')} title="Checklist (⇧⌘L)" aria-label="Checklist" onclick={() => chain().toggleTaskList().run()}><Icon name="checklist" cls="w-[18px] h-[18px]" /></button>
-          <button class="tool" class:on={inTable} title="Table (⌥⌘T)" aria-label="Table" onclick={() => (inTable ? null : chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="table" cls="w-[18px] h-[18px]" /></button>
+          <button class="tool" class:on={is('taskList')} title={tr('Checklist (⇧⌘L)')} aria-label={tr('Checklist')} onclick={() => chain().toggleTaskList().run()}><Icon name="checklist" cls="w-[18px] h-[18px]" /></button>
+          <button class="tool" class:on={inTable} title={tr('Table (⌥⌘T)')} aria-label={tr('Table')} onclick={() => (inTable ? null : chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}><Icon name="table" cls="w-[18px] h-[18px]" /></button>
           <span class="mx-1 h-5 w-px shrink-0 bg-zinc-800"></span>
-          <button class="tool" class:on={is('bold')} title="Bold (⌘B)" aria-label="Bold" onclick={() => chain().toggleBold().run()}><Icon name="bold" cls="w-4 h-4" /></button>
-          <button class="tool" class:on={is('italic')} title="Italic (⌘I)" aria-label="Italic" onclick={() => chain().toggleItalic().run()}><Icon name="italic" cls="w-4 h-4" /></button>
-          <button class="tool" class:on={is('underline')} title="Underline (⌘U)" aria-label="Underline" onclick={() => chain().toggleUnderline().run()}><Icon name="underline" cls="w-4 h-4" /></button>
-          <button class="tool" class:on={is('strike')} title="Strikethrough (⇧⌘X)" aria-label="Strikethrough" onclick={() => chain().toggleStrike().run()}><Icon name="strike" cls="w-4 h-4" /></button>
-          <button class="tool" class:on={is('link')} title="Link (⌘-click opens it)" aria-label="Link" onclick={setLink}><Icon name="link" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={is('bold')} title={tr('Bold (⌘B)')} aria-label={tr('Bold')} onclick={() => chain().toggleBold().run()}><Icon name="bold" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={is('italic')} title={tr('Italic (⌘I)')} aria-label={tr('Italic')} onclick={() => chain().toggleItalic().run()}><Icon name="italic" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={is('underline')} title={tr('Underline (⌘U)')} aria-label={tr('Underline')} onclick={() => chain().toggleUnderline().run()}><Icon name="underline" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={is('strike')} title={tr('Strikethrough (⇧⌘X)')} aria-label={tr('Strikethrough')} onclick={() => chain().toggleStrike().run()}><Icon name="strike" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={is('link')} title={tr('Link (⌘-click opens it)')} aria-label={tr('Link')} onclick={setLink}><Icon name="link" cls="w-4 h-4" /></button>
           <span class="flex-1"></span>
           <span class="hidden shrink-0 px-2 text-xs sm:inline {status === 'error' ? 'text-amber-300' : 'text-zinc-500'}" role="status">
-            {status === 'error' ? 'Not saved yet — retrying' : status === 'saving' ? 'Saving…' : ''}
+            {status === 'error' ? tr('Not saved yet — retrying') : status === 'saving' ? tr('Saving…') : ''}
           </span>
-          <button class="tool" class:on={!!selected.widget} title={selected.widget ? 'Shown in the Note checklist widget' : 'Show in the Note checklist widget'} aria-label="Show in Today widget" aria-pressed={!!selected.widget} onclick={() => toggleWidget(selected)}><Icon name="today" cls="w-4 h-4" /></button>
-          <button class="tool" class:on={!!selected.pinned} title={selected.pinned ? 'Unpin' : 'Pin'} aria-label={selected.pinned ? 'Unpin note' : 'Pin note'} aria-pressed={!!selected.pinned} onclick={() => togglePin(selected)}><Icon name="pin" cls="w-4 h-4" /></button>
-          <button class="tool hover:!text-rose-400" title="Delete" aria-label="Delete note" onclick={() => trash(selected)}><Icon name="trash" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={!!selected.widget} title={selected.widget ? tr('Shown in the Note checklist widget') : tr('Show in the Note checklist widget')} aria-label={tr('Show in Today widget')} aria-pressed={!!selected.widget} onclick={() => toggleWidget(selected)}><Icon name="today" cls="w-4 h-4" /></button>
+          <button class="tool" class:on={!!selected.pinned} title={selected.pinned ? tr('Unpin') : tr('Pin')} aria-label={selected.pinned ? tr('Unpin note') : tr('Pin note')} aria-pressed={!!selected.pinned} onclick={() => togglePin(selected)}><Icon name="pin" cls="w-4 h-4" /></button>
+          <button class="tool hover:!text-rose-400" title={tr('Delete')} aria-label={tr('Delete note')} onclick={() => trash(selected)}><Icon name="trash" cls="w-4 h-4" /></button>
         {/if}
       </div>
 
@@ -534,19 +535,19 @@
 
       {#if inTable && !inTrash}
         <div class="flex flex-wrap items-center gap-1 border-b border-zinc-800 bg-zinc-900/60 px-3 py-1 text-xs">
-          <span class="mr-1 text-zinc-500">Table</span>
-          <button class="tbl" onclick={() => chain().addRowAfter().run()}>+ Row</button>
-          <button class="tbl" onclick={() => chain().addColumnAfter().run()}>+ Column</button>
-          <button class="tbl" onclick={() => chain().deleteRow().run()}>− Row</button>
-          <button class="tbl" onclick={() => chain().deleteColumn().run()}>− Column</button>
-          <button class="tbl" onclick={() => chain().toggleHeaderRow().run()}>Header row</button>
-          <button class="tbl !text-rose-400" onclick={() => chain().deleteTable().run()}>Delete table</button>
+          <span class="mr-1 text-zinc-500">{tr('Table')}</span>
+          <button class="tbl" onclick={() => chain().addRowAfter().run()}>{tr('+ Row')}</button>
+          <button class="tbl" onclick={() => chain().addColumnAfter().run()}>{tr('+ Column')}</button>
+          <button class="tbl" onclick={() => chain().deleteRow().run()}>{tr('− Row')}</button>
+          <button class="tbl" onclick={() => chain().deleteColumn().run()}>{tr('− Column')}</button>
+          <button class="tbl" onclick={() => chain().toggleHeaderRow().run()}>{tr('Header row')}</button>
+          <button class="tbl !text-rose-400" onclick={() => chain().deleteTable().run()}>{tr('Delete table')}</button>
         </div>
       {/if}
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <p class="pt-4 text-center text-xs text-zinc-500">
-          {inTrash ? `Deleted ${longDate(selected.deleted_at)}` : longDate(selected.updated_at || selected.created_at)}
+          {inTrash ? tr('Deleted {longDate}', { longDate: longDate(selected.deleted_at) }) : longDate(selected.updated_at || selected.created_at)}
         </p>
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div class="mx-auto max-w-3xl px-5 pb-24 pt-3 sm:px-8" role="presentation" onclick={(e) => e.target === e.currentTarget && !inTrash && focusEnd()}>
@@ -556,9 +557,9 @@
     {:else if !loading}
       <div class="grid flex-1 place-items-center p-8 text-center">
         <div>
-          <p class="text-sm text-zinc-500">{showDeleted ? 'Select a note to recover or delete it.' : notes.length ? 'Select a note' : 'No notes yet'}</p>
+          <p class="text-sm text-zinc-500">{showDeleted ? tr('Select a note to recover or delete it.') : notes.length ? tr('Select a note') : tr('No notes yet')}</p>
           {#if !showDeleted}
-            <button class="btn btn-ghost mt-2 text-sm !text-amber-300" onclick={newNote}><Icon name="compose" cls="w-4 h-4" /> New note</button>
+            <button class="btn btn-ghost mt-2 text-sm !text-amber-300" onclick={newNote}><Icon name="compose" cls="w-4 h-4" /> {tr('New note')}</button>
           {/if}
         </div>
       </div>

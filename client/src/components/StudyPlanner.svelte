@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
   import Icon from './Icon.svelte';
   import { api } from '../lib/api.js';
@@ -25,7 +26,7 @@
   async function setSemCount(n) {
     if (n < 1 || n > MAX_SEMS || n === SEMS || semBusy) return;
     if (n < SEMS && semCount(SEMS) > 0) {
-      showHint(`${SEMS}. Sem still has modules. Move them out first.`);
+      showHint(tr('{SEMS}. Sem still has modules. Move them out first.', { SEMS }));
       return;
     }
     semBusy = true;
@@ -33,7 +34,7 @@
       const r = await api.put('/api/study/plan/semesters', { count: n });
       onSemesters(r.plannerSemesters);
     } catch (e) {
-      showHint(e.message || "Couldn't change the number of semesters.");
+      showHint(e.message || tr('Couldn\'t change the number of semesters.'));
     } finally {
       semBusy = false;
     }
@@ -49,7 +50,7 @@
     try {
       SLOTS = (await api.put('/api/study/plan/slots', { count: n })).slotsPerSemester;
     } catch (e) {
-      showHint(e.message || "Couldn't change the courses per semester.");
+      showHint(e.message || tr('Couldn\'t change the courses per semester.'));
     } finally {
       semBusy = false;
     }
@@ -138,7 +139,7 @@
   function rejectOffer(cid, sem) {
     const c = courseById.get(cid);
     if (c && !offerOk(c, sem)) {
-      showHint(`"${c.name}" is offered in ${offerLabel(c)} — doesn't fit ${sem}. Sem (${semesters[sem] || ''}).`);
+      showHint(tr('"{name}" is offered in {offerLabel} — doesn\'t fit {sem}. Sem ({semesters}).', { name: c.name, offerLabel: offerLabel(c), sem, semesters: semesters[sem] || '' }));
       return true;
     }
     return false;
@@ -174,7 +175,7 @@
   const poolSections = $derived.by(() => {
     const sections = [];
     for (const c of pool) {
-      const secKey = poolSort === 'group' ? c.module_group || 'No group' : String(c.roadmap_sem ?? 'x');
+      const secKey = poolSort === 'group' ? c.module_group || tr('No group') : String(c.roadmap_sem ?? 'x');
       const last = sections[sections.length - 1];
       if (last && last.key === secKey) {
         last.items.push(c);
@@ -184,8 +185,8 @@
         poolSort === 'group'
           ? secKey
           : secKey === 'x'
-            ? 'No recommended semester'
-            : `Semester ${secKey} · ${semesters[Number(secKey)] || ''}`;
+            ? tr('No recommended semester')
+            : tr('Semester {secKey} · {semesters}', { secKey, semesters: semesters[Number(secKey)] || '' });
       sections.push({
         key: secKey,
         label,
@@ -262,7 +263,7 @@
     if (payload.from != null && fromKeys[0] === key(sem, slot)) return; // dropped back in place
     if (rejectOffer(cid, sem)) return;
     if (slot + span - 1 > SLOTS) {
-      showHint(`"${c.name}" is ${c.ects} ${unit} and needs 2 slots — doesn't fit starting at slot ${slot}.`);
+      showHint(tr('"{name}" is {ects} {unit} and needs 2 slots — doesn\'t fit starting at slot {slot}.', { name: c.name, ects: c.ects, unit, slot }));
       return;
     }
     const targetKeys = Array.from({ length: span }, (_, i) => key(sem, slot + i));
@@ -354,15 +355,15 @@
 </script>
 
 <div class="flex items-center gap-2 mb-4">
-  <button class="btn btn-ghost px-2" aria-label="Back to overview" onclick={onBack}>
+  <button class="btn btn-ghost px-2" aria-label={tr('Back to overview')} onclick={onBack}>
     <Icon name="chevronLeft" cls="w-4 h-4" />
   </button>
-  <h2 class="text-sm font-semibold text-zinc-200">Study planner</h2>
-  <span class="text-xs text-zinc-400">{countedCourses.length} module{countedCourses.length === 1 ? '' : 's'} planned</span>
+  <h2 class="text-sm font-semibold text-zinc-200">{tr('Study planner')}</h2>
+  <span class="text-xs text-zinc-400">{countedCourses.length === 1 ? tr('1 module planned') : tr('{n} modules planned', { n: countedCourses.length })}</span>
   {#if saving}
-    <span class="text-[11px] text-zinc-600">Saving…</span>
+    <span class="text-[11px] text-zinc-600">{tr('Saving…')}</span>
   {:else if saveError}
-    <span class="text-[11px] text-rose-400">Save failed — retry by moving a tile</span>
+    <span class="text-[11px] text-rose-400">{tr('Save failed — retry by moving a tile')}</span>
   {/if}
 </div>
 
@@ -394,17 +395,17 @@
 >
   <div class="flex flex-wrap items-center gap-2 mb-2">
     <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-      Modules <span class="text-zinc-600 normal-case">({pool.length} free)</span>
+      {tr('Modules')} <span class="text-zinc-600 normal-case">{tr('({n} free)', { n: pool.length })}</span>
     </h3>
     <input
       class="input !py-1.5 text-xs flex-1 min-w-40 max-w-72"
-      placeholder="Filter modules…"
+      placeholder={tr('Filter modules…')}
       bind:value={filter}
-      aria-label="Filter modules"
+      aria-label={tr('Filter modules')}
     />
-    <select class="input !py-1.5 text-xs" bind:value={poolSort} aria-label="Sort modules" title="Sort the module list">
-      <option value="group">Module group</option>
-      <option value="plan">Semester in the plan</option>
+    <select class="input !py-1.5 text-xs" bind:value={poolSort} aria-label={tr('Sort modules')} title={tr('Sort the module list')}>
+      <option value="group">{tr('Module group')}</option>
+      <option value="plan">{tr('Semester in the plan')}</option>
     </select>
   </div>
   <div class="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto">
@@ -432,43 +433,42 @@
       >
         {c.name}
         {#if spanOf(c) === 2}
-          <span class="ml-1 text-[9px] font-semibold opacity-60">{c.ects} {unit} · 2 Slots</span>
+          <span class="ml-1 text-[9px] font-semibold opacity-60">{tr('{ects} {unit} · 2 Slots', { ects: c.ects, unit })}</span>
         {/if}
         {#if c.offer}
           <span class="ml-1 text-[9px] font-semibold opacity-60">{offerLabel(c)}</span>
         {/if}
         {#if c.retryOf != null}
-          <span class="ml-1 text-[9px] font-semibold opacity-60">Retry</span>
+          <span class="ml-1 text-[9px] font-semibold opacity-60">{tr('Retry')}</span>
         {/if}
       </button>
       {/each}
     {/each}
     {#if !pool.length}
-      <p class="text-zinc-600 text-xs py-2">All modules placed{filter ? ' for this filter' : ''}.</p>
+      <p class="text-zinc-600 text-xs py-2">{filter ? tr('All modules placed for this filter.') : tr('All modules placed.')}</p>
     {/if}
   </div>
   <p class="mt-2 text-[11px] text-zinc-600">
-    Drag a module into a slot (works with touch too) — or tap a module, then tap a slot. Tap a placed module to remove it.
-    Modules you've passed and the courses in My Courses are filled in for their semester, so you only plan the semesters ahead.
+    {tr('Drag a module into a slot (works with touch too) — or tap a module, then tap a slot. Tap a placed module to remove it. Modules you\'ve passed and the courses in My Courses are filled in for their semester, so you only plan the semesters ahead.')}
   </p>
 </div>
 
 <!-- N semesters x M slots -->
 <div class="card p-3 overflow-x-auto">
   <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mb-2">
-    {@render stepper('Semesters', SEMS, {
-      less: 'One semester less',
-      lessTitle: semCount(SEMS) > 0 ? `${SEMS}. Sem still has modules` : 'One semester less',
+    {@render stepper(tr('Semesters'), SEMS, {
+      less: tr('One semester less'),
+      lessTitle: semCount(SEMS) > 0 ? tr('{SEMS}. Sem still has modules', { SEMS }) : tr('One semester less'),
       noLess: SEMS <= 1 || semCount(SEMS) > 0,
-      more: 'One semester more',
+      more: tr('One semester more'),
       noMore: SEMS >= MAX_SEMS,
       set: setSemCount,
     })}
-    {@render stepper('Max. courses per semester', SLOTS, {
-      less: 'One course per semester less',
-      lessTitle: usedSlots >= SLOTS ? `Slot ${SLOTS} still has a module` : 'One course per semester less',
+    {@render stepper(tr('Max. courses per semester'), SLOTS, {
+      less: tr('One course per semester less'),
+      lessTitle: usedSlots >= SLOTS ? tr('Slot {SLOTS} still has a module', { SLOTS }) : tr('One course per semester less'),
       noLess: SLOTS <= 1 || usedSlots >= SLOTS,
-      more: 'One course per semester more',
+      more: tr('One course per semester more'),
       noMore: SLOTS >= MAX_SLOTS,
       set: setSlotCount,
     })}
@@ -479,7 +479,7 @@
     <!-- whole row dims while dragging/tapping a module that isn't offered in it -->
     <div class="{activeCourse && !offerOk(activeCourse, sem) && 'opacity-40'}">
     <div class="flex items-center gap-2 mt-3 first:mt-0 mb-1.5 min-w-fit">
-      <span class="text-xs font-semibold text-zinc-300">{sem}. Sem · {semesters[sem] || ''}</span>
+      <span class="text-xs font-semibold text-zinc-300">{sem}. {tr('Sem')} · {semesters[sem] || ''}</span>
       <span class="text-[11px] text-zinc-600">{n}/{SLOTS} · {semEcts(sem)} {unit}</span>
     </div>
     <div class="grid gap-1.5 mb-1 min-w-fit" style="grid-template-columns: repeat({SLOTS}, minmax(92px, 1fr))">
@@ -496,7 +496,7 @@
             style="background: {colorOf(c)}; -webkit-touch-callout: none; grid-column: span {spanOf(c)}"
             data-slot-key={k}
             draggable="true"
-            title={c.name + (spanOf(c) === 2 ? ` (${c.ects} ${unit}, 2 slots)` : '')}
+            title={c.name + (spanOf(c) === 2 ? ` ${tr('({ects} {unit}, 2 slots)', { ects: c.ects, unit })}` : '')}
             ondragstart={(e) => {
               e.dataTransfer.setData('text/plain', JSON.stringify({ from: k }));
               dragCourseId = cid;
@@ -520,14 +520,14 @@
               <span class="absolute bottom-0.5 left-1 text-[9px] font-semibold text-zinc-900/50">{offerLabel(c)}</span>
             {/if}
             {#if c.retryOf != null}
-              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50">Retry</span>
+              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50">{tr('Retry')}</span>
             {:else if placedRetry.get(cid)?.firstFailed}
-              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50" title="The {unit} count in the semester of the retry">Failed</span>
+              <span class="absolute bottom-0.5 right-1 text-[9px] font-semibold text-zinc-900/50" title={tr('The {unit} count in the semester of the retry', { unit })}>{tr('Failed')}</span>
             {/if}
             <button
               type="button"
               class="absolute top-0.5 right-0.5 w-4 h-4 grid place-items-center rounded text-zinc-900/60 hover:text-zinc-900 hover:bg-black/10 cursor-pointer"
-              aria-label="Remove {c.name} from {sem}. semester"
+              aria-label={tr('Remove {name} from {sem}. semester', { name: c.name, sem })}
               onclick={(e) => {
                 e.stopPropagation();
                 unplace(k);
@@ -540,7 +540,7 @@
           <div
             class="rounded-md border border-dashed border-zinc-700/70 min-h-14 cursor-pointer transition-colors {dragOverKey === k && 'border-zinc-400 bg-zinc-800/40'}"
             data-slot-key={k}
-            aria-label="Empty slot, {sem}. semester"
+            aria-label={tr('Empty slot, {sem}. semester', { sem })}
             ondragover={(e) => {
               e.preventDefault();
               dragOverKey = k;
@@ -564,15 +564,15 @@
 <div class="card p-5 mt-5">
   <!-- The planner's main figure: is the whole degree planned? -->
   <p class="flex items-center gap-2 text-sm text-zinc-400">
-    <span><span class="text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl {totalCp >= ectsRequired ? 'text-emerald-300' : 'text-zinc-50'}">{totalCp}</span><span class="text-xl tabular-nums text-zinc-400 sm:text-2xl">{` / ${ectsRequired}`}</span>{` planned ${unit}`}</span>
+    <span><span class="text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl {totalCp >= ectsRequired ? 'text-emerald-300' : 'text-zinc-50'}">{totalCp}</span><span class="text-xl tabular-nums text-zinc-400 sm:text-2xl">{` / ${ectsRequired}`}</span>{` ${tr('planned {unit}', { unit })}`}</span>
     {#if totalCp >= ectsRequired}<Icon name="check" cls="w-5 h-5 text-emerald-400" />{/if}
   </p>
   <div class="mb-6 mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
     <div class="h-full rounded-full {totalCp >= ectsRequired ? 'bg-emerald-400' : 'bg-indigo-400'}" style="width: {Math.min(1, totalCp / (ectsRequired || 1)) * 100}%"></div>
   </div>
   <div class="flex items-baseline gap-2">
-    <h2 class="text-sm font-semibold text-zinc-200">Module groups</h2>
-    <span class="text-[11px] text-zinc-500">planned {unit} per group · {creditStats.filter((g) => g.met).length}/{creditStats.length} fulfilled</span>
+    <h2 class="text-sm font-semibold text-zinc-200">{tr('Module groups')}</h2>
+    <span class="text-[11px] text-zinc-500">{tr('planned {unit} per group · {n}/{n2} fulfilled', { unit, n: creditStats.filter((g) => g.met).length, n2: creditStats.length })}</span>
   </div>
   <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
     {#each creditStats as g (g.name)}{@render bar(g)}{/each}
@@ -580,8 +580,8 @@
   {#if moduleStats.length}
     <!-- Assessment, Pflicht, QSQ …: lists of modules on top of the credit groups -->
     <div class="mt-5 border-t border-zinc-800 pt-4 flex items-baseline gap-2">
-      <h3 class="text-sm font-semibold text-zinc-200">Module requirements</h3>
-      <span class="text-[11px] text-zinc-500">planned modules · {moduleStats.filter((g) => g.met).length}/{moduleStats.length} fulfilled</span>
+      <h3 class="text-sm font-semibold text-zinc-200">{tr('Module requirements')}</h3>
+      <span class="text-[11px] text-zinc-500">{tr('planned modules · {n}/{n2} fulfilled', { n: moduleStats.filter((g) => g.met).length, n2: moduleStats.length })}</span>
     </div>
     <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
       {#each moduleStats as g (g.name)}{@render bar(g)}{/each}
@@ -597,7 +597,7 @@
       <div
         class="h-full rounded-full"
         style="width: {Math.min(1, g.cp / g.req) * 100}%; background: {g.color}"
-        title="{g.cp} of {g.req} {g.unit === 'modules' ? 'modules' : unit} required"
+        title={tr('{cp} of {req} {part} required', { cp: g.cp, req: g.req, part: g.unit === 'modules' ? tr('modules') : unit })}
       ></div>
     </div>
     <span class="text-[11px] tabular-nums shrink-0 w-10 text-right {g.met ? 'text-emerald-300' : 'text-zinc-400'}">

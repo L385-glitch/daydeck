@@ -10,6 +10,7 @@ import { collectModuleNotifications } from './modules/index.js';
 import { feedbackNotifications } from './feedback.js';
 import { userDay } from './routes/helpers.js';
 import { fallbackTz, tzInstant, tzParts } from './tz.js';
+import { language, tr } from './i18n.js';
 
 const ENV_URL = (process.env.NTFY_URL || '').trim().replace(/\/+$/, '');
 const ENV_TOPIC = (process.env.NTFY_TOPIC || '').trim();
@@ -38,6 +39,7 @@ export const notifyFrom = () => (/^\d{2}:\d{2}$/.test(setting('notify_from') || 
 function dueLabel(due) {
   const day = String(due).slice(0, 10);
   const time = String(due).length > 10 ? String(due).slice(11, 16) : '';
+  if (language() === 'de') return `${Number(day.slice(8))}.${Number(day.slice(5, 7))}.${time ? ` ${time}` : ''}`;
   return time ? `${day} ${time}` : day;
 }
 
@@ -145,7 +147,7 @@ export async function runCheck() {
 
 /** Explicit test message (Settings → Send test). */
 export async function sendTest() {
-  await sendNtfy('Daydeck test', 'If you can read this on your phone, notifications work.', { tag: 'white_check_mark' });
+  await sendNtfy(tr('Daydeck test'), tr('If you can read this on your phone, notifications work.'), { tag: 'white_check_mark' });
 }
 
 export function startNotifyPoller() {

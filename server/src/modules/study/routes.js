@@ -10,6 +10,7 @@ import {
 import { parseTags, cleanTags, tagColumns, union } from './tags.js';
 import { schemeOf, termKey, termForDate, termLabelForKey, cleanScheme, SCHEME_DEFAULTS, TERM_SYSTEMS, GRADING_SCALES } from './scheme.js';
 import { listTemplates, getTemplate } from '../../data/templates/index.js';
+import { tr } from '../../i18n.js';
 
 /** The year a template's plan starts (from `start` "HS 2025" or its first semester label). */
 function startYearOf(t) {
@@ -632,8 +633,8 @@ export default async function (app) {
     program: currentProgram(),
     scheme: schemeOf(currentProgram()),
     deletedCourses: deletedInTimetable(),
-    termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name })),
-    gradingScales: Object.values(GRADING_SCALES),
+    termSystems: Object.values(TERM_SYSTEMS).map(({ id, name }) => ({ id, name: tr(name) })),
+    gradingScales: Object.values(GRADING_SCALES).map((g) => ({ ...g, name: tr(g.name) })),
     templates: listTemplates().map((t) => ({
       id: t.id,
       title: t.title,

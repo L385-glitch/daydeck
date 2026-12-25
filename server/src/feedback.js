@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import { db, setting, setSetting, delSetting } from './db.js';
 import { versionInfo, versionLabel } from './version.js';
 import { enabledModules } from './modules/index.js';
+import { tr } from './i18n.js';
 
 // The address of the deployed relay (feedback-relay/README.md, step 7).
 // Built into releases; empty = Feedback is hidden. A Docker install can set
@@ -284,7 +285,7 @@ export function feedbackNotifications() {
   const name = owner === 'the developer' ? 'The developer' : owner;
   return inboxItems().map((m) => ({
     key: `feedback:${m.remote_id}`,
-    title: m.kind === 'question' ? `${name} asks` : `${name} replied`,
+    title: m.kind === 'question' ? tr('{name} asks', { name }) : tr('{name} replied', { name }),
     message: m.text.length > 200 ? `${m.text.slice(0, 199)}…` : m.text,
     tag: 'speech_balloon',
   }));

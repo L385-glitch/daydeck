@@ -2,6 +2,7 @@
   // Calendar page, modelled on Apple Calendar: Day / Week / Month views,
   // red for today and now, events tinted with their calendar's colour.
   // Keys: ← → previous/next, T today, D / W / M switch view, N new event.
+  import { loc, tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
@@ -22,9 +23,9 @@
   import { isoDate, todayIso, monthGrid, addDays, weekDays, isoWeek, WEEKDAYS, phoneQuery } from '../lib/util.js';
 
   const VIEWS = [
-    { id: 'day', label: 'Day', key: 'd' },
-    { id: 'week', label: 'Week', key: 'w' },
-    { id: 'month', label: 'Month', key: 'm' },
+    { id: 'day', label: tr('Day'), key: 'd' },
+    { id: 'week', label: tr('Week'), key: 'w' },
+    { id: 'month', label: tr('Month'), key: 'm' },
   ];
   const VIEW_KEY = 'daydeck.calendar.view';
   const FULL_KEY = 'daydeck.calendar.fullDay';
@@ -266,7 +267,7 @@
         ...(scope ? { scope } : {}),
       });
     } catch (e) {
-      showToast(`Couldn't move "${ev.title}": ${e.message}`);
+      showToast(tr('Couldn\'t move "{title}": {message}', { title: ev.title, message: e.message }));
     }
     await load().catch(() => {});
   }
@@ -280,7 +281,7 @@
     try {
       await api.patch(`/api/reminders/${ev.reminder.id}`, { due: t.start });
     } catch (e) {
-      showToast(`Couldn't move "${ev.reminder.title}": ${e.message}`);
+      showToast(tr('Couldn\'t move "{title}": {message}', { title: ev.reminder.title, message: e.message }));
     }
     await load().catch(() => {});
   }
@@ -316,8 +317,8 @@
   // Title: "November 2026" (month/week), "16 November 2026" (day; the weekday is in the grid).
   const titleMain = $derived(
     view === 'day'
-      ? anchorDate.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
-      : anchorDate.toLocaleDateString(undefined, { month: 'long' })
+      ? anchorDate.toLocaleDateString(loc, { day: 'numeric', month: 'long' })
+      : anchorDate.toLocaleDateString(loc, { month: 'long' })
   );
   const titleSub = $derived(
 String(anchorDate.getFullYear())
@@ -334,11 +335,11 @@ String(anchorDate.getFullYear())
     <h1 class="flex items-baseline gap-2">
       <span class="text-2xl font-bold capitalize tracking-tight text-zinc-100">{titleMain}</span>
       <span class="text-2xl font-normal capitalize tracking-tight text-zinc-500">{titleSub}</span>
-      {#if view === 'week'}<span class="ml-1 text-sm tabular-nums text-zinc-500">Week {isoWeek(anchorDate)}</span>{/if}
+      {#if view === 'week'}<span class="ml-1 text-sm tabular-nums text-zinc-500">{tr('Week {isoWeek}', { isoWeek: isoWeek(anchorDate) })}</span>{/if}
     </h1>
 
     <div class="flex flex-wrap items-center gap-2">
-      <div class="flex rounded-lg bg-zinc-800/70 p-0.5" role="tablist" aria-label="Calendar view">
+      <div class="flex rounded-lg bg-zinc-800/70 p-0.5" role="tablist" aria-label={tr('Calendar view')}>
         {#each VIEWS as v (v.id)}
           <button
             type="button"
@@ -354,12 +355,12 @@ String(anchorDate.getFullYear())
         <FullDayToggle on={fullDay} onclick={() => (fullDay = !fullDay)} />
       {/if}
       <div class="flex items-center">
-        <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(-1)} aria-label="Previous" title="Previous (←)"><Icon name="chevronLeft" cls="w-4 h-4" /></button>
-        <button class="btn btn-ghost !py-1.5 text-[13px] {isCurrent ? 'text-zinc-500' : ''}" onclick={() => (anchor = todayIso())} title="Today (T)">Today</button>
-        <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(1)} aria-label="Next" title="Next (→)"><Icon name="chevronRight" cls="w-4 h-4" /></button>
+        <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(-1)} aria-label={tr('Previous')} title={tr('Previous (←)')}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
+        <button class="btn btn-ghost !py-1.5 text-[13px] {isCurrent ? 'text-zinc-500' : ''}" onclick={() => (anchor = todayIso())} title={tr('Today (T)')}>{tr('Today')}</button>
+        <button class="btn btn-ghost !px-2 !py-1.5" onclick={() => step(1)} aria-label={tr('Next')} title={tr('Next (→)')}><Icon name="chevronRight" cls="w-4 h-4" /></button>
       </div>
-      <button class="btn btn-primary !py-1.5 text-[13px]" onclick={() => openCreate()} title="New event (N)" aria-label="New event">
-        <Icon name="plus" cls="w-3.5 h-3.5" /><span class="hidden sm:inline">New event</span>
+      <button class="btn btn-primary !py-1.5 text-[13px]" onclick={() => openCreate()} title={tr('New event (N)')} aria-label={tr('New event')}>
+        <Icon name="plus" cls="w-3.5 h-3.5" /><span class="hidden sm:inline">{tr('New event')}</span>
       </button>
     </div>
   </header>
@@ -398,10 +399,10 @@ String(anchorDate.getFullYear())
           groups={[{ iso: anchor, events: dayEvents }]}
           onOpen={openEvent}
           onDay={openDay}
-          emptyText={loaded ? 'No events' : 'Loading…'}
+          emptyText={loaded ? tr('No events') : tr('Loading…')}
         />
         <button class="btn btn-ghost mt-2 w-full !justify-start !px-1 text-[13px] text-zinc-400" onclick={() => openCreate(anchor)}>
-          <Icon name="plus" cls="w-3.5 h-3.5" /> Add event
+          <Icon name="plus" cls="w-3.5 h-3.5" /> {tr('Add event')}
         </button>
       </aside>
     </div>
@@ -419,7 +420,7 @@ String(anchorDate.getFullYear())
           <MiniMonth selected={anchor} events={visible} {today} onSelect={(iso) => (anchor = iso)} />
         </div>
         <div class="card p-4">
-          <AgendaList groups={[{ iso: anchor, events: dayEvents }]} onOpen={openEvent} showHeadings={false} emptyText={loaded ? 'No events' : 'Loading…'} />
+          <AgendaList groups={[{ iso: anchor, events: dayEvents }]} onOpen={openEvent} showHeadings={false} emptyText={loaded ? tr('No events') : tr('Loading…')} />
         </div>
       </aside>
     </div>
@@ -434,7 +435,7 @@ String(anchorDate.getFullYear())
           : 'text-zinc-300 hover:bg-zinc-800/50'}"
         onclick={() => toggleCalendar(cal.id)}
         aria-pressed={!hidden.has(cal.id)}
-        title={hidden.has(cal.id) ? `Show ${cal.name}` : `Hide ${cal.name}`}
+        title={hidden.has(cal.id) ? tr('Show {name}', { name: cal.name }) : tr('Hide {name}', { name: cal.name })}
       >
         <span
           class="grid h-3.5 w-3.5 place-items-center rounded-[4px] ring-1"
@@ -449,16 +450,16 @@ String(anchorDate.getFullYear())
       type="button"
       class="tap ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
       onclick={() => (briefingOpen = true)}
-      title="Which calendars work, and where to add them"
+      title={tr('Which calendars work, and where to add them')}
     >
-      <Icon name="help" cls="w-3.5 h-3.5" /> How to add a calendar
+      <Icon name="help" cls="w-3.5 h-3.5" /> {tr('How to add a calendar')}
     </button>
     <button
       type="button"
       class="tap flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
       onclick={() => openAccounts()}
     >
-      <Icon name="gear" cls="w-3.5 h-3.5" /> Calendar accounts
+      <Icon name="gear" cls="w-3.5 h-3.5" /> {tr('Calendar accounts')}
     </button>
   </div>
 
@@ -467,19 +468,19 @@ String(anchorDate.getFullYear())
       <EmptyState
         compact
         icon="calendar"
-        title="No calendars yet"
-        text="Add your Google, Outlook, iCloud or university calendar. Tasks with a date already show up here."
-        action={{ label: 'Add a calendar', onclick: () => (briefingOpen = true) }}
+        title={tr('No calendars yet')}
+        text={tr('Add your Google, Outlook, iCloud or university calendar. Tasks with a date already show up here.')}
+        action={{ label: tr('Add a calendar'), onclick: () => (briefingOpen = true) }}
       />
     </div>
   {/if}
 
-  <Modal open={!!pendingMove} title={pendingMove ? `Move "${pendingMove.ev.title}"?` : ''} size="sm" onclose={() => (pendingMove = null)}>
-    <p class="text-sm leading-6 text-zinc-400">This is a repeating event. Move only this one, or every event in the series by the same amount?</p>
+  <Modal open={!!pendingMove} title={pendingMove ? tr('Move "{title}"?', { title: pendingMove.ev.title }) : ''} size="sm" onclose={() => (pendingMove = null)}>
+    <p class="text-sm leading-6 text-zinc-400">{tr('This is a repeating event. Move only this one, or every event in the series by the same amount?')}</p>
     {#snippet footer()}
-      <button class="btn btn-ghost text-sm" onclick={() => (pendingMove = null)}>Cancel</button>
-      <button class="btn btn-ghost text-sm ring-1 ring-zinc-700" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'all')}>All events</button>
-      <button class="btn btn-primary text-sm" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'this')}>This event</button>
+      <button class="btn btn-ghost text-sm" onclick={() => (pendingMove = null)}>{tr('Cancel')}</button>
+      <button class="btn btn-ghost text-sm ring-1 ring-zinc-700" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'all')}>{tr('All events')}</button>
+      <button class="btn btn-primary text-sm" onclick={() => commitMove(pendingMove.ev, pendingMove.delta, 'this')}>{tr('This event')}</button>
     {/snippet}
   </Modal>
   {#if toast}
@@ -497,7 +498,7 @@ String(anchorDate.getFullYear())
     }}
   />
   <ReminderDialog bind:open={reminderOpen} event={reminderEvent} onsaved={load} />
-  <Modal open={briefingOpen} onclose={() => closeBriefing()} title="How to add a calendar" size="lg">
+  <Modal open={briefingOpen} onclose={() => closeBriefing()} title={tr('How to add a calendar')} size="lg">
     <CalendarGuide onAdd={(start) => closeBriefing(start)} />
   </Modal>
 </div>

@@ -4,6 +4,7 @@ import { db, setting, setSetting, delSetting, listCalendars, getCalendar, nextCo
 import { syncCalendar, syncAll } from '../../ics.js';
 import { LOST_LINK, taskTimes } from '../../studysync.js';
 import { remindersBetween, overdueReminders, reminderAsEvent, setReminderDone, setReminderDue } from '../../reminders.js';
+import { tr } from '../../i18n.js';
 
 export default async function (app) {
   function validateCalendarUrl(url) {
@@ -198,7 +199,7 @@ export default async function (app) {
         start: at.all_day ? `${at.start}T00:00:00Z` : at.start,
         end: at.all_day ? `${at.end}T23:59:59Z` : at.end,
         all_day: at.all_day ? 1 : 0,
-        calendar_name: 'Tasks',
+        calendar_name: tr('Tasks'),
         calendar_color: '#f59e0b',
       });
     }

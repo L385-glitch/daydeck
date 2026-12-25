@@ -5,6 +5,7 @@
   // Quests on) and tick it off without opening the app. Shown in a small
   // frameless window (desktop/main.mjs → createPanel); without the desktop
   // bridge it's just a compact page.
+  import { loc, tr } from '../i18n/index.js';
   import { onRefresh, watchChanges } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import TasksWidget from '../components/widgets/TasksWidget.svelte';
@@ -46,7 +47,7 @@
   const horizon = $derived(isoDate(addDays(new Date(`${today}T00:00`), 6)));
   const tasks = $derived(allTasks.filter((t) => !t.done && (!t.due || t.due.slice(0, 10) <= horizon)));
   const courseName = $derived(Object.fromEntries(courses.map((c) => [c.id, c.name])));
-  const dateLabel = $derived(new Date(`${today}T00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const dateLabel = $derived(new Date(`${today}T00:00`).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }));
 
   // The menu-bar clock should follow a start/stop made here right away.
   let lastRunning;
@@ -63,9 +64,9 @@
       allTasks = rolled ? allTasks.map((x) => (x.id === t.id ? { ...x, due: r.due } : x)) : allTasks.filter((x) => x.id !== t.id);
       if (timer.running?.task_id === t.id) await stopTimer().catch(() => {});
       toast({
-        text: `“${t.title}” done`,
+        text: tr('“{title}” done', { title: t.title }),
         action: {
-          label: 'Undo',
+          label: tr('Undo'),
           run: async () => {
             await api.patch(`/api/tasks/${t.id}`, t.repeat ? { due: t.due, done: false } : { done: false });
             load();
@@ -73,7 +74,7 @@
         },
       });
     } catch (e) {
-      toast({ text: `Couldn’t complete “${t.title}”: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t complete “{title}”: {message}', { title: t.title, message: e.message }), error: true });
     }
   }
 
@@ -82,7 +83,7 @@
       await api.post('/api/tasks', { title, due: due || today, repeat });
       await load();
     } catch (e) {
-      toast({ text: `Couldn’t add it: ${e.message}`, error: true });
+      toast({ text: tr('Couldn’t add it: {message}', { message: e.message }), error: true });
       return false;
     }
   }
@@ -102,10 +103,10 @@
 <div class="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100" onclickcapture={routeLinks}>
   <header class="flex items-center gap-2 border-b border-zinc-800/70 px-4 py-3">
     <div class="min-w-0 flex-1">
-      <p class="text-[15px] font-semibold tracking-tight">Today</p>
+      <p class="text-[15px] font-semibold tracking-tight">{tr('Today')}</p>
       <p class="truncate text-[11px] text-zinc-500">{dateLabel}</p>
     </div>
-    <button type="button" class="btn btn-ghost !p-1.5 text-zinc-400" title="Open Daydeck" aria-label="Open Daydeck" onclick={() => openMain('#/today')}>
+    <button type="button" class="btn btn-ghost !p-1.5 text-zinc-400" title={tr('Open Daydeck')} aria-label={tr('Open Daydeck')} onclick={() => openMain('#/today')}>
       <Icon name="external" cls="w-4 h-4" />
     </button>
   </header>
@@ -117,12 +118,12 @@
         <span class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none" style="background: {r.quest_color || '#6366f1'}"></span>
         <span class="relative inline-flex h-2 w-2 rounded-full" style="background: {r.quest_color || '#6366f1'}"></span>
       </span>
-      <button type="button" class="min-w-0 flex-1 truncate text-left text-[13px] text-zinc-200 hover:text-white" title="Open the timer" onclick={() => openMain('#/quests/home')}>{r.title || 'Untitled'}</button>
+      <button type="button" class="min-w-0 flex-1 truncate text-left text-[13px] text-zinc-200 hover:text-white" title={tr('Open the timer')} onclick={() => openMain('#/quests/home')}>{r.title || tr('Untitled')}</button>
       <span class="font-mono text-[13px] tabular-nums">{fmtClock(pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds())}</span>
-      <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full {pomodoro.current ? 'bg-indigo-500/25 text-indigo-200' : 'text-zinc-400 hover:bg-zinc-800'}" aria-label="Pomodoro" aria-pressed={!!pomodoro.current} title={pomodoro.current ? 'Pomodoro is on' : `Pomodoro: ${pomodoro.lengths.focus} minutes, then a break`} onclick={() => (pomodoro.current ? setPomodoro(null) : startRound())}>
+      <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full {pomodoro.current ? 'bg-indigo-500/25 text-indigo-200' : 'text-zinc-400 hover:bg-zinc-800'}" aria-label="Pomodoro" aria-pressed={!!pomodoro.current} title={pomodoro.current ? tr('Pomodoro is on') : tr('Pomodoro: {focus} minutes, then a break', { focus: pomodoro.lengths.focus })} onclick={() => (pomodoro.current ? setPomodoro(null) : startRound())}>
         <Icon name="timer" cls="w-3.5 h-3.5" />
       </button>
-      <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full text-rose-300 hover:bg-rose-500/15" aria-label="Stop the timer" title="Stop" onclick={() => stopTimer()}>
+      <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full text-rose-300 hover:bg-rose-500/15" aria-label={tr('Stop the timer')} title={tr('Stop')} onclick={() => stopTimer()}>
         <Icon name="stop" cls="w-3.5 h-3.5" />
       </button>
     </div>
@@ -132,7 +133,7 @@
     {#if loaded}
       <TasksWidget {tasks} {today} {courseName} onAdd={addTask} onComplete={completeTask} />
     {:else}
-      <p class="py-8 text-center text-xs text-zinc-600">Loading…</p>
+      <p class="py-8 text-center text-xs text-zinc-600">{tr('Loading…')}</p>
     {/if}
   </div>
 </div>

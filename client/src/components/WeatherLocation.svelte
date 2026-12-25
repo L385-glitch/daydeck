@@ -3,6 +3,7 @@
   // first-launch screen). Searches places via the server (Open-Meteo
   // geocoding) and saves the chosen one; a saved city wins over the
   // WEATHER_LAT / WEATHER_LON environment variables.
+  import { tr } from '../i18n/index.js';
   import { api } from '../lib/api.js';
   import Icon from './Icon.svelte';
 
@@ -44,7 +45,7 @@
     try {
       const r = await api.get(`/api/weather/search?q=${encodeURIComponent(q.trim())}`);
       if (mine === seq) results = r.results;
-      if (mine === seq && !r.results.length) msg = 'No place found — try another spelling.';
+      if (mine === seq && !r.results.length) msg = tr('No place found — try another spelling.');
     } catch (e) {
       if (mine === seq) msg = e.message;
     } finally {
@@ -78,28 +79,28 @@
 <div>
   <p class="text-xs text-zinc-400">
     {#if location?.source === 'settings'}
-      Forecast for <span class="text-zinc-200">{location.place || `${location.lat}, ${location.lon}`}</span>
+      {tr('Forecast for')} <span class="text-zinc-200">{location.place || `${location.lat}, ${location.lon}`}</span>
       <button type="button" class="ml-1 text-[11px] text-zinc-500 underline hover:text-zinc-300" onclick={clear}>
-        {env ? 'Use environment variables again' : 'Remove'}
+        {env ? tr('Use environment variables again') : tr('Remove')}
       </button>
     {:else if location?.source === 'env'}
-      Forecast for {location.lat}, {location.lon} (from <code class="text-zinc-300">WEATHER_LAT</code> /
-      <code class="text-zinc-300">WEATHER_LON</code>). Pick a city to override.
+      {tr('Forecast for {lat}, {lon} (from', { lat: location.lat, lon: location.lon })} <code class="text-zinc-300">WEATHER_LAT</code> /
+      <code class="text-zinc-300">WEATHER_LON</code>{tr('). Pick a city to override.')}
     {:else}
-      No city chosen yet.
+      {tr('No city chosen yet.')}
     {/if}
   </p>
   <div class="relative mt-2">
     <input
       class="input w-full"
-      placeholder="Search a city, e.g. Basel"
+      placeholder={tr('Search a city, e.g. Basel')}
       autocomplete="off"
       bind:value={q}
       oninput={onInput}
-      aria-label="Search a city for the weather forecast"
+      aria-label={tr('Search a city for the weather forecast')}
     />
     {#if searching}
-      <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-zinc-500">Searching…</span>
+      <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-zinc-500">{tr('Searching…')}</span>
     {/if}
   </div>
   {#if results.length}

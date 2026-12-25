@@ -12,6 +12,7 @@ import { tzInstant } from './ics.js';
 import { createEventIn, updateEventAt, deleteEventAt } from './caldav.js';
 import { courseTitle, userDay } from './routes/helpers.js';
 import { fallbackTz } from './tz.js';
+import { tr } from './i18n.js';
 
 const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
 const DEFAULT_MINUTES = { exam: 120, deadline: 30, task: 60 };
@@ -77,9 +78,9 @@ export function taskTimes(task) {
 
 function eventBody(task) {
   const course = task.course_id ? db.prepare('SELECT name FROM courses WHERE id = ?').get(task.course_id)?.name : null;
-  const kind = KIND_LABEL[task.kind] || 'Task';
+  const kind = tr(KIND_LABEL[task.kind] || 'Task');
   const title = courseTitle(task.title, course);
-  const description = [`${kind}${course ? ` for ${course}` : ''}, added in Daydeck`, task.notes].filter(Boolean).join('\n\n');
+  const description = [course ? tr('{kind} for {course}, added in Daydeck', { kind, course }) : tr('{kind}, added in Daydeck', { kind }), task.notes].filter(Boolean).join('\n\n');
   return { title, description, categories: ['Study', kind], ...taskTimes(task) };
 }
 

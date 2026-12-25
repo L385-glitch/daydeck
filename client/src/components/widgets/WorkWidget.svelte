@@ -4,6 +4,7 @@
   // the Work page ("Start work" green, "Stop work" red), so it doesn't look
   // like the Quests timer. Loads /api/work itself; a block that was never
   // stopped (16 h+) is fixed on the Work page.
+  import { loc, tr } from '../../i18n/index.js';
   import { onRefresh } from '../../lib/refresh.js';
   import { api } from '../../lib/api.js';
   import { fmtDuration } from '../../lib/util.js';
@@ -48,7 +49,7 @@
   const weekH = $derived(thisWeek ? thisWeek.logged_hours + (open && !stale && open.day >= thisWeek.monday ? runningMs / H : 0) : 0);
   const targetH = $derived(thisWeek?.target_hours || 0);
   const pct = $derived(targetH > 0 ? Math.min(100, (weekH / targetH) * 100) : 0);
-  const since = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const since = (iso) => new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 
   async function toggle() {
     if (busy || !data) return;
@@ -60,7 +61,7 @@
     try {
       const r = await api.post(open ? '/api/work/stop' : '/api/work/start');
       await load();
-      if (r?.queued) error = 'Offline — it will be saved when the connection is back.';
+      if (r?.queued) error = tr('Offline — it will be saved when the connection is back.');
     } catch (e) {
       error = e.message;
     } finally {
@@ -70,7 +71,7 @@
 </script>
 
 {#if !data}
-  <p class="py-4 text-center text-xs {error ? 'text-rose-400' : 'text-zinc-600'}">{error || 'Loading…'}</p>
+  <p class="py-4 text-center text-xs {error ? 'text-rose-400' : 'text-zinc-600'}">{error || tr('Loading…')}</p>
 {:else}
   <div class="flex h-full flex-col gap-3">
     <div class="flex items-end justify-between gap-3">
@@ -80,10 +81,10 @@
             {#if open && !stale}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none"></span>{/if}
             <span class="relative inline-flex h-2 w-2 rounded-full {stale ? 'bg-amber-400' : open ? 'bg-emerald-400' : 'bg-zinc-600'}"></span>
           </span>
-          <span class="truncate">{stale ? 'Never stopped?' : open ? `Working since ${since(open.start)}` : 'Not working'}</span>
+          <span class="truncate">{stale ? tr('Never stopped?') : open ? tr('Working since {since}', { since: since(open.start) }) : tr('Not working')}</span>
         </p>
         <p class="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight text-zinc-50">
-          {fmtDuration(todayMs)} <span class="text-[12px] font-normal text-zinc-500">today</span>
+          {fmtDuration(todayMs)} <span class="text-[12px] font-normal text-zinc-500">{tr('today')}</span>
         </p>
       </div>
       <button
@@ -96,28 +97,28 @@
             ? 'bg-rose-500 hover:bg-rose-400'
             : 'bg-emerald-500 hover:bg-emerald-400'}"
       >
-        {stale ? 'Set end time' : open ? 'Stop work' : 'Start work'}
+        {stale ? tr('Set end time') : open ? tr('Stop work') : tr('Start work')}
       </button>
     </div>
 
     {#if thisWeek && targetH > 0}
       <div class="mt-auto">
         <div class="flex items-baseline justify-between text-[12px]">
-          <span class="text-zinc-400">This week</span>
+          <span class="text-zinc-400">{tr('This week')}</span>
           <span class="tabular-nums text-zinc-300">
-            {fmtDuration(weekH * H)} <span class="text-zinc-500">of {fmtDuration(targetH * H)}</span>
+            {fmtDuration(weekH * H)} <span class="text-zinc-500">{tr('of {time}', { time: fmtDuration(targetH * H) })}</span>
           </span>
         </div>
-        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)} aria-label="This week's hours">
+        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)} aria-label={tr('This week\'s hours')}>
           <div class="h-full rounded-full {pct >= 100 ? 'bg-emerald-400' : 'bg-emerald-500/70'}" style="width: {pct}%"></div>
         </div>
         <p class="mt-1 text-[11px] text-zinc-500">
-          {weekH >= targetH ? `Target reached${weekH - targetH >= 1 / 60 ? ` · +${fmtDuration((weekH - targetH) * H)}` : ''}` : `${fmtDuration((targetH - weekH) * H)} left`}
+          {weekH >= targetH ? (weekH - targetH >= 1 / 60 ? tr('Target reached · +{time}', { time: fmtDuration((weekH - targetH) * H) }) : tr('Target reached')) : tr('{time} left', { time: fmtDuration((targetH - weekH) * H) })}
         </p>
       </div>
     {:else if thisWeek}
       <p class="mt-auto text-[11px] text-zinc-500">
-        {fmtDuration(weekH * H)} this week · <a href="#/work" class="text-zinc-400 underline decoration-zinc-700 hover:text-zinc-200">set a weekly target</a>
+        {tr('{time} this week ·', { time: fmtDuration(weekH * H) })} <a href="#/work" class="text-zinc-400 underline decoration-zinc-700 hover:text-zinc-200">{tr('set a weekly target')}</a>
       </p>
     {/if}
     {#if error}<p class="text-[11px] text-amber-300/90" role="status">{error}</p>{/if}

@@ -2,6 +2,7 @@
 // server's (or cached) answer with those changes laid over it. Only for the
 // answers where a missing change would mislead: work start/stop, the Quests
 // timer, tasks and notes.
+import { tr } from '../i18n/index.js';
 import { loadQueue, resolveId, cachedAnswers } from './offline.js';
 
 const SKEW_MS = 60_000; // same rule as the server: a stop from before the start isn't for this one
@@ -73,7 +74,7 @@ function questTimer(data, queue) {
         id: m.id,
         task_id: m.body?.task_id ?? null,
         quest_id: task?.quest_id ?? null,
-        title: task?.title || 'Task',
+        title: task?.title || tr('Task'),
         started_at: iso(m.ts),
         ended_at: null,
         source: m.body?.source || 'timer',

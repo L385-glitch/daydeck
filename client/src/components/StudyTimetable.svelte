@@ -8,6 +8,7 @@
   //             without it, the current program's template is asked)
   //   guide     animated guide for the degree's school ('fhnw'; same fallback)
   //   onChange  called after a calendar was added or marked
+  import { tr } from '../i18n/index.js';
   import Icon from './Icon.svelte';
   import FhnwTimetableGuide from './FhnwTimetableGuide.svelte';
   import { api } from '../lib/api.js';
@@ -28,7 +29,7 @@
 
   let calendars = $state(null); // null = loading
   let url = $state('');
-  let name = $state('Timetable');
+  let name = $state(tr('Timetable'));
   let busy = $state(false);
   let error = $state('');
   let warning = $state('');
@@ -68,8 +69,8 @@
     error = '';
     warning = '';
     try {
-      const added = await api.post('/api/calendars', { name: name.trim() || 'Timetable', url: url.trim() });
-      if (added?.error) warning = `Added, but the first sync failed: ${added.error}. Check the link in Calendar → Calendar accounts.`;
+      const added = await api.post('/api/calendars', { name: name.trim() || tr('Timetable'), url: url.trim() });
+      if (added?.error) warning = tr('Added, but the first sync failed: {error}. Check the link in Calendar → Calendar accounts.', { error: added.error });
       if (added?.id) await api.patch(`/api/calendars/${added.id}`, { study: true });
       url = '';
       changing = false;
@@ -85,21 +86,21 @@
 
 <div class="space-y-3">
   {#if calendars === null}
-    <p class="text-xs text-zinc-500">Loading…</p>
+    <p class="text-xs text-zinc-500">{tr('Loading…')}</p>
   {:else if studyCal && !changing}
     <div class="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-500/10 px-3.5 py-3 ring-1 ring-emerald-500/30">
       <Icon name="check" cls="w-4 h-4 shrink-0 text-emerald-300" />
       <p class="min-w-0 flex-1 text-[13px] text-zinc-200">
-        Study uses <span class="font-medium">“{studyCal.name}”</span>
-        <span class="text-zinc-400">· {studyCal.last_error ? 'sync failed — check the link' : `${studyCal.event_count ?? 0} events`}</span>
+        {tr('Study uses')} <span class="font-medium">“{studyCal.name}”</span>
+        <span class="text-zinc-400">· {studyCal.last_error ? tr('sync failed — check the link') : tr('{event_count} events', { event_count: studyCal.event_count ?? 0 })}</span>
       </p>
-      <button type="button" class="btn btn-ghost !py-1 text-xs text-zinc-400" onclick={() => (changing = true)}>Use a different one</button>
+      <button type="button" class="btn btn-ghost !py-1 text-xs text-zinc-400" onclick={() => (changing = true)}>{tr('Use a different one')}</button>
     </div>
     {#if warning}<p class="text-xs text-amber-300">{warning}</p>{/if}
   {:else}
     {#if others.length}
       <div>
-        <p class="text-[12px] text-zinc-400">Is it one of these?</p>
+        <p class="text-[12px] text-zinc-400">{tr('Is it one of these?')}</p>
         <div class="mt-1.5 flex flex-wrap gap-2">
           {#each others as cal (cal.id)}
             <button type="button" class="btn btn-ghost text-[13px] ring-1 ring-zinc-700 hover:ring-indigo-500/60" disabled={busy} onclick={() => markForStudy(cal)}>
@@ -107,7 +108,7 @@
             </button>
           {/each}
         </div>
-        <p class="mt-3 text-[12px] text-zinc-400">If not, add it:</p>
+        <p class="mt-3 text-[12px] text-zinc-400">{tr('If not, add it:')}</p>
       </div>
     {/if}
 
@@ -117,28 +118,28 @@
         <ol class="space-y-2 text-[13px] leading-5 text-zinc-300">
           <li class="flex gap-2.5">
             <span class="mt-px grid h-[1.1rem] w-[1.1rem] shrink-0 place-items-center rounded-full bg-indigo-500 text-[11px] font-semibold text-white">1</span>
-            <span>{#if shownHint}{shownHint}{:else}Open your timetable in your university’s portal and look for “Subscribe”, “Export” or “iCal”.{/if}</span>
+            <span>{#if shownHint}{shownHint}{:else}{tr('Open your timetable in your university’s portal and look for “Subscribe”, “Export” or “iCal”.')}{/if}</span>
           </li>
           <li class="flex gap-2.5">
             <span class="mt-px grid h-[1.1rem] w-[1.1rem] shrink-0 place-items-center rounded-full bg-indigo-500 text-[11px] font-semibold text-white">2</span>
-            <span>Copy the link and paste it here.</span>
+            <span>{tr('Copy the link and paste it here.')}</span>
           </li>
         </ol>
       {/if}
       <label class="block space-y-1 text-xs font-medium text-zinc-300">
-        Timetable link
+        {tr('Timetable link')}
         <input class="input w-full font-mono text-xs" placeholder="https://… or webcal://…" bind:value={url} required />
       </label>
       <label class="block space-y-1 text-xs font-medium text-zinc-300">
-        Name
+        {tr('Name')}
         <input class="input w-full" bind:value={name} maxlength="60" />
       </label>
       <div class="flex items-center justify-end gap-2">
-        {#if changing}<button type="button" class="btn btn-ghost text-[13px]" onclick={() => (changing = false)}>Cancel</button>{/if}
-        <button class="btn btn-primary text-[13px]" disabled={busy || !url.trim()}>{busy ? 'Adding…' : 'Add timetable'}</button>
+        {#if changing}<button type="button" class="btn btn-ghost text-[13px]" onclick={() => (changing = false)}>{tr('Cancel')}</button>{/if}
+        <button class="btn btn-primary text-[13px]" disabled={busy || !url.trim()}>{busy ? tr('Adding…') : tr('Add timetable')}</button>
       </div>
     </form>
-    <p class="text-xs leading-5 text-zinc-400">Is it in a Nextcloud or other CalDAV account? Connect that on the Calendar page, then press “Study” next to the timetable.</p>
+    <p class="text-xs leading-5 text-zinc-400">{tr('Is it in a Nextcloud or other CalDAV account? Connect that on the Calendar page, then press “Study” next to the timetable.')}</p>
   {/if}
   {#if error}<p class="text-xs text-rose-400">{error}</p>{/if}
 </div>

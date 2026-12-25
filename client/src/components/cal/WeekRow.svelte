@@ -2,6 +2,7 @@
   // One week of a month-style grid: multi-day events as bars across the days,
   // timed events as "● title  09:00" lines, and as many lines as the cell's
   // height allows before "+N more". Used by the month view and the Week widget.
+  import { loc, tr } from '../../i18n/index.js';
   import { layoutBars, dayItems, evColor, dayDiff, eventDays } from '../../lib/calLayout.js';
   import { fmtTime } from '../../lib/util.js';
   import { dragMove } from '../../lib/dragMove.js';
@@ -99,7 +100,7 @@
   }
 
   const isWeekend = (d) => d.date.getDay() === 0 || d.date.getDay() === 6;
-  const weekday = (d) => d.date.toLocaleDateString(undefined, { weekday: 'short' });
+  const weekday = (d) => d.date.toLocaleDateString(loc, { weekday: 'short' });
 </script>
 
 <div class="relative grid h-full grid-cols-7" bind:clientHeight={height}>
@@ -114,7 +115,7 @@
       <button
         type="button"
         class="absolute inset-0 z-0 cursor-pointer rounded-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500"
-        aria-label={d.date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+        aria-label={d.date.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' })}
         onclick={() => onSelect?.(d.iso)}
         ondblclick={() => onCreate?.(d.iso)}
       ></button>
@@ -163,7 +164,7 @@
               class="relative z-[1] w-full px-1 text-left text-[11px] text-zinc-500 hover:text-zinc-300"
               style="height: {LINE}px"
               onclick={() => onSelect?.(d.iso)}
-            >{p.more} more</button>
+            >{tr('{more} more', { more: p.more })}</button>
           {/if}
         </div>
       {/if}

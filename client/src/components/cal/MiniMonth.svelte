@@ -1,5 +1,6 @@
 <script>
   // Small month for navigating the day view: dots mark days with events.
+  import { loc, tr } from '../../i18n/index.js';
   import Icon from '../Icon.svelte';
   import { monthGrid, fmtMonthYear, WEEKDAYS, isoDate } from '../../lib/util.js';
   import { eventDays, evColor } from '../../lib/calLayout.js';
@@ -37,8 +38,8 @@
   <div class="mb-2 flex items-center justify-between">
     <span class="text-sm font-semibold capitalize text-zinc-200">{fmtMonthYear(base.y, base.m)}</span>
     <span class="flex">
-      <button class="btn btn-ghost !p-1" onclick={() => shift(-1)} aria-label="Previous month"><Icon name="chevronLeft" cls="w-4 h-4" /></button>
-      <button class="btn btn-ghost !p-1" onclick={() => shift(1)} aria-label="Next month"><Icon name="chevronRight" cls="w-4 h-4" /></button>
+      <button class="btn btn-ghost !p-1" onclick={() => shift(-1)} aria-label={tr('Previous month')}><Icon name="chevronLeft" cls="w-4 h-4" /></button>
+      <button class="btn btn-ghost !p-1" onclick={() => shift(1)} aria-label={tr('Next month')}><Icon name="chevronRight" cls="w-4 h-4" /></button>
     </span>
   </div>
   <div class="grid grid-cols-7 text-center">
@@ -51,7 +52,7 @@
         type="button"
         class="flex h-9 flex-col items-center justify-start gap-0.5 rounded-md pt-0.5 hover:bg-zinc-800/60"
         onclick={() => onSelect(c.iso)}
-        aria-label={c.date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+        aria-label={c.date.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' })}
         aria-current={c.iso === selected ? 'date' : undefined}
       >
         <span

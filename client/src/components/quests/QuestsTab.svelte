@@ -6,6 +6,7 @@
   // (QuestWindow). Area headings only appear once there is an area. Exams that
   // aren't quests yet are one line each under the Study area's cards.
   // #/quests/quests?id=12 opens that quest.
+  import { tr } from '../../i18n/index.js';
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import EmptyState from '../EmptyState.svelte';
@@ -125,39 +126,39 @@
   }
 
   function dateLine(q) {
-    if (q.status !== 'active') return `${q.status === 'completed' ? 'Completed' : 'Archived'}${q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''}`;
+    if (q.status !== 'active') return `${q.status === 'completed' ? tr('Completed') : tr('Archived')}${q.completed_at ? ` ${fmtDate(q.completed_at)}` : ''}`;
     if (q.ends_on) {
       const d = daysUntil(q.ends_on);
-      if (d < 0) return `Ended ${fmtDate(`${q.ends_on}T12:00`)}`;
-      if (d === 0) return 'Until today';
-      if (d === 1) return 'Until tomorrow';
-      return `Until ${fmtDate(`${q.ends_on}T12:00`)}`;
+      if (d < 0) return tr('Ended {date}', { date: fmtDate(`${q.ends_on}T12:00`) });
+      if (d === 0) return tr('Until today');
+      if (d === 1) return tr('Until tomorrow');
+      return tr('Until {date}', { date: fmtDate(`${q.ends_on}T12:00`) });
     }
-    if (q.starts_on && q.starts_on > today) return `Starts ${fmtDate(`${q.starts_on}T12:00`)}`;
-    return 'No end date';
+    if (q.starts_on && q.starts_on > today) return tr('Starts {date}', { date: fmtDate(`${q.starts_on}T12:00`) });
+    return tr('No end date');
   }
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2">
-  <div class="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800" role="group" aria-label="Which quests">
-    {#each [['active', 'Active', active.length], ['ended', 'Completed', ended.length]] as [id, label, n] (id)}
+  <div class="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800" role="group" aria-label={tr('Which quests')}>
+    {#each [['active', tr('Active'), active.length], ['ended', tr('Completed'), ended.length]] as [id, label, n] (id)}
       <button type="button" aria-pressed={view === id} class="rounded-md px-3 py-1.5 text-[13px] {view === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" onclick={() => (view = id)}>{label} <span class="text-zinc-500">{n}</span></button>
     {/each}
   </div>
-  <button type="button" class="btn btn-primary text-sm" onclick={openNew}><Icon name="plus" cls="w-4 h-4" /> New quest</button>
+  <button type="button" class="btn btn-primary text-sm" onclick={openNew}><Icon name="plus" cls="w-4 h-4" /> {tr('New quest')}</button>
 </div>
 
 {#if quests.loaded && !active.length && view === 'active' && !groups.length}
   <div class="card mt-5">
     <EmptyState
       icon="quests"
-      title="No active quests"
-      text="A quest is something you work towards for a few weeks, like an exam, a thesis or a trip. Its tasks go inside."
-      action={{ label: 'New quest', onclick: openNew }}
+      title={tr('No active quests')}
+      text={tr('A quest is something you work towards for a few weeks, like an exam, a thesis or a trip. Its tasks go inside.')}
+      action={{ label: tr('New quest'), onclick: openNew }}
     />
   </div>
 {:else if view === 'ended' && !ended.length}
-  <p class="mt-6 text-sm text-zinc-500">No completed quests yet.</p>
+  <p class="mt-6 text-sm text-zinc-500">{tr('No completed quests yet.')}</p>
 {/if}
 
 {#each groups as g (g.key)}
@@ -166,7 +167,7 @@
       <div class="mb-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
         {#if g.area}
           <h2 class="flex items-center">
-            <button type="button" class="tap group flex items-center gap-1.5 text-[16px] font-semibold text-zinc-100" title="Edit this area" onclick={() => editArea(g.area)}>
+            <button type="button" class="tap group flex items-center gap-1.5 text-[16px] font-semibold text-zinc-100" title={tr('Edit this area')} onclick={() => editArea(g.area)}>
               {g.area.icon ? `${g.area.icon} ` : ''}{g.area.title}
               <Icon name="edit" cls="w-3.5 h-3.5 text-zinc-600 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-100" />
             </button>
@@ -174,13 +175,13 @@
           <input
             class="-mx-1 min-w-0 flex-[1_1_14rem] rounded-md bg-transparent px-1 py-1 text-[13px] text-zinc-400 placeholder-zinc-600 outline-none hover:bg-zinc-900 focus:bg-zinc-900 focus:text-zinc-200 focus:ring-1 focus:ring-zinc-700"
             value={g.area.vision}
-            placeholder="What are you aiming for? (optional)"
-            aria-label="What are you aiming for in {g.area.title}?"
+            placeholder={tr('What are you aiming for? (optional)')}
+            aria-label={tr('What are you aiming for in {title}?', { title: g.area.title })}
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             onblur={(e) => saveAim(g.area, e.currentTarget.value)}
           />
         {:else}
-          <h2 class="text-[16px] font-semibold text-zinc-400">No area</h2>
+          <h2 class="text-[16px] font-semibold text-zinc-400">{tr('No area')}</h2>
         {/if}
       </div>
     {/if}
@@ -202,22 +203,22 @@
             </span>
             <span class="mb-3 ml-[18px] mt-0.5 text-xs text-zinc-400">{dateLine(q)}</span>
             <span class="mt-auto text-xs text-zinc-400">
-              {#if !tracksTime(q) && !(q.done_tasks + q.open_tasks)}No tasks yet
-              {:else if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{q.done_tasks} of {q.done_tasks + q.open_tasks}</span> tasks done
-              {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> this week
-              {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> in total{/if}
+              {#if !tracksTime(q) && !(q.done_tasks + q.open_tasks)}{tr('No tasks yet')}
+              {:else if !tracksTime(q)}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{tr('{done_tasks} of {n}', { done_tasks: q.done_tasks, n: q.done_tasks + q.open_tasks })}</span> {tr('tasks done')}
+              {:else if q.status === 'active'}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.range_seconds)}</span> {tr('this week')}
+              {:else}<span class="text-[19px] font-semibold tabular-nums text-zinc-50">{fmtHours(q.total_seconds)}</span> {tr('in total')}{/if}
             </span>
           </button>
         {/each}
       </div>
     {:else if g.area}
-      <p class="text-[13px] text-zinc-500">No quests here yet.</p>
+      <p class="text-[13px] text-zinc-500">{tr('No quests here yet.')}</p>
     {/if}
     {#each g.exams as e (e.id)}
       <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-400">
-        <span>From Study: <span class="text-zinc-200">{taskTitle(e)}</span>{e.due ? `, ${relDayIn(e.due)},` : ''} has no quest yet.</span>
-        <button type="button" class="btn btn-line !px-2.5 !py-1 text-xs" onclick={() => makeQuest(e)}>Make it a quest</button>
-        <button type="button" class="tap btn btn-ghost !p-1 text-zinc-500" aria-label="Don’t suggest “{taskTitle(e)}”" title="Don’t suggest this" onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
+        <span>{tr('From Study:')} <span class="text-zinc-200">{taskTitle(e)}</span>{tr('{part} has no quest yet.', { part: e.due ? `, ${relDayIn(e.due)},` : '' })}</span>
+        <button type="button" class="btn btn-line !px-2.5 !py-1 text-xs" onclick={() => makeQuest(e)}>{tr('Make it a quest')}</button>
+        <button type="button" class="tap btn btn-ghost !p-1 text-zinc-500" aria-label={tr('Don’t suggest “{title}”', { title: taskTitle(e) })} title={tr('Don’t suggest this')} onclick={() => dismissExam(e.id)}><Icon name="x" cls="w-3.5 h-3.5" /></button>
       </div>
     {/each}
   </section>

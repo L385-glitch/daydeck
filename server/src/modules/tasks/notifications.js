@@ -1,4 +1,5 @@
 import { db } from '../../db.js';
+import { tr } from '../../i18n.js';
 
 /**
  * Tasks module → notification hook (see notify.js collectDue): every open
@@ -13,11 +14,11 @@ export function dueTaskReminders({ today, now, dueStatus, dueLabel }) {
   for (const t of tasks) {
     const status = dueStatus(t.due, today, now);
     if (!status) continue;
-    const verb = status === 'overdue' ? 'Was due' : 'Due';
+    const when = dueLabel(t.due);
     out.push({
       key: `task:${t.id}:${t.due}`,
-      title: `${status === 'overdue' ? 'Overdue' : status === 'soon' ? 'Due soon' : 'Due today'}: ${t.title}`,
-      message: `${verb} ${dueLabel(t.due)}`,
+      title: `${status === 'overdue' ? tr('Overdue') : status === 'soon' ? tr('Due soon') : tr('Due today')}: ${t.title}`,
+      message: status === 'overdue' ? tr('Was due {when}', { when }) : tr('Due {when}', { when }),
       tag: status === 'overdue' ? 'rotating_light' : status === 'soon' ? 'hourglass' : 'alarm_clock',
     });
   }

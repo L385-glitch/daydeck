@@ -15,6 +15,13 @@ A production instance runs on Luca's TrueNAS (`truenas.yaml`, image pinned to a 
 - Prefer small PRs; a refactor PR changes no behaviour.
 - Don't push to `main` without being asked — every push to `main` builds and publishes a Docker image.
 
+## Texts (English and German)
+
+Every text people see goes through `tr('…')` in English; the German one goes into `client/src/i18n/de.js`,
+`server/src/i18n/de.js` or `desktop/i18n/de.mjs` ("du", Swiss spelling without ß, « »). Whole sentences with `{names}`, never
+glued pieces or `count === 1 ? '' : 's'`. Dates: pass `loc` to `toLocale…String()`. The i18n tests fail when a text is missing,
+left over or was forgotten.
+
 ## Tests
 
 `npm run test:caldav|test:notify|test:tasks|test:work|test:study|test:modules|test:backup|test:feedback|test:quests --workspace server` (each uses a temp `DATA_DIR`).

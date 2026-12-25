@@ -14,6 +14,7 @@
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
 import { QUEST_COLORS } from './lib.js';
+import { tr } from '../../i18n.js';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 const KINDS = new Set(['study', 'work']);
@@ -74,7 +75,7 @@ export function goalsToAreas() {
       let area = q.goal_area ?? made.get(q.goal_id) ?? null;
       if (area == null) {
         if (q.goal_kind === 'exams') {
-          area = firstStudyArea()?.id ?? addArea({ title: 'Study', icon: '🎓', kind: 'study', color: q.color });
+          area = firstStudyArea()?.id ?? addArea({ title: tr('Study'), icon: '🎓', kind: 'study', color: q.color });
         } else {
           const same = listAreas().find((a) => a.title.toLowerCase() === q.goal_title.trim().toLowerCase());
           area = same?.id ?? addArea({ title: q.goal_title.trim().slice(0, 80), color: q.color });

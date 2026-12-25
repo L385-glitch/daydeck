@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../i18n/index.js';
   import { refresh, onRefresh, watchChanges, hasDraft } from '../lib/refresh.js';
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
@@ -185,7 +186,7 @@
     };
   });
 
-  const Current = $derived(page === 'settings' ? { label: 'Settings' } : navItems.find((n) => n.id === page) || NAV[0]);
+  const Current = $derived(page === 'settings' ? { label: tr('Settings') } : navItems.find((n) => n.id === page) || NAV[0]);
 
   // ---------- keyboard shortcuts (lib/shortcuts.js) ----------
   // 1–9 tabs · , Settings · ? overview · N new item (the page decides; the
@@ -207,8 +208,8 @@
     markIntro('shown');
     if (tour.open || tourPending()) return; // a brand-new install is on the welcome tour: just the dot
     toast({
-      text: 'You can give feedback now: report a bug or share an idea, right from Daydeck.',
-      action: { label: 'Try it', run: () => openFeedback() },
+      text: tr('You can give feedback now: report a bug or share an idea, right from Daydeck.'),
+      action: { label: tr('Try it'), run: () => openFeedback() },
       timeout: 12000,
     });
   });
@@ -278,7 +279,7 @@
     const { synced, refused } = e.detail;
     queued = queueSize();
     if (synced) {
-      syncNote = `Synced ${synced} change${synced === 1 ? '' : 's'}`;
+      syncNote = synced === 1 ? tr('Synced 1 change') : tr('Synced {synced} changes', { synced });
       setTimeout(() => (syncNote = ''), 4000);
       refresh(); // fresh server data replaces the cache
     }
@@ -286,7 +287,7 @@
       const names = refused.map((r) => r.body?.title).filter(Boolean);
       const what = names.length ? ` (“${names[0]}”${refused.length > 1 ? ', …' : ''})` : '';
       toast({
-        text: `${refused.length === 1 ? 'An offline change wasn’t saved' : `${refused.length} offline changes weren’t saved`}${what}: ${refused[0].error === 'not found' ? 'it was deleted in the meantime' : refused[0].error}`,
+        text: `${refused.length === 1 ? tr('An offline change wasn’t saved') : tr('{n} offline changes weren’t saved', { n: refused.length })}${what}: ${refused[0].error === 'not found' ? tr('it was deleted in the meantime') : refused[0].error}`,
         error: true,
         timeout: 60_000,
       });
@@ -324,7 +325,7 @@
     <!-- The strip keeps its 4rem in the layout; the panel widens over the page. -->
     <aside
       class="hidden md:block w-16 shrink-0 sticky top-0 h-dvh z-40"
-      aria-label="Sections"
+      aria-label={tr('Sections')}
       onmouseenter={openSide}
       onmouseleave={closeSide}
       onfocusin={() => {
@@ -346,7 +347,7 @@
     {#if sideOpen}
       <div class="fixed inset-0 z-30 hidden bg-black/40 md:block" role="presentation" onclick={() => (sideOpen = false)}></div>
     {/if}
-    <aside class="hidden md:block w-16 shrink-0 sticky top-0 h-dvh z-40" aria-label="Sections">
+    <aside class="hidden md:block w-16 shrink-0 sticky top-0 h-dvh z-40" aria-label={tr('Sections')}>
       <div
         class="absolute inset-y-0 left-0 flex flex-col overflow-hidden whitespace-nowrap border-r border-zinc-800/60 bg-zinc-950 px-2 pb-4 transition-[width,box-shadow] duration-200 ease-out {sideOpen
           ? 'w-56 shadow-2xl shadow-black/60'
@@ -358,12 +359,12 @@
         <button
           type="button"
           class="tap mb-3 flex items-center gap-3 rounded-lg px-[15px] py-2 text-sm text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-          aria-label={sideOpen ? 'Close menu' : 'Open menu'}
+          aria-label={sideOpen ? tr('Close menu') : tr('Open menu')}
           aria-expanded={sideOpen}
           onclick={() => (sideOpen = !sideOpen)}
         >
           <Icon name={sideOpen ? 'panelLeft' : 'menu'} cls="w-[18px] h-[18px] shrink-0" />
-          <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">Close</span>
+          <span class="transition-opacity duration-150 {sideOpen ? 'opacity-100' : 'opacity-0'}">{tr('Close')}</span>
         </button>
         <SideNav page={page} counts={counts} order={navItems} onReorder={reorderNav} rail expanded={sideExpanded} onNavigate={() => (sideOpen = false)} onQuickAdd={() => ((sideOpen = false), (quickOpen = true))} {onFeedback} feedbackDot={feedbackDot()} />
       </div>
@@ -379,7 +380,7 @@
       >
         <button
           type="button"
-          aria-label="Open menu"
+          aria-label={tr('Open menu')}
           onclick={() => (drawerOpen = true)}
           class="rounded-lg p-1.5 text-zinc-300 hover:bg-zinc-800/70"
         >
@@ -406,7 +407,7 @@
       <nav
         class="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-zinc-800/70 bg-zinc-950/90 backdrop-blur-xl"
         style="padding-bottom: env(safe-area-inset-bottom, 0px)"
-        aria-label="Pages"
+        aria-label={tr('Pages')}
       >
         {#each tabItems as item (item.id)}
           {@const on = page === item.id && !moreOpen}
@@ -436,10 +437,10 @@
             {#if moreItems.some((i) => counts[i.id] > 0)}
               <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-rose-500"></span>
             {:else if feedbackDot()}
-              <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-blue-500" aria-label="New: Feedback"></span>
+              <span class="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-blue-500" aria-label={tr('New: Feedback')}></span>
             {/if}
           </span>
-          More
+          {tr('More')}
         </button>
       </nav>
 
@@ -450,7 +451,7 @@
             class="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-900 px-4 pt-2 shadow-2xl"
             style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4.75rem)"
             role="dialog"
-            aria-label="More pages"
+            aria-label={tr('More pages')}
             tabindex="-1"
             onclick={(e) => e.stopPropagation()}
             onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)}
@@ -458,22 +459,22 @@
             <div class="mx-auto mb-3 h-1 w-9 rounded-full bg-zinc-700"></div>
             {#if editingTabs}
               <div class="mb-2 flex items-center">
-                <h2 class="flex-1 text-[15px] font-semibold text-zinc-100">Edit tabs</h2>
-                <button type="button" class="rounded-lg px-2 py-1 text-[14px] font-medium text-indigo-300" onclick={() => (editingTabs = false)}>Done</button>
+                <h2 class="flex-1 text-[15px] font-semibold text-zinc-100">{tr('Edit tabs')}</h2>
+                <button type="button" class="rounded-lg px-2 py-1 text-[14px] font-medium text-indigo-300" onclick={() => (editingTabs = false)}>{tr('Done')}</button>
               </div>
-              <p class="mb-3 text-xs text-zinc-500">The first {TAB_COUNT} pages appear in the tab bar.</p>
+              <p class="mb-3 text-xs text-zinc-500">{tr('The first {TAB_COUNT} pages appear in the tab bar.', { TAB_COUNT })}</p>
               <ul class="overflow-hidden rounded-xl bg-zinc-800/50">
                 {#each navItems as item, i (item.id)}
                   {#if i === TAB_COUNT}
-                    <li class="bg-zinc-950/40 px-3 py-1.5 text-[11px] font-medium text-zinc-500">In More</li>
+                    <li class="bg-zinc-950/40 px-3 py-1.5 text-[11px] font-medium text-zinc-500">{tr('In More')}</li>
                   {/if}
                   <li class="flex items-center gap-3 border-b border-zinc-800/70 px-3 py-2 last:border-b-0">
                     <Icon name={item.icon} cls="w-5 h-5 text-zinc-400" />
                     <span class="flex-1 text-[14px] text-zinc-200">{item.label}</span>
-                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label="Move {item.label} up" disabled={i === 0} onclick={() => moveNav(item.id, -1)}>
+                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label={tr('Move {label} up', { label: item.label })} disabled={i === 0} onclick={() => moveNav(item.id, -1)}>
                       <Icon name="chevronUp" cls="w-5 h-5" />
                     </button>
-                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label="Move {item.label} down" disabled={i === navItems.length - 1} onclick={() => moveNav(item.id, 1)}>
+                    <button type="button" class="rounded-lg p-1.5 text-zinc-400 disabled:opacity-25" aria-label={tr('Move {label} down', { label: item.label })} disabled={i === navItems.length - 1} onclick={() => moveNav(item.id, 1)}>
                       <Icon name="chevronDown" cls="w-5 h-5" />
                     </button>
                   </li>
@@ -498,24 +499,24 @@
                   class="flex flex-col items-center gap-1.5 rounded-xl px-2 py-3 text-[12.5px] font-medium {page === 'settings' ? 'bg-indigo-500/15 text-indigo-200' : 'bg-zinc-800/50 text-zinc-300'}"
                 >
                   <Icon name="gear" cls="w-6 h-6" />
-                  Settings
+                  {tr('Settings')}
                 </a>
               </div>
               <div class="mt-3 overflow-hidden rounded-xl bg-zinc-800/50">
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), (quickOpen = true))}>
-                  <Icon name="plus" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Quick add task</span>
+                  <Icon name="plus" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">{tr('Quick add task')}</span>
                 </button>
                 {#if feedback.enabled}
                   <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => ((moreOpen = false), openFeedback())}>
-                    <Icon name="message" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Send feedback</span>
-                    {#if feedbackDot()}<span class="h-2 w-2 rounded-full bg-blue-500" aria-label="New"></span>{/if}
+                    <Icon name="message" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">{tr('Send feedback')}</span>
+                    {#if feedbackDot()}<span class="h-2 w-2 rounded-full bg-blue-500" aria-label={tr('New')}></span>{/if}
                   </button>
                 {/if}
                 <button type="button" class="flex w-full items-center gap-3 border-b border-zinc-800/70 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={() => (editingTabs = true)}>
-                  <Icon name="edit" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Edit tabs</span><Icon name="chevronRight" cls="w-4 h-4 text-zinc-600" />
+                  <Icon name="edit" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">{tr('Edit tabs')}</span><Icon name="chevronRight" cls="w-4 h-4 text-zinc-600" />
                 </button>
                 <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-[14px] text-zinc-200" onclick={toggleNavMode}>
-                  <Icon name="panelLeft" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">Use side menu instead</span>
+                  <Icon name="panelLeft" cls="w-5 h-5 text-zinc-400" /><span class="flex-1">{tr('Use side menu instead')}</span>
                 </button>
               </div>
             {/if}
@@ -530,8 +531,8 @@
     class="fixed z-50 flex items-center gap-1.5 select-none"
     style="top: calc(env(safe-area-inset-top, 0px) + 0.65rem); right: 0.85rem;"
     title={online
-      ? (queued ? `Online — ${queued} queued change${queued === 1 ? '' : 's'} syncing now` : 'Online — connected to Daydeck')
-      : (queued ? `Offline — ${queued} change${queued === 1 ? '' : 's'} queued, will sync on reconnect` : 'Offline — no connection to Daydeck')}
+      ? (queued ? tr('Online — syncing now ({queued})', { queued }) : tr('Online — connected to Daydeck'))
+      : (queued ? tr('Offline — saved here, syncs when you’re back online ({queued})', { queued }) : tr('Offline — no connection to Daydeck'))}
   >
     {#if syncNote}
       <span class="rounded-full bg-zinc-900/85 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-zinc-700/60 backdrop-blur">{syncNote}</span>

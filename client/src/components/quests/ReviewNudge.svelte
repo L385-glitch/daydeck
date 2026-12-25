@@ -3,6 +3,7 @@
   // (lib/reviewNudge.svelte.js). Checked when Daydeck opens, when it comes
   // back to the front and every 10 minutes, so Sunday 16:00 also shows while
   // the app is open. Hidden on the Review tab itself (opening it settles it).
+  import { tr } from '../../i18n/index.js';
   import Icon from '../Icon.svelte';
   import { reviewNudge, checkReviewNudge, ignoreReviewNudge } from '../../lib/reviewNudge.svelte.js';
 
@@ -37,13 +38,13 @@
     <div class="flex items-start gap-3">
       <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300"><Icon name="checklist" cls="w-5 h-5" /></span>
       <div class="min-w-0 flex-1">
-        <p id="review-nudge-title" class="text-sm font-semibold text-zinc-100">How did your week go?</p>
-        <p class="mt-0.5 text-[13px] leading-snug text-zinc-400">Take five minutes in Review to look back, then adjust your quests and tasks for the week ahead.</p>
+        <p id="review-nudge-title" class="text-sm font-semibold text-zinc-100">{tr('How did your week go?')}</p>
+        <p class="mt-0.5 text-[13px] leading-snug text-zinc-400">{tr('Take five minutes in Review to look back, then adjust your quests and tasks for the week ahead.')}</p>
       </div>
     </div>
     <div class="mt-3 flex justify-end gap-2">
-      <button type="button" class="btn btn-ghost text-sm text-zinc-400" onclick={ignoreReviewNudge}>Ignore</button>
-      <button type="button" class="btn btn-primary text-sm" onclick={go}>Take me there</button>
+      <button type="button" class="btn btn-ghost text-sm text-zinc-400" onclick={ignoreReviewNudge}>{tr('Ignore')}</button>
+      <button type="button" class="btn btn-primary text-sm" onclick={go}>{tr('Take me there')}</button>
     </div>
   </div>
 {/if}

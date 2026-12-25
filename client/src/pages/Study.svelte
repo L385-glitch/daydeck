@@ -1,4 +1,5 @@
 <script>
+  import { loc, tr } from '../i18n/index.js';
   import { onRefresh } from '../lib/refresh.js';
   import { toast, deferred } from '../lib/toast.svelte.js';
   import { registerShortcut } from '../lib/shortcuts.js';
@@ -45,10 +46,10 @@
   let mySort = $state('semesters'); // 'groups' | 'semesters'
 
   const STATUS_META = [
-    { v: 'passed', label: 'Passed', color: '#10b981' },
-    { v: 'failed', label: 'Failed', color: '#ef4444' },
-    { v: 'ungraded', label: 'Grade missing', color: '#f59e0b' },
-    { v: 'active', label: 'Active', color: '#6366f1' },
+    { v: 'passed', label: tr('Passed'), color: '#10b981' },
+    { v: 'failed', label: tr('Failed'), color: '#ef4444' },
+    { v: 'ungraded', label: tr('Grade missing'), color: '#f59e0b' },
+    { v: 'active', label: tr('Active'), color: '#6366f1' },
   ];
 
   // Only the first load shows "Loading…". Reloads after a save keep the page
@@ -60,7 +61,7 @@
       try {
         syncInfo = await api.post('/api/study/courses/sync');
         // Courses follow the study calendar: say when some from another calendar went.
-        if (syncInfo?.removed) toast(`Removed ${syncInfo.removed} course${syncInfo.removed === 1 ? '' : 's'} from a calendar that isn't marked for Study any more`);
+        if (syncInfo?.removed) toast(tr('Courses removed because their calendar isn\'t marked for Study any more: {removed}', { removed: syncInfo.removed }));
       } catch {
         syncInfo = null; // offline/course-catalog unreachable — load from cache anyway
       }
@@ -164,7 +165,7 @@
 
   // ---- overview data --------------------------------------------------------------
   const courseById = $derived(new Map(courses.map((c) => [c.id, c])));
-  const KIND_LABEL = { task: 'Task', deadline: 'Deadline', exam: 'Exam' };
+  const KIND_LABEL = { task: tr('Task'), deadline: tr('Deadline'), exam: tr('Exam') };
   const KIND_CLS = {
     task: 'text-zinc-400 bg-zinc-800',
     deadline: 'text-rose-300 bg-rose-500/10',
@@ -182,11 +183,11 @@
     const day = due.slice(0, 10);
     const diff = Math.round((new Date(`${day}T12:00`) - new Date(`${today}T12:00`)) / 864e5);
     const time = due.length > 10 ? `, ${due.slice(11, 16)}` : '';
-    if (diff < 0) return `${-diff} day${diff === -1 ? '' : 's'} overdue`;
-    if (diff === 0) return `Today${time}`;
-    if (diff === 1) return `Tomorrow${time}`;
-    if (diff < 7) return `${new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long' })}${time}`;
-    return `${new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}${time}`;
+    if (diff < 0) return diff === -1 ? tr('1 day overdue') : tr('{n} days overdue', { n: -diff });
+    if (diff === 0) return `${tr('Today')}${time}`;
+    if (diff === 1) return `${tr('Tomorrow')}${time}`;
+    if (diff < 7) return `${new Date(`${day}T12:00`).toLocaleDateString(loc, { weekday: 'long' })}${time}`;
+    return `${new Date(`${day}T12:00`).toLocaleDateString(loc, { day: 'numeric', month: 'short' })}${time}`;
   }
   const isOverdue = (due) => due.slice(0, 10) < today;
 
@@ -204,10 +205,10 @@
   }
 
   const TABS = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'courses', label: 'Courses' },
-    { id: 'grades', label: 'Grades' },
-    { id: 'planner', label: 'Planner' },
+    { id: 'overview', label: tr('Overview') },
+    { id: 'courses', label: tr('Courses') },
+    { id: 'grades', label: tr('Grades') },
+    { id: 'planner', label: tr('Planner') },
   ];
   const roadmapCourses = $derived(courses.filter((c) => c.source === 'roadmap'));
   // Study-plan parts (All Courses, module groups) only show with a plan.
@@ -287,7 +288,7 @@
     const map = new Map();
     for (const c of gradeRows) {
       const key = semesterKey(c.semester);
-      if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
+      if (!map.has(key)) map.set(key, { key, label: c.semester || tr('No semester'), list: [] });
       map.get(key).list.push(c);
     }
     return [...map.values()].map((g) => {
@@ -303,7 +304,7 @@
     const map = new Map();
     for (const c of myCourses) {
       const key = semesterKey(c.semester);
-      if (!map.has(key)) map.set(key, { key, label: c.semester || 'No semester', list: [] });
+      if (!map.has(key)) map.set(key, { key, label: c.semester || tr('No semester'), list: [] });
       map.get(key).list.push(c);
     }
     for (const s of summary?.bySemester || []) {
@@ -328,7 +329,7 @@
       if (list.length) out.push({ name: g.name, color: g.color, list });
     }
     const unlinked = myCourses.filter((c) => !c.module_group).sort(byName);
-    if (unlinked.length) out.push({ name: 'No group', color: '#71717a', list: unlinked });
+    if (unlinked.length) out.push({ name: tr('No group'), color: '#71717a', list: unlinked });
     return out;
   });
 
@@ -359,9 +360,9 @@
     const out = [];
     for (const [n, label] of Object.entries(roadmap?.semesters || {})) {
       const list = roadmapCourses.filter((c) => c.roadmap_sem === Number(n)).sort(byName);
-      out.push({ label: `Semester ${n} · ${label}`, list });
+      out.push({ label: tr('Semester {n} · {label}', { n, label }), list });
     }
-    out.push({ label: 'Other modules', list: roadmapCourses.filter((c) => !c.roadmap_sem).sort(byName) });
+    out.push({ label: tr('Other modules'), list: roadmapCourses.filter((c) => !c.roadmap_sem).sort(byName) });
     return out.filter((s) => s.list.length > 0);
   });
 
@@ -396,7 +397,7 @@
     items = items.filter((x) => x.id !== i.id);
     const back = () => (removedItems.delete(i.id), fetchAll().catch(() => {}));
     deferred({
-      text: `Deleted “${i.title}”`,
+      text: tr('Deleted “{title}”', { title: i.title }),
       commit: () =>
         api.del(`/api/study/items/${i.id}`).catch((e) => {
           back(); // still there
@@ -447,12 +448,12 @@
   function itemsStay(c) {
     const n = itemsFor(c.id).length;
     if (!n) return '';
-    return n === 1 ? ' Its task or exam stays in Tasks, without a course.' : ` Its ${n} tasks and exams stay in Tasks, without a course.`;
+    return n === 1 ? ` ${tr('Its task or exam stays in Tasks, without a course.')}` : ` ${tr('Its {n} tasks and exams stay in Tasks, without a course.', { n })}`;
   }
 
   async function notRetrying(c) {
     const orig = retryOfCourse(c);
-    if (!(await confirmDialog({ title: 'Not retrying?', message: `The retry of “${c.name}” is removed.${orig ? ` The failed ${orig.semester} attempt stays.` : ''}${itemsStay(c)}`, confirmLabel: 'Remove retry', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Not retrying?'), message: `${tr('The retry of “{name}” is removed.', { name: c.name })}${orig ? ` ${tr('The failed {semester} attempt stays.', { semester: orig.semester })}` : ''}${itemsStay(c)}`, confirmLabel: tr('Remove retry'), danger: true }))) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
   }
@@ -494,7 +495,7 @@
     return patch;
   }
 
-  const badGrade = (raw) => toast({ text: `“${raw}” isn’t a grade: they go from ${scale.min} to ${scale.max}`, error: true });
+  const badGrade = (raw) => toast({ text: tr('“{raw}” isn’t a grade: they go from {min} to {max}', { raw, min: scale.min, max: scale.max }), error: true });
 
   // Grades tab: save the grade typed into a row (settles the course, see gradePatch).
   async function gradeFromList(c, input) {
@@ -530,7 +531,7 @@
   }
 
   async function removeCourse(c) {
-    if (!(await confirmDialog({ title: 'Delete this course?', message: `“${c.name}”${c.grade != null ? ' and its grade are' : ' is'} deleted.${itemsStay(c)}${c.calendar_id ? ' It isn’t imported from your timetable again; Study settings can bring it back.' : ''}`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete this course?'), message: `${c.grade != null ? tr('“{name}” and its grade are deleted.', { name: c.name }) : tr('“{name}” is deleted.', { name: c.name })}${itemsStay(c)}${c.calendar_id ? ` ${tr('It isn’t imported from your timetable again; Study settings can bring it back.')}` : ''}`, confirmLabel: tr('Delete'), danger: true }))) return;
     await api.del(`/api/study/courses/${c.id}`);
     load();
   }
@@ -571,8 +572,8 @@
 
 <div>
   <header class="mb-5 flex flex-wrap items-center gap-3">
-    <h1 class="mr-auto text-xl font-semibold text-zinc-100">Study</h1>
-    <div class="order-last flex w-full rounded-lg bg-zinc-800/70 p-0.5 sm:order-none sm:w-auto" role="tablist" aria-label="Study view">
+    <h1 class="mr-auto text-xl font-semibold text-zinc-100">{tr('Study')}</h1>
+    <div class="order-last flex w-full rounded-lg bg-zinc-800/70 p-0.5 sm:order-none sm:w-auto" role="tablist" aria-label={tr('Study view')}>
       {#each visibleTabs as t (t.id)}
         <button
           type="button"
@@ -583,19 +584,19 @@
         >{t.label}</button>
       {/each}
     </div>
-    <button class="btn btn-ghost !p-1.5" onclick={() => (briefingOpen = true)} title="How Study works" aria-label="How Study works">
+    <button class="btn btn-ghost !p-1.5" onclick={() => (briefingOpen = true)} title={tr('How Study works')} aria-label={tr('How Study works')}>
       <Icon name="help" cls="w-4 h-4" />
     </button>
-    <button class="btn btn-ghost !p-1.5" onclick={() => (settingsOpen = true)} title="Study settings" aria-label="Study settings">
+    <button class="btn btn-ghost !p-1.5" onclick={() => (settingsOpen = true)} title={tr('Study settings')} aria-label={tr('Study settings')}>
       <Icon name="gear" cls="w-4 h-4" />
     </button>
-    <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title="Import new courses from your university calendar" aria-label="Sync courses">
-      <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /><span class="hidden sm:inline">{syncing ? 'Syncing…' : 'Sync courses'}</span>
+    <button class="btn btn-ghost !py-1.5 text-[13px]" onclick={syncCourses} disabled={syncing} title={tr('Import new courses from your university calendar')} aria-label={tr('Sync courses')}>
+      <Icon name="routines" cls="w-4 h-4 {syncing ? 'animate-spin' : ''}" /><span class="hidden sm:inline">{syncing ? tr('Syncing…') : tr('Sync courses')}</span>
     </button>
   </header>
 
   {#if loading}
-    <p class="text-zinc-600 text-sm py-8 text-center">Loading…</p>
+    <p class="text-zinc-600 text-sm py-8 text-center">{tr('Loading…')}</p>
   {:else if !level || changingSetup}
     <StudySetup
       current={level}
@@ -607,11 +608,11 @@
     />
   {:else}
     {#if needsStudyCalendar}
-      <section class="card mb-4 border-l-2 border-indigo-500/70 p-4" aria-label="Import your courses">
-        <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-100"><Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" /> Get your courses from your timetable</h2>
-        <p class="mt-1 text-[13px] text-zinc-400">Study creates a course for each lecture and keeps them up to date.</p>
+      <section class="card mb-4 border-l-2 border-indigo-500/70 p-4" aria-label={tr('Import your courses')}>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-100"><Icon name="book" cls="w-4 h-4 shrink-0 text-indigo-300" /> {tr('Get your courses from your timetable')}</h2>
+        <p class="mt-1 text-[13px] text-zinc-400">{tr('Study creates a course for each lecture and keeps them up to date.')}</p>
         <div class="mt-3"><StudyTimetable onChange={load} /></div>
-        <button type="button" class="btn btn-ghost mt-2 -ml-2 !px-2 text-[13px] text-zinc-400" onclick={hidePick} title="Don't ask again on this device">I’ll add courses by hand instead</button>
+        <button type="button" class="btn btn-ghost mt-2 -ml-2 !px-2 text-[13px] text-zinc-400" onclick={hidePick} title={tr('Don\'t ask again on this device')}>{tr('I’ll add courses by hand instead')}</button>
       </section>
     {/if}
   {/if}
@@ -636,15 +637,15 @@
         </div>
         {#each g.list as c (c.id)}
           <div class="flex items-center gap-3 rounded-lg px-3 py-1.5 hover:bg-zinc-800/40">
-            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left" onclick={() => openCourse(c)} title="Open {c.name}">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left" onclick={() => openCourse(c)} title={tr('Open {name}', { name: c.name })}>
               <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5 truncate text-[13.5px] text-zinc-200">
                   <span class="truncate">{c.name}</span>
-                  {#if c.retry_of != null}<span title="Retry of the {retryOfCourse(c)?.semester || 'failed'} attempt"><Icon name="retry" cls="w-3.5 h-3.5 shrink-0 text-zinc-400" /></span>{/if}
+                  {#if c.retry_of != null}<span title={tr('Retry of the {semester} attempt', { semester: retryOfCourse(c)?.semester || tr('failed') })}><Icon name="retry" cls="w-3.5 h-3.5 shrink-0 text-zinc-400" /></span>{/if}
                 </span>
                 <span class="block text-[11.5px] tabular-nums {c.status === 'failed' ? 'text-rose-300/80' : c.status === 'passed' ? 'text-emerald-300/70' : needsGrade(c) ? 'text-amber-300/80' : 'text-zinc-500'}">
-                  {c.status === 'failed' ? 'Failed' : c.status === 'passed' ? 'Passed' : needsGrade(c) ? 'Add your grade' : 'Active'} · {c.ects ?? dc} {unit}
+                  {c.status === 'failed' ? tr('Failed') : c.status === 'passed' ? tr('Passed') : needsGrade(c) ? tr('Add your grade') : tr('Active')} · {c.ects ?? dc} {unit}
                 </span>
               </span>
             </button>
@@ -656,7 +657,7 @@
               class="input !w-[4.25rem] shrink-0 !px-2 !py-1 text-right text-[14px] font-semibold tabular-nums {c.status === 'failed' ? '!text-rose-300' : ''}"
               value={c.grade ?? ''}
               placeholder="–"
-              aria-label="Grade for {c.name} ({scale.min}–{scale.max})"
+              aria-label={tr('Grade for {name} ({min}–{max})', { name: c.name, min: scale.min, max: scale.max })}
               onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               onchange={(e) => gradeFromList(c, e.currentTarget)}
             />
@@ -666,20 +667,20 @@
         <EmptyState
           compact
           icon="study"
-          title="No courses yet"
-          text="Grades are entered per course. Add your courses by hand or import them from your university calendar."
-          action={{ label: 'Add a course', onclick: openAddCourse }}
-          secondary={{ label: 'Import from calendar', onclick: syncCourses }}
+          title={tr('No courses yet')}
+          text={tr('Grades are entered per course. Add your courses by hand or import them from your university calendar.')}
+          action={{ label: tr('Add a course'), onclick: openAddCourse }}
+          secondary={{ label: tr('Import from calendar'), onclick: syncCourses }}
         />
       {/each}
     </section>
     {#if gradeRows.length}
-      <p class="mt-3 px-1 text-xs text-zinc-500">{scale.min}–{scale.max} scale, {scale.higherIsBetter ? scale.max : scale.min} = best, {scale.pass} to pass. Entering a grade on an active course marks it passed or failed. Failed courses don't count toward the average.</p>
+      <p class="mt-3 px-1 text-xs text-zinc-500">{tr('{min}–{max} scale, {part} = best, {pass} to pass. Entering a grade on an active course marks it passed or failed. Failed courses don\'t count toward the average.', { min: scale.min, max: scale.max, part: scale.higherIsBetter ? scale.max : scale.min, pass: scale.pass })}</p>
     {/if}
   {:else if view === 'courses'}
       <section class="card mb-6 p-5">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 class="text-[13px] font-semibold text-zinc-200">By semester</h2>
+          <h2 class="text-[13px] font-semibold text-zinc-200">{tr('By semester')}</h2>
           <span class="flex gap-3 text-xs text-zinc-500">
             {#each STATUS_META as m (m.v)}
               <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" style="background: {m.color}"></span>{m.label}</span>
@@ -690,8 +691,8 @@
           {#each summary?.bySemester || [] as s (s.key)}
             <div>
               <div class="mb-1 flex items-baseline justify-between text-xs">
-                <span class="font-medium text-zinc-300">{s.semester || 'No semester'}</span>
-                <span class="tabular-nums text-zinc-500">{s.total} course{s.total === 1 ? '' : 's'} · <span class="text-sky-300">{s.ects ?? 0} {unit}</span></span>
+                <span class="font-medium text-zinc-300">{s.semester || tr('No semester')}</span>
+                <span class="tabular-nums text-zinc-500">{s.total === 1 ? tr('1 course') : tr('{total} courses', { total: s.total })} · <span class="text-sky-300">{s.ects ?? 0} {unit}</span></span>
               </div>
               <div class="flex h-2 overflow-hidden rounded-full bg-zinc-800">
                 {#each STATUS_META as m (m.v)}
@@ -702,7 +703,7 @@
               </div>
             </div>
           {:else}
-            <p class="py-2 text-sm text-zinc-500">No courses yet.</p>
+            <p class="py-2 text-sm text-zinc-500">{tr('No courses yet.')}</p>
           {/each}
         </div>
       </section>
@@ -711,10 +712,10 @@
     <section class="mb-8">
       <div class="flex flex-wrap items-center gap-3 mb-3">
         <h3 class="text-[13px] font-semibold text-zinc-300">
-          My Courses <span class="text-zinc-600 normal-case">({myCourses.length})</span>
+          {tr('My Courses')} <span class="text-zinc-600 normal-case">({myCourses.length})</span>
         </h3>
         <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-1 ring-zinc-800" onclick={openAddCourse}>
-          <Icon name="plus" cls="w-3.5 h-3.5" /> Add course
+          <Icon name="plus" cls="w-3.5 h-3.5" /> {tr('Add course')}
         </button>
         <div class="ml-auto flex rounded-lg overflow-hidden ring-1 ring-zinc-800">
           <button
@@ -724,7 +725,7 @@
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'groups')}
           >
-            Module groups
+            {tr('Module groups')}
           </button>
           <button
             type="button"
@@ -733,28 +734,28 @@
               : 'text-zinc-500 hover:text-zinc-300'}"
             onclick={() => (mySort = 'semesters')}
           >
-            Semester
+            {tr('Semester')}
           </button>
         </div>
       </div>
       {#if newCourse}
         <form class="card mb-3 flex flex-wrap items-center gap-2 p-3" onsubmit={(e) => { e.preventDefault(); addOwnCourse(); }}>
-          <input id="new-course-name" class="input min-w-48 flex-1" placeholder="Course name" bind:value={newCourse.name} maxlength="120" />
-          <input class="input w-32" placeholder="Semester" bind:value={newCourse.semester} aria-label="Semester (e.g. {summary?.currentSemester || 'HS 26'})" maxlength="20" />
-          <button class="btn btn-primary text-xs" disabled={addingCourse || !newCourse.name.trim()}>{addingCourse ? 'Adding…' : 'Add'}</button>
-          <button type="button" class="btn btn-ghost text-xs" onclick={() => (newCourse = null)}>Cancel</button>
+          <input id="new-course-name" class="input min-w-48 flex-1" placeholder={tr('Course name')} bind:value={newCourse.name} maxlength="120" />
+          <input class="input w-32" placeholder={tr('Semester')} bind:value={newCourse.semester} aria-label={tr('Semester (e.g. {currentSemester})', { currentSemester: summary?.currentSemester || 'HS 26' })} maxlength="20" />
+          <button class="btn btn-primary text-xs" disabled={addingCourse || !newCourse.name.trim()}>{addingCourse ? tr('Adding…') : tr('Add')}</button>
+          <button type="button" class="btn btn-ghost text-xs" onclick={() => (newCourse = null)}>{tr('Cancel')}</button>
         </form>
       {/if}
       {#if myCourses.length === 0}
         <div class="card">
           <EmptyState
             icon="study"
-            title="No courses yet"
+            title={tr('No courses yet')}
             text={syncInfo?.calendar
-              ? `The “${syncInfo.calendar}” calendar has no course events right now. Add courses by hand, or import them once the semester's events are in.`
-              : 'Your courses with their tasks, exams and grades. Add them by hand, or mark your university timetable with “Study” (Calendar → Calendar accounts) and Study picks them up.'}
-            action={newCourse ? null : { label: 'Add a course', onclick: openAddCourse }}
-            secondary={{ label: syncInfo?.calendar ? 'Import again' : 'Set up course import', ...(syncInfo?.calendar ? { onclick: syncCourses } : { href: '#/calendar?accounts=1' }) }}
+              ? tr('The “{calendar}” calendar has no course events right now. Add courses by hand, or import them once the semester\'s events are in.', { calendar: syncInfo.calendar })
+              : tr('Your courses with their tasks, exams and grades. Add them by hand, or mark your university timetable with “Study” (Calendar → Calendar accounts) and Study picks them up.')}
+            action={newCourse ? null : { label: tr('Add a course'), onclick: openAddCourse }}
+            secondary={{ label: syncInfo?.calendar ? tr('Import again') : tr('Set up course import'), ...(syncInfo?.calendar ? { onclick: syncCourses } : { href: '#/calendar?accounts=1' }) }}
           />
         </div>
       {:else if mySort === 'groups'}
@@ -781,12 +782,12 @@
               <div class="flex items-center gap-2 mb-2">
                 <p class="text-[11px] text-zinc-500 flex-1">
                   {s.label} · {s.list.length}
-                  {#if s.list.some(needsGrade)}<span class="text-amber-300/80"> · {s.list.filter(needsGrade).length} without a grade</span>{/if}
+                  {#if s.list.some(needsGrade)}<span class="text-amber-300/80"> {tr('· {n} without a grade', { n: s.list.filter(needsGrade).length })}</span>{/if}
                 </p>
                 <button
                   type="button"
                   class="btn btn-ghost px-1.5 -my-1"
-                  aria-label="Edit {s.label}"
+                  aria-label={tr('Edit {label}', { label: s.label })}
                   aria-expanded={editingSemester === s.label}
                   onclick={() => toggleSemesterEdit(s.label)}
                 >
@@ -796,8 +797,8 @@
               {#if editingSemester === s.label}
                 <div class="card p-3 mb-2">
                   <div class="flex flex-col sm:flex-row gap-2">
-                    <select class="input flex-1 !py-1.5 text-xs" bind:value={addCourseId} aria-label="Course to add">
-                      <option value="">Add a course…</option>
+                    <select class="input flex-1 !py-1.5 text-xs" bind:value={addCourseId} aria-label={tr('Course to add')}>
+                      <option value="">{tr('Add a course…')}</option>
                       {#each addOptions as c (c.id)}
                         <option value={c.id}>{c.name}</option>
                       {/each}
@@ -807,10 +808,10 @@
                       onclick={() => addToSemester(s.label)}
                       disabled={!addCourseId}
                     >
-                      <Icon name="plus" cls="w-3.5 h-3.5" /> Add
+                      <Icon name="plus" cls="w-3.5 h-3.5" /> {tr('Add')}
                     </button>
                   </div>
-                  <p class="mt-2 text-[11px] text-zinc-600">Use the × on a course below to remove it from {s.label}.</p>
+                  <p class="mt-2 text-[11px] text-zinc-600">{tr('Use the × on a course below to remove it from {label}.', { label: s.label })}</p>
                 </div>
               {/if}
               <div class="space-y-2">
@@ -823,18 +824,18 @@
                   <div class="rounded-lg border border-dashed border-zinc-800 px-4 py-3">
                     <p class="text-[13px] text-zinc-400">
                       {#if isPastSemester(s.label)}
-                        No courses in {s.label}. University calendars often keep only the latest semesters, so add the courses you took then.
+                        {tr('No courses in {label}. University calendars often keep only the latest semesters, so add the courses you took then.', { label: s.label })}
                       {:else}
-                        No courses in {s.label} yet.
+                        {tr('No courses in {label} yet.', { label: s.label })}
                       {/if}
                     </p>
                     <div class="mt-2 flex flex-wrap gap-2">
                       <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs ring-zinc-700!" onclick={() => openAddCourse(s.label)}>
-                        <Icon name="plus" cls="w-3.5 h-3.5" /> Add a course
+                        <Icon name="plus" cls="w-3.5 h-3.5" /> {tr('Add a course')}
                       </button>
                       {#if showPlan && editingSemester !== s.label}
                         <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" onclick={() => toggleSemesterEdit(s.label)}>
-                          Pick from your study plan
+                          {tr('Pick from your study plan')}
                         </button>
                       {/if}
                     </div>
@@ -858,7 +859,7 @@
           onclick={() => (roadmapOpen = !roadmapOpen)}
         >
           <span class="text-[13px] font-semibold text-zinc-300 group-hover:text-zinc-100 transition-colors">
-            All Courses <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
+            {tr('All Courses')} <span class="text-zinc-600 normal-case">({roadmapCourses.length})</span>
           </span>
           <span class="text-[11px] text-zinc-600">{roadmap?.program || ''}</span>
           <Icon name="chevronRight" cls="w-3.5 h-3.5 text-zinc-600 shrink-0 transition-transform {roadmapOpen && 'rotate-90'}" />
@@ -872,7 +873,7 @@
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'groups')}
             >
-              Module groups
+              {tr('Module groups')}
             </button>
             <button
               type="button"
@@ -881,7 +882,7 @@
                 : 'text-zinc-500 hover:text-zinc-300'}"
               onclick={() => (roadmapSort = 'semesters')}
             >
-              Semester
+              {tr('Semester')}
             </button>
           </div>
         {/if}
@@ -929,47 +930,47 @@
     {@const ects = summary?.ects ?? 0}
     <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <div class="card min-w-0 p-4 sm:p-5">
-        <p class="truncate text-[13px] text-zinc-400">Credits</p>
+        <p class="truncate text-[13px] text-zinc-400">{tr('Credits')}</p>
         {#if ectsReq}
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg"> / {ectsReq}<span class="hidden sm:inline">{' '}{unit}</span></span></p>
-        <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label="Credits toward the degree">
+        <div class="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={ects} aria-valuemin="0" aria-valuemax={ectsReq} aria-label={tr('Credits toward the degree')}>
           <div class="h-full rounded-full bg-sky-400" style="width: {Math.min(100, (ects / ectsReq) * 100)}%"></div>
         </div>
-        <p class="mt-2 text-xs text-zinc-500">{Math.max(0, ectsReq - ects)} {unit} to go</p>
+        <p class="mt-2 text-xs text-zinc-500">{tr('{max} {unit} to go', { max: Math.max(0, ectsReq - ects), unit })}</p>
         {:else}
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{ects}<span class="text-sm font-normal text-zinc-500 sm:text-lg">{' '}{unit}</span></p>
-        <p class="mt-3 text-xs text-zinc-500">from passed courses</p>
+        <p class="mt-3 text-xs text-zinc-500">{tr('from passed courses')}</p>
         {/if}
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
-        <p class="truncate text-[13px] text-zinc-400">Grade average</p>
+        <p class="truncate text-[13px] text-zinc-400">{tr('Grade average')}</p>
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{summary?.gradeAvg != null ? summary.gradeAvg.toFixed(2) : '–'}</p>
         <p class="mt-3 text-xs text-zinc-500">
-          {summary?.gradedCount ? `${summary.gradedCount} passed course${summary.gradedCount === 1 ? '' : 's'}, weighted by ${unit}` : 'Enter grades on your passed courses'}
+          {summary?.gradedCount ? (summary.gradedCount === 1 ? tr('1 passed course, weighted by {unit}', { unit }) : tr('{gradedCount} passed courses, weighted by {unit}', { gradedCount: summary.gradedCount, unit })) : tr('Enter grades on your passed courses')}
         </p>
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
-        <p class="truncate text-[13px] text-zinc-400">This semester <span class="text-zinc-500">· {summary?.currentSemester}</span></p>
+        <p class="truncate text-[13px] text-zinc-400">{tr('This semester')} <span class="text-zinc-500">· {summary?.currentSemester}</span></p>
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl text-zinc-50">{thisSemester.length}</p>
-        <p class="mt-3 text-xs text-zinc-500">active course{thisSemester.length === 1 ? '' : 's'} · {summary?.passed ?? 0} passed, {summary?.failed ?? 0} failed in total</p>
+        <p class="mt-3 text-xs text-zinc-500">{thisSemester.length === 1 ? tr('active course') : tr('active courses')} · {tr('{passed} passed, {failed} failed in total', { passed: summary?.passed ?? 0, failed: summary?.failed ?? 0 })}</p>
       </div>
       <div class="card min-w-0 p-4 sm:p-5">
-        <p class="truncate text-[13px] text-zinc-400">Due this week</p>
+        <p class="truncate text-[13px] text-zinc-400">{tr('Due this week')}</p>
         <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl {summary?.dueThisWeek ? 'text-amber-300' : 'text-zinc-50'}">{summary?.dueThisWeek ?? 0}</p>
-        <p class="mt-3 text-xs text-zinc-500">{summary?.open ?? 0} open item{summary?.open === 1 ? '' : 's'} in total</p>
+        <p class="mt-3 text-xs text-zinc-500">{summary?.open === 1 ? tr('1 open item in total') : tr('{open} open items in total', { open: summary?.open ?? 0 })}</p>
       </div>
     </div>
 
     <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section class="card p-2">
-        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">Coming up</h2>
+        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">{tr('Coming up')}</h2>
         {#each comingUp as it (it.id)}
           {@const c = courseById.get(it.course_id)}
           <div class="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-zinc-800/40">
             <button
               type="button"
               class="tap grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ring-[1.5px] ring-zinc-500 hover:ring-emerald-400"
-              aria-label="Mark “{it.title}” done"
+              aria-label={tr('Mark “{title}” done', { title: it.title })}
               onclick={async () => {
                 await api.patch(`/api/study/items/${it.id}`, { done: true });
                 load();
@@ -978,7 +979,7 @@
             <span class="min-w-0 flex-1">
               <span class="flex items-center gap-2">
                 <span class="truncate text-[13.5px] text-zinc-100">{it.title}</span>
-                <span class="shrink-0 rounded px-1.5 py-px text-[10.5px] font-medium {KIND_CLS[it.kind] || KIND_CLS.task}">{KIND_LABEL[it.kind] || 'Task'}</span>
+                <span class="shrink-0 rounded px-1.5 py-px text-[10.5px] font-medium {KIND_CLS[it.kind] || KIND_CLS.task}">{KIND_LABEL[it.kind] || tr('Task')}</span>
               </span>
               {#if c}
                 <span class="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
@@ -990,26 +991,26 @@
             <span class="shrink-0 text-right text-xs tabular-nums {isOverdue(it.due) ? 'font-medium text-rose-300' : 'text-zinc-400'}">{dueLabel(it.due)}</span>
           </div>
         {:else}
-          <p class="px-3 py-4 text-sm text-zinc-500">Nothing coming up. Add exams and deadlines on a course or with “Add to Study” on Today.</p>
+          <p class="px-3 py-4 text-sm text-zinc-500">{tr('Nothing coming up. Add exams and deadlines on a course or with “Add to Study” on Today.')}</p>
         {/each}
         {#if undated}
-          <p class="px-3 pb-2 pt-1 text-xs text-zinc-500">+ {undated} open item{undated === 1 ? '' : 's'} without a date</p>
+          <p class="px-3 pb-2 pt-1 text-xs text-zinc-500">{undated === 1 ? tr('+ 1 open item without a date') : tr('+ {undated} open items without a date', { undated })}</p>
         {/if}
       </section>
 
       <section class="card p-2">
-        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">My courses this semester</h2>
+        <h2 class="px-3 pb-1 pt-2 text-[13px] font-semibold text-zinc-200">{tr('My courses this semester')}</h2>
         {#each thisSemester as c (c.id)}
           {@const n = openCount(c.id)}
           <button type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-zinc-800/40" onclick={() => openCourse(c)}>
             <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {cardColor(c)}"></span>
             <span class="min-w-0 flex-1 truncate text-[13.5px] text-zinc-200">{c.name}</span>
-            {#if n}<span class="shrink-0 text-xs tabular-nums text-zinc-500">{n} open</span>{/if}
+            {#if n}<span class="shrink-0 text-xs tabular-nums text-zinc-500">{tr('{n} open', { n })}</span>{/if}
             <Icon name="chevronRight" cls="w-4 h-4 shrink-0 text-zinc-600" />
           </button>
         {:else}
           <p class="px-3 py-4 text-sm text-zinc-500">
-            {#if syncInfo?.calendar}No active courses this semester yet.{:else}No calendar is marked for course import yet — pick your university timetable in the box above, or in Calendar → Calendar accounts → “Study”.{/if}
+            {#if syncInfo?.calendar}{tr('No active courses this semester yet.')}{:else}{tr('No calendar is marked for course import yet — pick your university timetable in the box above, or in Calendar → Calendar accounts → “Study”.')}{/if}
           </p>
         {/each}
       </section>
@@ -1018,21 +1019,21 @@
     {#if showPlan}
     <section class="card mt-4 p-5">
       <div class="flex items-baseline gap-2">
-        <h2 class="text-[13px] font-semibold text-zinc-200">Module groups</h2>
-        <span class="text-xs text-zinc-500">credits passed of required</span>
+        <h2 class="text-[13px] font-semibold text-zinc-200">{tr('Module groups')}</h2>
+        <span class="text-xs text-zinc-500">{tr('credits passed of required')}</span>
       </div>
       <div class="mt-4 grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
         {#each groupProgress.filter((g) => g.unit !== 'modules') as g (g.name)}
           {@render groupBar(g)}
         {:else}
-          <p class="text-sm text-zinc-500">No module groups yet.</p>
+          <p class="text-sm text-zinc-500">{tr('No module groups yet.')}</p>
         {/each}
       </div>
       {#if requiredModules.length}
         <!-- Assessment, Pflicht, QSQ …: lists of modules on top of the credit groups -->
         <div class="mt-5 flex items-baseline gap-2 border-t border-zinc-800 pt-4">
-          <h3 class="text-[13px] font-semibold text-zinc-200">Module requirements</h3>
-          <span class="text-xs text-zinc-500">modules passed of required</span>
+          <h3 class="text-[13px] font-semibold text-zinc-200">{tr('Module requirements')}</h3>
+          <span class="text-xs text-zinc-500">{tr('modules passed of required')}</span>
         </div>
         <div class="mt-4 grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
           {#each requiredModules as g (g.name)}{@render groupBar(g)}{/each}
@@ -1044,7 +1045,7 @@
   {/if}
 </div>
 
-<Modal open={briefingOpen && !loading && !!level} onclose={closeBriefing} title="How Study works" size="lg">
+<Modal open={briefingOpen && !loading && !!level} onclose={closeBriefing} title={tr('How Study works')} size="lg">
   <StudyBriefing onDone={closeBriefing} />
 </Modal>
 
@@ -1063,7 +1064,7 @@
   <div class="flex items-center gap-3">
     <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {g.color}"></span>
     <span class="min-w-0 flex-1 text-[13px] text-zinc-300 {g.unit === 'modules' ? 'break-words' : 'truncate'}" title={g.requirement ? `${g.name}: ${g.requirement}` : g.name}>{g.name}</span>
-    <div class="h-1.5 w-20 sm:w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title="{g.passedCp} of {g.req} {g.unit === 'modules' ? 'modules' : unit}">
+    <div class="h-1.5 w-20 sm:w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800" title={tr('{passedCp} of {req} {part}', { passedCp: g.passedCp, req: g.req, part: g.unit === 'modules' ? tr('modules') : unit })}>
       <div class="h-full rounded-full" style="width: {Math.min(1, g.passedCp / g.req) * 100}%; background: {g.color}"></div>
     </div>
     <span class="w-10 sm:w-14 shrink-0 text-right text-xs tabular-nums {done ? 'text-emerald-300' : 'text-zinc-400'}">{g.passedCp}/{g.req}</span>
