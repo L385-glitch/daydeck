@@ -4,6 +4,7 @@
 import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
 import { unlinkStudyTask, syncStudyTask } from '../../studysync.js';
+import { runningEntry, stopRunning } from './timer.js';
 import { QUEST_SCHEMA, questIdOrNull, instantOrNull, questsWithStats, isDay, defaultTrackTime } from './lib.js';
 
 function cleanQuest(body, { partial }) {
@@ -86,6 +87,7 @@ export default async function (app) {
     } else {
       db.prepare('UPDATE tasks SET quest_id = ? WHERE quest_id = ? AND done = 0').run(target, id);
     }
+    if (runningEntry()?.quest_id === id) stopRunning(); // its focus ends with it
     db.prepare('UPDATE quests SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), nowIso(), id);
     return { quest: getQuest(id), open_tasks: open.length, kept_in_calendar: kept };
   });
@@ -129,6 +131,7 @@ export default async function (app) {
   // Deleting a quest unlinks its tasks (they stay in Tasks) and keeps its
   // logged time, without a quest.
   app.delete('/api/quests/:id', (req, reply) => {
+    if (runningEntry()?.quest_id === Number(req.params.id)) stopRunning();
     const r = db.prepare('DELETE FROM quests WHERE id = ?').run(Number(req.params.id));
     if (!r.changes) return reply.code(404).send({ error: 'not found' });
     return { ok: true };

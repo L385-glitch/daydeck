@@ -2,8 +2,14 @@
 //
 // One timer runs at a time: the running entry is the row whose ended_at is
 // NULL (a unique index guarantees there is at most one). Starting a timer
-// stops the running one. Entries snapshot their task's quest and title, so
-// the log keeps its history when a task is moved or deleted.
+// stops the running one. Since v1.32 you focus on a quest: the entry has a
+// quest_id and no task. Desktop apps from before then still start a task; its
+// time counts for the task's quest. Entries snapshot the title, so the log
+// keeps its history when a quest or task is renamed or deleted.
+//
+// Focusing on a quest whose time isn't tracked is the same row with
+// source = 'quiet', so every device shows it; it's left out of all sums
+// (entriesBetween, questsWithStats) and deleted when it ends.
 import { db } from '../../db.js';
 import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
 import { courseTitle, TASK_COURSE_JOIN, madeAt, SKEW_MS } from '../../routes/helpers.js';
@@ -18,18 +24,33 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const getEntry = (id) => db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id);
 export const runningEntry = () => db.prepare('SELECT * FROM time_entries WHERE ended_at IS NULL LIMIT 1').get() || null;
 
+/** What was ticked off in the quest during this focus session: tasks, then routines. */
+function workedOff(e) {
+  if (!e.quest_id || e.task_id) return [];
+  const span = [e.started_at, e.ended_at || new Date().toISOString()];
+  const during = (col) => `strftime('%s', ${col}) BETWEEN strftime('%s', ?) AND strftime('%s', ?)`;
+  return [
+    ...db.prepare(`SELECT title FROM tasks WHERE quest_id = ? AND done = 1 AND kind != 'exam' AND ${during('completed_at')} ORDER BY completed_at`).all(e.quest_id, ...span),
+    ...db.prepare(`SELECT r.name AS title FROM routine_logs l JOIN routines r ON r.id = l.routine_id WHERE r.quest_id = ? AND l.done = 1 AND ${during('l.logged_at')} ORDER BY l.logged_at`).all(e.quest_id, ...span),
+  ].map((x) => x.title);
+}
+
 /** An entry with its quest's colour/title and its task's done flag, for the client. */
 function withInfo(e) {
   if (!e) return null;
   const q = e.quest_id ? db.prepare('SELECT title, color, icon FROM quests WHERE id = ?').get(e.quest_id) : null;
   const t = e.task_id ? db.prepare('SELECT done FROM tasks WHERE id = ?').get(e.task_id) : null;
-  return { ...e, quest_title: q?.title ?? null, quest_color: q?.color ?? null, quest_icon: q?.icon ?? null, task_done: t ? !!t.done : null };
+  return { ...e, did: workedOff(e), quest_title: q?.title ?? null, quest_color: q?.color ?? null, quest_icon: q?.icon ?? null, task_done: t ? !!t.done : null };
 }
 
 /** Stop the running timer at `endMs` (never before it started). Returns the stopped entry or null. */
 export function stopRunning(endMs = Date.now(), note = null) {
   const cur = runningEntry();
   if (!cur) return null;
+  if (cur.source === 'quiet') {
+    db.prepare('DELETE FROM time_entries WHERE id = ?').run(cur.id);
+    return null;
+  }
   const end = Math.max(Date.parse(cur.started_at), Math.min(endMs, Date.now()));
   if (note) db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), note, cur.id);
   else db.prepare('UPDATE time_entries SET ended_at = ? WHERE id = ?').run(iso(end), cur.id);
@@ -48,8 +69,9 @@ function subject(body) {
   const task = taskId ? db.prepare(`SELECT t.id, t.title, t.quest_id, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} WHERE t.id = ?`).get(taskId) : null;
   if (taskId && !task) return { error: 'task not found' };
   const questId = 'quest_id' in (body || {}) ? questIdOrNull(body.quest_id) : task?.quest_id ?? null;
-  const title = String(body?.title ?? '').trim().slice(0, 200) || (task ? courseTitle(task.title, task.course_name) : '');
-  if (!task && !title) return { error: 'pick a task or give the time a title' };
+  const quest = questId ? db.prepare('SELECT title FROM quests WHERE id = ?').get(questId)?.title : '';
+  const title = String(body?.title ?? '').trim().slice(0, 200) || (task ? courseTitle(task.title, task.course_name) : quest);
+  if (!task && !title) return { error: 'pick a quest or give the time a title' };
   return { task_id: task?.id ?? null, quest_id: questId, title };
 }
 
@@ -57,6 +79,7 @@ function subject(body) {
 export function autoStopForgotten(now = Date.now()) {
   const cur = runningEntry();
   if (!cur || now - Date.parse(cur.started_at) < AUTO_STOP_AFTER_MS) return null;
+  if (cur.source === 'quiet') return stopRunning(now);
   const end = Date.parse(cur.started_at) + AUTO_STOP_AFTER_MS;
   db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), AUTO_STOP_NOTE, cur.id);
   console.log(`[quests] stopped a forgotten timer (${cur.title})`);
@@ -66,7 +89,7 @@ export function autoStopForgotten(now = Date.now()) {
 /** Notification hook item: a timer that has been running for a long time. */
 export function timerReminders({ now }) {
   const cur = runningEntry();
-  if (!cur) return [];
+  if (!cur || cur.source === 'quiet') return [];
   const ran = now - Date.parse(cur.started_at);
   if (ran < REMIND_AFTER_MS) return [];
   const hours = Math.floor(ran / 3600000);
@@ -101,18 +124,26 @@ export default async function (app) {
     now: new Date().toISOString(),
   }));
 
-  // { task_id }; optional source 'focus'. Only tasks are timed — never a
-  // quest on its own, and never an exam: an exam is the
-  // quest's date, you study for it through the quest's tasks ("Learn the
-  // course"). Time without a task can still be logged by hand
-  // (POST /api/quests/entries); old quest-only entries stay.
+  // { quest_id }: focus on a quest. { task_id }: from a desktop app older than
+  // v1.32 — never an exam: you study for it through its quest.
   app.post('/api/quests/timer/start', (req, reply) => {
-    if (!req.body?.task_id) return reply.code(400).send({ error: 'pick a task to time — only tasks can be timed' });
-    const kind = db.prepare('SELECT kind FROM tasks WHERE id = ?').get(Number(req.body.task_id))?.kind;
-    if (kind === 'exam') return reply.code(400).send({ error: 'an exam isn’t timed — focus on a task of its quest, like “Learn the course”' });
-    const s = subject(req.body);
+    const body = req.body || {};
+    let s;
+    let source = body.source === 'focus' ? 'focus' : 'timer';
+    if (body.task_id) {
+      const kind = db.prepare('SELECT kind FROM tasks WHERE id = ?').get(Number(body.task_id))?.kind;
+      if (kind === 'exam') return reply.code(400).send({ error: 'an exam isn’t timed — focus on its quest' });
+      s = subject(body);
+    } else {
+      const q = questIdOrNull(body.quest_id) && db.prepare('SELECT id, title, status, track_time FROM quests WHERE id = ?').get(Number(body.quest_id));
+      if (!q) return reply.code(400).send({ error: 'pick a quest to focus on' });
+      if (q.status !== 'active') return reply.code(400).send({ error: 'this quest is completed' });
+      s = { task_id: null, quest_id: q.id, title: q.title };
+      if (!q.track_time) source = 'quiet';
+      const cur = runningEntry();
+      if (cur && cur.quest_id === q.id && !cur.task_id) return { running: withInfo(cur) }; // already on it
+    }
     if (s.error) return reply.code(400).send({ error: s.error });
-    const source = req.body?.source === 'focus' ? 'focus' : 'timer';
     const now = madeAt(req);
     // Pressed offline, and a timer was started on another device since: that one stays.
     const newer = runningEntry();
@@ -155,7 +186,7 @@ export default async function (app) {
     return entriesBetween(from, to).map(withInfo);
   });
 
-  // Log time by hand: { task_id | title (+ quest_id), started_at, ended_at, note }.
+  // Log time by hand: { quest_id (+ title), started_at, ended_at, note }; or a task_id.
   app.post('/api/quests/entries', (req, reply) => {
     const s = subject(req.body);
     if (s.error) return reply.code(400).send({ error: s.error });
