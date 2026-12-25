@@ -23,6 +23,11 @@ optional: a new install asks on first launch which ones you want, and you can sw
 **Settings → Sections**. Switching a section off only hides it (tab, Today widgets, API, reminders); its data
 stays in the database and is back when you switch it on again. Existing installs keep every section on.
 
+**Language.** English or German, in **Settings → Language** and on the first-launch screen. It's one setting for all your
+devices and also covers reminders, error messages and the desktop app's menus; dates and times follow it. A new install starts
+in the language of the computer or browser it's opened on; an install from before v1.31 stays in English until you switch.
+What you typed yourself is never translated.
+
 ## Study setup
 
 The first time you open **Study** (or in the first-launch screen) it asks one question: **choose your degree from

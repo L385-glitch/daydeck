@@ -28,6 +28,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { serverNoteFor } from './serverUpdate.mjs';
+import { tr } from './i18n.mjs';
 
 const REPO = 'L385-glitch/daydeck';
 const RELEASES_PAGE = `https://github.com/${REPO}/releases/latest`;
@@ -88,14 +89,14 @@ function message(opts) {
 /** macOS: the running .app bundle, or a reason it can't be replaced. */
 function macBundle() {
   const bundle = path.resolve(process.execPath, '..', '..', '..');
-  if (!bundle.endsWith('.app')) return { error: 'Daydeck is not running from an app bundle.' };
+  if (!bundle.endsWith('.app')) return { error: tr('Daydeck is not running from an app bundle.') };
   if (bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) {
-    return { error: 'Move Daydeck to the Applications folder first (drag it from the disk image), then open it from there.' };
+    return { error: tr('Move Daydeck to the Applications folder first (drag it from the disk image), then open it from there.') };
   }
   try {
     fs.accessSync(path.dirname(bundle), fs.constants.W_OK);
   } catch {
-    return { error: `Daydeck can't write to ${path.dirname(bundle)}.` };
+    return { error: tr("Daydeck can't write to {folder}.", { folder: path.dirname(bundle) }) };
   }
   return { bundle };
 }
@@ -104,7 +105,7 @@ export async function fetchLatestRelease() {
   const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': `Daydeck/${app.getVersion()}` },
   });
-  if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}`);
+  if (!res.ok) throw new Error(tr('GitHub answered HTTP {status}', { status: res.status }));
   return res.json();
 }
 
@@ -115,17 +116,17 @@ async function download(asset, version) {
   const file = path.join(dir, asset.name);
 
   const res = await net.fetch(asset.browser_download_url, { headers: { 'User-Agent': `Daydeck/${app.getVersion()}` } });
-  if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
+  if (!res.ok || !res.body) throw new Error(tr('Download failed (HTTP {status})', { status: res.status }));
   const hash = crypto.createHash('sha256');
   const body = Readable.fromWeb(res.body);
   body.on('data', (chunk) => hash.update(chunk));
   await pipeline(body, fs.createWriteStream(file));
 
   const size = fs.statSync(file).size;
-  if (asset.size && size !== asset.size) throw new Error(`Download incomplete (${size} of ${asset.size} bytes)`);
+  if (asset.size && size !== asset.size) throw new Error(tr('Download incomplete ({size} of {total} bytes)', { size, total: asset.size }));
   const digest = String(asset.digest || '');
   if (digest.startsWith('sha256:') && digest.slice(7).toLowerCase() !== hash.digest('hex')) {
-    throw new Error('Downloaded file does not match the release checksum');
+    throw new Error(tr('Downloaded file does not match the release checksum'));
   }
 
   if (process.platform === 'darwin') {
@@ -144,11 +145,11 @@ async function download(asset, version) {
 // ── check / prompt / install ─────────────────────────────────────────────────
 export async function checkForUpdates({ manual = false } = {}) {
   if (!supported()) {
-    if (manual) await message({ type: 'info', message: 'Updates are only available in the installed app.' });
+    if (manual) await message({ type: 'info', message: tr('Updates are only available in the installed app.') });
     return;
   }
   if (busy) {
-    if (manual) await message({ type: 'info', message: 'Already checking for updates…' });
+    if (manual) await message({ type: 'info', message: tr('Already checking for updates…') });
     return;
   }
   busy = true;
@@ -156,7 +157,7 @@ export async function checkForUpdates({ manual = false } = {}) {
     if (process.platform === 'darwin') {
       const { error } = macBundle();
       if (error) {
-        if (manual) await message({ type: 'warning', message: "Daydeck can't update itself here", detail: error });
+        if (manual) await message({ type: 'warning', message: tr("Daydeck can't update itself here"), detail: error });
         return;
       }
     }
@@ -166,7 +167,7 @@ export async function checkForUpdates({ manual = false } = {}) {
     // A newer one replaces it, so quitting doesn't install the older version.
     if (ready && !isNewer(version, ready.version)) return await prompt(ready.version, { force: manual });
     if (!isNewer(version, app.getVersion())) {
-      if (manual) await message({ type: 'info', message: "You're up to date", detail: `Daydeck ${app.getVersion()} is the newest version.` });
+      if (manual) await message({ type: 'info', message: tr("You're up to date"), detail: tr('Daydeck {version} is the newest version.', { version: app.getVersion() }) });
       return;
     }
     const asset = (release.assets || []).find((a) => a.name === assetName());
@@ -174,9 +175,9 @@ export async function checkForUpdates({ manual = false } = {}) {
       if (manual) {
         const { response } = await message({
           type: 'info',
-          message: `Daydeck ${version} is out`,
-          detail: 'There is no automatic download for this computer. Open the release page?',
-          buttons: ['Open', 'Cancel'],
+          message: tr('Daydeck {version} is out', { version }),
+          detail: tr('There is no automatic download for this computer. Open the release page?'),
+          buttons: [tr('Open'), tr('Cancel')],
         });
         if (response === 0) shell.openExternal(RELEASES_PAGE);
       }
@@ -191,8 +192,8 @@ export async function checkForUpdates({ manual = false } = {}) {
     if (manual) {
       await message({
         type: 'warning',
-        message: "Couldn't check for updates",
-        detail: `${e?.message || e}\n\nYou can always download the newest version from ${RELEASES_PAGE}`,
+        message: tr("Couldn't check for updates"),
+        detail: `${e?.message || e}\n\n${tr('You can always download the newest version from {page}', { page: RELEASES_PAGE })}`,
       });
     }
   } finally {
@@ -208,9 +209,9 @@ async function prompt(version, { force = true } = {}) {
   const serverNote = await serverNoteFor(version).catch(() => null);
   const { response } = await message({
     type: 'info',
-    message: `Daydeck ${version} is ready`,
-    detail: `${serverNote ? `${serverNote}\n\n` : ''}Restart to update? Your data stays where it is. If you choose Later, the update is installed when you quit Daydeck.`,
-    buttons: ['Restart now', 'Later'],
+    message: tr('Daydeck {version} is ready', { version }),
+    detail: `${serverNote ? `${serverNote}\n\n` : ''}${tr('Restart to update? Your data stays where it is. If you choose Later, the update is installed when you quit Daydeck.')}`,
+    buttons: [tr('Restart now'), tr('Later')],
     defaultId: 0,
     cancelId: 1,
   });
@@ -220,7 +221,7 @@ async function prompt(version, { force = true } = {}) {
       app.exit(0);
     } catch (e) {
       installing = false;
-      await message({ type: 'error', message: 'Update failed', detail: String(e?.message || e) });
+      await message({ type: 'error', message: tr('Update failed'), detail: String(e?.message || e) });
     }
   }
 }

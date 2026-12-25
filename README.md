@@ -65,6 +65,7 @@ open Daydeck again and it comes back.
 
 Daydeck asks a few questions. You can skip most of them and change everything later in Settings.
 
+- **English or Deutsch?** Daydeck starts in your computer's language. You can change it here or later in Settings.
 - **Where is your data?** Keep **Standalone**. Everything then stays on your computer, and you don't need an account.
 - **What do you study?** Pick your degree, or skip it if you're not a student.
 - **Add your timetable:** Daydeck shows you where to find the link.

@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('daydeckDesktop', {
   // Menu-bar panel (#/panel): open the main window at a page; tell the menu
   // bar the timer changed; be told when the panel is shown again.
   openMain: (hash) => ipcRenderer.invoke('desktop:open-main', hash ? String(hash) : ''),
+  // The page's language ('en', 'de'): the app's menus and dialogs follow it.
+  setLanguage: (lang) => ipcRenderer.invoke('desktop:set-language', String(lang || '')),
   timerChanged: () => ipcRenderer.invoke('desktop:timer-changed'),
   onPanelShown: (fn) => {
     const h = () => fn();

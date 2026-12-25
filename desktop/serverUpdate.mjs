@@ -15,6 +15,7 @@
 // Lives in desktop.json: serverUpdate = { skipped, remindAfter }.
 import { app, clipboard, dialog, net } from 'electron';
 import { isNewer, fetchLatestRelease } from './updater.mjs';
+import { tr } from './i18n.mjs';
 
 const FIRST_CHECK_MS = 45_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -52,7 +53,7 @@ export function initServerUpdate(opts) {
 async function serverVersion() {
   const origin = o.getOrigin();
   const res = await net.fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(6000) });
-  if (!res.ok) throw new Error(`The server answered HTTP ${res.status}`);
+  if (!res.ok) throw new Error(tr('The server answered HTTP {status}', { status: res.status }));
   return (await res.json()).version || null;
 }
 
@@ -67,7 +68,7 @@ export async function serverNoteFor(version) {
     }
   }
   if (!status.server || !isNewer(version, status.server)) return null;
-  return `Your server still runs Daydeck ${status.server}. Update the server first (menu: Update Server…), then restart this app — so the two match.`;
+  return tr('Your server still runs Daydeck {version}. Update the server first (menu: Update Server…), then restart this app — so the two match.', { version: status.server });
 }
 
 function message(opts) {
@@ -79,13 +80,13 @@ function notes(release) {
   const body = String(release.body || '').trim();
   if (!body) return '';
   const lines = body.split('\n').filter((l) => l.trim()).slice(0, 6);
-  return `\n\nWhat's new:\n${lines.join('\n')}${body.split('\n').filter((l) => l.trim()).length > 6 ? '\n…' : ''}`;
+  return `\n\n${tr("What's new:")}\n${lines.join('\n')}${body.split('\n').filter((l) => l.trim()).length > 6 ? '\n…' : ''}`;
 }
 
 /** Check and, if there's an update (or manual), show the dialog. */
 export async function checkServerUpdate({ manual = false } = {}) {
   if (!o.isRemote()) {
-    if (manual) await message({ type: 'info', message: 'This app uses the data on this computer', detail: 'Server updates only apply when Daydeck shows a server (Settings → This computer).' });
+    if (manual) await message({ type: 'info', message: tr('This app uses the data on this computer'), detail: tr('Server updates only apply when Daydeck shows a server (Settings → This computer).') });
     return;
   }
   if (busy) return;
@@ -98,7 +99,7 @@ export async function checkServerUpdate({ manual = false } = {}) {
     status = { server, latest, available, appNewer };
 
     if (!available) {
-      if (manual) await message({ type: 'info', message: 'Your server is up to date', detail: `It runs Daydeck ${server || '?'}, the newest version.` });
+      if (manual) await message({ type: 'info', message: tr('Your server is up to date'), detail: tr('It runs Daydeck {version}, the newest version.', { version: server || '?' }) });
       return;
     }
     if (!manual) {
@@ -110,23 +111,26 @@ export async function checkServerUpdate({ manual = false } = {}) {
     shownThisSession = latest;
     await showDialog({ server, latest, appNewer, release, manual });
   } catch (e) {
-    if (manual) await message({ type: 'warning', message: "Couldn't check the server version", detail: String(e?.message || e) });
+    if (manual) await message({ type: 'warning', message: tr("Couldn't check the server version"), detail: String(e?.message || e) });
   } finally {
     busy = false;
   }
 }
 
 async function showDialog({ server, latest, appNewer, release, manual }) {
-  const buttons = ['Copy command', 'Remind me tomorrow', ...(appNewer ? [] : ['Skip this version']), ...(manual ? ['Close'] : [])];
+  const COPY = tr('Copy command');
+  const TOMORROW = tr('Remind me tomorrow');
+  const SKIP = tr('Skip this version');
+  const buttons = [COPY, TOMORROW, ...(appNewer ? [] : [SKIP]), ...(manual ? [tr('Close')] : [])];
   const { response } = await message({
     type: 'info',
-    message: `Your Daydeck server can be updated: ${server} → ${latest}`,
+    message: tr('Your Daydeck server can be updated: {server} → {latest}', { server, latest }),
     detail:
-      (appNewer ? `This app is already ${app.getVersion()} — update the server so the two match.\n\n` : '') +
-      'On the machine that runs the server, in the folder with its docker-compose.yml:\n\n' +
+      (appNewer ? `${tr('This app is already {version} — update the server so the two match.', { version: app.getVersion() })}\n\n` : '') +
+      `${tr('On the machine that runs the server, in the folder with its docker-compose.yml:')}\n\n` +
       `    ${COMPOSE_COMMAND}\n\n` +
-      `Started with "docker run" instead? Run "${RUN_COMMAND}", then remove the old container and start it again with the same options.\n\n` +
-      'Your data stays in its data folder. To be safe, download a backup first (Settings → Data).' +
+      `${tr('Started with "docker run" instead? Run "{command}", then remove the old container and start it again with the same options.', { command: RUN_COMMAND })}\n\n` +
+      tr('Your data stays in its data folder. To be safe, download a backup first (Settings → Data).') +
       notes(release),
     buttons,
     defaultId: 0,
@@ -134,12 +138,12 @@ async function showDialog({ server, latest, appNewer, release, manual }) {
   });
   const choice = buttons[response];
   const cfg = o.readConfig().serverUpdate || {};
-  if (choice === 'Copy command') {
+  if (choice === COPY) {
     clipboard.writeText(COMPOSE_COMMAND);
     watchForUpdate(latest);
-  } else if (choice === 'Remind me tomorrow') {
+  } else if (choice === TOMORROW) {
     o.writeConfig({ serverUpdate: { ...cfg, remindAfter: Date.now() + REMIND_LATER_MS } });
-  } else if (choice === 'Skip this version') {
+  } else if (choice === SKIP) {
     o.writeConfig({ serverUpdate: { ...cfg, skipped: latest } });
   }
 }
@@ -160,12 +164,12 @@ function watchForUpdate(latest) {
       clearInterval(watching);
       watching = null;
       status = { ...status, server: v, available: false, appNewer: isNewer(app.getVersion(), v) };
-      o.notify('Daydeck', `Server updated to ${v}`);
+      o.notify('Daydeck', tr('Server updated to {version}', { version: v }));
       const { response } = await message({
         type: 'info',
-        message: `Server updated to ${v} ✓`,
-        detail: 'Reload the window to use the new version.',
-        buttons: ['Reload', 'Later'],
+        message: `${tr('Server updated to {version}', { version: v })} ✓`,
+        detail: tr('Reload the window to use the new version.'),
+        buttons: [tr('Reload'), tr('Later')],
         defaultId: 0,
         cancelId: 1,
       });

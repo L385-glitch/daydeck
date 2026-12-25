@@ -392,7 +392,8 @@ database: columns and tables that aren't used any more stay.
 - [x] Client: `i18n/index.js` (`tr`, `loc`) and `i18n/de.js`, English text = key. Server: `i18n.js` with its own `de.js`; error
       messages are translated on their way out (`translateErrors`), notifications where they are made.
 - [x] Study planner: planned credits large above the module groups.
-- [ ] Desktop app: menus, tray, updater and dialogs.
+- [x] Desktop app: menus, menu-bar timer, updater and dialogs (`desktop/i18n.mjs`); the page tells it the language, kept in
+      `desktop.json`.
 
 ### After v1.8 (2026-11-30)
 
