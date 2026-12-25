@@ -393,7 +393,7 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
       for older desktop apps.
 - [x] Quests → Home: only the quests with Focus; while focusing only that quest. Small bar on every other page.
 - [x] ▶ only on quests: quest cards, Today, menu bar (panel and tray menu); "Time it" and "Dim the rest" are gone.
-- [ ] Tasks page: to-dos left, quests right.
+- [x] Tasks page: to-dos left, quests right.
 - [ ] Repeating tasks and routines are one thing (routines), with custom repeat; never overdue, no time, not in the calendar.
 - [ ] Review: routines next to time.
 
