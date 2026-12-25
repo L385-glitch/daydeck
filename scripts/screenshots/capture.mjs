@@ -60,7 +60,7 @@ const procs = [];
 async function startServer(port) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daydeck-shot-'));
   const p = spawn(process.execPath, [path.join(ROOT, 'server/src/index.js')], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, LOG_LEVEL: 'warn', DAYDECK_VERSION: process.env.DAYDECK_VERSION || '', TZ: 'Europe/Zurich' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, LOG_LEVEL: 'warn', DAYDECK_FEEDBACK_URL: 'off', DAYDECK_VERSION: process.env.DAYDECK_VERSION || '', TZ: 'Europe/Zurich' },
     stdio: 'inherit',
   });
   procs.push(p);
@@ -97,7 +97,7 @@ await api('POST', '/api/calendars', { name: 'University', url: 'http://127.0.0.1
 await api('POST', '/api/calendars', { name: 'Personal', url: 'http://127.0.0.1:4050/personal.ics', color: '#10b981' });
 await api('PUT', '/api/weather/location', { lat: 47.56, lon: 7.59, place: 'Basel, Switzerland' }).catch(() => {});
 for (const t of [
-  { title: 'Hand in exercise sheet 4', due: day(today), priority: 2, kind: 'deadline' },
+  { title: 'Hand in exercise sheet 4', due: day(today), kind: 'deadline' },
   { title: 'Book train tickets for the weekend', due: day(today) },
   { title: 'Reply to the flat viewing email', due: day(addDays(today, -1)) },
   { title: 'Linear Algebra exam', due: day(addDays(today, 9)), kind: 'exam' },
@@ -128,7 +128,7 @@ for (const [off, a, b] of [[-7, 8, 17], [-6, 9, 13], [-5, 8, 12]]) {
 }
 
 // ---- capture ------------------------------------------------------------------------
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 
 if (DEVICES_MODE) {
   // A quest with tasks and a little time, so the Quests tabs aren't empty.
@@ -137,16 +137,13 @@ if (DEVICES_MODE) {
   for (const t of tasks.slice(0, 3)) await api('PATCH', `/api/tasks/${t.id}`, { quest_id: q.id });
   const at = (d, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).toISOString();
   await api('POST', '/api/quests/entries', { title: 'Literature review', quest_id: q.id, started_at: at(monday, 9), ended_at: at(monday, 11) }).catch((e) => console.warn(e.message));
-  // Direction: two areas with goals, quests and tasks, plus a quest linked to nothing.
+  // Two areas with quests and tasks, a quest without time tracking and one in no area.
   const study = await api('POST', '/api/quests/areas', { title: 'Study', kind: 'study', color: '#22c55e', icon: '🎓', vision: 'In 5 years I do research in machine learning.' });
   const health = await api('POST', '/api/quests/areas', { title: 'Health', color: '#f97316', icon: '💪', vision: 'Fit enough to run a marathon.' });
-  const gStudy = await api('POST', '/api/quests/goals', { title: 'Finish the bachelor', area_id: study.id, target_date: day(addDays(today, 240)) });
-  await api('POST', '/api/quests/goals', { title: 'Get into the ML lab', area_id: study.id });
-  const gRun = await api('POST', '/api/quests/goals', { title: 'Run a half marathon', area_id: health.id, target_date: day(addDays(today, 300)) });
-  await api('PATCH', `/api/quests/${q.id}`, { goal_id: gStudy.id });
-  const qRun = await api('POST', '/api/quests', { title: 'Base training', goal_id: gRun.id, color: '#f59e0b' });
+  await api('PATCH', `/api/quests/${q.id}`, { area_id: study.id });
+  const qRun = await api('POST', '/api/quests', { title: 'Base training', area_id: health.id, color: '#f59e0b' });
   for (const title of ['Run 5 km', 'Buy running shoes']) await api('POST', '/api/tasks', { title, quest_id: qRun.id });
-  await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444' });
+  await api('POST', '/api/quests', { title: 'Learn Spanish basics', color: '#ef4444', track_time: false });
 
   const DEVICES = [
     { id: 'iphone-se', width: 375, height: 667, touch: true },
@@ -157,7 +154,7 @@ if (DEVICES_MODE) {
     { id: 'laptop', width: 1280, height: 800, touch: false },
   ];
   const PAGES = ['today', 'calendar?view=day', 'calendar?view=week', 'calendar?view=month', 'tasks', 'routines', 'study', 'work', 'notes',
-    'quests/home', 'quests/calendar', 'quests/focus', 'quests/quests', 'quests/direction', 'quests/review', 'settings'];
+    'quests/home', 'quests/quests', 'quests/review', 'quests/review?view=log', 'settings'];
   const report = [];
   for (const dev of DEVICES) {
     const ctx = await browser.newContext({
@@ -166,7 +163,7 @@ if (DEVICES_MODE) {
     });
     await ctx.addInitScript(() => {
       // The first-open briefings would cover every screenshot; they're captured on purpose below.
-      for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+      for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
     });
     const page = await ctx.newPage();
     for (const hash of PAGES) {
@@ -244,15 +241,15 @@ if (DEVICES_MODE) {
           console.log(`::notice title=calendar guide (${dev.id})::FAILED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
         }
       }
-      if (hash === 'quests/direction' && ['iphone-15', 'laptop'].includes(dev.id)) {
+      if (hash === 'quests/quests' && ['iphone-15', 'laptop'].includes(dev.id)) {
         // "How Quests works": every slide of the guide.
         try {
           await page.getByRole('button', { name: 'How Quests works' }).click();
           await sleep(600);
           const group = page.getByRole('group', { name: 'How Quests works' });
-          for (let i = 0; i < 4; i++) {
+          for (let i = 0; i < 3; i++) {
             await page.screenshot({ path: path.join(OUT, `${dev.id}__quests-guide-${i}.png`) });
-            await group.getByRole('button', { name: i < 3 ? 'Next' : 'Got it', exact: true }).click();
+            await group.getByRole('button', { name: i < 2 ? 'Next' : 'Got it', exact: true }).click();
             await sleep(500);
           }
         } catch (e) {
@@ -285,7 +282,7 @@ if (DEVICES_MODE) {
         await page.screenshot({ path: path.join(OUT, `${dev.id}__menu-open.png`) });
         await page.getByRole('button', { name: 'Close menu' }).tap().catch(() => {});
       }
-      if (hash === 'quests/calendar') {
+      if (hash === 'quests/review?view=log') {
         // The grid fits its hours to the entries; "Full day" shows all 24.
         const hours = () => page.evaluate(() => {
           const g = document.querySelector('[data-hours]');
@@ -306,8 +303,8 @@ if (DEVICES_MODE) {
       report.push({ device: dev.id, page: hash, overflow: wide.scrollWidth > wide.vw, ...wide, smallTargets: dev.touch ? tiny : null });
       console.log(`[shot] ${file}${wide.scrollWidth > wide.vw ? `  OVERFLOW ${wide.scrollWidth}>${wide.vw}` : ''}`);
     }
-    // Today: no task twice across Tasks / Quests / Next up; ▶ starts the timer
-    // right there; the Now card appears and the other widgets fade.
+    // Today: no task twice; ▶ starts the timer
+    // right there; the timer card appears and the other widgets fade.
     let todayResult = '';
     try {
       await page.goto(`${demo}/#/today`, { waitUntil: 'networkidle' });
@@ -326,18 +323,18 @@ if (DEVICES_MODE) {
       const play = page.locator('[data-widget="tasks"] button[aria-label^="Start the timer on"]').first();
       const name = await play.getAttribute('aria-label');
       await (dev.touch ? play.tap() : play.click());
-      await page.locator('section[aria-label="Now: focusing"]').waitFor({ timeout: 6000 });
+      await page.locator('section[aria-label="Timer"]').waitFor({ timeout: 6000 });
       if (!dev.touch) await page.mouse.move(dev.width - 4, dev.height - 4);
       await sleep(600);
       const calm = await page.evaluate(() => {
         const items = [...document.querySelectorAll('.dd-item')];
         const dim = items.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.6).length;
         const bright = items.filter((el) => el.querySelector('.dd-running-ring')).map((el) => el.dataset.widget);
-        return { items: items.length, dim, bright, pill: !!document.querySelector('[role=status] a[href="#/quests/focus"][title="Open Focus"]') && !document.querySelector('section[aria-label="Now: focusing"]') };
+        return { items: items.length, dim, bright, pill: !!document.querySelector('[role=status] a[href="#/quests/home"][title="Open the timer"]') && !document.querySelector('section[aria-label="Timer"]') };
       });
       await page.screenshot({ path: path.join(OUT, `${dev.id}__today-focusing.png`), fullPage: true });
       await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
-      await page.locator('section[aria-label="Now: focusing"]').waitFor({ state: 'detached', timeout: 6000 });
+      await page.locator('section[aria-label="Timer"]').waitFor({ state: 'detached', timeout: 6000 });
       const ok = !dupes.length && calm.dim > 0 && calm.bright.length >= 1 && calm.dim === calm.items - calm.bright.length;
       todayResult = `${ok ? 'ok' : 'PROBLEM'} — ▶ per widget ${JSON.stringify(perWidget)}, duplicates [${dupes.join('; ')}], started ${name}, dimmed ${calm.dim}/${calm.items}, bright ${calm.bright.join(',')}`;
     } catch (e) {
@@ -347,7 +344,7 @@ if (DEVICES_MODE) {
     console.log(`::notice title=today focus (${dev.id})::${todayResult}`);
     report.push({ device: dev.id, page: `today focus → ${todayResult}`, overflow: false, scrollWidth: 0, vw: 0, out: [], smallTargets: null });
 
-    // Quests → Calendar: clicking a logged session opens it for editing.
+    // Quests → Review → Time log: clicking a logged session opens it for editing.
     let entryResult = '';
     const errs = [];
     const onErr = (m) => m.type() === 'error' && errs.push(m.text().slice(0, 160));
@@ -356,7 +353,7 @@ if (DEVICES_MODE) {
     page.on('pageerror', onPageErr);
     try {
       await page.evaluate(() => localStorage.setItem('daydeck-tour', 'done'));
-      await page.goto(`${demo}/#/quests/calendar`, { waitUntil: 'networkidle' });
+      await page.goto(`${demo}/#/quests/review?view=log`, { waitUntil: 'networkidle' });
       await sleep(800);
       const closeTour = page.getByRole('button', { name: 'Close the tour' });
       if (await closeTour.count()) await closeTour.first().click();
@@ -455,7 +452,7 @@ if (DEVICES_MODE) {
       const ctx = await b.newContext({ ...iphone, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' });
       await ctx.addInitScript(() => {
         // The first-open briefings would cover every screenshot; they're captured on purpose below.
-        for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+        for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
       });
       const page = await ctx.newPage();
       const errors = [];
@@ -504,7 +501,7 @@ async function shoot(base, hash, file, { width = 1280, height = 800, before = nu
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'en-US', timezoneId: 'Europe/Zurich', reducedMotion: motion ? 'no-preference' : 'reduce' });
   await ctx.addInitScript(() => {
     // The first-open briefings would cover every screenshot; they're captured on purpose below.
-    for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.quests.layersBriefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
+    for (const k of ['daydeck.study.briefingSeen', 'daydeck.calendar.briefingSeen', 'daydeck.study.noCalendarImport']) localStorage.setItem(k, '1');
   });
   const page = await ctx.newPage();
   // Keep the (virtual) cursor away from the hover sidebar, or it opens over the page.

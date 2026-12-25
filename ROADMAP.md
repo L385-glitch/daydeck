@@ -377,6 +377,13 @@ database: columns and tables that aren't used any more stay.
       leads to Home with a hint at ▶; the guide no longer opens by itself.
 - [x] Dates in the text (`lib/quickDate.js`, about 80 tested phrases): month names, numbers, "in two weeks", weekends, repeats,
       in English and German, wherever a task is added. `WhenLabel` shows what was understood, with "Not a date".
+- [x] Tasks page: one field to add (dates in the text, or "Details"), quieter rows, Later / No date / Completed folded. A task
+      opens in a window (`TaskDialog`, also from Quests) with notes, date, "More options", "Time it" and Delete with Undo.
+      Priorities are gone from the UI and every ranking (`tasks.priority` stays in the database).
+- [x] Clean-up: guide texts, `docs/reference.md`, screenshots and the device check (`capture.mjs --devices`), unused parts of
+      `WeekGrid` and icons. Checked: a filled v1.23 install updated, a new install, six screen sizes, and v1.23 on the
+      updated database (rollback).
+- [ ] German (Settings → Language) as its own release, v1.31, after v1.30 has been tried.
 
 ### After v1.8 (2026-11-30)
 

@@ -10,9 +10,11 @@
   import Icon from '../Icon.svelte';
   import QuestSelect from './QuestSelect.svelte';
   import NextUpList from './NextUpList.svelte';
+  import TaskDialog from '../TaskDialog.svelte';
   import { api } from '../../lib/api.js';
+  import { removedTasks } from '../../lib/taskActions.svelte.js';
   import { registerShortcut } from '../../lib/shortcuts.js';
-  import { relDay, todayIso, localDayIso, taskTitle } from '../../lib/util.js';
+  import { relDayIn, todayIso, localDayIso, taskTitle } from '../../lib/util.js';
   import { quests, loadQuests, questById, isTimed, tracksTime, timer, watchTimer, startTimer, stopTimer, entrySeconds, dayRange, fmtHours } from '../../lib/quests.svelte.js';
 
   const today = todayIso();
@@ -26,6 +28,9 @@
   let error = $state('');
   let nextSeq = $state(0); // reloads "what's next" after changes here
   let showNext = $state(false);
+  let opened = $state(null);
+  let dialogOpen = $state(false);
+  const show = (t) => ((opened = t), (dialogOpen = true));
 
   $effect(() => watchTimer());
 
@@ -71,7 +76,7 @@
   // Today's list: planned for today first (in their order), then tasks due
   // today or earlier, then what was finished today. Each task once.
   const rows = $derived.by(() => {
-    const mine = tasks.filter((t) => t.quest_id && t.kind !== 'exam');
+    const mine = tasks.filter((t) => t.quest_id && t.kind !== 'exam' && !removedTasks.has(t.id));
     const byId = new Map(mine.map((t) => [t.id, t]));
     const out = [];
     const seen = new Set();
@@ -96,7 +101,11 @@
     return list.reduce((s, e) => s + entrySeconds(e, +start, +end, timer.now), 0);
   };
   const hm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  // One line per task (or title), with the stretches it was worked on.
+  const span = (e) => {
+    const [from, to] = [hm(e.started_at), e.ended_at ? hm(e.ended_at) : 'now'];
+    return from === to ? from : `${from}–${to}`;
+  };
+  // One line per task (or title), with the stretches it was worked on (many: the first and the last).
   const log = $derived.by(() => {
     const by = new Map();
     for (const e of entries) {
@@ -107,7 +116,7 @@
     return [...by.values()].map((g) => ({
       ...g,
       secs: todaySecondsOf(g.list),
-      spans: g.list.map((e) => `${hm(e.started_at)}–${e.ended_at ? hm(e.ended_at) : 'now'}`),
+      spans: g.list.length > 4 ? `${span(g.list[0])}, …, ${span(g.list.at(-1))}` : g.list.map(span).join(', '),
     }));
   });
   // This week: the quests' week totals (loaded with the list) + the running
@@ -212,7 +221,7 @@
               <span class="w-1 shrink-0 rounded-full" style="background: {g.color}"></span>
               <span class="min-w-0 flex-1">
                 <span class="flex justify-between gap-3 text-[13.5px]"><span class="min-w-0 truncate text-zinc-200">{g.title}</span><span class="shrink-0 tabular-nums text-zinc-400">{fmtHours(g.secs)}</span></span>
-                <span class="mt-0.5 block text-xs tabular-nums text-zinc-500">{g.spans.join(', ')}</span>
+                <span class="mt-0.5 block text-xs tabular-nums text-zinc-500">{g.spans}</span>
               </span>
             </li>
           {/each}
@@ -225,6 +234,8 @@
   {/if}
 </div>
 
+<TaskDialog bind:open={dialogOpen} task={opened} onchange={load} />
+
 {#snippet row(r)}
   {@const t = r.t}
   {@const q = questById(t.quest_id)}
@@ -236,10 +247,10 @@
       <span class="grid h-[22px] w-[22px] place-items-center rounded-full ring-[1.5px] transition-colors {t.done ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/70' : 'text-transparent ring-zinc-600 hover:ring-indigo-400'}"><Icon name="check" cls="w-3 h-3" /></span>
     </button>
     <div class="min-w-0 flex-1">
-      <a href="#/tasks?id={t.id}" class="text-[15px] leading-snug [overflow-wrap:anywhere] {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}">{taskTitle(t)}</a>
+      <button type="button" class="text-left text-[15px] leading-snug [overflow-wrap:anywhere] {t.done ? 'text-zinc-500 line-through' : 'text-zinc-100 hover:text-white'}" onclick={() => show(t)}>{taskTitle(t)}</button>
       <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-zinc-400">
         <span class="flex min-w-0 items-center gap-1.5"><span class="h-[7px] w-[7px] shrink-0 rounded-full" style="background: {q?.color || '#52525b'}"></span><span class="truncate">{q?.title || ''}</span></span>
-        {#if overdue}<span class="text-rose-300">was due {relDay(day(t))}</span>
+        {#if overdue}<span class="text-rose-300">was due {relDayIn(day(t))}</span>
         {:else if t.due && t.due.length > 10 && !t.done}<span>{t.due.slice(11, 16)}</span>{/if}
       </p>
     </div>

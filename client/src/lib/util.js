@@ -64,6 +64,9 @@ export function relDay(value) {
   return fmtDate(iso);
 }
 
+/** relDay inside a sentence: "today", "tomorrow", "Wed, Dec 30". */
+export const relDayIn = (value) => relDay(value).replace(/^(Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase());
+
 /** A task's due date as its chip shows it, with the time when it has one: "Today 14:00". */
 export const dueLabel = (due) => (due.length > 10 ? `${relDay(due)} ${due.slice(11, 16)}` : relDay(due));
 

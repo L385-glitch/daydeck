@@ -29,7 +29,7 @@
           {
             id: 'quests',
             title: 'Get ready for an exam',
-            text: 'Press “Make it a quest” on an exam in Tasks or Quests. You get a study task with a timer.',
+            text: 'In Quests, press “Make it a quest” next to an exam. You get a study task with a timer.',
           },
         ]
       : []),
