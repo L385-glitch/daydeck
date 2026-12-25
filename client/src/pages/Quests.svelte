@@ -1,13 +1,16 @@
 <script>
   // The Quests section (ROADMAP.md, Phase 4): one sidebar entry, its tabs across
   // the top. The tab lives in the URL (#/quests/<tab>), so links, the back
-  // button and a reload keep it. "How Quests works" (right of the tabs)
+  // button and a reload keep it. "?" (right of the tabs, "How Quests works")
   // replays the guide; it also opens by itself once, while there
   // are no quests yet.
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
   import NowCard from '../components/NowCard.svelte';
   import QuestsGuide from '../components/quests/QuestsGuide.svelte';
+  import EntryDialog from '../components/quests/EntryDialog.svelte';
+  import { api } from '../lib/api.js';
+  import { refresh } from '../lib/refresh.js';
   import { QUEST_TABS, MOVED_TABS } from '../modules/quests/tabs.js';
   import { quests, loadQuests, timer, watchTimer, calm } from '../lib/quests.svelte.js';
 
@@ -21,8 +24,9 @@
         return QUEST_TABS[0].id;
       }
       const quest = id === 'focus' && q.get('quest');
-      id = quest ? 'quests' : MOVED_TABS[id];
-      history.replaceState(null, '', `#/quests/${id}${quest ? `?id=${quest}` : ''}`);
+      const to = quest ? `quests?id=${quest}` : MOVED_TABS[id];
+      history.replaceState(null, '', `#/quests/${to}`);
+      id = to.split('?')[0];
     }
     return QUEST_TABS.some((t) => t.id === id) ? id : QUEST_TABS[0].id;
   };
@@ -41,6 +45,20 @@
   $effect(() => watchTimer());
   const dim = $derived(!!timer.running && calm.on);
   const Current = $derived(QUEST_TABS.find((t) => t.id === tab)?.component);
+
+  // "Log time", on every tab: the last half hour, to be adjusted.
+  let logOpen = $state(false);
+  let logEntry = $state(null);
+  let tasks = $state([]);
+  function logTime() {
+    const end = new Date();
+    logEntry = { started_at: new Date(end.getTime() - 30 * 60000).toISOString(), ended_at: end.toISOString() };
+    logOpen = true;
+    api
+      .get('/api/tasks')
+      .then((t) => (tasks = t.filter((x) => x.kind !== 'exam')))
+      .catch(() => {}); // offline: a title is enough
+  }
 
   const SEEN_KEY = 'daydeck.quests.layersBriefingSeen';
   let briefingOpen = $state(false);
@@ -81,20 +99,13 @@
           : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
         aria-current={on ? 'page' : undefined}
       >
-        <Icon name={t.icon} cls="w-4 h-4" />
+        <Icon name={t.icon} cls="hidden h-4 w-4 sm:block" />
         {t.label}
       </a>
     {/each}
   </nav>
-    <button
-      type="button"
-      class="btn btn-ghost mb-1 shrink-0 !px-2.5 !py-1.5 text-[13px] text-zinc-400 ring-1 ring-zinc-800 hover:text-zinc-100"
-      title="How Quests works"
-      aria-label="How Quests works"
-      onclick={() => (briefingOpen = true)}
-    >
-      <Icon name="help" cls="w-4 h-4 text-indigo-400" /><span class="hidden lg:inline">How Quests works</span>
-    </button>
+    <button type="button" class="btn btn-ghost mb-1 shrink-0 !p-2 text-zinc-400" title="How Quests works" aria-label="How Quests works" onclick={() => (briefingOpen = true)}><Icon name="help" cls="w-4 h-4" /></button>
+    <button type="button" class="btn btn-line mb-1 shrink-0 !py-1.5 text-[13px]" title="Forgot the timer? Add the time here" onclick={logTime}>Log time</button>
   </div>
 
   <!-- The running timer; everything else fades while it runs ("Dim the rest"). -->
@@ -107,6 +118,7 @@
   </div>
 </div>
 
+<EntryDialog bind:open={logOpen} entry={logEntry} {tasks} onsaved={refresh} />
 <Modal open={briefingOpen} onclose={closeBriefing} title="How Quests works" size="lg">
   <QuestsGuide onDone={closeBriefing} />
 </Modal>
