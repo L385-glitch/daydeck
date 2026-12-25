@@ -369,6 +369,9 @@ database: columns and tables that aren't used any more stay.
 - [x] The Focus tab is gone, its features are in the timer card (`NowCard`, on Today and every Quests tab): Stop, Done,
       Pomodoro (25/5, 45/10, 60/15; the card stays through the break and offers the next round) and "Dim the rest", now in
       Quests too. The menu-bar panel has a Pomodoro button. Old `#/quests/focus` links lead to Home, the task or the quest.
+- [x] Review = Summary (time on quests with its days, hours by quest, tasks done; the rest under "More details") and Time
+      log, which replaces the Calendar tab (`#/quests/review?view=log`; old links lead there). "Log time" sits next to the
+      tabs, everywhere in Quests.
 
 ### After v1.8 (2026-11-30)
 
