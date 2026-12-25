@@ -100,7 +100,7 @@
         </span>
       {/if}
     </div>
-    {#if active}
+    {#if active && (tracked || running)}
       <button type="button" class="btn mt-3 {running ? 'bg-rose-600 text-white hover:bg-rose-500' : 'btn-primary'}" onclick={focus}><Icon name={running ? 'stop' : 'play'} cls="w-4 h-4" /> {running ? tr('Stop focusing') : tr('Focus on this quest')}</button>
     {/if}
     {#if quest.description}<p class="mt-2 whitespace-pre-line text-[13px] text-zinc-400">{quest.description}</p>{/if}

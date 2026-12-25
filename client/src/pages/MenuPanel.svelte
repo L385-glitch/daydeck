@@ -12,7 +12,7 @@
   import QuestList from '../components/quests/QuestList.svelte';
   import { desktop } from '../lib/desktop.js';
   import { todayIso } from '../lib/util.js';
-  import { quests, loadQuests, questById, timer, watchTimer, stopTimer, runningSeconds, fmtClock } from '../lib/quests.svelte.js';
+  import { quests, loadQuests, focusable, questById, timer, watchTimer, stopTimer, runningSeconds, fmtClock } from '../lib/quests.svelte.js';
   import { pomodoro, pomodoroLeft, onBreak, setPomodoro, startRound, nextRound, runPomodoro } from '../lib/pomodoro.svelte.js';
 
   $effect(() => watchTimer());
@@ -30,12 +30,11 @@
   $effect(() => desktop?.onPanelShown?.(() => load()));
 
   const dateLabel = $derived(new Date(`${today}T00:00`).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' }));
-  const list = $derived(quests.list.filter((q) => q.status === 'active').sort((a, b) => (a.ends_on || '9999').localeCompare(b.ends_on || '9999') || a.sort_order - b.sort_order || a.id - b.id));
+  const list = $derived(focusable());
   const r = $derived(timer.running);
   const resting = $derived(!r && onBreak());
   const questId = $derived(r ? r.quest_id : resting ? pomodoro.current.questId : null);
   const quest = $derived(questById(questId));
-  const quiet = $derived(r?.source === 'quiet');
 
   // The menu-bar clock should follow a start/stop made here right away.
   let lastRunning;
@@ -67,10 +66,10 @@
     <div class="mx-3 mt-3 flex items-center gap-2 rounded-xl bg-zinc-900 px-3 py-2 ring-1 ring-zinc-800">
       <span class="h-2 w-2 shrink-0 rounded-full" style="background: {resting ? '#10b981' : quest?.color || r?.quest_color || '#6366f1'}"></span>
       <button type="button" class="min-w-0 flex-1 truncate text-left text-[13px] text-zinc-200 hover:text-white" title={tr('Open the focus view')} onclick={() => openMain('#/quests/home')}>{resting ? (pomodoro.current.phase === 'ready' ? tr('Break over') : tr('Break')) : quest?.title || r.title || tr('Untitled')}</button>
-      {#if !quiet}<span class="font-mono text-[13px] tabular-nums">{fmtClock(resting || pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds())}</span>{/if}
+      <span class="font-mono text-[13px] tabular-nums">{fmtClock(resting || pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds())}</span>
       {#if resting}
         <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full text-indigo-200 hover:bg-indigo-500/25" aria-label={tr('Next round')} title={tr('Next round')} onclick={() => nextRound().catch(() => {})}><Icon name="play" cls="w-3.5 h-3.5" /></button>
-      {:else if !quiet}
+      {:else}
         <button type="button" class="tap grid h-7 w-7 place-items-center rounded-full {pomodoro.current ? 'bg-indigo-500/25 text-indigo-200' : 'text-zinc-400 hover:bg-zinc-800'}" aria-label="Pomodoro" aria-pressed={!!pomodoro.current} title={pomodoro.current ? tr('Pomodoro is on') : tr('Pomodoro: {focus} minutes, then a break', { focus: pomodoro.lengths.focus })} onclick={() => (pomodoro.current ? setPomodoro(null) : startRound())}>
           <Icon name="timer" cls="w-3.5 h-3.5" />
         </button>
@@ -95,7 +94,7 @@
         {/each}
       </ul>
     {:else if !r}
-      <p class="py-8 text-center text-xs text-zinc-500">{quests.loaded ? tr('No active quests') : tr('Loading…')}</p>
+      <p class="py-8 text-center text-xs text-zinc-500">{!quests.loaded ? tr('Loading…') : quests.list.some((q) => q.status === 'active') ? tr('To focus on a quest here, switch on “Track time” in it.') : tr('No active quests')}</p>
     {/if}
   </div>
 </div>

@@ -79,7 +79,7 @@ function questTimer(data, queue) {
         title: task?.title || quest?.title || tr('Quest'),
         started_at: iso(m.ts),
         ended_at: null,
-        source: !task && quest?.track_time === 0 ? 'quiet' : m.body?.source || 'timer',
+        source: m.body?.source || 'timer',
         did: [],
         quest_title: quest?.title ?? null,
         quest_color: quest?.color ?? null,

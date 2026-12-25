@@ -157,15 +157,13 @@ await t('quests timer: shows the task from the cached list', async () => {
   assert.equal((await api.get('/api/quests/timer')).running, null);
 });
 await t('focus on a quest: shows it from the cached list; its tasks don’t end it', async () => {
-  saveCache('/api/quests?from=a&to=b', [{ id: 7, title: 'Thesis', color: '#10b981', track_time: 1 }, { id: 8, title: 'Trip', track_time: 0 }]);
+  saveCache('/api/quests?from=a&to=b', [{ id: 7, title: 'Thesis', color: '#10b981', track_time: 1 }]);
   saveCache('/api/tasks', [{ id: 4, title: 'Chapter', quest_id: 7, done: 0 }]);
   saveCache('/api/quests/timer', { running: null, last: null });
   await api.post('/api/quests/timer/start', { quest_id: 7 });
   await api.patch('/api/tasks/4', { done: true });
   const r = (await api.get('/api/quests/timer')).running;
   assert.deepEqual([r.title, r.quest_id, r.task_id, r.source], ['Thesis', 7, null, 'timer']);
-  await api.post('/api/quests/timer/start', { quest_id: 8 });
-  assert.equal((await api.get('/api/quests/timer')).running.source, 'quiet', 'time isn’t tracked there');
 });
 await t('tasks: added, ticked, edited and deleted ones show right away', async () => {
   const list = [{ id: 1, title: 'A', display_title: 'A (Physics)', due: '2026-01-02', done: 0, priority: 0 }, { id: 2, title: 'B', due: null, done: 0, priority: 0 }, { id: 3, title: 'C', due: null, done: 0, priority: 0 }];

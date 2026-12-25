@@ -1,20 +1,18 @@
 <script>
-  // Home: your quests and nothing else, each with a Focus button. Focusing on
-  // one leaves only that quest on the page (FocusView) until you stop.
+  // Home: the quests you can focus on and nothing else, each with a Focus button
+  // (those with "Track time" off are only ticked off). Focusing on one leaves only that quest on the page (FocusView) until you stop.
   import { tr } from '../../i18n/index.js';
   import { onRefresh } from '../../lib/refresh.js';
   import Icon from '../Icon.svelte';
   import FocusView from './FocusView.svelte';
-  import { quests, loadQuests, focusOn, timer, watchTimer } from '../../lib/quests.svelte.js';
+  import { quests, loadQuests, focusable, focusOn, timer, watchTimer } from '../../lib/quests.svelte.js';
   import { onBreak } from '../../lib/pomodoro.svelte.js';
 
   $effect(() => watchTimer());
   loadQuests();
   $effect(() => onRefresh(loadQuests));
 
-  const list = $derived(
-    quests.list.filter((q) => q.status === 'active').sort((a, b) => (a.ends_on || '9999').localeCompare(b.ends_on || '9999') || a.sort_order - b.sort_order || a.id - b.id)
-  );
+  const list = $derived(focusable());
   const focusing = $derived(!!timer.running || onBreak());
 </script>
 
@@ -33,7 +31,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="text-sm text-zinc-400">{tr('No active quests')}</p>
+    <p class="text-sm text-zinc-400">{quests.list.some((q) => q.status === 'active') ? tr('To focus on a quest here, switch on “Track time” in it.') : tr('No active quests')}</p>
     <a href="#/quests/quests" class="btn btn-primary mt-3 inline-flex text-sm">{tr('Go to your quests')}</a>
   {/if}
 </div>

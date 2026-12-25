@@ -16,7 +16,7 @@
     {
       id: 'focus',
       title: tr('Press ▶ to focus on it'),
-      text: tr('Then only this quest is left, with what there is to tick off. The time counts toward it. Not worth timing? Switch “Track time” off for that quest.'),
+      text: tr('Then only this quest is left, with what there is to tick off. The time counts toward it. Only want to tick things off? Switch “Track time” off for that quest.'),
     },
     {
       id: 'review',

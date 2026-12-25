@@ -2,7 +2,7 @@
   // Focusing on a quest: its name, the clock with Pomodoro and Stop, and what
   // there is to tick off. Nothing else — the other quests are gone until Stop.
   // With Pomodoro on, the clock counts down; in a break the view stays and
-  // offers the next round. A quest whose time isn't tracked has no clock.
+  // offers the next round.
   import { tr } from '../../i18n/index.js';
   import Icon from '../Icon.svelte';
   import QuestList from './QuestList.svelte';
@@ -29,7 +29,6 @@
   const resting = $derived(!r && onBreak());
   const questId = $derived(r ? r.quest_id : pomo?.questId);
   const quest = $derived(questById(questId));
-  const quiet = $derived(r?.source === 'quiet');
   const title = $derived(quest ? `${quest.icon ? `${quest.icon} ` : ''}${quest.title}` : r?.quest_title || r?.title || pomo?.title || tr('Untitled'));
   const color = $derived(resting ? '#10b981' : quest?.color || r?.quest_color || '#6366f1');
   const label = $derived(resting ? (pomo.phase === 'ready' ? tr('Break over') : tr('Break')) : pomo?.phase === 'focus' ? tr('Focus round') : tr('Focusing on this quest'));
@@ -61,19 +60,15 @@
 
   <div class="card my-5 flex flex-wrap items-center gap-x-6 gap-y-3 p-4 sm:p-5 {resting ? '' : 'dd-running-ring'}" style="--dd-ring: {color}">
     <div class="min-w-0 flex-[1_1_9rem]">
-      {#if quiet}
-        <p class="text-sm text-zinc-400">{tr('Time isn’t tracked for this quest')}</p>
-      {:else}
-        <p class="text-xs {resting ? 'text-emerald-300' : 'text-zinc-400'}" role="status">{label}</p>
-        <p class="mt-1 font-mono text-[2.6rem] font-light leading-none tabular-nums text-zinc-100 sm:text-5xl" aria-live="off">{clock}</p>
-      {/if}
+      <p class="text-xs {resting ? 'text-emerald-300' : 'text-zinc-400'}" role="status">{label}</p>
+      <p class="mt-1 font-mono text-[2.6rem] font-light leading-none tabular-nums text-zinc-100 sm:text-5xl" aria-live="off">{clock}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       {#if resting}
         <button type="button" class="btn btn-primary" onclick={() => run(nextRound)} disabled={busy}><Icon name="play" cls="w-4 h-4" /> {pomo.phase === 'ready' ? tr('Next round') : tr('Skip the break')}</button>
         <button type="button" class="btn btn-ghost text-zinc-400" onclick={() => setPomodoro(null)}>{tr('Finish for now')}</button>
       {:else}
-        {#if !quiet}<button type="button" class="btn {pomo ? 'bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-500/60' : 'btn-line'}" aria-pressed={!!pomo} title={tr('Focus rounds with short breaks')} onclick={() => (pomo ? setPomodoro(null) : startRound())}><Icon name="timer" cls="w-4 h-4" /> Pomodoro</button>{/if}
+        <button type="button" class="btn {pomo ? 'bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-500/60' : 'btn-line'}" aria-pressed={!!pomo} title={tr('Focus rounds with short breaks')} onclick={() => (pomo ? setPomodoro(null) : startRound())}><Icon name="timer" cls="w-4 h-4" /> Pomodoro</button>
         <button type="button" class="btn bg-rose-600 text-white hover:bg-rose-500" onclick={stop} disabled={busy}><Icon name="stop" cls="w-4 h-4" /> {tr('Stop')}</button>
       {/if}
     </div>
