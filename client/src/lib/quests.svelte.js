@@ -55,6 +55,11 @@ export async function loadQuests() {
 export const questById = (id) => (id ? quests.list.find((q) => q.id === Number(id)) : null) || null;
 /** Is time tracked on this quest? (Older servers don't say: then yes.) */
 export const tracksTime = (q) => !!q && q.track_time !== 0;
+/** The quests you can focus on (active, with "Track time" on), by end date. */
+export const focusable = () =>
+  quests.list
+    .filter((q) => q.status === 'active' && tracksTime(q))
+    .sort((a, b) => (a.ends_on || '9999').localeCompare(b.ends_on || '9999') || a.sort_order - b.sort_order || a.id - b.id);
 /** Seconds as hours for quest stats: 0 → "0 h", 2700 → "45 m", 16200 → "4.5 h". */
 export function fmtHours(seconds) {
   const s = Number(seconds) || 0;

@@ -42,8 +42,6 @@ function clock(seconds) {
   const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
   return h ? `${h}:${m}` : `0:${m}`;
 }
-// A quest whose time isn't tracked has no clock.
-const quiet = () => state.running?.source === 'quiet';
 const nameOf = (e) => e?.quest_title || e?.title || tr('Untitled');
 const again = () => !state.running && !!state.last?.quest_id;
 const elapsed = () =>
@@ -101,7 +99,7 @@ function menu() {
   const r = state.running;
   const items = [];
   if (r) {
-    items.push({ label: quiet() ? nameOf(r) : `${nameOf(r)} — ${clock(elapsed())}`, enabled: false });
+    items.push({ label: `${nameOf(r)} — ${clock(elapsed())}`, enabled: false });
     items.push({ label: tr('Stop focusing'), accelerator: SHORTCUT, click: toggle });
   } else if (again()) {
     items.push({ label: tr('Not focusing on a quest'), enabled: false });
@@ -135,8 +133,8 @@ function render() {
   }
   if (!shortcutOn) shortcutOn = globalShortcut.register(SHORTCUT, toggle); // false if another app has it
   const r = state.running;
-  if (process.platform === 'darwin') tray.setTitle(r && !quiet() ? ` ${clock(elapsed())}` : '', { fontType: 'monospacedDigit' });
-  tray.setToolTip(!r ? 'Daydeck' : quiet() ? `Daydeck — ${nameOf(r)}` : `Daydeck — ${nameOf(r)} (${clock(elapsed())})`);
+  if (process.platform === 'darwin') tray.setTitle(r ? ` ${clock(elapsed())}` : '', { fontType: 'monospacedDigit' });
+  tray.setToolTip(!r ? 'Daydeck' : `Daydeck — ${nameOf(r)} (${clock(elapsed())})`);
   // No setContextMenu: it would take over the left click on macOS (the panel).
 }
 

@@ -202,23 +202,18 @@ await t('focus on a quest: no task needed, and what was ticked off meanwhile is 
   assert.equal((await call('POST', '/api/quests/timer/start', { quest_id: q.id })).code, 400, 'not on a completed one');
   await call('DELETE', `/api/routines/${cards.id}`);
 });
-await t('focus on a quest whose time isn’t tracked: shown everywhere, counted nowhere', async () => {
-  const q = (await call('POST', '/api/quests', { title: 'Quiet quest', track_time: false })).body;
-  const before = db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n;
-  const run = (await call('POST', '/api/quests/timer/start', { quest_id: q.id })).body.running;
-  assert.equal(run.source, 'quiet');
-  db.prepare('UPDATE time_entries SET started_at = ? WHERE id = ?').run(ago(4), run.id);
-  assert.deepEqual(timer.timerReminders({ now: Date.now() }), [], 'no “still running?”');
-  const span = `from=${encodeURIComponent(ago(24))}&to=${encodeURIComponent(ago(-1))}`;
-  const stats = (await call('GET', `/api/quests?${span}`)).body.find((x) => x.id === q.id);
-  assert.deepEqual([stats.total_seconds, stats.range_seconds], [0, 0]);
-  assert.ok(!(await call('GET', `/api/quests/entries?${span}`)).body.some((e) => e.id === run.id));
-  assert.deepEqual((await call('POST', '/api/quests/timer/stop')).body, { stopped: null, running: null });
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n, before);
-  await call('POST', '/api/quests/timer/start', { quest_id: q.id });
-  db.prepare('UPDATE time_entries SET started_at = ? WHERE ended_at IS NULL').run(ago(13));
-  timer.autoStopForgotten();
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n, before, 'a forgotten one ends too');
+await t('a quest whose time isn’t tracked can’t be focused on', async () => {
+  const q = (await call('POST', '/api/quests', { title: 'Just tick off', track_time: false })).body;
+  const start = () => call('POST', '/api/quests/timer/start', { quest_id: q.id });
+  assert.equal((await start()).code, 400);
+  await call('PATCH', `/api/quests/${q.id}`, { track_time: true });
+  assert.equal((await start()).body.running.quest_id, q.id);
+  await call('PATCH', `/api/quests/${q.id}`, { title: 'Still on' });
+  assert.ok((await call('GET', '/api/quests/timer')).body.running, 'other changes leave it running');
+  await call('PATCH', `/api/quests/${q.id}`, { track_time: false });
+  const now = (await call('GET', '/api/quests/timer')).body;
+  assert.equal(now.running, null, 'switching “Track time” off ends it');
+  assert.notEqual(now.last?.quest_id, q.id, 'and “start again” doesn’t offer it');
   await call('POST', '/api/quests/timer/start', { task_id: ta.id });
 });
 await t('stop (also at a given earlier time, never before the start)', async () => {

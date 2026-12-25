@@ -110,7 +110,7 @@
     <button type="button" role="switch" aria-checked={form.track} class="flex items-center gap-4 rounded-xl bg-zinc-950/60 px-3.5 py-3 text-left ring-1 ring-zinc-800 hover:ring-zinc-700" onclick={() => ((form.track = !form.track), (trackTouched = true))}>
       <span class="min-w-0 flex-1">
         <span class="block text-sm text-zinc-100">{tr('Track time')}</span>
-        <span class="block text-xs text-zinc-400">{form.track ? tr('A clock runs while you focus, and the card shows your hours.') : tr('Tasks just get ticked off. The card shows how many are done.')}</span>
+        <span class="block text-xs text-zinc-400">{form.track ? tr('You can focus on it with a clock, and the card shows your hours.') : tr('Just tasks and routines to tick off, without focusing.')}</span>
       </span>
       <span class="flex h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors {form.track ? 'justify-end bg-indigo-500' : 'bg-zinc-600'}"><span class="h-5 w-5 rounded-full bg-white"></span></span>
     </button>

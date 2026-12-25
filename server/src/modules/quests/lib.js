@@ -81,10 +81,10 @@ export function overlapSeconds(entry, fromMs, toMs, nowMs = Date.now()) {
   return b > a ? Math.round((b - a) / 1000) : 0;
 }
 
-/** Time entries overlapping [from, to), without focus on quests whose time isn't tracked. */
+/** Time entries overlapping [from, to). */
 export function entriesBetween(fromIso, toIso) {
   return db
-    .prepare("SELECT * FROM time_entries WHERE source != 'quiet' AND started_at < ? AND (ended_at IS NULL OR ended_at > ?) ORDER BY started_at ASC")
+    .prepare("SELECT * FROM time_entries WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?) ORDER BY started_at ASC")
     .all(toIso, fromIso);
 }
 
@@ -108,7 +108,7 @@ export function questsWithStats({ from = null, to = null, weeks = 0 } = {}) {
   const byQuest = new Map(counts.map((c) => [c.quest_id, c]));
   const now = Date.now();
   const total = new Map();
-  for (const e of db.prepare("SELECT quest_id, started_at, ended_at FROM time_entries WHERE quest_id IS NOT NULL AND source != 'quiet'").all()) {
+  for (const e of db.prepare('SELECT quest_id, started_at, ended_at FROM time_entries WHERE quest_id IS NOT NULL').all()) {
     total.set(e.quest_id, (total.get(e.quest_id) || 0) + overlapSeconds(e, -Infinity, Infinity, now));
   }
   const inRange = new Map();

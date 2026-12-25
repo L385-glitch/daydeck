@@ -51,6 +51,7 @@ export default async function (app) {
     if (!Object.keys(q).length) return reply.code(400).send({ error: 'nothing to update' });
     q.updated_at = nowIso();
     db.prepare(`UPDATE quests SET ${Object.keys(q).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(q), id);
+    if (q.track_time === 0 && runningEntry()?.quest_id === id) stopRunning(); // the time so far counts
     return getQuest(id);
   });
 

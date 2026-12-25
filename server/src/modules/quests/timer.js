@@ -7,9 +7,8 @@
 // time counts for the task's quest. Entries snapshot the title, so the log
 // keeps its history when a quest or task is renamed or deleted.
 //
-// Focusing on a quest whose time isn't tracked is the same row with
-// source = 'quiet', so every device shows it; it's left out of all sums
-// (entriesBetween, questsWithStats) and deleted when it ends.
+// Quests whose time isn't tracked ("Track time" off) are only ticked off: they
+// can't be focused on.
 import { db } from '../../db.js';
 import { questIdOrNull, instantOrNull, entriesBetween } from './lib.js';
 import { courseTitle, TASK_COURSE_JOIN, madeAt, SKEW_MS } from '../../routes/helpers.js';
@@ -47,10 +46,6 @@ function withInfo(e) {
 export function stopRunning(endMs = Date.now(), note = null) {
   const cur = runningEntry();
   if (!cur) return null;
-  if (cur.source === 'quiet') {
-    db.prepare('DELETE FROM time_entries WHERE id = ?').run(cur.id);
-    return null;
-  }
   const end = Math.max(Date.parse(cur.started_at), Math.min(endMs, Date.now()));
   if (note) db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), note, cur.id);
   else db.prepare('UPDATE time_entries SET ended_at = ? WHERE id = ?').run(iso(end), cur.id);
@@ -79,7 +74,6 @@ function subject(body) {
 export function autoStopForgotten(now = Date.now()) {
   const cur = runningEntry();
   if (!cur || now - Date.parse(cur.started_at) < AUTO_STOP_AFTER_MS) return null;
-  if (cur.source === 'quiet') return stopRunning(now);
   const end = Date.parse(cur.started_at) + AUTO_STOP_AFTER_MS;
   db.prepare('UPDATE time_entries SET ended_at = ?, note = ? WHERE id = ?').run(iso(end), AUTO_STOP_NOTE, cur.id);
   console.log(`[quests] stopped a forgotten timer (${cur.title})`);
@@ -89,7 +83,7 @@ export function autoStopForgotten(now = Date.now()) {
 /** Notification hook item: a timer that has been running for a long time. */
 export function timerReminders({ now }) {
   const cur = runningEntry();
-  if (!cur || cur.source === 'quiet') return [];
+  if (!cur) return [];
   const ran = now - Date.parse(cur.started_at);
   if (ran < REMIND_AFTER_MS) return [];
   const hours = Math.floor(ran / 3600000);
@@ -117,10 +111,19 @@ function checkRange(start, end) {
 }
 
 export default async function (app) {
-  // `last` = the most recently stopped entry (the desktop app's "start again").
+  // v1.32 could focus on untracked quests, as a row that was dropped when it ended.
+  db.prepare("DELETE FROM time_entries WHERE source = 'quiet'").run();
+
+  // `last` = the most recently stopped entry that can go on (the desktop app's "start again").
   app.get('/api/quests/timer', () => ({
     running: withInfo(runningEntry()),
-    last: withInfo(db.prepare('SELECT * FROM time_entries WHERE ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC LIMIT 1').get() || null),
+    last: withInfo(db
+        .prepare(
+          `SELECT e.* FROM time_entries e LEFT JOIN quests q ON q.id = e.quest_id
+            WHERE e.ended_at IS NOT NULL AND (e.quest_id IS NULL OR (q.status = 'active' AND q.track_time = 1))
+            ORDER BY e.ended_at DESC, e.id DESC LIMIT 1`
+        )
+        .get() || null),
     now: new Date().toISOString(),
   }));
 
@@ -129,7 +132,7 @@ export default async function (app) {
   app.post('/api/quests/timer/start', (req, reply) => {
     const body = req.body || {};
     let s;
-    let source = body.source === 'focus' ? 'focus' : 'timer';
+    const source = body.source === 'focus' ? 'focus' : 'timer';
     if (body.task_id) {
       const kind = db.prepare('SELECT kind FROM tasks WHERE id = ?').get(Number(body.task_id))?.kind;
       if (kind === 'exam') return reply.code(400).send({ error: 'an exam isn’t timed — focus on its quest' });
@@ -138,8 +141,8 @@ export default async function (app) {
       const q = questIdOrNull(body.quest_id) && db.prepare('SELECT id, title, status, track_time FROM quests WHERE id = ?').get(Number(body.quest_id));
       if (!q) return reply.code(400).send({ error: 'pick a quest to focus on' });
       if (q.status !== 'active') return reply.code(400).send({ error: 'this quest is completed' });
+      if (!q.track_time) return reply.code(400).send({ error: 'time isn’t tracked for this quest' });
       s = { task_id: null, quest_id: q.id, title: q.title };
-      if (!q.track_time) source = 'quiet';
       const cur = runningEntry();
       if (cur && cur.quest_id === q.id && !cur.task_id) return { running: withInfo(cur) }; // already on it
     }

@@ -398,6 +398,10 @@ Spec: project doc "Focus and Tasks redesign". Quests are for focusing, tasks and
       `routines/rules.js` says when one is due; `routines/moveTasks.js` moved the old repeating tasks (originals kept in `moved_tasks`).
 - [x] Review: routines next to time, per day and per quest, counted fairly (`routines/stats.js`).
 
+### After v1.32 (decided 2026-12-25)
+
+- [x] Only quests with "Track time" on can be focused on; the others are just ticked off (no ▶, not on Home).
+
 ### German (v1.31, decided 2026-12-25)
 
 - [x] Settings → Language (also on the first-launch screen): English or Deutsch, one setting on the server (`language`), so

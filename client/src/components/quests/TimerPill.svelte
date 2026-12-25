@@ -22,7 +22,7 @@
   const resting = $derived(!r && onBreak());
   const color = $derived(resting ? '#10b981' : r?.quest_color || '#6366f1');
   const title = $derived(resting ? (pomodoro.current.phase === 'ready' ? tr('Break over') : tr('Break')) : r?.quest_title || r?.title || tr('Untitled'));
-  const clock = $derived(r?.source === 'quiet' ? '' : fmtClock(resting || pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds()));
+  const clock = $derived(fmtClock(resting || pomodoro.current?.phase === 'focus' ? pomodoroLeft() : runningSeconds()));
 
   let busy = $state(false);
   async function stop() {

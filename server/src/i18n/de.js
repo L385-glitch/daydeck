@@ -110,6 +110,7 @@ export default {
   "this quest is completed": "Diese Quest ist abgeschlossen",
   "This reminder repeats, but its next date could not be worked out — tick it off on your phone": "Diese Erinnerung wiederholt sich, aber das nächste Datum liess sich nicht bestimmen. Hake sie auf dem Handy ab",
   "This reminder repeats, so it needs a date": "Diese Erinnerung wiederholt sich und braucht darum ein Datum",
+  "time isn’t tracked for this quest": "bei dieser Quest wird keine Zeit gemessen",
   "Timer still running": "Der Timer läuft noch",
   "title cannot be empty": "Der Titel darf nicht leer sein",
   "title is required": "Der Titel fehlt",
