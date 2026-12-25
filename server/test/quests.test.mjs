@@ -388,9 +388,40 @@ await t('the week in numbers', async () => {
   assert.ok(r.tasks_done.some((x) => x.title === 'Finished'));
   assert.ok(r.next_week.some((x) => x.title === 'Exam stats'));
   const st = r.routines.rows.find((x) => x.name === 'Stretch');
-  assert.deepEqual([st.due, st.done], [7, 3]);
+  assert.deepEqual([st.due, st.done], [6, 3], 'today isn’t missed yet');
+  assert.deepEqual(st.week, ['done', 'done', 'done', 'open', 'open', 'open', 'open']);
+  assert.deepEqual(row.daily, [2 * 3600, 0, 3600, 0, 0, 0, 0], 'per quest and day');
+  assert.equal(r.trend[11].routines.done, 3);
   assert.equal(r.review, null);
   assert.equal((await call('GET', '/api/quests/review?week=2026-11-23')).code, 400);
+});
+await t('routines in the review: every kind, counted fairly', async () => {
+  const mk = async (body, logs) => {
+    const { id } = (await call('POST', '/api/routines', body)).body;
+    db.prepare("UPDATE routines SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(id);
+    for (const d of logs) await call('POST', `/api/routines/${id}/log`, { date: d, done: true });
+    return id;
+  };
+  const read = async (week, next, today) =>
+    (await call('GET', `/api/quests/review?from=${week}T00:00:00Z&to=${next}T00:00:00Z&week=${week}&today=${today}`)).body.routines;
+  const days = await mk({ name: 'Mon and Thu', frequency: 'weekly', days: [1, 4] }, ['2026-11-23']);
+  const times = await mk({ name: 'Three times', frequency: 'custom', repeat_count: 3, repeat_period: 'week' }, ['2026-11-24', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20']);
+  const month = await mk({ name: 'Rent', frequency: 'custom', repeat_count: 1, repeat_period: 'month' }, ['2026-11-25']);
+  const paused = await mk({ name: 'Paused', frequency: 'daily' }, ['2026-11-23']);
+  await call('PATCH', `/api/routines/${paused}`, { active: false });
+  const pick = (r, id) => { const x = r.rows.find((y) => y.id === id); return x && [x.done, x.due]; };
+  // Thursday: Monday's done, today still open.
+  let r = await read('2026-11-23', '2026-11-30', '2026-11-26');
+  assert.deepEqual([days, times, month, paused].map((id) => pick(r, id)), [[1, 1], [1, 3], [1, 1], [1, 1]]);
+  assert.deepEqual(r.rows.find((x) => x.id === days).week, ['done', 'na', 'na', 'open', 'na', 'na', 'na']);
+  assert.equal(r.due, r.rows.reduce((n, x) => n + x.due, 0));
+  // Friday: Thursday was missed.
+  r = await read('2026-11-23', '2026-11-30', '2026-11-27');
+  assert.deepEqual(pick(r, days), [1, 2]);
+  // The week before: more often than planned is fine; nothing done of Rent, so it isn't there.
+  r = await read('2026-11-16', '2026-11-23', '2026-11-27');
+  assert.deepEqual([pick(r, days), pick(r, times), pick(r, month)], [[0, 2], [4, 4], undefined]);
+  for (const id of [days, times, month, paused]) await call('DELETE', `/api/routines/${id}`);
 });
 await t('routines count from the day they were made', async () => {
   const mk = (name, frequency, extra = '') =>
@@ -399,7 +430,7 @@ await t('routines count from the day they were made', async () => {
   const b = mk('Swim', 'custom', "5, 'week'");
   db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(a, '2026-11-26'); // ticked for the day before
   const r = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23&today=2026-11-29')).body.routines.rows;
-  assert.deepEqual([r.find((x) => x.id === a).due, r.find((x) => x.id === a).done], [4, 1]);
+  assert.deepEqual([r.find((x) => x.id === a).due, r.find((x) => x.id === a).done], [3, 1]);
   assert.equal(r.find((x) => x.id === b).due, 3);
   const before = (await call('GET', '/api/quests/review?from=2026-11-16T00:00:00Z&to=2026-11-23T00:00:00Z&week=2026-11-16&today=2026-11-29')).body.routines.rows;
   assert.ok(!before.some((x) => x.id === a || x.id === b));
@@ -483,7 +514,7 @@ await t('routines can join a quest and count toward it in the review', async () 
   db.prepare("UPDATE routines SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(r.id);
   for (const d of ['2026-11-23', '2026-11-24']) db.prepare('INSERT INTO routine_logs (routine_id, date, done) VALUES (?, ?, 1)').run(r.id, d);
   const rv = (await call('GET', '/api/quests/review?from=2026-11-23T00:00:00Z&to=2026-11-30T00:00:00Z&week=2026-11-23&today=2026-11-29')).body;
-  assert.deepEqual(rv.quests.find((x) => x.id === q.id).routines, { due: 7, done: 2 });
+  assert.deepEqual(rv.quests.find((x) => x.id === q.id).routines, { due: 6, done: 2 });
   assert.equal(rv.routines.rows.find((x) => x.id === r.id).quest_id, q.id);
   // Editing other fields keeps the quest; null unassigns.
   assert.equal((await call('PATCH', `/api/routines/${r.id}`, { name: 'Run 5k' })).body.quest_id, q.id);
@@ -795,6 +826,7 @@ await t('review nudge: Sunday 16:00, until the Review tab is opened or it is ign
   const [n] = reviewNudgeNotifications({ now: sun });
   assert.equal(n.key, 'quests:review-nudge:2026-12-06');
   assert.equal(n.href, '#/quests/review');
+  assert.match(n.message, /^(.+ routines\. )?Take five minutes/);
   // Reviewed that Sunday: no notification, nothing pending.
   set('quests_review_opened', '2026-12-06');
   assert.equal(reviewNudge(sun).pending, false);

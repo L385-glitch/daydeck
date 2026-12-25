@@ -5,7 +5,7 @@
 import { db, setting, setSetting } from '../../db.js';
 import { nowIso, userDay, withCourseTitle, TASK_COURSE_JOIN } from '../../routes/helpers.js';
 import { fallbackTz, tzInstant } from '../../tz.js';
-import { appliesOn } from '../routines/rules.js';
+import { routineReview } from '../routines/stats.js';
 import { isDay, instantOrNull, entriesBetween, overlapSeconds, questIdOrNull, effectiveAreaSql } from './lib.js';
 import { tr } from '../../i18n.js';
 
@@ -62,6 +62,7 @@ export function weekReview({ from, to, week, today }) {
     .prepare(`SELECT q.id, q.title, q.color, q.icon, q.status, q.track_time, ${effectiveAreaSql('q')} AS in_area_id FROM quests q`)
     .all();
   const byQuest = new Map();
+  const questDays = new Map(); // seconds per day, Mon–Sun
   let other = 0;
   const daily = Array.from({ length: 7 }, () => 0);
   const dailyQuest = Array.from({ length: 7 }, () => 0); // only time on quests
@@ -69,15 +70,29 @@ export function weekReview({ from, to, week, today }) {
     const s = overlapSeconds(e, fromMs, toMs, now);
     if (e.quest_id) byQuest.set(e.quest_id, (byQuest.get(e.quest_id) || 0) + s);
     else other += s;
+    if (e.quest_id && !questDays.has(e.quest_id)) questDays.set(e.quest_id, Array.from({ length: 7 }, () => 0));
     for (let i = 0; i < 7; i++) {
       const d = overlapSeconds(e, dayStart(i), dayStart(i + 1), now);
       daily[i] += d;
       if (e.quest_id) dailyQuest[i] += d;
+      if (e.quest_id) questDays.get(e.quest_id)[i] += d;
     }
   }
+  // Routines: this week's, and how much of them was done in the recent weeks.
+  const { trend: routineTrend, ...routines } = routineReview(week, today, TREND_WEEKS);
+  // Those of a quest count toward that quest's row.
+  const routinesByQuest = new Map();
+  for (const r of routines.rows) {
+    if (!r.quest_id) continue;
+    const agg = routinesByQuest.get(r.quest_id) || { due: 0, done: 0 };
+    agg.due += r.due;
+    agg.done += r.done;
+    routinesByQuest.set(r.quest_id, agg);
+  }
+
   const questRows = quests
-    .filter((q) => q.status === 'active' || byQuest.has(q.id))
-    .map((q) => ({ ...q, seconds: byQuest.get(q.id) || 0 }))
+    .filter((q) => q.status === 'active' || byQuest.has(q.id) || routinesByQuest.has(q.id))
+    .map((q) => ({ ...q, seconds: byQuest.get(q.id) || 0, daily: questDays.get(q.id) || Array.from({ length: 7 }, () => 0) }))
     .sort((a, b) => b.seconds - a.seconds);
 
   const trend = [];
@@ -94,7 +109,7 @@ export function weekReview({ from, to, week, today }) {
       all += s;
       if (e.quest_id) quest += s;
     }
-    trend.push({ from: new Date(a).toISOString(), quest_seconds: quest, total_seconds: all });
+    trend.push({ from: new Date(a).toISOString(), quest_seconds: quest, total_seconds: all, routines: routineTrend[w] });
   }
 
   // Tasks finished this week, and open ones that keep getting pushed back.
@@ -106,47 +121,6 @@ export function weekReview({ from, to, week, today }) {
     .prepare(`SELECT t.id, t.title, t.quest_id, t.due, t.moved_count, c.name AS course_name FROM tasks t ${TASK_COURSE_JOIN} WHERE t.done = 0 AND t.moved_count >= 2 ORDER BY t.moved_count DESC, t.id ASC LIMIT 5`)
     .all()
     .map(withCourseTitle);
-
-  // Routines: how many of the check-ins that applied (up to today) were done.
-  let routines = null;
-  const active = db.prepare('SELECT * FROM routines WHERE active = 1').all();
-  if (active.length) {
-    const end = today < addDaysIso(week, 6) ? today : addDaysIso(week, 6);
-    const logs = db.prepare('SELECT routine_id, date FROM routine_logs WHERE done = 1 AND date >= ? AND date <= ?').all(week, end);
-    const doneSet = new Set(logs.map((l) => `${l.routine_id}:${l.date}`));
-    let due = 0;
-    let checked = 0;
-    const rows = active.map((r) => {
-      let rDue = 0;
-      let rDone = 0;
-      // Not missed on days before the routine was there.
-      const since = r.created_at ? userDay(new Date(r.created_at)) : '';
-      if (r.frequency === 'custom') {
-        const days = Array.from({ length: 7 }, (_, i) => addDaysIso(week, i)).filter((d) => d >= since).length;
-        rDue = r.repeat_period === 'month' ? 0 : Math.min(r.repeat_count || 1, days); // monthly ones are left out of a week
-        rDone = Math.min(rDue, logs.filter((l) => l.routine_id === r.id).length);
-      } else {
-        for (let d = week; d <= end; d = addDaysIso(d, 1)) {
-          if (!appliesOn(r, d) || (d < since && !doneSet.has(`${r.id}:${d}`))) continue;
-          rDue++;
-          if (doneSet.has(`${r.id}:${d}`)) rDone++;
-        }
-      }
-      due += rDue;
-      checked += rDone;
-      return { id: r.id, name: r.name, quest_id: r.quest_id ?? null, due: rDue, done: rDone };
-    });
-    routines = { due, done: checked, rows: rows.filter((r) => r.due > 0) };
-  }
-  // Routines assigned to a quest count toward that quest's row.
-  const routinesByQuest = new Map();
-  for (const r of routines?.rows || []) {
-    if (!r.quest_id) continue;
-    const agg = routinesByQuest.get(r.quest_id) || { due: 0, done: 0 };
-    agg.due += r.due;
-    agg.done += r.done;
-    routinesByQuest.set(r.quest_id, agg);
-  }
 
   // Coming up: deadlines and exams in the week after.
   const next = db
@@ -246,17 +220,30 @@ export function reviewNudge(now = Date.now()) {
   return { pending, sunday };
 }
 
+/** The week that ends on this Sunday in a sentence: "12.5 h and 15 of 20 routines."; '' when there's nothing to tell. */
+function weekSum(sunday) {
+  const week = addDaysIso(sunday, -6);
+  const at = (iso) => new Date(tzInstant(...iso.split('-').map(Number), 0, 0, 0, fallbackTz())).toISOString();
+  const r = weekReview({ from: at(week), to: at(addDaysIso(week, 7)), week, today: sunday });
+  const hours = Math.round((r.total_seconds - r.other_seconds) / 360) / 10;
+  const { done, due } = r.routines;
+  if (hours && due) return tr('{hours} h on your quests and {done} of {due} routines.', { hours, done, due });
+  if (hours) return tr('{hours} h on your quests.', { hours });
+  return due ? tr('{done} of {due} routines.', { done, due }) : '';
+}
+
 /** Notification hook: Sunday from 16:00, once (the key is per Sunday), unless reviewed already. */
 export function reviewNudgeNotifications({ now }) {
   const local = localNow(new Date(now));
   if (dayOfWeek(local.date) !== 0 || local.hour < NUDGE_HOUR) return [];
   const { pending, sunday } = reviewNudge(now);
   if (!pending) return [];
+  const sum = weekSum(sunday);
   return [
     {
       key: `quests:review-nudge:${sunday}`,
       title: tr('How did your week go?'),
-      message: tr('Take five minutes in Review: look back, then adjust your quests and tasks for the week ahead.'),
+      message: (sum && `${sum} `) + tr('Take five minutes in Review: look back, then adjust your quests and tasks for the week ahead.'),
       tag: 'spiral_notepad',
       href: '#/quests/review',
     },
