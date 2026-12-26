@@ -134,7 +134,7 @@ try {
   await desk.goto(`${PC}/#/tasks`);
   await desk.getByText('Added on the computer').first().waitFor();
   await desk.waitForTimeout(2500);
-  await add('Seen on the computer');
+  await add('Seen on the computer today');
   const t1 = Date.now();
   await desk.getByText('Seen on the computer').first().waitFor({ timeout: 25_000 });
   const toDesk = Date.now() - t1;
