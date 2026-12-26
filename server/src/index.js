@@ -38,9 +38,9 @@ if (hasClient) {
     root: PUBLIC_DIR,
     index: false,
     cacheControl: false,
-    setHeaders: (res, file) => {
+    setHeaders: (reply, file) => {
       const hashed = path.relative(PUBLIC_DIR, file).startsWith(`assets${path.sep}`);
-      res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+      reply.header('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
   const sendIndex = (reply) =>
