@@ -151,25 +151,47 @@ try {
   // The computer is switched off.
   await stop(server);
   await phone.waitForTimeout(4000);
-  await add('Added while the computer was off');
+  await add('Added while the computer was off today');
   await phone.getByText('Added while the computer was off').first().waitFor();
   await phone.reload();
   await phone.getByText('Added while the computer was off').first().waitFor({ timeout: 20_000 });
   await phone.waitForTimeout(300);
   await shot(phone, '6-phone-computer-off');
+  // The phone comes back when Daydeck on the computer is already open.
+  await phone.goto('about:blank');
   server = startPc();
+  await until('computer is back', async () => (await fetch(`${PC}/api/ping`)).ok);
+  await desk.goto(`${PC}/#/tasks`);
+  await desk.reload();
+  await desk.getByText('Hand in lab report').first().waitFor();
+  await desk.waitForTimeout(1000);
+  await phoneTasks();
+  const t2 = Date.now();
+  await desk.getByText('Added while the computer was off').first().waitFor({ timeout: 60_000 });
+  const back = Date.now() - t2;
+  assert.ok(back < 6000, `too slow after the start: ${back} ms`);
   await until('queued task arrives', async () => (await pc('GET', '/api/tasks')).filter((x) => x.title === 'Added while the computer was off').length === 1, 60_000);
-  step('computer off: the phone goes on by itself, a new task waits and arrives once');
+  step(`computer off: the phone goes on by itself, a new task waits and arrives once (${back} ms after the phone is back)`);
 
-  // Both change things while they can't reach each other; then they agree.
-  await stop(relay);
-  await until('no connection', async () => !(await pc('GET', '/api/phone')).phones[0].connected);
   const on = (method, url, body) =>
     phone.evaluate(async ([method, url, body]) => {
       const { send } = window.daydeckTest;
       const res = await send(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
       return res.status === 204 ? null : res.json();
     }, [method, url, body]);
+
+  // A section switched off and on again on the phone, while Daydeck is open on the computer.
+  const work = desk.locator('nav a[href="#/work"], aside a[href="#/work"]').first();
+  await work.waitFor();
+  await on('PUT', '/api/modules', { enabled: ['notes'] });
+  await work.waitFor({ state: 'detached', timeout: 10_000 });
+  await on('PUT', '/api/modules', { enabled: ['notes', 'work'] });
+  await work.waitFor({ timeout: 10_000 });
+  step('sections switched on the phone change on the open computer too');
+
+  // Both change things while they can't reach each other; then they agree.
+  await stop(relay);
+  await until('no connection', async () => !(await pc('GET', '/api/phone')).phones[0].connected);
   const find = (list, title) => list.find((x) => x.title === title);
   const report = find(await pc('GET', '/api/tasks'), 'Hand in lab report').id;
   const chapter = find(await pc('GET', '/api/tasks'), 'Read chapter 6').id;

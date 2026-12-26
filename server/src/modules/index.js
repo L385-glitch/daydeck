@@ -123,7 +123,7 @@ export function modulesState() {
 
 /**
  * Save which modules are on. Unknown ids are ignored, core modules are always
- * kept. Newly enabled modules get their jobs started.
+ * kept.
  */
 export function setEnabledModules(ids, { markSetupDone = false } = {}) {
   const wanted = new Set((Array.isArray(ids) ? ids : []).map(String).filter((id) => BY_ID.has(id)));
@@ -131,8 +131,12 @@ export function setEnabledModules(ids, { markSetupDone = false } = {}) {
   const list = MODULES.map((m) => m.id).filter((id) => wanted.has(id));
   setSetting(ENABLED_KEY, JSON.stringify(list));
   if (markSetupDone) setSetting(SETUP_KEY, '1');
-  if (jobsStarted) startModuleJobs();
+  modulesChanged();
   return modulesState();
+}
+/** The setting changed, here or on a phone (phone/sync.js): newly enabled modules get their jobs started. */
+export function modulesChanged() {
+  if (jobsStarted) startModuleJobs();
 }
 
 /** Fastify onRequest hook: a disabled module's routes answer 404. */

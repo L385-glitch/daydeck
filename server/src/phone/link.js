@@ -75,7 +75,8 @@ export function startPhoneLink(server) {
     }, 100);
   });
   // The other way round: pages on this computer ask more often while a phone is there.
-  setAskAgain(() => ([...links.values()].some(({ link }) => link?.state === 'ready') ? 1500 : undefined));
+  // Also when it isn't yet: right after the start it's about to connect with what it has.
+  setAskAgain(() => ([...links.values()].some(({ link }) => link?.state === 'ready') ? 1500 : links.size ? 2500 : undefined));
 }
 
 export function stopPhoneLink() {

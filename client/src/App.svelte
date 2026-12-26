@@ -8,6 +8,7 @@
   import { moduleState, loadModules } from './modules/state.svelte.js';
   import { lang } from './i18n/index.js';
   import { desktop } from './lib/desktop.js';
+  import { hasDraft, onRefresh } from './lib/refresh.js';
 
   // "#/calendar?date=2026-11-16&view=day" → "calendar"
   const readHash = () => (window.location.hash || '#/today').replace(/^#\//, '').split(/[/?]/)[0] || 'today';
@@ -22,6 +23,9 @@
   // Which sections are on. With a cached answer the app renders right away;
   // on the very first visit it waits for the (fast, local) server reply.
   loadModules();
+  // Sections or the language were changed on another device. A new language
+  // rebuilds the page, so that waits while a form is half filled in.
+  $effect(() => onRefresh(() => loadModules({ language: !hasDraft() })));
   desktop?.setLanguage?.(lang); // the desktop app's menus and dialogs follow
   const ready = $derived(moduleState.loaded || moduleState.list !== null);
 </script>

@@ -12,6 +12,7 @@
 import crypto from 'node:crypto';
 import { noteChange } from '../changes.js';
 import { bumpCalendarVersion, calendarVersion } from '../db.js';
+import { modulesChanged } from '../modules/index.js';
 import { makeCopy } from '../sync/copy.js';
 import { RANGE } from '../sync/engine.js';
 import { eventsFor } from '../sync/events.js';
@@ -116,6 +117,7 @@ export function phoneSync({ phone, send, save }) {
         last = new Date().toISOString();
         if (news) {
           if (m.rows.some((r) => r.t === 'calendars')) bumpCalendarVersion();
+          if (m.rows.some((r) => r.t === 'settings')) modulesChanged();
           noteChange(); // open pages and other phones
         }
       }

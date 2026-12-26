@@ -35,11 +35,11 @@ export function isEnabled(id) {
   return m ? m.enabled : !OPT_IN.has(id);
 }
 
-export async function loadModules() {
+export async function loadModules({ language = true } = {}) {
   try {
     const s = await api.get('/api/modules');
     apply(s);
-    useLanguage(s?.language);
+    if (language) useLanguage(s?.language);
     // A new install starts in the computer's language (the first screen can change it).
     if (s && !s.setup_done && s.language === null && browserLanguage && browserLanguage !== lang) await saveLanguage(browserLanguage);
   } catch {
