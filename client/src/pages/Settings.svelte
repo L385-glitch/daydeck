@@ -22,6 +22,10 @@
   // in the server's web page. Sections and weather stay: they change what this
   // window shows (and are shared with the server's other devices).
   const serverDisplay = $derived(isServerDisplay());
+  // The desktop app with its own data: reminders are notifications of this
+  // computer (DesktopCard), ntfy belongs to a server. Whoever set it up here
+  // anyway keeps seeing it.
+  const standalone = $derived(version?.channel === 'desktop');
   let introOpen = $state(false);
 
   let ntLoaded = $state(false);
@@ -320,6 +324,7 @@
     </p>
   </SettingsSection>
   {:else}
+  {#if version && (!standalone || ntConfigured)}
   <SettingsSection
     id="notifications"
     title={tr('Notifications (phone)')}
@@ -349,11 +354,13 @@
       <button class="btn btn-primary" onclick={saveNt} disabled={ntSaving}>{ntSaving ? tr('Saving…') : tr('Save')}</button>
       <button class="btn btn-ghost" onclick={testNt} disabled={ntTesting}>{ntTesting ? tr('Sending…') : tr('Send test')}</button>
     </div>
+    {#if !standalone}
     <label class="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
       {tr('Tasks due today are announced from')}
       <input class="input !px-2 !py-1.5 text-xs" type="time" bind:value={ntFrom} required aria-label={tr('Announce today\'s tasks from')} />
-      <span class="text-zinc-500">{tr('Tasks with a time come an hour before.{part}', { part: desktopInfo.state ? ` ${tr('This also applies to reminders on this computer.')}` : '' })}</span>
+      <span class="text-zinc-500">{tr('Tasks with a time come an hour before.')}</span>
     </label>
+    {/if}
     {#if ntMsg}
       <p class="mt-2 text-xs {ntBad ? 'text-rose-400' : 'text-emerald-400'}">{ntMsg}</p>
     {/if}
@@ -368,6 +375,7 @@
       </div>
     </div>
   </SettingsSection>
+  {/if}
 
   <SettingsSection id="data" title={tr('Data')} icon="archive" summary={tr('Download a backup, or restore one')}>
     <p class="text-xs text-zinc-500 leading-5">
