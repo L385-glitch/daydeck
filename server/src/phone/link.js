@@ -1,0 +1,201 @@
+// Phones that use this computer's Daydeck through the relay (phone-relay/).
+// TEST VERSION: off unless DAYDECK_PHONE=1 (the "Daydeck Test" desktop app
+// sets it). Off means: nothing connects and Settings doesn't show it.
+//
+//   phone → { id, method, path, headers, body }  → the same routes a browser uses
+//   phone ← { id, status, type, body }
+//
+// Pairing: the QR code holds a one-time key. The first phone that connects with
+// it gets its own new key over that encrypted connection and uses only that one
+// from then on, so a photo of the QR code is worthless afterwards.
+//
+// The keys are in phones.json next to the database, not in it: a backup
+// doesn't contain them, and restoring one elsewhere doesn't take over the phones.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DATA_DIR } from '../db.js';
+import { connect, newSecret } from './channel.js';
+
+const FILE = path.join(DATA_DIR, 'phones.json');
+const PAIRING_MS = 10 * 60_000;
+const MAX_PHONES = 5;
+const REMEMBER = 500; // answers to writes kept per phone, see answer()
+// What a phone never gets: the whole database, and managing phones.
+const NOT_FOR_PHONES = /^\/api\/(backup|phone)(\/|$)/i;
+const HEADERS = ['content-type', 'x-daydeck-client', 'x-daydeck-queued-ms'];
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+export const phoneEnabled = () => process.env.DAYDECK_PHONE === '1';
+export const phoneRelay = () => (process.env.DAYDECK_PHONE_RELAY || 'https://daydeck-phone.luca-dd.workers.dev').replace(/\/+$/, '');
+
+let app = null;
+let phones = []; // [{ id, secret, name, paired_at, last_seen }]
+const links = new Map(); // phone id → { link, answers }
+let pairing = null; // { secret, next, expires, link, timer, phone }
+
+function load() {
+  try {
+    const list = JSON.parse(fs.readFileSync(FILE, 'utf8')).phones;
+    return Array.isArray(list) ? list.filter((p) => p?.id && p.secret) : [];
+  } catch {
+    return [];
+  }
+}
+function save() {
+  fs.writeFileSync(`${FILE}.tmp`, JSON.stringify({ phones }, null, 2), { mode: 0o600 });
+  fs.renameSync(`${FILE}.tmp`, FILE);
+}
+
+/** Once the server runs: be reachable for the paired phones. */
+export function startPhoneLink(server) {
+  if (!phoneEnabled()) return;
+  app = server;
+  phones = load();
+  phones.forEach(listen);
+}
+
+export function stopPhoneLink() {
+  cancelPairing();
+  for (const { link } of links.values()) link.close();
+  links.clear();
+}
+
+/** The computer woke up: check the connections now. */
+export function wakePhones() {
+  for (const { link } of links.values()) link.wake();
+}
+
+function listen(phone) {
+  const entry = { answers: new Map() };
+  links.set(phone.id, entry);
+  entry.link = connect({
+    relay: phoneRelay(),
+    secret: phone.secret,
+    role: 'computer',
+    onState: (state) => {
+      if (state !== 'ready' && !entry.wasReady) return;
+      entry.wasReady = state === 'ready';
+      if (!phones.includes(phone)) return;
+      phone.last_seen = new Date().toISOString();
+      save();
+      if (state === 'ready' && pairing?.phone === phone) {
+        pairing.done = true; // it uses its own key now
+        endPairing();
+      }
+    },
+    onMessage: async (m) => {
+      if (m?.t === 'leave') return removePhone(phone.id);
+      if (m?.id == null) return;
+      entry.link.send({ id: m.id, ...(await answer(m, entry.answers)) });
+    },
+  });
+}
+
+/**
+ * One request from a phone. A write that was carried out, but whose answer got
+ * lost on the way, is sent again by the phone with the same `rid`: then it gets
+ * the answer from the first time instead of, say, the same task twice.
+ */
+export function answer(m, answers = new Map()) {
+  const method = String(m.method || 'GET').toUpperCase();
+  let url;
+  let clean;
+  try {
+    url = new URL(String(m.path), 'http://daydeck');
+    clean = decodeURIComponent(url.pathname);
+  } catch {
+    return refuse(400);
+  }
+  if (!METHODS.includes(method) || url.host !== 'daydeck' || !clean.startsWith('/api/') || NOT_FOR_PHONES.test(clean)) return refuse(403);
+
+  const rid = method !== 'GET' && typeof m.rid === 'string' && m.rid.length <= 60 ? m.rid : null;
+  if (rid && answers.has(rid)) return answers.get(rid);
+  const headers = Object.fromEntries(HEADERS.filter((h) => typeof m.headers?.[h] === 'string').map((h) => [h, m.headers[h]]));
+  const result = Promise.resolve(app.inject({ method, url: url.pathname + url.search, headers, payload: typeof m.body === 'string' ? m.body : undefined })).then(
+    (res) => {
+      if (res.statusCode >= 500) answers.delete(rid); // may work the next time
+      return { status: res.statusCode, type: String(res.headers['content-type'] || ''), body: res.statusCode === 204 ? null : res.body };
+    },
+    () => {
+      answers.delete(rid);
+      return refuse(500);
+    }
+  );
+  if (rid) {
+    answers.set(rid, result);
+    if (answers.size > REMEMBER) answers.delete(answers.keys().next().value);
+  }
+  return result;
+}
+const refuse = (status) => ({ status, type: 'application/json', body: JSON.stringify({ error: 'not found' }) });
+
+// ---------- pairing ----------
+
+export function startPairing() {
+  if (phones.length >= MAX_PHONES) return { error: 'There are already 5 phones. Remove one first.' };
+  cancelPairing();
+  const p = { secret: newSecret(), next: newSecret(), expires: Date.now() + PAIRING_MS, phone: null, done: false };
+  pairing = p;
+  p.timer = setTimeout(cancelPairing, PAIRING_MS);
+  p.timer.unref?.();
+  p.link = connect({
+    relay: phoneRelay(),
+    secret: p.secret,
+    role: 'computer',
+    onMessage: (m) => {
+      if (m?.t !== 'pair' || pairing !== p) return;
+      // Asked again (it lost the connection before it had the key): the same key once more.
+      if (!p.phone) {
+        const now = new Date().toISOString();
+        p.phone = { id: crypto.randomUUID(), secret: p.next, name: String(m.name || '').slice(0, 40) || 'Phone', paired_at: now, last_seen: null };
+        phones.push(p.phone);
+        save();
+        listen(p.phone);
+      }
+      p.link.send({ t: 'paired', secret: p.next, computer: os.hostname().replace(/\.(local|home|lan)$/i, '').slice(0, 60) });
+    },
+  });
+  return pairingInfo();
+}
+
+function endPairing() {
+  if (!pairing) return;
+  const p = pairing;
+  pairing = null;
+  clearTimeout(p.timer);
+  p.link.close();
+}
+
+/** The window was closed or the code expired. A phone that never switched to its own key is forgotten. */
+export function cancelPairing() {
+  const p = pairing;
+  endPairing();
+  if (p?.phone && !p.done) removePhone(p.phone.id);
+}
+
+const pairingInfo = () => (pairing ? { url: `${phoneRelay()}/#k=${pairing.secret}`, expires_at: new Date(pairing.expires).toISOString(), relay: pairing.link.state === 'connecting' ? 'connecting' : 'ok' } : null);
+
+// ---------- for Settings ----------
+
+export function phoneState() {
+  if (!phoneEnabled()) return { enabled: false };
+  return {
+    enabled: true,
+    pairing: pairingInfo(),
+    phones: phones.map(({ id, name, paired_at, last_seen }) => ({ id, name, paired_at, last_seen, connected: links.get(id)?.link.state === 'ready' })),
+  };
+}
+
+export function removePhone(id) {
+  const i = phones.findIndex((p) => p.id === id);
+  if (i < 0) return false;
+  phones.splice(i, 1);
+  save();
+  const { link } = links.get(id) || {};
+  links.delete(id);
+  link?.send({ t: 'removed' });
+  setTimeout(() => link?.close(), 500);
+  return true;
+}

@@ -1,6 +1,10 @@
-// The encrypted connection between a phone and its computer, through the relay.
-// Plain browser features only (WebSocket, Web Crypto), so the same file runs in
-// the phone's browser, in Electron and in Node 22+.
+// The encrypted connection between a phone and its computer, through the relay
+// (phone-relay/). Plain browser features only (WebSocket, Web Crypto), so the
+// same file runs in the phone's browser, in Electron and in Node 22+.
+//
+// There are two identical copies: server/src/phone/ and client/src/lib/phone/
+// (server and client are packaged separately; server/test/phone.test.mjs
+// checks that they match).
 //
 // TEST VERSION: not reviewed by a cryptographer. Example data only.
 //
@@ -9,14 +13,17 @@
 //   hello       each side sends a random number (16 bytes) for this connection.
 //   keys        HKDF(secret, salt = computer's number + phone's number), one per direction.
 //               New for every connection, so recorded messages can't be played back.
-//   message     8-byte counter + AES-256-GCM(JSON). The counter is the nonce and must
-//               go up by exactly one: nothing can be repeated, left out or reordered.
+//   frame       8-byte counter + AES-256-GCM(1 byte "more follows" + a piece of the JSON).
+//               The counter is the nonce and must go up by exactly one: nothing can be
+//               repeated, left out or reordered.
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const PING_MS = 20_000;
 const PONG_MS = 8_000;
 const MAX_WAIT_MS = 15_000;
+const PIECE = 400_000; // bytes per frame (the relay takes up to 1 MB)
+const MAX_MESSAGE = 24_000_000;
 
 export const newSecret = () => toText(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -41,6 +48,15 @@ async function sessionKeys(secret, computer, phone) {
   return { computer: await key('from computer'), phone: await key('from phone') };
 }
 
+function join(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
 function counterBytes(n, size) {
   const out = new Uint8Array(size);
   new DataView(out.buffer).setBigUint64(size - 8, BigInt(n));
@@ -55,7 +71,7 @@ function counterBytes(n, size) {
  */
 export function connect({ relay, secret, role, onMessage = () => {}, onState = () => {} }) {
   const key = toBytes(secret);
-  if (key.length !== 32) throw new Error('invalid pairing code');
+  if (key.length !== 32) throw new TypeError('invalid pairing code');
   const other = role === 'phone' ? 'computer' : 'phone';
   let state = '';
   let current = null; // the connection in use
@@ -144,10 +160,10 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
           }
         } else if (m.t === 'hello' && !seen.has(m.n)) {
           const theirs = toBytes(m.n);
-          if (theirs.length !== 16) throw new Error('invalid hello');
+          if (theirs.length !== 16) throw new TypeError('invalid hello');
           seen.add(m.n);
           const keys = role === 'phone' ? await sessionKeys(key, theirs, nonce) : await sessionKeys(key, nonce, theirs);
-          conn.session = { out: keys[role], in: keys[other], sent: 0, received: 0, ready: false, queue: Promise.resolve() };
+          conn.session = { out: keys[role], in: keys[other], sent: 0, received: 0, ready: false, parts: [], size: 0, queue: Promise.resolve() };
           setState('waiting');
           send({ hi: 1 }, conn); // proves that this side has the secret
         }
@@ -157,15 +173,21 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
       if (!s) return;
       const frame = new Uint8Array(data);
       const count = Number(new DataView(data).getBigUint64(0));
-      if (count !== s.received) throw new Error('message out of order');
+      if (count !== s.received) throw new TypeError('message out of order');
       let plain;
       try {
-        plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: counterBytes(count, 12) }, s.in, frame.subarray(8));
+        plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: counterBytes(count, 12) }, s.in, frame.subarray(8)));
       } catch {
-        throw new Error('message could not be decrypted');
+        throw new TypeError('message could not be decrypted');
       }
       s.received++;
-      const value = JSON.parse(dec.decode(plain));
+      s.size += plain.length;
+      if (s.size > MAX_MESSAGE) throw new TypeError('message too large');
+      s.parts.push(plain.subarray(1));
+      if (plain[0] === 1) return;
+      const value = JSON.parse(dec.decode(join(s.parts)));
+      s.parts = [];
+      s.size = 0;
       if (!s.ready) {
         s.ready = true;
         setState('ready');
@@ -177,13 +199,15 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
 
   function send(value, conn) {
     const s = conn.session;
-    const n = s.sent++;
+    const bytes = enc.encode(JSON.stringify(value));
     s.queue = s.queue.then(async () => {
-      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: counterBytes(n, 12) }, s.out, enc.encode(JSON.stringify(value))));
-      const frame = new Uint8Array(8 + sealed.length);
-      frame.set(counterBytes(n, 8));
-      frame.set(sealed, 8);
-      if (conn.session === s && conn.ws.readyState === WebSocket.OPEN) conn.ws.send(frame);
+      for (let at = 0; at === 0 || at < bytes.length; at += PIECE) {
+        const more = at + PIECE < bytes.length ? 1 : 0;
+        const n = s.sent++;
+        const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: counterBytes(n, 12) }, s.out, join([Uint8Array.of(more), bytes.subarray(at, at + PIECE)])));
+        if (conn.session !== s || conn.ws.readyState !== WebSocket.OPEN) return;
+        conn.ws.send(join([counterBytes(n, 8), sealed]));
+      }
     });
   }
 

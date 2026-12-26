@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import { api } from '../lib/api.js';
+  import { send } from '../lib/net.js';
 
   let { open = $bindable(false), onsaved = () => {}, level = null, onChangeSetup = () => {} } = $props();
 
@@ -16,7 +17,7 @@
   async function exportFile() {
     msg = null;
     try {
-      const res = await fetch('/api/study/program/export');
+      const res = await send('/api/study/program/export');
       if (!res.ok) throw new Error(tr('HTTP {status}', { status: res.status }));
       const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'study-program.daydeck.json';
       const url = URL.createObjectURL(await res.blob());

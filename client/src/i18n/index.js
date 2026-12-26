@@ -10,6 +10,7 @@
 // and the notifications use the same one. Each device keeps a copy, because texts
 // are needed before the server has answered; when it changes, the page reloads.
 import de from './de.js';
+import { PHONE } from '../lib/net.js';
 
 const TEXTS = { de };
 export const LANGUAGES = [
@@ -28,11 +29,11 @@ const read = () => {
 };
 /** What was chosen, or null: never chosen (installs from before v1.31). */
 const chosen = known(read()) ? read() : null;
-export const lang = chosen || 'en';
-
 const browser = (typeof navigator !== 'undefined' && navigator.language) || '';
 /** The browser's language, if Daydeck speaks it. */
 export const browserLanguage = LANGUAGES.find((l) => browser.toLowerCase().split('-')[0] === l.id)?.id || null;
+// The phone app's pairing screen comes before the computer has told the language.
+export const lang = chosen || (PHONE && browserLanguage) || 'en';
 /** For toLocaleDateString() and friends. Never chosen: as the browser does it, like before. */
 export const loc = !chosen ? undefined : browserLanguage === chosen ? browser : { de: 'de-CH', en: 'en-GB' }[chosen];
 
@@ -46,6 +47,7 @@ export function tr(key, vars) {
 
 /** The server's setting, with every answer: a different one is kept here and the page reloads with it. */
 export function useLanguage(id) {
+  if (PHONE && !id) id = 'en';
   if (!known(id) || id === chosen) return;
   try {
     localStorage.setItem(KEY, id);

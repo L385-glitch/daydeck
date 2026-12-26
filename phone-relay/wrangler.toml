@@ -3,9 +3,9 @@ name = "daydeck-phone"
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 
-# The connection check page. Later the phone web app is served from here too.
+# The phone app itself: `npm run build:phone` in the main folder makes it.
 [assets]
-directory = "./public"
+directory = "../client/dist-phone"
 
 [[durable_objects.bindings]]
 name = "ROOM"

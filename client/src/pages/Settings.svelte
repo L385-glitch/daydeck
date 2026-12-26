@@ -9,6 +9,9 @@
   import { isEnabled, saveModules } from '../modules/state.svelte.js';
   import WeatherLocation from '../components/WeatherLocation.svelte';
   import DesktopCard from '../components/DesktopCard.svelte';
+  import PhoneCard from '../components/PhoneCard.svelte';
+  import ThisPhoneCard from '../components/phone/ThisPhoneCard.svelte';
+  import { PHONE } from '../lib/net.js';
   import SettingsSection from '../components/SettingsSection.svelte';
   import HowItWorks from '../components/HowItWorks.svelte';
   import Modal from '../components/Modal.svelte';
@@ -266,6 +269,7 @@
   <!-- Everything else: collapsed until opened (Settings stays short). -->
   <div class="mt-6 flex flex-col gap-3">
   <DesktopCard />
+  {#if PHONE}<ThisPhoneCard />{:else}<PhoneCard />{/if}
 
   <SettingsSection id="weather" title={tr('Weather')} icon="cloudSun" summary={weatherPlace ? tr('Forecast for {weatherPlace}', { weatherPlace }) : tr('No place set — no forecast on Today and in the calendar')}>
     <p class="text-xs text-zinc-500 leading-5">
@@ -369,6 +373,7 @@
     </div>
   </SettingsSection>
 
+  {#if !PHONE}
   <SettingsSection id="data" title={tr('Data')} icon="archive" summary={tr('Download a backup, or restore one')}>
     <p class="text-xs text-zinc-500 leading-5">
       {tr('Download a backup of everything (tasks, calendars, study, notes, quests, settings) as one file, or restore one — e.g. to move from this computer to your server. Restoring replaces all current data; the current data is kept as an undo copy next to the database.')}
@@ -385,6 +390,7 @@
     </div>
     {#if dataMsg}<p class="mt-2 text-xs {dataMsg.error ? 'text-rose-400' : 'text-emerald-400'}" role="status">{dataMsg.text}</p>{/if}
   </SettingsSection>
+  {/if}
   {/if}
   </div>
 

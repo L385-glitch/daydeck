@@ -1,8 +1,9 @@
 // Runs the real relay locally (wrangler dev) and connects both sides to it.
-//   npm install && npm test        (Node 22 or newer, no Cloudflare account needed)
+//   npm run build:phone (main folder), then here: npm install && npm test
+//   (Node 22 or newer, no Cloudflare account needed)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { connect, newSecret, roomId } from './public/channel.js';
+import { connect, newSecret, roomId } from '../server/src/phone/channel.js';
 
 const PORT = 8799;
 const relay = `http://127.0.0.1:${PORT}`;
@@ -54,6 +55,9 @@ try {
     assert.deepEqual(computer.got.map((m) => m.i), [...Array(50).keys()]);
     assert.equal(phone.got[0].text, 'Grüezi 👋');
     assert.equal(phone.got[0].big.length, 300_000);
+    computer.link.send({ big: 'ü'.repeat(2_000_000) }); // more than fits into one frame
+    await until('big message', () => phone.got.length === 2);
+    assert.equal(phone.got[1].big, 'ü'.repeat(2_000_000));
   });
 
   await test('a phone that leaves is noticed; a new connection works again', async () => {
@@ -134,9 +138,9 @@ try {
     assert.equal(await closed, 1009);
   });
 
-  await test('the check page is served, with its security headers', async () => {
+  await test('the phone app is served, with its security headers', async () => {
     const res = await fetch(`${relay}/`);
-    assert.match(await res.text(), /phone link check/);
+    assert.match(await res.text(), /<div id="app">/);
     assert.match(res.headers.get('content-security-policy') || '', /default-src 'none'/);
   });
 

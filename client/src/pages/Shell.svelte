@@ -4,6 +4,7 @@
   import Icon from '../components/Icon.svelte';
   import SideNav from '../components/SideNav.svelte';
   import { api } from '../lib/api.js';
+  import { send } from '../lib/net.js';
   import { replayQueue, queueSize } from '../lib/offline.js';
   import { NAV, loadNavOrder, saveNavOrder, navItemsForOrder, applyVisibleOrder } from '../lib/nav.js';
   import { isForToday } from '../lib/routines.js';
@@ -265,7 +266,7 @@
 
   async function checkNet() {
     try {
-      const res = await fetch('/api/ping', { cache: 'no-store' });
+      const res = await send('/api/ping', { cache: 'no-store' });
       if (!res.ok) throw new Error();
       online = true;
       if (queueSize() > 0) await replayQueue(); // → onSynced

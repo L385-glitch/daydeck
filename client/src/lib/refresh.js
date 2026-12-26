@@ -6,6 +6,7 @@
 // the refresh waits.
 import { anyModalOpen } from './dialog.svelte.js';
 import { CLIENT_HEADER } from './client.js';
+import { send } from './net.js';
 
 const POLL_MS = 10_000;
 const RETRY_MS = 1000;
@@ -54,7 +55,7 @@ export function watchChanges() {
     if (asking || document.hidden) return;
     asking = true;
     try {
-      const res = await fetch('/api/changes', { cache: 'no-store', headers: CLIENT_HEADER });
+      const res = await send('/api/changes', { cache: 'no-store', headers: CLIENT_HEADER });
       if (!res.ok) return;
       const { changes } = await res.json();
       if (seen !== null && changes !== seen) refresh();

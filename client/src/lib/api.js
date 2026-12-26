@@ -2,6 +2,7 @@ import { tr } from '../i18n/index.js';
 import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath, resolveBody } from './offline.js';
 import { overlay } from './offlineView.js';
 import { CLIENT_HEADER } from './client.js';
+import { send, requestId, requestHeader } from './net.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
 // queued offline — the server itself needs internet for those.
@@ -22,10 +23,11 @@ async function req(path, opts = {}) {
   const hasBody = opts.body !== undefined;
   const at = Date.now();
   const canQueue = method !== 'GET' && !NO_QUEUE.test(path);
+  const rid = canQueue ? requestId() : undefined;
   // Queue a write; replayed when the connection returns. queued_id stands in
   // for the id of something new until then.
   const queue = () => {
-    const id = queueMutation(method, path, hasBody ? opts.body : undefined, at);
+    const id = queueMutation(method, path, hasBody ? opts.body : undefined, at, rid);
     if (!id) throw writeError(method, new Error(tr('Offline')));
     return { queued: true, queued_id: id };
   };
@@ -34,9 +36,9 @@ async function req(path, opts = {}) {
   path = resolvePath(path);
   let res;
   try {
-    res = await fetch(path, {
+    res = await send(path, {
       method,
-      headers: { ...CLIENT_HEADER, ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
+      headers: { ...CLIENT_HEADER, ...requestHeader(rid), ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
       body: hasBody ? JSON.stringify(resolveBody(opts.body)) : undefined,
     });
   } catch {

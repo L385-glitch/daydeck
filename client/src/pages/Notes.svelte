@@ -11,6 +11,7 @@
   import Icon from '../components/Icon.svelte';
   import { api } from '../lib/api.js';
   import { CLIENT_HEADER } from '../lib/client.js';
+  import { PHONE, send } from '../lib/net.js';
   import { onRefresh } from '../lib/refresh.js';
   import { toast } from '../lib/toast.svelte.js';
   import { queueMutation, queueSize, resolveId, resolvePath } from '../lib/offline.js';
@@ -320,9 +321,9 @@
     if (!u) return;
     const later = () => queueMutation('PATCH', u.url, u.body); // sent the next time Daydeck is open
     const body = JSON.stringify(u.body);
-    if (!navigator.onLine || queueSize() || new Blob([body]).size > KEEPALIVE_MAX) return later();
+    if (PHONE || !navigator.onLine || queueSize() || new Blob([body]).size > KEEPALIVE_MAX) return later();
     // keepalive lets the request finish while the page closes
-    fetch(resolvePath(u.url), { method: 'PATCH', headers: { ...CLIENT_HEADER, 'Content-Type': 'application/json' }, body, keepalive: true }).catch(later);
+    send(resolvePath(u.url), { method: 'PATCH', headers: { ...CLIENT_HEADER, 'Content-Type': 'application/json' }, body, keepalive: true }).catch(later);
   }
   // Coming back to the tab: pick up edits made on another device.
   async function refreshOnFocus() {

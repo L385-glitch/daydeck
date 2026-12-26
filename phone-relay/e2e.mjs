@@ -1,0 +1,143 @@
+// The whole chain with the real parts: a Daydeck server with a new database,
+// the relay (wrangler dev) and the phone app in a phone-size browser.
+//   npm run build && npm run build:phone   (main folder)
+//   cd phone-relay && npm ci && npm i --no-save playwright && npx playwright install chromium
+//   node e2e.mjs [folder for screenshots]
+// CHROME=/path/to/chrome uses that browser instead of Playwright's.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const RELAY = 'http://127.0.0.1:8797';
+const PC = 'http://127.0.0.1:3997';
+const shots = process.argv[2];
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daydeck-e2e-'));
+const root = path.resolve(import.meta.dirname, '..');
+const running = new Set();
+const start = (args, cwd, env = {}) => {
+  const p = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, stdio: process.env.DEBUG ? 'inherit' : 'ignore' });
+  running.add(p);
+  return p;
+};
+const stop = (p) => new Promise((r) => (running.delete(p), p.once('exit', r), p.kill()));
+const until = async (what, fn, ms = 30_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await Promise.resolve().then(fn).catch(() => false)) return;
+  throw new Error(`timed out: ${what}`);
+};
+const startRelay = () => start(['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', '8797', '--ip', '127.0.0.1'], import.meta.dirname, { CI: '1' });
+const startPc = () => start(['server/src/index.js'], root, { DATA_DIR: dataDir, PORT: '3997', HOST: '127.0.0.1', DAYDECK_PHONE: '1', DAYDECK_PHONE_RELAY: RELAY, DAYDECK_FEEDBACK_URL: 'off', LOG_LEVEL: 'warn' });
+const pc = async (method, url, body) => (await fetch(PC + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) })).json();
+const step = (s) => console.log(`✓ ${s}`);
+
+let browser;
+try {
+  startRelay();
+  let server = startPc();
+  await until('servers', async () => (await fetch(`${RELAY}/v1/health`)).ok && (await fetch(`${PC}/api/ping`)).ok, 60_000);
+  await pc('PUT', '/api/modules', { enabled: ['notes', 'work'], setup_done: true });
+  const today = new Date().toLocaleDateString('sv');
+  await pc('POST', '/api/tasks', { title: 'Hand in lab report', due: today });
+  await pc('POST', '/api/tasks', { title: 'Read chapter 6', due: today });
+
+  browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-proxy-server'] });
+  const errors = [];
+  const watch = (page, who) => {
+    page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
+    page.on('console', (m) => m.type() === 'error' && !/WebSocket connection|ERR_CONNECTION|Failed to load resource/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
+  };
+  const desk = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();
+  const phoneContext = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36' });
+  const phone = await phoneContext.newPage();
+  watch(desk, 'computer');
+  watch(phone, 'phone');
+  const shot = (page, name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
+  const phoneTasks = async () => (await phone.goto(`${RELAY}/#/tasks`), phone.getByText('Hand in lab report').first().waitFor());
+
+  // The phone without a computer, then with a damaged link.
+  await phone.goto(RELAY);
+  await phone.getByText('Connect this phone').waitFor();
+  await phone.getByRole('textbox').fill('https://example.com/#k=abc');
+  await phone.getByRole('button', { name: 'Connect' }).click();
+  await phone.getByText('not the whole link').waitFor();
+  await shot(phone, '1-phone-start');
+
+  // Pair with the code from Settings.
+  await desk.goto(`${PC}/#/settings`);
+  await desk.getByRole('button', { name: 'Phone (test)' }).click();
+  await desk.getByRole('button', { name: 'Connect phone' }).click();
+  await desk.getByText('Waiting for your phone').waitFor();
+  await desk.waitForTimeout(400);
+  await shot(desk, '2-computer-qr');
+  const { pairing } = await pc('GET', '/api/phone');
+  await phone.goto(pairing.url);
+  await phone.getByText('Hand in lab report').first().waitFor({ timeout: 20_000 });
+  await desk.getByText('Android is connected.').waitFor();
+  assert.ok(!phone.url().includes('k='), 'the code is gone from the address');
+  await phone.waitForTimeout(800);
+  await shot(phone, '3-phone-today');
+  await shot(desk, '4-computer-connected');
+  await phone.goto(pairing.url); // the old link again, e.g. from the history
+  await phone.getByRole('button', { name: 'Keep the connection' }).click();
+  await phone.getByText('Hand in lab report').first().waitFor();
+  step('paired with the QR code; the phone shows the computer’s Daydeck');
+
+  const thief = await (await browser.newContext()).newPage();
+  await thief.goto(pairing.url);
+  await thief.getByText('didn’t answer').waitFor({ timeout: 30_000 });
+  await thief.close();
+  step('the used code is worthless');
+
+  await phoneTasks();
+  await shot(phone, '5-phone-tasks');
+  const add = (title) => phone.evaluate((title) => document.querySelector('main input')?.focus() ?? title, title).then(async () => {
+    const box = phone.locator('main input[type=text], main input:not([type])').first();
+    await box.fill(title);
+    await box.press('Enter');
+  });
+  await add('Bought on the bus');
+  await until('task on the computer', async () => (await pc('GET', '/api/tasks')).some((x) => x.title === 'Bought on the bus'));
+  await pc('POST', '/api/tasks', { title: 'Added on the computer', due: today });
+  await phone.getByText('Added on the computer').first().waitFor({ timeout: 25_000 });
+  step('changes go both ways');
+
+  // The computer is switched off.
+  await stop(server);
+  await phone.waitForTimeout(4000);
+  await add('Added while the computer was off');
+  await phone.getByText('Added while the computer was off').first().waitFor();
+  await phone.reload();
+  await phone.getByText('Added while the computer was off').first().waitFor({ timeout: 20_000 });
+  await phone.waitForTimeout(300);
+  await shot(phone, '6-phone-computer-off');
+  server = startPc();
+  await until('queued task arrives', async () => (await pc('GET', '/api/tasks')).filter((x) => x.title === 'Added while the computer was off').length === 1, 60_000);
+  step('computer off: last data stays visible, a new task waits and arrives once');
+
+  // Settings on the phone: nothing about backups; then disconnect.
+  await phone.goto(`${RELAY}/#/settings`);
+  await phone.getByRole('button', { name: 'This phone' }).click();
+  await phone.getByText('Typical answer time').waitFor({ timeout: 20_000 });
+  assert.equal(await phone.getByText('Download a backup').count(), 0);
+  await shot(phone, '7-phone-settings');
+  await phone.getByRole('button', { name: 'Disconnect this phone' }).click();
+  await phone.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await phone.getByRole('heading', { name: 'Connect this phone', exact: true }).waitFor();
+  assert.equal(await phone.evaluate(() => Object.keys(localStorage).filter((k) => !k.includes('theme')).length), 0, 'nothing left on the phone');
+  await until('computer forgot it', async () => (await pc('GET', '/api/phone')).phones.length === 0);
+  step('disconnected: nothing left on the phone, the computer forgot it');
+
+  assert.deepEqual(errors, []);
+  console.log('The whole chain works.');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+  if (shots) for (const [i, c] of (browser?.contexts() || []).entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(shots, `failed-${i}.png`) }).catch(() => {});
+} finally {
+  await browser?.close().catch(() => {});
+  for (const p of running) p.kill();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}

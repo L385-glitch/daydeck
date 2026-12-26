@@ -26,7 +26,7 @@ export const changesByOthers = (client = '') => `${run}:${total - (byClient.get(
 export const clientOf = (req) => String(req.headers['x-daydeck-client'] || '').slice(0, 40);
 
 // Writes that change nothing another page shows (or that pages do on opening).
-const QUIET = /^\/api\/(feedback|notifications|backup|today\/layout)|\/(sync|refresh)(\/|$)/;
+const QUIET = /^\/api\/(feedback|notifications|backup|phone|today\/layout)|\/(sync|refresh)(\/|$)/;
 
 export function watchChanges(app) {
   app.addHook('onResponse', (req, reply, done) => {

@@ -1,5 +1,9 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
+import PairPhone from './components/phone/PairPhone.svelte';
+import { PHONE } from './lib/net.js';
+import { loadQueue, queueMutation } from './lib/offline.js';
+import { pairing, startPhone, takeUnfinished } from './lib/phone/link.js';
 import './index.css';
 
 // iOS zooms in by itself when a field with text under 16px gets the cursor;
@@ -18,6 +22,15 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   });
 }
 
-export default mount(App, {
+// The phone app: first it needs a computer to connect to.
+const code = PHONE && window.location.hash.startsWith('#k=');
+const paired = !PHONE || (!!pairing() && !code);
+if (PHONE) window.addEventListener('hashchange', () => window.location.hash.startsWith('#k=') && window.location.reload()); // another code, same tab
+if (PHONE && paired) {
+  for (const w of takeUnfinished()) if (!loadQueue().some((q) => q.rid === w.rid)) queueMutation(w.method, w.url, w.body && JSON.parse(w.body), w.ts, w.rid);
+  startPhone();
+}
+
+export default mount(paired ? App : PairPhone, {
   target: document.getElementById('app'),
 });

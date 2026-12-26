@@ -5,7 +5,7 @@
 //
 // One Room (a Durable Object) per pair. It passes frames from one side to the
 // other and stores nothing. Everything but the opening "hello" is encrypted
-// with a key only the two devices know (public/channel.js); the room id is
+// with a key only the two devices know (server/src/phone/channel.js); the room id is
 // derived from that key and doesn't reveal it.
 import { DurableObject } from 'cloudflare:workers';
 

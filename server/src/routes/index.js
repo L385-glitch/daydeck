@@ -17,18 +17,20 @@ async function registerRoutes(app) {
   app.addHook?.('preSerialization', translateErrors);
 
   // Shell routes (not part of any module): app info, modules, notification settings, feedback.
-  const [settings, modules, notifications, backup, feedback] = await Promise.all([
+  const [settings, modules, notifications, backup, feedback, phone] = await Promise.all([
     import('./settings.js'),
     import('./modules.js'),
     import('./notifications.js'),
     import('./backup.js'),
     import('./feedback.js'),
+    import('./phone.js'),
   ]);
   await app.register(settings.default);
   await app.register(modules.default);
   await app.register(notifications.default);
   await app.register(backup.default);
   await app.register(feedback.default);
+  await app.register(phone.default);
 
   await registerModuleRoutes(app);
 }

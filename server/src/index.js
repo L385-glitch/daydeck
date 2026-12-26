@@ -7,6 +7,7 @@ import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
 import { startModuleJobs } from './modules/index.js';
 import { startFeedbackPoller } from './feedback.js';
+import { startPhoneLink, stopPhoneLink } from './phone/link.js';
 import { db } from './db.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -66,6 +67,7 @@ startFeedbackPoller(); // only when a feedback relay is configured
 try {
   await app.listen({ port: PORT, host: HOST });
   console.log(`[server] Daydeck running on http://${HOST}:${PORT}`);
+  startPhoneLink(app); // test version, off unless DAYDECK_PHONE=1
 } catch (e) {
   app.log.error(e);
   process.exit(1);
@@ -81,6 +83,7 @@ if (!process.versions.electron) {
       if (stopping) return;
       stopping = true;
       setTimeout(() => process.exit(0), 4000).unref();
+      stopPhoneLink();
       await app.close().catch(() => {});
       db.close();
       process.exit(0);

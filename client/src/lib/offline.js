@@ -8,6 +8,7 @@
 // waiting changes over what the server or the cache says.
 
 import { CLIENT_HEADER } from './client.js';
+import { send, requestHeader } from './net.js';
 
 const CACHE_KEY = 'dayde…ache.v1';
 const QUEUE_KEY = 'daydeck.queue.v1';
@@ -89,9 +90,9 @@ let sending = null; // id of the entry on its way to the server right now
  * Keep a change for later. `at` = when the user made it (a request can hang
  * for a while before it fails). Returns the entry's id, or null when it could
  * not be stored. For something new that id stands in for the real one until
- * the change is sent (see resolvePath).
+ * the change is sent (see resolvePath). `rid`: phone app only (lib/net.js).
  */
-export function queueMutation(method, url, body, at = Date.now()) {
+export function queueMutation(method, url, body, at = Date.now(), rid) {
   const queue = loadQueue();
   const last = queue.at(-1);
   let id;
@@ -99,11 +100,12 @@ export function queueMutation(method, url, body, at = Date.now()) {
     // Typing in a note saves every moment: one entry with the latest text.
     last.body = { ...last.body, ...body };
     last.ts = at;
+    delete last.rid; // no longer the request that was sent before
     id = last.id;
   } else {
     if (queue.length >= MAX_QUEUE) return null;
     id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    queue.push({ id, method, url, body, ts: at });
+    queue.push({ id, method, url, body, ts: at, rid });
   }
   if (!writeQueue(queue)) return null;
   window.dispatchEvent(new CustomEvent('daydeck:queue'));
@@ -185,10 +187,11 @@ async function sendQueue() {
       sending = m.id;
       let res;
       try {
-        res = await fetch(resolvePath(m.url), {
+        res = await send(resolvePath(m.url), {
           method: m.method,
           headers: {
             ...CLIENT_HEADER,
+            ...requestHeader(m.rid),
             // How long ago it was made: the server records start/stop times by it.
             'X-Daydeck-Queued-Ms': String(Math.max(0, Date.now() - m.ts)),
             ...(m.body !== undefined ? { 'Content-Type': 'application/json' } : {}),

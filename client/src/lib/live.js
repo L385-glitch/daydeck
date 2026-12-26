@@ -5,6 +5,8 @@
 // the version moves, every subscriber reloads its events. Hidden tabs don't
 // poll; coming back to the tab checks immediately.
 
+import { send } from './net.js';
+
 const POLL_MS = 10_000;
 
 let version = null;
@@ -17,7 +19,7 @@ async function check() {
   busy = true;
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const res = await fetch(`/api/calendar/live?tz=${encodeURIComponent(tz)}`, { cache: 'no-store' });
+    const res = await send(`/api/calendar/live?tz=${encodeURIComponent(tz)}`, { cache: 'no-store' });
     if (!res.ok) return;
     const { version: v } = await res.json();
     if (version !== null && v !== version) for (const fn of subs) fn();

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:phone": "vite build --mode phone",
     "preview": "vite preview",
     "test:offline": "node test/offline.test.mjs && node test/quickdate.test.mjs && node test/i18n.test.mjs"
   },
@@ -22,6 +23,7 @@
     "@tiptap/extension-underline": "^2.27.3",
     "@tiptap/pm": "^2.27.3",
     "@tiptap/starter-kit": "^2.27.3",
+    "qrcode-generator": "^2.0.4",
     "svelte": "^5.25.0",
     "tiptap-markdown": "^0.8.10"
   },

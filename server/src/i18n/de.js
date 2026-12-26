@@ -129,4 +129,5 @@ export default {
   "Weather service unreachable: {message}": "Der Wetterdienst ist nicht erreichbar: {message}",
   "Work is already running since {day} — stop that first": "Die Arbeit läuft schon seit {day}. Stoppe sie zuerst",
   "WS / SS (Winter- und Sommersemester)": "WS / SS (Winter- und Sommersemester)",
+  "There are already 5 phones. Remove one first.": "Es sind schon 5 Handys verbunden. Entferne zuerst eines.",
 };
