@@ -569,6 +569,40 @@ only what people write, plus app info (version, platform, sections, device, last
 
 ---
 
+## Later idea: phone app without self-hosting
+
+**Decision (Luca, 26 Dec 2026):** not planned yet, and not before the desktop launch. But if Daydeck ever gets a phone
+version for people who don't self-host, it will be this one: the phone app pairs with the user's own desktop app and
+the two sync through a small encrypted relay. No accounts, and no server that holds people's data in readable form.
+
+**The idea**
+
+- **Pairing:** the desktop app shows a QR code with a secret key, the phone scans it. The relay never sees the key.
+- **Relay:** passes on end-to-end encrypted changes in both directions, whenever an app opens. Encryption happens in
+  the apps, not with WireGuard (that would need VPN permission on the phone).
+- **Mailbox:** the relay keeps encrypted changes until the other device has fetched them, then deletes them. Without it,
+  both devices would have to be online at the same moment.
+- **Hosting:** Cloudflare rather than the NAS, like `feedback-relay/`, so sync doesn't depend on Luca's home internet.
+
+**Suggested steps (open)**
+
+- [ ] 1. Remote access: the phone app uses the desktop's Daydeck through the relay. While the computer is off it shows the
+      last known data and queues changes (builds on the existing offline mode).
+- [ ] 2. Full sync: the phone gets its own database, plus the mailbox. Only if people really use step 1.
+
+**To solve first**
+
+- **IDs:** tables use `INTEGER PRIMARY KEY AUTOINCREMENT`, so two offline devices would give different items the same id.
+  Possible additive fix: an extra unique random id on every table that syncs, keeping the integer ids. Easier before
+  many people have data.
+- **Conflicts and deletions:** a rule for changes to the same item on both devices; deletions have to sync too.
+- **Versions:** an older phone app must cope with data from a newer desktop app.
+- **Sync is not a backup:** a mistaken deletion reaches both devices, so the normal backups stay.
+- **Before a release:** outside review of the encryption, protection against abuse of the relay, the relay in the privacy
+  policy (it sees IP addresses and connection times), and a demo mode for Apple's app reviewers.
+
+---
+
 ## Repo & release layout
 
 One repo, one version, one release — no separate repos or branches per platform.
