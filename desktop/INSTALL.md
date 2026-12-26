@@ -4,7 +4,7 @@
 animations. This page has everything beyond that.
 
 Daydeck for macOS and Windows is the same app as the Docker version, in one window. Everything stays on your computer: there
-is no account and nothing is sent anywhere unless you set it up (calendar links, ntfy, weather) or send feedback.
+is no account and nothing is sent anywhere unless you set it up (calendar links, weather) or send feedback.
 
 ## First launch
 
@@ -57,8 +57,8 @@ this computer.
 
 Daydeck shows tasks and deadlines that are due today, within the hour or overdue as **notifications of
 your computer** (once each, while Daydeck runs). Switch them off or send a test in
-**Settings → This computer**. macOS asks once whether Daydeck may send notifications — allow it (or later
-in System Settings → Notifications → Daydeck). Phone reminders via ntfy are separate and optional.
+**Settings → This computer**, where you also choose from what time. macOS asks once whether Daydeck may send notifications — allow it (or later
+in System Settings → Notifications → Daydeck).
 
 ## Where is my data?
 
