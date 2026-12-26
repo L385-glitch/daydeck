@@ -8,6 +8,7 @@
   //    install on a NAS — live, in sync with browser + phone). Switching
   //    restarts the app; nothing is copied or deleted.
   //  - Native reminders (the app asks its backend what's due and shows them).
+  import { api } from '../lib/api.js';
   import { desktop } from '../lib/desktop.js';
   import { desktopInfo, loadDesktop } from '../lib/desktopState.svelte.js';
   import ModePicker from './ModePicker.svelte';
@@ -19,6 +20,24 @@
     msg = null;
     try {
       desktopInfo.state = await desktop.setNotifications(!state.notifications.enabled);
+    } catch (e) {
+      msg = { text: e.message, error: true };
+    }
+  }
+
+  // From when on a day its tasks are announced. With a server that's its own
+  // setting (Settings → Notifications there).
+  const local = $derived(!!state && state.backend.mode !== 'server');
+  let from = $state('');
+  $effect(() => {
+    if (local) api.get('/api/notifications').then((r) => (from = r.from)).catch(() => {});
+  });
+  async function saveFrom() {
+    if (!from) return;
+    msg = null;
+    try {
+      await api.patch('/api/notifications', { from });
+      msg = { text: tr('Saved.') };
     } catch (e) {
       msg = { text: e.message, error: true };
     }
@@ -116,7 +135,14 @@
         {state.notifications.supported ? tr('On') : tr('Not supported')}
       </label>
     </div>
-    <button class="btn btn-ghost mt-2 !py-1 text-xs ring-1 ring-zinc-700" onclick={test} disabled={!state.notifications.supported}>{tr('Send test')}</button>
+    {#if local && from}
+      <label class="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+        {tr('Tasks due today are announced from')}
+        <input class="input !px-2 !py-1.5 text-xs" type="time" bind:value={from} onchange={saveFrom} required aria-label={tr('Announce today\'s tasks from')} />
+        <span class="text-zinc-500">{tr('Tasks with a time come an hour before.')}</span>
+      </label>
+    {/if}
+    <button class="btn btn-ghost mt-3 !py-1 text-xs ring-1 ring-zinc-700" onclick={test} disabled={!state.notifications.supported}>{tr('Send test')}</button>
     {#if msg}<p class="mt-2 text-xs {msg.error ? 'text-rose-400' : 'text-emerald-400'}">{msg.text}</p>{/if}
   </SettingsSection>
 {/if}
