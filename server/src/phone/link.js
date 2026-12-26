@@ -81,7 +81,7 @@ export function startPhoneLink(server) {
 
 /** Daydeck is about to close: what the phones don't have yet goes into the mailbox. At most `ms`. */
 export async function lastLetters(ms = 2500) {
-  const all = [...links.values()].map(({ sync }) => sync.post());
+  const all = [...links.values()].map(({ sync }) => sync.post(true));
   if (all.length) await Promise.race([Promise.allSettled(all), new Promise((r) => setTimeout(r, ms))]);
 }
 

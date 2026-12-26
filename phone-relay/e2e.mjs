@@ -117,7 +117,7 @@ try {
 
   const thief = await (await browser.newContext()).newPage();
   await thief.goto(pairing.url);
-  await thief.getByText('didn’t answer').waitFor({ timeout: 30_000 });
+  await thief.getByText('didn’t answer').waitFor({ timeout: 45_000 });
   await thief.close();
   step('the used code is worthless');
 

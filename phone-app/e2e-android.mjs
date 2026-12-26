@@ -31,6 +31,7 @@ const titles = async () => (await pc('GET', '/api/tasks')).map((x) => x.title);
 const step = (s) => console.log(`✓ ${s}`);
 
 let device;
+const said = []; // by the page, shown when something fails
 let page;
 const taskBox = () => page.locator('main input[type=text], main input:not([type])').first();
 try {
@@ -50,7 +51,10 @@ try {
   const open = async () => {
     await sh(`am start -W -n ${APP}/.MainActivity`);
     const view = await device.webView({ pkg: APP });
-    return view.page();
+    const p = await view.page();
+    p.on('console', (m) => said.push(`${new Date().toISOString().slice(17, 23)} ${m.text()}`.slice(0, 300)));
+    p.on('request', (r) => /letter/.test(r.url()) && said.push(`${new Date().toISOString().slice(17, 23)} ${r.method()} letter`));
+    return p;
   };
   console.log(`Android ${await sh('getprop ro.build.version.release')}, ${await sh('dumpsys webviewupdate | grep "Current WebView package"')}`);
   await sh(`pm uninstall ${APP} || true`);
@@ -145,6 +149,7 @@ try {
   console.log('The Android app works.');
 } catch (e) {
   console.error(e);
+  console.error('The page said:', said.slice(-20));
   process.exitCode = 1;
   await device?.screenshot({ path: path.join(shots, 'android-failed.png') }).catch(() => {});
 } finally {

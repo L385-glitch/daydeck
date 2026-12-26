@@ -60,7 +60,7 @@ export function startPhone() {
     },
   });
   // Leaving the app: the system may stop it in a moment, so what's waiting goes into the mailbox now.
-  document.addEventListener('visibilitychange', () => (document.hidden ? post() : link?.wake()));
+  document.addEventListener('visibilitychange', () => (document.hidden ? post(true) : link?.wake()));
   window.addEventListener('focus', () => link?.wake());
 }
 

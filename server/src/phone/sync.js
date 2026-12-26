@@ -57,6 +57,7 @@ export function phoneSync({ phone, send, save, box = null, there = () => false, 
   let postedAt = 0;
   let posted = null; // what the letter in the mailbox says
   let mailing = false;
+  let posts = Promise.resolve(); // one after the other, so an older letter never replaces a newer one
   let away = null; // timer
   let over = false;
   const note = (k) => sync.state(`${k} ${phone.site}`);
@@ -120,18 +121,22 @@ export function phoneSync({ phone, send, save, box = null, there = () => false, 
   /** Soon: leave a letter, unless the phone is there by then. */
   function write(ms = LETTER_MS) {
     if (!box || over || active || there() || posting || problem) return;
-    posting = setTimeout(post, Math.max(ms, postedAt + LETTER_GAP_MS - Date.now()));
+    posting = setTimeout(() => post(), Math.max(ms, postedAt + LETTER_GAP_MS - Date.now()));
     posting.unref?.();
   }
-  /** → is everything in the mailbox? */
-  async function post() {
+  /**
+   * → is everything in the mailbox? `closing`: Daydeck is about to close. Then also
+   * what was sent, but isn't confirmed yet.
+   */
+  const post = (closing = false) => (posts = posts.then(() => postNow(closing)));
+  async function postNow(closing) {
     clearTimeout(posting);
     posting = null;
     // No copy on the phone yet: it loads everything when it's there.
-    if (!box || over || active || there() || problem || !sync.enabled() || note('acked') === null) return false;
+    if (!box || over || ((active || there()) && !closing) || problem || !sync.enabled() || note('acked') === null) return false;
     try {
       const l = letter();
-      if (!l || l.key === posted) return true;
+      if (!l || l.key === posted || (active && !l.value.rows.length)) return true;
       postedAt = Date.now();
       if (!(await box.put(l.value))) return false;
       posted = l.key;

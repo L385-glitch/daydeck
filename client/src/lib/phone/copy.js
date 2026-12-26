@@ -175,16 +175,19 @@ let mailing = false;
 /** Soon: leave a letter for the computer, unless it's there by then. */
 export function write(ms = LETTER_MS) {
   if (!box || mode !== 'local' || connected || posting || problem) return;
-  posting = setTimeout(post, Math.max(ms, postedAt + LETTER_GAP_MS - Date.now()));
+  posting = setTimeout(() => post(), Math.max(ms, postedAt + LETTER_GAP_MS - Date.now()));
 }
-export async function post() {
+/** `last`: the app may be stopped any moment. Then also what was sent, but isn't confirmed yet. */
+let posts = Promise.resolve(); // one after the other, so an older letter never replaces a newer one
+export const post = (last = false) => (posts = posts.then(() => postNow(last)));
+async function postNow(last) {
   clearTimeout(posting);
   posting = null;
-  if (!box || mode !== 'local' || connected || problem) return;
+  if (!box || mode !== 'local' || (connected && !last) || problem) return;
   try {
     const { told, eventsTold, ...m } = await call('letter');
     const events = JSON.stringify(info.events || {});
-    if (!m.rows.length && m.got <= told && events === (eventsTold ?? '{}')) return;
+    if (!m.rows.length && (connected || (m.got <= told && events === (eventsTold ?? '{}')))) return;
     const key = JSON.stringify([m.rows.length ? m.upTo : 0, m.got, events]);
     if (key === posted) return;
     postedAt = Date.now();
@@ -199,7 +202,8 @@ export async function post() {
 }
 /** The relay is there, the computer isn't. */
 export function copyAlone() {
-  write(1500);
+  if (document.hidden) post(true);
+  else write(waiting ? 200 : 1500);
 }
 /** There's a letter from the computer. */
 export async function mail() {
