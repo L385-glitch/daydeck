@@ -19,7 +19,7 @@
     "fastify": "^5.3.2"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
+    "electron": "^39.8.10",
     "electron-builder": "^26.18.1"
   },
   "build": {

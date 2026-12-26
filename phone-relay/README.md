@@ -24,7 +24,11 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 - [x] 3. Phone: the real Daydeck as a web app, also while the computer is off
 - [x] 4. Web app tried on a real Android phone with a Mac: changes arrive within 1–2 s both ways (Luca, 26 Dec 2026)
 - [x] 5. Android app (APK), with its own QR scanner
-- [ ] 5b. Android app on a real phone: mobile data, the computer asleep, a few days of use, also with Windows
+- [x] 5b. Android app on a real phone, also when one side loses the connection (Luca, 26 Dec 2026)
+- [ ] 5c. Full sync: phone and computer both have all the data. Plan and rules: "Full sync" in the Daydeck project
+  - [x] Merging two databases by the rules (`server/src/sync/`, not connected to anything yet)
+  - [ ] The phone runs its own Daydeck with a full copy
+  - [ ] Changes in both directions, then the mailbox in the relay
 - [ ] 6. Review of the encryption, protection of the relay, privacy policy
 - [ ] 7. Merge into `main`, still switched off
 - [ ] 8. iPhone app, from the same code
@@ -36,6 +40,7 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 | `phone-relay/src/worker.js` | The relay. Stores nothing |
 | `server/src/phone/channel.js` | The encryption and connection. Same file in `client/src/lib/phone/` |
 | `server/src/phone/link.js` | Computer: pairing, answers the phone's requests. Keys in `phones.json` in the data folder |
+| `server/src/sync/` | Full sync: `tables.js` says what syncs, `engine.js` merges. `npm run test:sync --workspace server` |
 | `client/src/lib/net.js` | Decides whether requests go to the server or through the relay |
 | `client/src/lib/phone/link.js`, `client/src/components/phone/` | The phone's side |
 | `phone-app/` | The Android app (Capacitor): shows the phone app packed into it. Needs Android 7 and a WebView from 2023 or newer |

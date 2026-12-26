@@ -35,6 +35,7 @@ jobs:
       - run: npm run build
       - run: npm run build:phone
       - run: npm run test:phone --workspace server
+      - run: npm run test:sync --workspace server
       - name: Relay
         working-directory: phone-relay
         run: npm ci && npm test

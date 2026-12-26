@@ -54,8 +54,9 @@ export function show(title, body, hash = '') {
 }
 
 /**
- * Like show(), but tells whether the system really showed it. macOS refuses apps
- * whose signature it doesn't accept, and only says so afterwards.
+ * Like show(), but tells whether the system really showed it, for "Send test".
+ * From Electron 42 on, macOS refuses notifications from apps without a paid Apple
+ * signature (tried with 45 on 26 Dec 2026). So: stay on 39–41 until Daydeck is signed.
  */
 export function showAndCheck(title, body) {
   if (!supported()) return Promise.resolve(false);

@@ -2,6 +2,7 @@ import { db } from '../../db.js';
 import { nowIso } from '../../routes/helpers.js';
 import { clientOf } from '../../changes.js';
 import { tr } from '../../i18n.js';
+import { otherVersion } from './versions.js';
 
 const KEEP_DELETED_DAYS = 30;
 
@@ -19,13 +20,9 @@ const changedByOther = (cur, base, client) =>
 function keepOtherVersion(cur, body, client) {
   if (!('body' in body) || !('base' in body)) return null;
   if (!changedByOther(cur, body.base, client)) return null;
-  const theirs = String(cur.body).trim();
-  if (!theirs || theirs === '#' || String(body.body ?? '').includes(theirs)) return null;
-  const title = `${cur.title} (other version)`;
-  // The first line of a note is its title (Notes editor).
-  const first = String(cur.body).split('\n', 1)[0];
-  const text = first.replace(/^#+\s*/, '').trim() === cur.title ? `# ${title}${String(cur.body).slice(first.length)}` : cur.body;
-  const r = db.prepare('INSERT INTO notes (title, body, updated_at) VALUES (?, ?, ?)').run(title, text, cur.updated_at || cur.created_at);
+  const kept = otherVersion(cur, body.body);
+  if (!kept) return null;
+  const r = db.prepare('INSERT INTO notes (title, body, updated_at) VALUES (?, ?, ?)').run(kept.title, kept.body, cur.updated_at || cur.created_at);
   return db.prepare('SELECT * FROM notes WHERE id = ?').get(r.lastInsertRowid);
 }
 
