@@ -417,9 +417,7 @@ function registerIpc() {
     return true;
   });
   handle('desktop:notify', (title, body) => !!title && notificationsOn() && showNotification(String(title).slice(0, 100), String(body || '').slice(0, 300), '#/quests/home'));
-  handle('desktop:test-notification', async () => ({
-    ok: await showAndCheck('Daydeck', tr('Notifications from Daydeck work on this computer.')),
-  }));
+  handle('desktop:test-notification', () => showAndCheck('Daydeck', tr('Notifications from Daydeck work on this computer.')));
 }
 
 function openFromNotification(hash) {

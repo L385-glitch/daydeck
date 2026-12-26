@@ -55,7 +55,9 @@ if (desktopPkg.version !== version) {
 if (process.env.DAYDECK_TEST_APP === '1' && !desktopPkg.daydeckTest) {
   const b = desktopPkg.build;
   Object.assign(desktopPkg, { name: 'daydeck-test', productName: 'Daydeck Test', daydeckTest: true });
-  Object.assign(b, { appId: `${b.appId}.test`, productName: 'Daydeck Test' });
+  // Not `.test`: macOS remembers that app from a build with Electron 45 and drops what
+  // Electron 39 sends in its name (notifier.mjs).
+  Object.assign(b, { appId: `${b.appId}.phonetest`, productName: 'Daydeck Test' });
   b.mac.artifactName = 'Daydeck-Test-mac-${arch}.${ext}';
   Object.assign(b.dmg, { artifactName: 'Daydeck-Test.dmg', title: 'Daydeck Test' });
   Object.assign(b.nsis, { artifactName: 'Daydeck-Test-Setup.exe', shortcutName: 'Daydeck Test' });

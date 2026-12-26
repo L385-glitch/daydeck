@@ -54,16 +54,20 @@ export function show(title, body, hash = '') {
 }
 
 /**
- * Like show(), but tells whether the system really showed it, for "Send test".
+ * Like show(), but tells whether the system really showed it, for "Send test":
+ * { ok, unconfirmed? }.
  * From Electron 42 on, macOS refuses notifications from apps without a paid Apple
  * signature (tried with 45 on 26 Dec 2026). So: stay on 39–41 until Daydeck is signed.
+ * And there's probably no way back: 42+ uses another macOS interface, and an app that used it
+ * once gets nothing through the old one any more, without an error (Daydeck Test, 26 Dec 2026).
+ * Never release a version with 42+ before notifications were tried on a Mac.
  */
 export function showAndCheck(title, body) {
-  if (!supported()) return Promise.resolve(false);
+  if (!supported()) return Promise.resolve({ ok: false });
   return new Promise((resolve) => {
     const n = new Notification({ title, body, silent: false });
-    const timer = setTimeout(() => resolve(true), 4000); // no news: it's waiting for the permission, or shown quietly
-    const done = (ok) => (clearTimeout(timer), resolve(ok));
+    const timer = setTimeout(() => resolve(process.platform === 'darwin' ? { ok: false, unconfirmed: true } : { ok: true }), 4000); // no news
+    const done = (ok) => (clearTimeout(timer), resolve({ ok }));
     n.on('show', () => done(true));
     n.on('failed', (_event, error) => {
       console.error('[notifier] not shown:', error);

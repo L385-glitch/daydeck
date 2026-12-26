@@ -1121,6 +1121,7 @@ export default {
   "Send reminders to your phone": "Erinnerungen aufs Handy senden",
   "Send test": "Test senden",
   "Sending…": "Senden…",
+  'Your Mac didn’t confirm the notification. Check in System Settings → Notifications whether Daydeck may send them.': 'Dein Mac hat die Mitteilung nicht bestätigt. Schau in den Systemeinstellungen unter «Mitteilungen», ob Daydeck welche senden darf.',
   "Sent — check your notifications.": "Gesendet. Schau in deine Mitteilungen.",
   "Sent to {owner} — thank you!": "An {owner} gesendet. Danke!",
   "Server address": "Serveradresse",

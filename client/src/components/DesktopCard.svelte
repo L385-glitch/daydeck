@@ -28,7 +28,7 @@
     msg = null;
     try {
       const r = await desktop.testNotification();
-      msg = r.ok ? { text: tr('Sent — check your notifications.') } : { text: tr('This system does not support notifications.'), error: true };
+      msg = r.ok ? { text: tr('Sent — check your notifications.') } : r.unconfirmed ? { text: tr('Your Mac didn’t confirm the notification. Check in System Settings → Notifications whether Daydeck may send them.'), error: true } : { text: tr('This system does not support notifications.'), error: true };
     } catch (e) {
       msg = { text: e.message, error: true };
     }
