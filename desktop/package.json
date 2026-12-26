@@ -7,7 +7,6 @@
   "type": "module",
   "main": "main.mjs",
   "scripts": {
-    "postinstall": "electron-builder install-app-deps",
     "prepare-bundle": "node scripts/prepare.mjs",
     "start": "node scripts/prepare.mjs && electron .",
     "dist:mac": "node scripts/prepare.mjs && electron-builder --mac --arm64 --publish never",
@@ -16,12 +15,12 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
-    "better-sqlite3": "^12.2.0",
+    "better-sqlite3": "^13.2.0",
     "fastify": "^5.3.2"
   },
   "devDependencies": {
-    "electron": "^39.2.0",
-    "electron-builder": "^26.0.12"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.1"
   },
   "build": {
     "appId": "io.github.l385-glitch.daydeck",
@@ -46,13 +45,23 @@
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"
     ],
-    "npmRebuild": true,
+    "npmRebuild": false,
     "afterPack": "scripts/after-pack.cjs",
     "publish": null,
     "mac": {
       "target": [
-        { "target": "dmg", "arch": ["arm64"] },
-        { "target": "zip", "arch": ["arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
       ],
       "artifactName": "Daydeck-mac-${arch}.${ext}",
       "category": "public.app-category.productivity",
@@ -65,13 +74,26 @@
       "artifactName": "Daydeck.dmg",
       "title": "Daydeck",
       "contents": [
-        { "x": 130, "y": 220 },
-        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
       ]
     },
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build-resources/icon.png"
     },

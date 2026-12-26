@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initUpdater, checkForUpdates } from './updater.mjs';
 import { initServerUpdate, checkServerUpdate, serverUpdateStatus } from './serverUpdate.mjs';
-import { startNotifier, checkNow as checkNotifications, show as showNotification, supported as notificationsSupported } from './notifier.mjs';
+import { startNotifier, checkNow as checkNotifications, show as showNotification, showAndCheck, supported as notificationsSupported } from './notifier.mjs';
 import { startTrayTimer, stopTrayTimer, refreshTray } from './tray.mjs';
 import { editMenu, language, role, setLanguage, tr, windowMenu } from './i18n.mjs';
 
@@ -417,8 +417,8 @@ function registerIpc() {
     return true;
   });
   handle('desktop:notify', (title, body) => !!title && notificationsOn() && showNotification(String(title).slice(0, 100), String(body || '').slice(0, 300), '#/quests/home'));
-  handle('desktop:test-notification', () => ({
-    ok: showNotification('Daydeck', tr('Notifications from Daydeck work on this computer.')),
+  handle('desktop:test-notification', async () => ({
+    ok: await showAndCheck('Daydeck', tr('Notifications from Daydeck work on this computer.')),
   }));
 }
 

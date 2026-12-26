@@ -17,7 +17,6 @@
     "start": "node server/src/index.js"
   },
   "allowScripts": {
-    "better-sqlite3@12.11.1": true,
     "esbuild@0.25.12": true
   }
 }

@@ -48,8 +48,28 @@ export function show(title, body, hash = '') {
   if (!supported()) return false;
   const n = new Notification({ title, body, silent: false });
   n.on('click', () => opts?.onClick?.(hash));
+  n.on('failed', (_event, error) => console.error('[notifier] not shown:', error));
   n.show();
   return true;
+}
+
+/**
+ * Like show(), but tells whether the system really showed it. macOS refuses apps
+ * whose signature it doesn't accept, and only says so afterwards.
+ */
+export function showAndCheck(title, body) {
+  if (!supported()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const n = new Notification({ title, body, silent: false });
+    const timer = setTimeout(() => resolve(true), 4000); // no news: it's waiting for the permission, or shown quietly
+    const done = (ok) => (clearTimeout(timer), resolve(ok));
+    n.on('show', () => done(true));
+    n.on('failed', (_event, error) => {
+      console.error('[notifier] not shown:', error);
+      done(false);
+    });
+    n.show();
+  });
 }
 
 /** One round: fetch due items from the backend, show the new ones. */

@@ -63,7 +63,7 @@ jobs:
       # Exactly the versions in desktop/package-lock.json, so every release gets
       # the Electron that was tested. To update: npm install in desktop/ and
       # commit the lock file.
-      - name: Install desktop dependencies (rebuilds better-sqlite3 for Electron)
+      - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund
 
