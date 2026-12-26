@@ -14,11 +14,12 @@
     "test:study": "DATA_DIR=$(mktemp -d) node test/study.test.mjs && DATA_DIR=$(mktemp -d) node test/study-setup.test.mjs && DATA_DIR=$(mktemp -d) node test/templates.test.mjs",
     "test:modules": "DATA_DIR=$(mktemp -d) node test/modules.test.mjs && DATA_DIR=$(mktemp -d) node test/i18n.test.mjs && DATA_DIR=$(mktemp -d) node test/today-layout.test.mjs",
     "test:backup": "DATA_DIR=$(mktemp -d) node test/backup.test.mjs",
+    "test:static": "node test/static.test.mjs",
     "test:feedback": "DATA_DIR=$(mktemp -d) node test/feedback.test.mjs && node ../feedback-relay/test.mjs",
     "test:quests": "DATA_DIR=$(mktemp -d) node test/quests-db.test.mjs && DATA_DIR=$(mktemp -d) node test/quests.test.mjs && DATA_DIR=$(mktemp -d) node test/pomodoro.test.mjs && node test/seed.test.mjs && DATA_DIR=$(mktemp -d) node test/fresh-exams.test.mjs"
   },
   "dependencies": {
-    "@fastify/static": "^8.0.4",
+    "@fastify/static": "^11.0.0",
     "better-sqlite3": "^12.2.0",
     "fastify": "^5.3.2"
   }
