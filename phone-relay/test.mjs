@@ -3,7 +3,7 @@
 //   (Node 22 or newer, no Cloudflare account needed)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { connect, newSecret, roomId } from '../server/src/phone/channel.js';
+import { connect, mailbox, newSecret, roomId, sealLetter } from '../server/src/phone/channel.js';
 
 const PORT = 8799;
 const relay = `http://127.0.0.1:${PORT}`;
@@ -20,8 +20,8 @@ const until = async (what, fn, ms = 10_000) => {
   throw new Error(`timed out: ${what}`);
 };
 const side = (role, secret) => {
-  const s = { got: [], states: [] };
-  s.link = connect({ relay, secret, role, onMessage: (m) => s.got.push(m), onState: (x) => s.states.push(x) });
+  const s = { got: [], states: [], mails: 0 };
+  s.link = connect({ relay, secret, role, onMessage: (m) => s.got.push(m), onState: (x) => s.states.push(x), onMail: () => s.mails++ });
   return s;
 };
 const ready = (...sides) => until('both ready', () => sides.every((s) => s.link.state === 'ready'));
@@ -126,6 +126,56 @@ try {
     assert.ok(!pc.states.includes('ready'));
     pc.link.close();
     fake.close();
+  });
+
+  await test('mailbox: a letter waits for the other side, a new one replaces it, and it’s deleted once read', async () => {
+    const s = newSecret();
+    const [pc, ph] = [mailbox({ relay, secret: s, role: 'computer' }), mailbox({ relay, secret: s, role: 'phone' })];
+    assert.equal(await pc.take(), null);
+    const random = Buffer.from(crypto.getRandomValues(new Uint8Array(60_000))).toString('base64');
+    const big = Array.from({ length: 40 }, (_, i) => i + random.slice(i)); // more than one stored piece
+    assert.ok(await ph.put({ text: 'first', big: big.map((x, i) => x + Buffer.from(crypto.getRandomValues(new Uint8Array(40_000))).toString('base64') + i) }));
+    assert.equal((await pc.take()).value.text, 'first');
+    assert.ok(await ph.put({ text: 'second 👋' }));
+    assert.equal(await ph.take(), null, 'the own letter isn’t for me');
+    const phoneSide = side('phone', s);
+    const old = await pc.take();
+    assert.deepEqual(old.value, { text: 'second 👋' });
+    assert.ok(await ph.put({ text: 'third' }));
+    await pc.drop(old.id); // read the second, but the third is there by now
+    assert.equal((await pc.take()).value.text, 'third');
+    // Told about it: when connecting, and while connected.
+    const computerSide = side('computer', s);
+    await until('told when connecting', () => computerSide.mails === 1);
+    assert.equal(phoneSide.mails, 0);
+    assert.ok(await pc.put({ text: 'back' }));
+    await until('told while connected', () => phoneSide.mails === 1);
+    await pc.drop((await pc.take()).id);
+    assert.equal(await pc.take(), null);
+    assert.equal((await ph.take()).value.text, 'back', 'the other direction is separate');
+    computerSide.link.close();
+    phoneSide.link.close();
+  });
+
+  await test('mailbox: the relay can’t read, change or redirect a letter', async () => {
+    const s = newSecret();
+    const pc = mailbox({ relay, secret: s, role: 'computer' });
+    const url = `${relay}/v1/room/${await roomId(s)}/letter?role=`;
+    const send = (role, body) => fetch(url + role, { method: 'POST', body });
+    const good = await sealLetter(s, 'phone', { text: 'Hand in lab report '.repeat(20) });
+    assert.ok(!Buffer.from(good).includes('Hand in'));
+    const changed = good.slice();
+    changed[changed.length - 1] ^= 1;
+    for (const bad of [changed, new Uint8Array(100), new Uint8Array(3), await sealLetter(s, 'computer', { a: 1 }), await sealLetter(newSecret(), 'phone', { a: 1 })]) {
+      await send('phone', bad);
+      assert.equal((await pc.take()).value, null);
+    }
+    await send('phone', good);
+    assert.ok((await pc.take()).value.text);
+    assert.equal((await send('phone', new Uint8Array(8_000_001))).status, 413);
+    assert.equal((await fetch(url + 'phone', { method: 'DELETE' })).status, 405);
+    assert.equal((await fetch(url + 'other')).status, 400);
+    assert.equal((await fetch(url + 'computer')).headers.get('access-control-allow-origin'), '*'); // the Android app's page
   });
 
   await test('the relay refuses anything else', async () => {

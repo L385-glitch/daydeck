@@ -41,7 +41,7 @@ const appPolicy = {
   closeBundle() {
     const html = fs.readFileSync('dist-app/index.html', 'utf8');
     // DAYDECK_E2E=1: the relay on the test machine (phone-app/e2e-android.mjs).
-    const csp = policy(html, [`connect-src 'self' wss://*.workers.dev${process.env.DAYDECK_E2E === '1' ? ' ws://127.0.0.1:*' : ''}`]);
+    const csp = policy(html, [`connect-src 'self' wss://*.workers.dev https://*.workers.dev${process.env.DAYDECK_E2E === '1' ? ' ws://127.0.0.1:* http://127.0.0.1:*' : ''}`]);
     fs.writeFileSync('dist-app/index.html', html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`));
     fs.copyFileSync('../phone-app/too-old.html', 'dist-app/too-old.html');
   },

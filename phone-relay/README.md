@@ -1,7 +1,8 @@
 # Daydeck on the phone, without a server (test version)
 
 The phone has its own complete Daydeck and exchanges changes with the one on the person's computer. A small relay
-on Cloudflare passes the messages on, because the two can't reach each other directly. Nobody hosts anyone's data.
+on Cloudflare passes the messages on, because the two can't reach each other directly. If one of them is off, the
+relay keeps the changes, encrypted, until it's back. Nobody else can read anyone's data.
 
 ```
 Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──── encrypted ────► Daydeck on the computer
@@ -29,8 +30,9 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
   - [x] Merging two databases by the rules (`server/src/sync/`)
   - [x] The phone runs its own Daydeck with a full copy, also while the computer is off
   - [x] Changes in both directions while both are online
-  - [ ] Tried on a real Android phone
-  - [ ] Mailbox in the relay: changes also arrive when the two are never online together
+  - [x] Tried on a real Android phone (Luca, 26 Dec 2026)
+  - [x] Mailbox in the relay: changes also arrive when the two are never online together
+  - [ ] Mailbox tried on a real Android phone
 - [ ] 6. Review of the encryption, protection of the relay, privacy policy
 - [ ] 7. Merge into `main`, still switched off
 - [ ] 8. iPhone app, from the same code
@@ -39,7 +41,7 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 
 | | |
 |---|---|
-| `phone-relay/src/worker.js` | The relay. Stores nothing |
+| `phone-relay/src/worker.js` | The relay: passes messages on, and the mailbox |
 | `server/src/phone/channel.js` | The encryption and connection. Same file in `client/src/lib/phone/` |
 | `server/src/phone/link.js` | Computer: pairing, answers what only the computer can do. Keys in `phones.json` in the data folder |
 | `server/src/sync/` | Full sync: `tables.js` says what syncs, `engine.js` merges, `copy.js` makes the first copy. `npm run test:sync --workspace server` |
@@ -57,6 +59,12 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 - Keys per connection: HKDF-SHA-256 over the pairing key and a random number from each side. Messages: AES-256-GCM
   with a counter, so nothing can be replayed, dropped or reordered unnoticed.
 - The relay sees IP addresses, when devices are connected and how big messages are.
+- Mailbox: at most one letter per direction, up to 8 MB, deleted once it's read or after 30 days. Its own key per letter
+  (HKDF over the pairing key and a random salt), compressed, then AES-256-GCM. The relay can hold a letter back or
+  deliver an old one again; neither loses or changes data, because only what the other device confirmed counts as
+  arrived, and merging the same changes twice changes nothing.
+- Whoever knows a pair's room id (the relay, and nobody else) could delete or replace a letter. An unreadable one is
+  thrown away and the real one sent again after the next change or start.
 - A phone can't download or restore backups or manage phones. Otherwise it can do what a browser on the computer can.
 - No forward secrecy: whoever recorded the traffic and later gets the phone's key can read it.
 - The web app loads its code from the relay's address each time, so whoever controls that address could change it.
@@ -64,7 +72,8 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 - The Android test app is signed with a public key (`phone-app/android/test-key.jks`), so updates keep the
   connection. Only install it from this repo. The real app needs a secret key and another app id.
 - The phone holds all the data, unencrypted inside the app's private storage. The phone's screen lock protects it.
-  “Disconnect this phone” deletes it. Removing a phone on the computer can't delete the copy on a phone that's offline.
+  “Disconnect this phone” deletes it. A phone removed on the computer
+  deletes its copy the next time it's online.
 - Accounts, passwords, private calendar links and ntfy stay on the computer: the first copy only takes settings from a
   list (`server/src/sync/copy.js`), and a test looks for leftovers in the file itself.
 - The page may run WebAssembly (`wasm-unsafe-eval`), but no other generated code.
@@ -73,7 +82,7 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 
 ## Known limits
 
-- Changes only travel while both are online. The mailbox comes next.
+- The phone fetches and sends changes while the app is open, not in the background.
 - Calendars are fetched by the computer; adding or changing events on the phone needs the computer.
 - Tasks from iPhone reminders, changed on the phone, aren't written back to the iPhone's list.
 - After a backup is restored on the computer, phones load a new copy. What they hadn't sent yet is lost.

@@ -162,6 +162,135 @@ await t('calendars: only when something in them changed', () => {
   assert.equal(refetch('Lecture').length, 0, 'the same feed again');
   assert.equal(refetch('Lecture moved')[0].changed[0].rows.length, 1);
 });
+await t('mailbox: never online together, letters lost, late, twice; everything arrives and it comes to rest', async () => {
+  p.pc.pause();
+  // The mailbox, with one letter per direction, and a phone made of the same parts as the app's worker.
+  const slot = { computer: null, phone: null };
+  let online = true;
+  let nr = 0;
+  const box = {
+    put: async (value) => online && !!(slot.phone = { id: String(++nr), value: JSON.parse(JSON.stringify(value)) }),
+    take: async () => slot.computer,
+    drop: async (id) => void (slot.computer?.id === id && (slot.computer = null)),
+  };
+  let left = false;
+  const pc = phoneSync({ phone, save() {}, box, send: () => false, onLeave: () => (left = true) });
+  const has = (d, title) => !!d.prepare('SELECT 1 AS x FROM tasks WHERE title = ?').get(title);
+  const ph = { got: 0, told: 0, events: JSON.parse(theirs.state('events')), eventsTold: '' };
+  const phoneWrites = () => {
+    const m = theirs.changesFor(sync.site, theirs.acked(sync.site));
+    if (!m.rows.length && ph.got <= ph.told && JSON.stringify(ph.events) === ph.eventsTold) return false;
+    slot.computer = { id: String(++nr), value: JSON.parse(JSON.stringify({ copy: copy.copy, data: 1, needs: 1, ...m, got: ph.got, events: ph.events })) };
+    ph.told = ph.got;
+    ph.eventsTold = JSON.stringify(ph.events);
+    return true;
+  };
+  const phoneReads = (l = slot.phone) => {
+    if (!l) return;
+    theirs.setAcked(sync.site, l.value.got);
+    if (l.value.rows.length) {
+      theirs.apply(sync.site, l.value.rows);
+      ph.got = Math.max(ph.got, l.value.upTo);
+      ph.told = 0;
+    }
+    if (l.value.events) ph.events = l.value.events.all;
+    if (slot.phone === l) slot.phone = null;
+  };
+  const pcAdds = (title) => db.prepare('INSERT INTO tasks (title) VALUES (?)').run(title);
+  const add = (title) => {
+    const id = theirs.ownId('tasks');
+    there.prepare('INSERT INTO tasks (id, title) VALUES (?, ?)').run(id, title);
+  };
+
+  pcAdds('Computer 1');
+  assert.ok(await pc.post());
+  const early = slot.phone;
+  assert.equal(early.value.copy, copy.copy);
+  assert.equal(pc.info().mailed, true);
+  assert.ok(pc.info().waiting > 0, 'in the mailbox isn’t arrived');
+  await pc.post();
+  assert.equal(slot.phone, early, 'nothing new: no new letter');
+  slot.phone = null; // lost
+  add('Phone 1');
+  phoneWrites();
+  await pc.mail();
+  assert.ok(has(db, 'Phone 1'));
+  assert.equal(slot.computer, null, 'read and deleted');
+  pcAdds('Computer 2');
+  await pc.post();
+  const both = slot.phone;
+  phoneReads();
+  phoneReads(both); // twice
+  phoneReads(early); // and an old one
+  assert.ok(has(there, 'Computer 1') && has(there, 'Computer 2'));
+  assert.equal(theirs.waiting(sync.site), 0, 'the phone knows that its task arrived');
+  let letters = 0;
+  for (let i = 0; i < 10; i++) {
+    const wrote = phoneWrites();
+    await pc.mail();
+    const before = slot.phone;
+    await pc.post();
+    const answered = slot.phone !== before;
+    phoneReads();
+    if (wrote || answered) letters = i + 1;
+  }
+  assert.ok(letters <= 2, `they go on writing each other: ${letters}`);
+  assert.equal(pc.info().waiting, 0);
+
+  // The answer to a letter gets lost: the phone sends it again and gets a new one.
+  add('Phone 2');
+  phoneWrites();
+  await pc.mail();
+  await pc.post();
+  slot.phone = null;
+  phoneWrites();
+  await pc.mail();
+  await pc.post();
+  phoneReads();
+  assert.equal(theirs.waiting(sync.site), 0);
+
+  // Calendars go along too, once.
+  db.exec('DELETE FROM events');
+  db.exec("INSERT INTO events (uid, calendar_id, title, start) VALUES ('u2', 1, 'Exam', '2026-12-28T08:00:00Z')");
+  await pc.post();
+  assert.equal(slot.phone.value.events.changed[0].rows[0][2], 'Exam');
+  phoneReads();
+  phoneWrites();
+  await pc.mail();
+  pcAdds('Computer 3');
+  await pc.post();
+  assert.equal(slot.phone.value.events, undefined);
+
+  // No connection: it stays, and is sent the next time.
+  online = false;
+  pcAdds('Computer 4');
+  assert.equal(await pc.post(), false);
+  online = true;
+  assert.ok(await pc.post());
+  phoneReads();
+  assert.ok(has(there, 'Computer 3') && has(there, 'Computer 4'));
+
+  // Not for this copy, unreadable, or from an app that needs a newer Daydeck.
+  const before = db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n;
+  add('Never here');
+  phoneWrites();
+  slot.computer.value.copy = 'other';
+  await pc.mail();
+  slot.computer = { id: 'z', value: null };
+  await pc.mail();
+  assert.equal(slot.computer, null);
+  ph.told = -1;
+  phoneWrites();
+  slot.computer.value.needs = 99;
+  await pc.mail();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n, before);
+  assert.ok(slot.computer, 'waits for the update');
+  assert.equal(pc.info().sync_problem, 'computer');
+  slot.computer = { id: 'l', value: { leave: true } };
+  await pc.mail();
+  assert.ok(left);
+  pc.stop();
+});
 await t('versions: older apps go on syncing; only a change of meaning stops it, and says who needs the update', () => {
   p.say('hello', { copy: copy.copy, data: 1, needs: 99 });
   assert.equal(p.take('hello')[0].problem, 'computer');

@@ -84,10 +84,23 @@ const calls = {
     if (!m.rows.length) sync.setAcked(computer(), m.upTo);
     return m;
   },
+  /** For the mailbox: the same, how far the computer's changes are here (`got`), and whether it knows that. */
+  letter() {
+    const { sync } = daydeck;
+    const m = calls.changes();
+    return { ...m, got: Number(sync.state('got') || 0), told: Number(sync.state('told') || 0), eventsTold: sync.state('events told') };
+  },
+  told({ got, events }) {
+    const { sync } = daydeck;
+    sync.setState('told', got);
+    if (events !== undefined) sync.setState('events told', events);
+  },
   acked: ({ upTo }) => void daydeck.sync.setAcked(computer(), upTo),
   waiting: () => daydeck.sync.waiting(computer()),
-  apply({ rows }) {
-    const news = daydeck.sync.apply(computer(), rows);
+  apply({ rows, upTo }) {
+    const { sync } = daydeck;
+    const news = sync.apply(computer(), rows);
+    if (upTo > Number(sync.state('got') || 0)) sync.setState('got', upTo);
     if (rows.some((r) => r.t === 'calendars')) daydeck.bumpCalendarVersion();
     if (news) daydeck.noteChange();
     return news;

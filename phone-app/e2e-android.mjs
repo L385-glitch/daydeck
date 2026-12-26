@@ -31,9 +31,12 @@ const titles = async () => (await pc('GET', '/api/tasks')).map((x) => x.title);
 const step = (s) => console.log(`✓ ${s}`);
 
 let device;
+let page;
+const taskBox = () => page.locator('main input[type=text], main input:not([type])').first();
 try {
   start(['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', '8797', '--ip', '127.0.0.1'], path.join(root, 'phone-relay'), { CI: '1' });
-  start(['server/src/index.js'], root, { DATA_DIR: dataDir, PORT: '3997', HOST: '127.0.0.1', DAYDECK_PHONE: '1', DAYDECK_PHONE_RELAY: RELAY, DAYDECK_FEEDBACK_URL: 'off', LOG_LEVEL: 'warn' });
+  const startPc = () => start(['server/src/index.js'], root, { DATA_DIR: dataDir, PORT: '3997', HOST: '127.0.0.1', DAYDECK_PHONE: '1', DAYDECK_PHONE_RELAY: RELAY, DAYDECK_FEEDBACK_URL: 'off', LOG_LEVEL: 'warn' });
+  let computer = startPc();
   await until('servers', async () => (await fetch(`${RELAY}/v1/health`)).ok && (await fetch(`${PC}/api/ping`)).ok, 60_000);
   await pc('PUT', '/api/modules', { enabled: ['notes'], setup_done: true });
   await pc('POST', '/api/tasks', { title: 'Hand in lab report', due: new Date().toLocaleDateString('sv') });
@@ -54,7 +57,7 @@ try {
   await device.installApk('android/app/build/outputs/apk/debug/app-debug.apk');
   await sh(`pm grant ${APP} android.permission.CAMERA`);
 
-  let page = await open();
+  page = await open();
   await page.getByText('Connect this phone').waitFor();
   await shot('1-start');
   await page.getByRole('button', { name: 'Scan QR code' }).click();
@@ -112,9 +115,8 @@ try {
   page = await open();
   await page.evaluate(() => (location.hash = '#/tasks'));
   await page.getByText('While the app was in the background').first().waitFor();
-  const input = page.locator('main input[type=text], main input:not([type])').first();
-  await input.fill('Written without a connection');
-  await input.press('Enter');
+  await taskBox().fill('Written without a connection');
+  await taskBox().press('Enter');
   await page.getByText('Written without a connection').first().waitFor();
   await shot('5-offline');
   await sh(`am force-stop ${APP}`); // it's saved, not only on the screen
@@ -125,6 +127,20 @@ try {
   reverse('tcp:8797', 'tcp:8797');
   await until('the offline task on the computer', async () => (await titles()).filter((x) => x === 'Written without a connection').length === 1, 90_000);
   step('works without a connection, also after a restart; the changes arrive later');
+
+  // Never online together: the change waits in the relay's mailbox.
+  await new Promise((r) => (running.delete(computer), computer.once('exit', r), computer.kill()));
+  await taskBox().fill('For the mailbox');
+  await taskBox().press('Enter');
+  await page.getByText('For the mailbox').first().waitFor();
+  await page.waitForTimeout(300);
+  await sh('input keyevent KEYCODE_HOME');
+  await page.waitForTimeout(4000);
+  await sh(`am force-stop ${APP}`);
+  computer = startPc();
+  await until('the letter from the phone', async () => (await titles()).includes('For the mailbox'), 60_000);
+  assert.equal((await pc('GET', '/api/phone')).phones[0].connected, false);
+  step('never online together: the change arrives through the mailbox');
 
   console.log('The Android app works.');
 } catch (e) {

@@ -118,8 +118,23 @@ async function startServer() {
     },
   });
   if (TEST_APP) {
-    const { wakePhones } = await import(pathToFileURL(path.join(bundle, 'server', 'src', 'phone', 'link.js')).href);
+    const { lastLetters, wakePhones } = await import(pathToFileURL(path.join(bundle, 'server', 'src', 'phone', 'link.js')).href);
     powerMonitor.on('resume', wakePhones);
+    powerMonitor.on('suspend', () => lastLetters());
+    // Quitting: what the phone doesn't have yet goes into the relay's mailbox first.
+    let done = false;
+    powerMonitor.on('shutdown', () => {
+      done = true; // the computer shuts down: don't hold it up
+      lastLetters();
+    });
+    app.on('will-quit', (event) => {
+      if (done) return;
+      event.preventDefault();
+      lastLetters().finally(() => {
+        done = true;
+        app.quit();
+      });
+    });
   }
   origin = `http://${HOST}:${port}`;
   return origin;

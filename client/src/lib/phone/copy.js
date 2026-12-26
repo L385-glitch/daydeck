@@ -24,10 +24,13 @@ let sending = null;
 let pieces = [];
 let waiting = 0;
 let send = () => false; // to the computer, link.js
+let box = null; // the relay's mailbox, for when the computer isn't there
+let onRemoved = () => {};
+let mailed = false; // everything that's waiting is in the mailbox
 let answer = null; // timer: does the computer know about copies at all?
 
 const tell = () => window.dispatchEvent(new CustomEvent('daydeck:phone'));
-export const copyStatus = () => ({ mode, progress, problem, syncing, waiting, synced_at: localStorage.getItem(SYNCED) });
+export const copyStatus = () => ({ mode, progress, problem, syncing, waiting, mailed, synced_at: localStorage.getItem(SYNCED) });
 export const copyMode = () => mode;
 function setMode(m, why = problem) {
   mode = m;
@@ -61,8 +64,10 @@ async function begin(fresh = false) {
 }
 
 /** At the start of the app: use the copy that's here, or find out how to get one. */
-export async function startCopy(sendToComputer) {
+export async function startCopy(sendToComputer, mailbox, removed) {
   send = sendToComputer;
+  box = mailbox;
+  onRemoved = removed;
   try {
     await begin();
     if (info.copy) setMode('local');
@@ -75,6 +80,8 @@ export async function startCopy(sendToComputer) {
     setMode('remote', 'storage');
   }
   if (connected) hello();
+  else write();
+  if (mailWaits) mail();
 }
 
 // ---------- with the computer ----------
@@ -111,6 +118,8 @@ export async function copyMessage(m) {
         return tell();
       }
       problem = null;
+      posted = null;
+      mailed = false;
       if (m.fresh) return await load();
       syncing = true;
       stamp();
@@ -122,14 +131,14 @@ export async function copyMessage(m) {
       stamp();
       await pump();
     } else if (m.op === 'changes' && syncing) {
-      const news = await call('apply', { rows: m.rows });
-      say('ack', { upTo: m.upTo });
+      const news = await call('apply', { rows: m.rows, upTo: m.upTo });
+      if (say('ack', { upTo: m.upTo })) await call('told', { got: m.upTo });
       stamp();
       if (news) window.dispatchEvent(new CustomEvent('daydeck:remote-change'));
       await pump();
     } else if (m.op === 'events' && syncing) {
-      await call('events', { all: m.all, changed: m.changed });
-      info.events = m.all;
+      await calendars(m);
+      say('events', { all: m.all }); // so a letter doesn't bring them again
       window.dispatchEvent(new CustomEvent('daydeck:remote-change'));
     }
   } catch (e) {
@@ -146,6 +155,91 @@ function stamp() {
     /* ignore */
   }
   tell();
+}
+
+async function calendars({ all, changed }) {
+  await call('events', { all, changed });
+  info.events = all;
+}
+
+// ---------- the mailbox (server/src/phone/sync.js explains it) ----------
+
+const LETTER_MS = 1000; // after a change
+const LETTER_GAP_MS = 5000; // between two letters
+let posting = null;
+let postedAt = 0;
+let posted = null;
+let mailWaits = false;
+let mailing = false;
+
+/** Soon: leave a letter for the computer, unless it's there by then. */
+export function write(ms = LETTER_MS) {
+  if (!box || mode !== 'local' || connected || posting || problem) return;
+  posting = setTimeout(post, Math.max(ms, postedAt + LETTER_GAP_MS - Date.now()));
+}
+export async function post() {
+  clearTimeout(posting);
+  posting = null;
+  if (!box || mode !== 'local' || connected || problem) return;
+  try {
+    const { told, eventsTold, ...m } = await call('letter');
+    const events = JSON.stringify(info.events || {});
+    if (!m.rows.length && m.got <= told && events === (eventsTold ?? '{}')) return;
+    const key = JSON.stringify([m.rows.length ? m.upTo : 0, m.got, events]);
+    if (key === posted) return;
+    postedAt = Date.now();
+    if (!(await box.put({ copy: info.copy, data: info.data, needs: info.needs, ...m, events: info.events || {} }))) return;
+    posted = key;
+    await call('told', { got: m.got, events });
+    mailed = !posting;
+    stamp();
+  } catch {
+    /* no connection: again as soon as there's one (copyAlone) */
+  }
+}
+/** The relay is there, the computer isn't. */
+export function copyAlone() {
+  write(1500);
+}
+/** There's a letter from the computer. */
+export async function mail() {
+  mailWaits = true;
+  if (!box || mailing || mode === 'starting') return;
+  mailing = true;
+  try {
+    const l = await box.take();
+    mailWaits = false;
+    if (!l) return;
+    const m = l.value;
+    if (m?.removed) return void onRemoved();
+    if (m && mode === 'local' && m.copy === info.copy) {
+      const older = m.data < info.needs ? 'computer' : m.needs > info.data ? 'phone' : null;
+      if (older) {
+        problem = older;
+        return tell(); // stays in the mailbox, for after the update
+      }
+      await call('acked', { upTo: m.got });
+      let news = false;
+      if (m.rows.length) {
+        news = !!(await call('apply', { rows: m.rows, upTo: m.upTo }));
+        await call('told', { got: 0 }); // it doesn't know yet that they arrived
+        posted = null;
+      }
+      if (m.events) {
+        await calendars(m.events);
+        news = true;
+      }
+      stamp();
+      await count();
+      if (news) window.dispatchEvent(new CustomEvent('daydeck:remote-change'));
+      write(500);
+    }
+    await box.drop(l.id);
+  } catch (e) {
+    console.warn('[phone] mailbox:', e.message);
+  } finally {
+    mailing = false;
+  }
 }
 
 /** Send what the computer doesn't have yet. One message at a time: the next one after its ack. */
@@ -177,6 +271,8 @@ async function count() {
 let soon = null;
 /** Something was changed here. */
 function changedHere() {
+  mailed = false;
+  write();
   soon ??= setTimeout(() => {
     soon = null;
     pump().catch((e) => console.error('[phone] sync:', e));

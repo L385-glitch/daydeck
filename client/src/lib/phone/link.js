@@ -2,8 +2,8 @@
 // place of fetch, by the pairing screen and by Settings. Most requests are
 // answered on the phone itself (copy.js); the rest goes to the computer.
 import { CLIENT_ID } from '../client.js';
-import { connect, toBytes } from './channel.js';
-import { clearCopy, copyConnected, copyMessage, copyMode, copyStatus, localFetch, startCopy } from './copy.js';
+import { connect, mailbox, toBytes } from './channel.js';
+import { clearCopy, copyAlone, copyConnected, copyMessage, copyMode, copyStatus, localFetch, mail, post, startCopy } from './copy.js';
 
 const KEY = 'daydeck.phone.v1'; // { relay, secret, computer, paired_at }
 const SENDING = 'daydeck.phone.sending.v1'; // writes on their way right now
@@ -33,7 +33,7 @@ export const phoneStatus = () => ({ ...copyStatus(), state, computer: pairing()?
 export function startPhone() {
   const p = pairing();
   if (!p || link) return;
-  startCopy((m) => link.send(m));
+  startCopy((m) => link.send(m), mailbox({ relay: p.relay, secret: p.secret, role: 'phone' }), forget);
   link = connect({
     relay: p.relay,
     secret: p.secret,
@@ -42,6 +42,7 @@ export function startPhone() {
       const was = state;
       state = s;
       if ((s === 'ready') !== (was === 'ready')) copyConnected(s === 'ready');
+      if (s === 'waiting') copyAlone();
       if (s === 'ready') window.dispatchEvent(new Event('online')); // sends what's waiting (Shell)
       else if (was === 'ready') {
         for (const r of open.values()) r.reject(new TypeError('connection lost'));
@@ -50,6 +51,7 @@ export function startPhone() {
       }
       tell();
     },
+    onMail: () => void (inOrder = inOrder.then(mail)),
     onMessage: (m) => {
       if (m?.t === 'removed') return forget();
       if (m?.t === 'sync') return void (inOrder = inOrder.then(() => copyMessage(m)));
@@ -57,7 +59,8 @@ export function startPhone() {
       open.get(m?.id)?.resolve(m);
     },
   });
-  document.addEventListener('visibilitychange', () => !document.hidden && link?.wake());
+  // Leaving the app: the system may stop it in a moment, so what's waiting goes into the mailbox now.
+  document.addEventListener('visibilitychange', () => (document.hidden ? post() : link?.wake()));
   window.addEventListener('focus', () => link?.wake());
 }
 
@@ -196,7 +199,9 @@ export function pair({ relay, secret }, ms = 20_000) {
 
 /** Disconnect this phone: the computer forgets it, and everything saved here is deleted. */
 export async function leave() {
+  const p = pairing();
   if (link?.send({ t: 'leave' })) await new Promise((r) => setTimeout(r, 400));
+  else if (p) await Promise.race([mailbox({ relay: p.relay, secret: p.secret, role: 'phone' }).put({ leave: true }).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   await forget();
 }
 async function forget() {

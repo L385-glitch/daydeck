@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { onChange, setAskAgain } from '../changes.js';
 import { DATA_DIR } from '../db.js';
-import { connect, newSecret } from './channel.js';
+import { connect, mailbox, newSecret } from './channel.js';
 import { newSite, phoneSync, startSync } from './sync.js';
 
 const FILE = path.join(DATA_DIR, 'phones.json');
@@ -79,10 +79,16 @@ export function startPhoneLink(server) {
   setAskAgain(() => ([...links.values()].some(({ link }) => link?.state === 'ready') ? 1500 : links.size ? 2500 : undefined));
 }
 
+/** Daydeck is about to close: what the phones don't have yet goes into the mailbox. At most `ms`. */
+export async function lastLetters(ms = 2500) {
+  const all = [...links.values()].map(({ sync }) => sync.post());
+  if (all.length) await Promise.race([Promise.allSettled(all), new Promise((r) => setTimeout(r, ms))]);
+}
+
 export function stopPhoneLink() {
   cancelPairing();
   for (const { link, sync } of links.values()) {
-    sync.pause();
+    sync.stop();
     link.close();
   }
   links.clear();
@@ -100,13 +106,17 @@ function listen(phone) {
     phone.site = newSite();
     save();
   }
-  const entry = { answers: new Map(), sync: phoneSync({ phone, send: (m) => entry.link.send(m), save }) };
+  const box = mailbox({ relay: phoneRelay(), secret: phone.secret, role: 'computer' });
+  const entry = { answers: new Map(), box };
+  entry.sync = phoneSync({ phone, save, box, send: (m) => entry.link.send(m), there: () => entry.link.state === 'ready', onLeave: () => removePhone(phone.id) });
   links.set(phone.id, entry);
   entry.link = connect({
     relay: phoneRelay(),
     secret: phone.secret,
     role: 'computer',
+    onMail: () => entry.sync.mail(),
     onState: (state) => {
+      if (state === 'waiting') entry.sync.alone();
       if (state !== 'ready' && !entry.wasReady) return;
       entry.wasReady = state === 'ready';
       if (state !== 'ready') entry.sync.pause(); // it says hello again
@@ -227,10 +237,11 @@ export function removePhone(id) {
   if (i < 0) return false;
   phones.splice(i, 1);
   save();
-  const { link, sync } = links.get(id) || {};
-  sync?.pause();
+  const { link, sync, box } = links.get(id) || {};
+  sync?.stop();
   links.delete(id);
-  link?.send({ t: 'removed' });
+  // Not there: it finds a letter, and deletes its copy then.
+  if (!link?.send({ t: 'removed' })) box?.put({ removed: true }).catch(() => {});
   setTimeout(() => link?.close(), 500);
   return true;
 }

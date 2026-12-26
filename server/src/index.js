@@ -7,7 +7,7 @@ import { startNotifyPoller } from './notify.js';
 import registerRoutes from './routes/index.js';
 import { startModuleJobs } from './modules/index.js';
 import { startFeedbackPoller } from './feedback.js';
-import { startPhoneLink, stopPhoneLink } from './phone/link.js';
+import { lastLetters, startPhoneLink, stopPhoneLink } from './phone/link.js';
 import { db } from './db.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -83,6 +83,7 @@ if (!process.versions.electron) {
       if (stopping) return;
       stopping = true;
       setTimeout(() => process.exit(0), 4000).unref();
+      await lastLetters();
       stopPhoneLink();
       await app.close().catch(() => {});
       db.close();

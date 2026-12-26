@@ -44,7 +44,7 @@
 <SettingsSection id="phone" title={tr('This phone')} icon="phone" summary={s.state === 'ready' ? tr('Connected to {name}', { name }) : tr('No connection to {name}', { name })}>
   <p class="text-xs leading-5 text-zinc-500">
     {local
-      ? tr('This phone has all your data itself and works without a connection. Changes go to your computer and back, encrypted, whenever both are online at the same time. Calendars are fetched by the computer.')
+      ? tr('This phone has all your data itself and works without a connection. Changes go to your computer and back, encrypted. If the computer is off, they wait in a mailbox that only your devices can read. Calendars are fetched by the computer.')
       : tr('Daydeck runs on your computer, and this phone shows it through an encrypted connection. While the computer is off or asleep, you see the last known data. What you change is saved here and sent later.')}
   </p>
   {#if s.problem === 'phone'}
@@ -58,7 +58,7 @@
   {/if}
   {#if local}
     <p class="mt-2 text-xs text-zinc-300">
-      {synced ? tr('Last synced: {time}', { time: synced }) : tr('Not synced yet')} · {waiting ? tr('Changes waiting: {n}', { n: waiting }) : tr('nothing waiting')}
+      {synced ? tr('Last synced: {time}', { time: synced }) : tr('Not synced yet')} · {waiting && s.mailed && !queued ? tr('Changes in the mailbox for your computer: {n}', { n: waiting }) : waiting ? tr('Changes waiting: {n}', { n: waiting }) : tr('nothing waiting')}
     </p>
   {/if}
   {#if s.state === 'ready' && s.ms !== null}<p class="mt-2 text-xs text-zinc-400">{tr('Typical answer time: {ms} ms', { ms: s.ms })}</p>{/if}

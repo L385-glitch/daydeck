@@ -32,7 +32,7 @@ export function makeCopy({ site, base }) {
     const keep = [...SYNCED_SETTINGS, ...DONE];
     copy.prepare(`DELETE FROM settings WHERE key NOT IN (${keep.map(() => '?').join(', ')})`).run(...keep);
     copy.exec("UPDATE calendars SET url = '', sync_token = NULL, last_error = NULL");
-    copy.exec("DELETE FROM sync_pending; DELETE FROM sync_state WHERE k LIKE 'acked %' OR k = 'events'");
+    copy.exec("DELETE FROM sync_pending; DELETE FROM sync_state WHERE k LIKE 'acked %' OR k LIKE 'got %' OR k LIKE 'told %' OR k LIKE 'events%'");
     const set = copy.prepare('INSERT INTO sync_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
     for (const [k, v] of Object.entries({ site, base, seq: 0, computer: sync.site, [`acked ${sync.site}`]: upTo, events: JSON.stringify(eventsFor().all), applying: 0 })) set.run(k, v);
     for (const t of triggers) copy.exec(t.sql);

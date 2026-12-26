@@ -189,6 +189,29 @@ try {
   await work.waitFor({ timeout: 10_000 });
   step('sections switched on the phone change on the open computer too');
 
+  // Never online at the same time: the changes wait in the relay's mailbox.
+  await stop(server);
+  await phone.goto(`${RELAY}/#/tasks`);
+  await phone.waitForTimeout(1000);
+  await add('Written on the train today');
+  await phone.waitForTimeout(500);
+  await phone.goto('about:blank'); // right away, like switching to another app
+  await new Promise((r) => setTimeout(r, 1500));
+  server = startPc();
+  await until('letter from the phone', async () => (await pc('GET', '/api/tasks')).some((x) => x.title === 'Written on the train'));
+  assert.equal((await status()).connected, false);
+  await pc('POST', '/api/tasks', { title: 'Added in the evening', due: today });
+  await stop(server); // right away too
+  const t3 = Date.now();
+  await phone.goto(`${RELAY}/#/tasks`);
+  await phone.getByText('Added in the evening').first().waitFor();
+  const letter = Date.now() - t3;
+  await phone.waitForTimeout(3000);
+  assert.equal(await on('GET', '/api/tasks').then((l) => l.filter((x) => x.title === 'Written on the train').length), 1);
+  server = startPc();
+  await until('synced again', async () => (await status()).syncing && (await status()).waiting === 0);
+  step(`never online together: the changes arrive through the mailbox (${letter} ms after opening the phone app)`);
+
   // Both change things while they can't reach each other; then they agree.
   await stop(relay);
   await until('no connection', async () => !(await pc('GET', '/api/phone')).phones[0].connected);
@@ -234,6 +257,19 @@ try {
   assert.equal(await phone.evaluate(async () => { const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('.daydeck')).getDirectoryHandle('.opaque'); let n = 0; for await (const f of dir.values()) if ((await f.getFile()).size > 4096) n++; return n; }), 0, 'no database left either');
   await until('computer forgot it', async () => (await pc('GET', '/api/phone')).phones.length === 0);
   step('disconnected: nothing left on the phone, the computer forgot it');
+
+  // Removed on the computer while the phone is away: it deletes its copy the next time it's opened.
+  const { pairing: again } = await pc('POST', '/api/phone/pairing');
+  await phone.getByRole('textbox').fill(again.url);
+  await phone.getByRole('button', { name: 'Connect', exact: true }).click();
+  await phone.getByText('Hand in the final report').first().waitFor();
+  await until('synced', async () => (await status())?.syncing && !(await pc('GET', '/api/phone')).pairing);
+  await phone.goto('about:blank');
+  await until('gone', async () => !(await status()).connected);
+  await pc('DELETE', `/api/phone/phones/${(await status()).id}`);
+  await phone.goto(RELAY);
+  await phone.getByRole('heading', { name: 'Connect this phone', exact: true }).waitFor();
+  step('a phone removed while it was away deletes its copy when it’s opened');
 
   assert.deepEqual(errors, []);
   console.log('The whole chain works.');

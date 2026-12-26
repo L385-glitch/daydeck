@@ -16,6 +16,11 @@
 //   frame       8-byte counter + AES-256-GCM(1 byte "more follows" + a piece of the JSON).
 //               The counter is the nonce and must go up by exactly one: nothing can be
 //               repeated, left out or reordered.
+//   letter      for the relay's mailbox, when the other side isn't connected: a random
+//               salt (32 bytes) + AES-256-GCM(gzip of the JSON), with a key only for this
+//               letter: HKDF(secret, salt, direction). The relay could hold a letter back or
+//               deliver an old one again. Neither does harm: what isn't confirmed is sent
+//               again, and merging the same changes twice changes nothing (server/src/sync/).
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -24,6 +29,8 @@ const PONG_MS = 8_000;
 const MAX_WAIT_MS = 15_000;
 const PIECE = 400_000; // bytes per frame (the relay takes up to 1 MB)
 const MAX_MESSAGE = 24_000_000;
+const MAX_LETTER = 8_000_000; // like the relay
+const LETTER_MS = 20_000;
 
 export const newSecret = () => toText(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -46,6 +53,52 @@ async function sessionKeys(secret, computer, phone) {
   const salt = new Uint8Array([...computer, ...phone]);
   const key = async (info) => crypto.subtle.importKey('raw', await derive(secret, salt, info, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   return { computer: await key('from computer'), phone: await key('from phone') };
+}
+
+// ---------- letters ----------
+
+const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+const letterKey = async (secretText, salt, from, use) => crypto.subtle.importKey('raw', await derive(toBytes(secretText), salt, `letter from ${from}`, 32), 'AES-GCM', false, [use]);
+
+export async function sealLetter(secretText, from, value) {
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  const packed = await through(enc.encode(JSON.stringify(value)), new CompressionStream('gzip'));
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: new Uint8Array(12) }, await letterKey(secretText, salt, from, 'encrypt'), packed);
+  return join([salt, new Uint8Array(sealed)]);
+}
+/** Throws when it isn't from the other device, or was changed on the way. */
+export async function openLetter(secretText, from, bytes) {
+  const packed = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(12) }, await letterKey(secretText, bytes.subarray(0, 32), from, 'decrypt'), bytes.subarray(32));
+  return JSON.parse(dec.decode(await through(new Uint8Array(packed), new DecompressionStream('gzip'))));
+}
+
+/**
+ * The relay's mailbox: one letter per direction, a new one replaces the old one.
+ * All of these throw or return false/null when it can't be reached.
+ */
+export function mailbox({ relay, secret, role }) {
+  const other = role === 'phone' ? 'computer' : 'phone';
+  const ask = async (init, more = '') =>
+    fetch(`${relay.replace(/\/+$/, '')}/v1/room/${await roomId(secret)}/letter?role=${role}${more}`, { ...init, signal: AbortSignal.timeout(LETTER_MS) });
+  return {
+    async put(value) {
+      const body = await sealLetter(secret, role, value);
+      if (body.length > MAX_LETTER) return false;
+      // keepalive: also when the phone app goes to the background right after (only for small ones).
+      return (await ask({ method: 'POST', body, keepalive: body.length < 60_000 })).ok;
+    },
+    /** → { id, value } or null. value null: not from the other device. */
+    async take() {
+      const res = await ask({ method: 'GET' });
+      if (res.status !== 200) return null;
+      const id = res.headers.get('X-Letter') || '';
+      const value = await openLetter(secret, other, new Uint8Array(await res.arrayBuffer())).catch(() => null);
+      return { id, value };
+    },
+    async drop(id) {
+      await ask({ method: 'POST' }, `&got=${encodeURIComponent(id)}`);
+    },
+  };
 }
 
 /** Does this device have the encryption it needs? Throws if not. */
@@ -74,12 +127,13 @@ function counterBytes(n, size) {
 }
 
 /**
- * connect({ relay: 'https://…', secret, role: 'computer' | 'phone', onMessage, onState })
+ * connect({ relay: 'https://…', secret, role: 'computer' | 'phone', onMessage, onState, onMail })
+ * onMail: there's a letter in the mailbox.
  * States: 'connecting' (to the relay), 'waiting' (for the other device), 'ready',
  * 'replaced' (this side was opened somewhere else; stops), 'closed'.
  * Reconnects by itself. Returns { send(value), wake(), close(), state }.
  */
-export function connect({ relay, secret, role, onMessage = () => {}, onState = () => {} }) {
+export function connect({ relay, secret, role, onMessage = () => {}, onState = () => {}, onMail = () => {} }) {
   const key = toBytes(secret);
   if (key.length !== 32) throw new TypeError('invalid pairing code');
   const other = role === 'phone' ? 'computer' : 'phone';
@@ -168,7 +222,8 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
             conn.session = null;
             setState('waiting');
           }
-        } else if (m.t === 'hello' && !seen.has(m.n)) {
+        } else if (m.t === 'mail') onMail();
+        else if (m.t === 'hello' && !seen.has(m.n)) {
           const theirs = toBytes(m.n);
           if (theirs.length !== 16) throw new TypeError('invalid hello');
           seen.add(m.n);
