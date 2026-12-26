@@ -49,6 +49,20 @@ if (desktopPkg.version !== version) {
   console.log(`[prepare] desktop version → ${version}`);
 }
 
+// DAYDECK_TEST_APP=1: "Daydeck Test", which installs next to the real app and
+// has its own data (main.mjs, TEST_APP). Only meant for a build machine: it
+// changes desktop/package.json.
+if (process.env.DAYDECK_TEST_APP === '1' && !desktopPkg.daydeckTest) {
+  const b = desktopPkg.build;
+  Object.assign(desktopPkg, { name: 'daydeck-test', productName: 'Daydeck Test', daydeckTest: true });
+  Object.assign(b, { appId: `${b.appId}.test`, productName: 'Daydeck Test' });
+  b.mac.artifactName = 'Daydeck-Test-mac-${arch}.${ext}';
+  Object.assign(b.dmg, { artifactName: 'Daydeck-Test.dmg', title: 'Daydeck Test' });
+  Object.assign(b.nsis, { artifactName: 'Daydeck-Test-Setup.exe', shortcutName: 'Daydeck Test' });
+  fs.writeFileSync(desktopPkgPath, JSON.stringify(desktopPkg, null, 2) + '\n');
+  console.log('[prepare] building “Daydeck Test”');
+}
+
 // Bundle
 const bundle = path.join(desktop, 'bundle');
 fs.rmSync(bundle, { recursive: true, force: true });

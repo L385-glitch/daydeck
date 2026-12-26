@@ -48,6 +48,16 @@ async function sessionKeys(secret, computer, phone) {
   return { computer: await key('from computer'), phone: await key('from phone') };
 }
 
+/** Does this device have the encryption it needs? Throws if not. */
+export async function selfTest() {
+  const secret = newSecret();
+  if ((await roomId(secret)).length !== 32 || typeof WebSocket !== 'function') throw new TypeError('no WebSocket');
+  const a = await sessionKeys(toBytes(secret), new Uint8Array(16), new Uint8Array(16).fill(1));
+  const iv = counterBytes(0, 12);
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, a.phone, enc.encode('ok'));
+  if (dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, a.phone, sealed)) !== 'ok') throw new TypeError('encryption failed');
+}
+
 function join(parts) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;

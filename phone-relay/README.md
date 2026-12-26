@@ -1,54 +1,73 @@
-# Daydeck phone relay (test version)
+# Daydeck on the phone, without a server (test version)
 
-Connects a phone with its own computer over the internet, so Daydeck works on the phone without anyone
-hosting the data. Plan and decisions: "Launch decisions" in the Daydeck project.
+The phone shows the Daydeck that runs on the person's own computer. A small relay on Cloudflare passes the
+messages on, because the two can't reach each other directly. Nobody hosts anyone's data.
 
 ```
-Phone ◄──── encrypted ────► relay (this Worker) ◄──── encrypted ────► computer with the data
+Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──── encrypted ────► Daydeck on the computer
 ```
 
-- **The key** is made on the computer and goes to the phone in the QR code. The relay never gets it.
-- **The relay** passes messages on and stores nothing. It sees IP addresses, times and message sizes.
-- **Test only:** the encryption (`public/channel.js`) hasn't been reviewed by an expert. Example data only,
-  and no other testers until it has. There's no protection against strangers using up the free quota yet.
+## Branches
 
-So far there's the relay and a **connection check page**. The page isn't Daydeck: it has three example tasks,
-measures the speed and logs lost connections.
+- **`phone-app`** holds all of it until it works on Android. `main` isn't touched.
+- Each step is one commit or a small pull request **into `phone-app`**.
+- `main` is merged into `phone-app` every now and then, so the two don't drift apart.
+- Every push runs `.github/workflows/phone.yml`: all tests, the whole chain, and **Daydeck Test** for
+  Windows and Mac (Actions → the run → Artifacts).
+- It's all switched off unless `DAYDECK_PHONE=1`, so the later merge changes nothing for existing installs.
 
-## Put it online (once, about 5 minutes)
+## Steps
 
-You need Node.js 22 or newer and the Cloudflare account that already runs the feedback relay. In this folder:
+- [x] 1. Relay with end-to-end encryption
+- [x] 2. Computer: Settings → Phone → Connect phone (QR code), only in Daydeck Test
+- [x] 3. Phone: the real Daydeck as a web app, also while the computer is off
+- [ ] 4. Try it on a real Android phone, with Windows and with Mac (sleep, mobile data)
+- [ ] 5. Android app (APK), with its own QR scanner
+- [ ] 6. Review of the encryption, protection of the relay, privacy policy
+- [ ] 7. Merge into `main`, still switched off
+- [ ] 8. iPhone app, from the same code
+
+## Where things are
+
+| | |
+|---|---|
+| `phone-relay/src/worker.js` | The relay. Stores nothing |
+| `server/src/phone/channel.js` | The encryption and connection. Same file in `client/src/lib/phone/` |
+| `server/src/phone/link.js` | Computer: pairing, answers the phone's requests. Keys in `phones.json` in the data folder |
+| `client/src/lib/net.js` | Decides whether requests go to the server or through the relay |
+| `client/src/lib/phone/link.js`, `client/src/components/phone/` | The phone's side |
+| `desktop/scripts/prepare.mjs` | `DAYDECK_TEST_APP=1` builds Daydeck Test |
+
+## Security, for the review
+
+- The QR code holds a random 256-bit key that works for 10 minutes and one phone. The first phone gets its own key
+  over that connection. The relay sees neither.
+- Keys per connection: HKDF-SHA-256 over the pairing key and a random number from each side. Messages: AES-256-GCM
+  with a counter, so nothing can be replayed, dropped or reordered unnoticed.
+- The relay sees IP addresses, when devices are connected and how big messages are.
+- A phone can't download or restore backups or manage phones. Otherwise it can do what a browser on the computer can.
+- No forward secrecy: whoever recorded the traffic and later gets the phone's key can read it.
+- The web app loads its code from the relay's address each time, so whoever controls that address could change it.
+  The Android app won't have that problem.
+- Not solved yet: strangers could use up the relay's free quota.
+
+## Put the relay online
+
+Needs Node.js 22 or newer and the Cloudflare account that runs the feedback relay. It's a separate Worker
+(`daydeck-phone`), so feedback isn't touched. In the main folder, on this branch:
 
 ```sh
-npm install
-npx wrangler login      # opens Cloudflare in the browser
-npx wrangler deploy     # prints the address, e.g. https://daydeck-phone.<you>.workers.dev
+npm ci
+npm run phone:deploy    # the first time, it opens Cloudflare in the browser to log in
 ```
 
-It's a separate Worker (`daydeck-phone`), so the feedback relay isn't touched.
-To remove it again: `npx wrangler delete`.
+The address has to match the one in `server/src/phone/link.js` (`https://daydeck-phone.luca-dd.workers.dev`).
+Run the same command again after changes to the phone app or the relay. Remove it with `npx wrangler delete`.
 
-## Try it
+## Try it without Cloudflare
 
-1. Open the address on the computer. A QR code appears.
-2. Scan it with the phone, or copy the link and open it there. **Wifi off on the phone** makes it a real test.
-3. Tick a task on one device: it changes on the other.
-4. Note the speed, and "Can show Daydeck" under "This phone".
-5. Close the laptop for a few minutes, open it again and see in the log how long the reconnect takes.
-   Do the same with the phone's screen off.
-
-## Free plan
-
-Durable Objects on Cloudflare's free plan: 100,000 requests a day, and 20 incoming messages count as one.
-Keep-alive pings are answered without waking the relay. The page's files are free.
-
-## Tests
-
-`npm install && npm test`: runs the real relay locally, no Cloudflare account needed.
-
-## Next
-
-1. The desktop app's side: a hidden "Connect phone", which passes the phone's requests on to the local server.
-2. The phone view through the relay. Requests to connect: `client/src/lib/api.js`, `offline.js` (replay),
-   `refresh.js`, `live.js`, and in the pages Notes, Settings and Shell.
-3. Keep `/api/backup` and similar out of the phone's reach.
+```sh
+npm ci && npm run build && npm run build:phone
+cd phone-relay && npm ci && npm test
+npm i --no-save playwright && npx playwright install chromium && node e2e.mjs screenshots
+```

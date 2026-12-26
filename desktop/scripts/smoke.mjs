@@ -11,10 +11,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+const name = JSON.parse(fs.readFileSync(path.join(dist, '..', 'package.json'), 'utf8')).productName; // Daydeck or Daydeck Test
 const candidates = {
-  darwin: ['mac-arm64/Daydeck.app/Contents/MacOS/Daydeck', 'mac/Daydeck.app/Contents/MacOS/Daydeck'],
-  win32: ['win-unpacked/Daydeck.exe'],
-  linux: ['linux-unpacked/daydeck-desktop', 'linux-unpacked/Daydeck'],
+  darwin: [`mac-arm64/${name}.app/Contents/MacOS/${name}`, `mac/${name}.app/Contents/MacOS/${name}`],
+  win32: [`win-unpacked/${name}.exe`],
+  linux: ['linux-unpacked/daydeck-desktop', 'linux-unpacked/daydeck-test', `linux-unpacked/${name}`],
 }[process.platform] || [];
 const bin = candidates.map((c) => path.join(dist, c)).find((p) => fs.existsSync(p));
 if (!bin) {

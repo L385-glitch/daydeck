@@ -1,0 +1,89 @@
+name: Phone app (test)
+
+# Only for the phone-app branch (docs: phone-relay/README.md): the tests, the
+# whole chain phone ↔ relay ↔ computer, and "Daydeck Test" for Windows and Mac.
+# That app installs next to the real one and has its own data. Nothing is
+# published; the files are kept as workflow artifacts.
+on:
+  push:
+    branches: [phone-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    uses: ./.github/workflows/check.yml
+
+  chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            phone-relay/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:phone
+      - run: npm run test:phone --workspace server
+      - name: Relay
+        working-directory: phone-relay
+        run: npm ci && npm test
+      - name: Phone, relay and computer together
+        working-directory: phone-relay
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          node e2e.mjs screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-screenshots
+          path: phone-relay/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
+  desktop:
+    needs: chain
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [win, mac]
+    runs-on: ${{ matrix.target == 'mac' && 'macos-latest' || 'windows-latest' }}
+    env:
+      DAYDECK_TEST_APP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - working-directory: desktop
+        run: npm run dist:${{ matrix.target }}
+      - name: Smoke test the packaged app
+        working-directory: desktop
+        run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daydeck-test-${{ matrix.target }}
+          path: |
+            desktop/dist/Daydeck-Test.dmg
+            desktop/dist/Daydeck-Test-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

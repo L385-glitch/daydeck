@@ -15,7 +15,7 @@
 //
 // DAYDECK_SMOKE_TEST=1 starts the server on a throwaway data folder, loads the
 // UI in a hidden window, checks a few requests and exits 0/1 (used in CI).
-import { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, screen, shell } from 'electron';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -32,8 +32,20 @@ const SMOKE = process.env.DAYDECK_SMOKE_TEST === '1';
 const isMac = process.platform === 'darwin';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
+// "Daydeck Test" (scripts/prepare.mjs, DAYDECK_TEST_APP=1): a second app next to
+// the real one, with its own data folder. It tries out the phone app, never
+// updates itself and sends no feedback.
+const TEST_APP = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8')).daydeckTest === true;
+  } catch {
+    return false;
+  }
+})();
+if (TEST_APP) Object.assign(process.env, { DAYDECK_PHONE: '1', DAYDECK_NO_UPDATE: '1', DAYDECK_FEEDBACK_URL: 'off' });
+
 // Fixed folder name regardless of how Electron derives the app name.
-app.setPath('userData', path.join(app.getPath('appData'), 'Daydeck'));
+app.setPath('userData', path.join(app.getPath('appData'), TEST_APP ? 'Daydeck Test' : 'Daydeck'));
 const DATA_DIR = SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'daydeck-smoke-')) : app.getPath('userData');
 const CONFIG_PATH = path.join(DATA_DIR, 'desktop.json');
 
@@ -105,6 +117,10 @@ async function startServer() {
       app.exit(0);
     },
   });
+  if (TEST_APP) {
+    const { wakePhones } = await import(pathToFileURL(path.join(bundle, 'server', 'src', 'phone', 'link.js')).href);
+    powerMonitor.on('resume', wakePhones);
+  }
   origin = `http://${HOST}:${port}`;
   return origin;
 }
@@ -212,6 +228,10 @@ function createWindow({ show = true } = {}) {
     },
   });
   if (saved.maximized) win.maximize();
+  if (TEST_APP) {
+    win.setTitle('Daydeck Test');
+    win.on('page-title-updated', (event) => event.preventDefault());
+  }
 
   // Links to other sites (ntfy.sh, event URLs, note links) open in the browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -562,6 +582,15 @@ async function smokeTest() {
     const bad = await win.webContents.executeJavaScript(`window.daydeckDesktop.testServer('ftp://nope')`);
     if (bad?.ok) throw new Error('testServer accepted ftp://');
   });
+  if (TEST_APP) {
+    await check('test app: phones can be connected, and the encryption works in Electron', async () => {
+      if (!app.getPath('userData').endsWith('Daydeck Test')) throw new Error('shares the data folder with the real app');
+      const res = await fetch(`${origin}/api/phone/pairing`, { method: 'POST' });
+      if (!(await res.json()).pairing?.url) throw new Error('no pairing code');
+      const { selfTest } = await import(pathToFileURL(path.join(app.getAppPath(), 'bundle', 'server', 'src', 'phone', 'channel.js')).href);
+      await selfTest();
+    });
+  }
   await check('data dir', async () => {
     if (!fs.existsSync(path.join(DATA_DIR, 'app.db'))) throw new Error('app.db not created in DATA_DIR');
   });
