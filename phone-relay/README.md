@@ -11,7 +11,8 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 
 - **`phone-app`** holds all of it until it works on Android. `main` isn't touched.
 - Each step is one commit or a small pull request **into `phone-app`**.
-- `main` is merged into `phone-app` every now and then, so the two don't drift apart.
+- Every push to `main` is merged into `phone-app` automatically (`.github/workflows/sync-phone-app.yml`). If both
+  changed the same lines, nothing happens except an e-mail from GitHub, and someone merges by hand.
 - Every push runs `.github/workflows/phone.yml`: all tests, the whole chain, and **Daydeck Test** for
   Windows and Mac (Actions → the run → Artifacts).
 - It's all switched off unless `DAYDECK_PHONE=1`, so the later merge changes nothing for existing installs.
@@ -54,10 +55,10 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 ## Put the relay online
 
 Needs Node.js 22 or newer and the Cloudflare account that runs the feedback relay. It's a separate Worker
-(`daydeck-phone`), so feedback isn't touched. In the main folder, on this branch:
+(`daydeck-phone`), so feedback isn't touched. The free 100,000 Worker requests a day are shared by the whole
+account, but a phone needs only one per connection: its messages go through the open connection. In the main folder, on this branch:
 
 ```sh
-npm ci
 npm run phone:deploy    # the first time, it opens Cloudflare in the browser to log in
 ```
 
