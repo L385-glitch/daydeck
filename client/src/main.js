@@ -1,8 +1,9 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import PairPhone from './components/phone/PairPhone.svelte';
+import PhoneRoot from './components/phone/PhoneRoot.svelte';
 import { anyModalOpen } from './lib/dialog.svelte.js';
-import { PHONE } from './lib/net.js';
+import { PHONE, send } from './lib/net.js';
 import { loadQueue, queueMutation } from './lib/offline.js';
 import { pairing, startPhone, takeUnfinished } from './lib/phone/link.js';
 import './index.css';
@@ -34,6 +35,9 @@ if (PHONE && paired) {
   startPhone();
 }
 
+// For phone-relay/e2e.mjs: ask the phone's own Daydeck. Nothing a page couldn't do anyway.
+if (PHONE) window.daydeckTest = { send };
+
 // Android's back button (phone-app/, MainActivity): true when it closed a window.
 if (PHONE) {
   window.daydeckBack = () => {
@@ -43,6 +47,6 @@ if (PHONE) {
   };
 }
 
-export default mount(paired ? App : PairPhone, {
+export default mount(!PHONE ? App : paired ? PhoneRoot : PairPhone, {
   target: document.getElementById('app'),
 });

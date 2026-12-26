@@ -2,6 +2,8 @@
 // TEST VERSION: off unless DAYDECK_PHONE=1 (the "Daydeck Test" desktop app
 // sets it). Off means: nothing connects and Settings doesn't show it.
 //
+// A phone has its own copy of the data and exchanges changes (sync.js). What
+// only the computer can do, like calendars, it asks for:
 //   phone → { id, method, path, headers, body }  → the same routes a browser uses
 //   phone ← { id, status, type, body }
 //
@@ -18,6 +20,7 @@ import path from 'node:path';
 import { onChange, setAskAgain } from '../changes.js';
 import { DATA_DIR } from '../db.js';
 import { connect, newSecret } from './channel.js';
+import { newSite, phoneSync, startSync } from './sync.js';
 
 const FILE = path.join(DATA_DIR, 'phones.json');
 const PAIRING_MS = 10 * 60_000;
@@ -32,20 +35,22 @@ export const phoneEnabled = () => process.env.DAYDECK_PHONE === '1';
 export const phoneRelay = () => (process.env.DAYDECK_PHONE_RELAY || 'https://daydeck-phone.luca-dd.workers.dev').replace(/\/+$/, '');
 
 let app = null;
-let phones = []; // [{ id, secret, name, paired_at, last_seen }]
-const links = new Map(); // phone id → { link, answers }
+let phones = []; // [{ id, secret, name, paired_at, last_seen, n, site }] — n, site: sync.js
+let count = 0; // phones ever connected: each gets its own range of ids
+const links = new Map(); // phone id → { link, answers, sync }
 let pairing = null; // { secret, next, expires, link, timer, phone }
 
 function load() {
   try {
-    const list = JSON.parse(fs.readFileSync(FILE, 'utf8')).phones;
+    const { phones: list, count: n } = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    count = Number(n) || 0;
     return Array.isArray(list) ? list.filter((p) => p?.id && p.secret) : [];
   } catch {
     return [];
   }
 }
 function save() {
-  fs.writeFileSync(`${FILE}.tmp`, JSON.stringify({ phones }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(`${FILE}.tmp`, JSON.stringify({ count, phones }, null, 2), { mode: 0o600 });
   fs.renameSync(`${FILE}.tmp`, FILE);
 }
 
@@ -54,6 +59,7 @@ export function startPhoneLink(server) {
   if (!phoneEnabled()) return;
   app = server;
   phones = load();
+  if (phones.length) startSync();
   phones.forEach(listen);
   // Something changed here or on another phone: tell the phones, instead of
   // letting them find out the next time they ask. Several changes at once: one message.
@@ -63,7 +69,7 @@ export function startPhoneLink(server) {
     by.add(client);
     timer ??= setTimeout(() => {
       const only = by.size === 1 ? [...by][0] : '';
-      for (const { link } of links.values()) link.send({ t: 'changed', by: only });
+      for (const { link, sync } of links.values()) if (!sync.poke()) link.send({ t: 'changed', by: only });
       timer = null;
       by = new Set();
     }, 100);
@@ -74,7 +80,10 @@ export function startPhoneLink(server) {
 
 export function stopPhoneLink() {
   cancelPairing();
-  for (const { link } of links.values()) link.close();
+  for (const { link, sync } of links.values()) {
+    sync.pause();
+    link.close();
+  }
   links.clear();
 }
 
@@ -84,7 +93,13 @@ export function wakePhones() {
 }
 
 function listen(phone) {
-  const entry = { answers: new Map() };
+  // Its own range of ids, and a name for its changes.
+  if (!phone.n) {
+    phone.n = ++count;
+    phone.site = newSite();
+    save();
+  }
+  const entry = { answers: new Map(), sync: phoneSync({ phone, send: (m) => entry.link.send(m), save }) };
   links.set(phone.id, entry);
   entry.link = connect({
     relay: phoneRelay(),
@@ -93,6 +108,7 @@ function listen(phone) {
     onState: (state) => {
       if (state !== 'ready' && !entry.wasReady) return;
       entry.wasReady = state === 'ready';
+      if (state !== 'ready') entry.sync.pause(); // it says hello again
       if (!phones.includes(phone)) return;
       phone.last_seen = new Date().toISOString();
       save();
@@ -103,6 +119,7 @@ function listen(phone) {
     },
     onMessage: async (m) => {
       if (m?.t === 'leave') return removePhone(phone.id);
+      if (m?.t === 'sync') return entry.sync.receive(m);
       if (m?.id == null) return;
       entry.link.send({ id: m.id, ...(await answer(m, entry.answers)) });
     },
@@ -200,7 +217,7 @@ export function phoneState() {
   return {
     enabled: true,
     pairing: pairingInfo(),
-    phones: phones.map(({ id, name, paired_at, last_seen }) => ({ id, name, paired_at, last_seen, connected: links.get(id)?.link.state === 'ready' })),
+    phones: phones.map(({ id, name, paired_at, last_seen }) => ({ id, name, paired_at, last_seen, connected: links.get(id)?.link.state === 'ready', ...links.get(id)?.sync.info() })),
   };
 }
 
@@ -209,7 +226,8 @@ export function removePhone(id) {
   if (i < 0) return false;
   phones.splice(i, 1);
   save();
-  const { link } = links.get(id) || {};
+  const { link, sync } = links.get(id) || {};
+  sync?.pause();
   links.delete(id);
   link?.send({ t: 'removed' });
   setTimeout(() => link?.close(), 500);

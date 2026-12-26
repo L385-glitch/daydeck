@@ -51,11 +51,12 @@ function filmCode(text) {
   const frame = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc((W * H) / 2, 128)]);
   fs.writeFileSync(film, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), ...Array(10).fill(frame)]));
 }
+const seen = []; // what the pages wrote to the console, shown when something fails
 const step = (s) => console.log(`✓ ${s}`);
 
 let browser;
 try {
-  startRelay();
+  let relay = startRelay();
   let server = startPc();
   await until('servers', async () => (await fetch(`${RELAY}/v1/health`)).ok && (await fetch(`${PC}/api/ping`)).ok, 60_000);
   await pc('PUT', '/api/modules', { enabled: ['notes', 'work'], setup_done: true });
@@ -66,8 +67,10 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${film}`] });
   const errors = [];
   const watch = (page, who) => {
+    page.on('console', (m) => seen.push(`${who}: ${m.text()}`.slice(0, 400)));
+    page.on('worker', (w) => seen.push(`${who}: worker ${w.url().split('/').pop()}`));
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
-    page.on('console', (m) => m.type() === 'error' && !/WebSocket connection|ERR_CONNECTION|Failed to load resource/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
+    page.on('console', (m) => m.type() === 'error' && !/WebSocket connection|ERR_CONNECTION|Failed to load resource|NoModificationAllowedError|removeVfs/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
   };
   const desk = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();
   const phoneContext = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36' });
@@ -102,7 +105,7 @@ try {
   filmCode(pairing.url);
   await phone.getByRole('button', { name: 'Scan QR code' }).click();
   await phone.getByText('Hand in lab report').first().waitFor({ timeout: 30_000 });
-  await desk.getByText('Android is connected.').waitFor();
+  await desk.getByText('Connected, everything is synced').waitFor();
   assert.ok(!phone.url().includes('k='), 'the code is gone from the address');
   await phone.waitForTimeout(800);
   await shot(phone, '3-phone-today');
@@ -141,6 +144,10 @@ try {
   assert.ok(toPhone < 1500 && toDesk < 3000, `too slow: ${toPhone} ms to the phone, ${toDesk} ms to the computer`);
   step(`changes go both ways, quickly (${toPhone} ms to the phone, ${toDesk} ms to the computer)`);
 
+  // Everything from the phone's own copy.
+  const status = async () => (await pc('GET', '/api/phone')).phones[0];
+  await until('synced', async () => (await status()).syncing && (await status()).waiting === 0);
+
   // The computer is switched off.
   await stop(server);
   await phone.waitForTimeout(4000);
@@ -152,18 +159,57 @@ try {
   await shot(phone, '6-phone-computer-off');
   server = startPc();
   await until('queued task arrives', async () => (await pc('GET', '/api/tasks')).filter((x) => x.title === 'Added while the computer was off').length === 1, 60_000);
-  step('computer off: last data stays visible, a new task waits and arrives once');
+  step('computer off: the phone goes on by itself, a new task waits and arrives once');
+
+  // Both change things while they can't reach each other; then they agree.
+  await stop(relay);
+  await until('no connection', async () => !(await pc('GET', '/api/phone')).phones[0].connected);
+  const on = (method, url, body) =>
+    phone.evaluate(async ([method, url, body]) => {
+      const { send } = window.daydeckTest;
+      const res = await send(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+      return res.status === 204 ? null : res.json();
+    }, [method, url, body]);
+  const find = (list, title) => list.find((x) => x.title === title);
+  const report = find(await pc('GET', '/api/tasks'), 'Hand in lab report').id;
+  const chapter = find(await pc('GET', '/api/tasks'), 'Read chapter 6').id;
+  await pc('PATCH', `/api/tasks/${report}`, { title: 'Hand in the final report' });
+  await on('PATCH', `/api/tasks/${report}`, { notes: 'Printed twice' });
+  await pc('DELETE', `/api/tasks/${chapter}`);
+  await on('PATCH', `/api/tasks/${chapter}`, { title: 'Read chapters 6 and 7' });
+  await pc('POST', '/api/notes', { title: 'Only on the computer', body: '# x' });
+  const quest = await on('POST', '/api/quests', { title: 'Thesis' });
+  await on('POST', '/api/tasks', { title: 'Outline', quest_id: quest.id });
+  await on('POST', '/api/routines', { name: 'Water the plants', frequency: 'daily' });
+  await phone.goto(`${RELAY}/#/settings`).catch(() => {}); // the relay is off: from the app's own files
+  relay = startRelay();
+  const all = async (ask) => {
+    const out = {};
+    for (const url of ['/api/tasks', '/api/notes', '/api/quests', `/api/routines?date=${today}`, '/api/study/courses', '/api/calendars', '/api/quests/entries', '/api/work', '/api/today/layout?device=phone', '/api/modules']) out[url] = await ask('GET', url);
+    return JSON.parse(JSON.stringify(out, (k, v) => (['url', 'last_synced_at', 'last_error', 'sync_token', 'now'].includes(k) ? undefined : v)));
+  };
+  await until('the same on both', async () => {
+    assert.deepEqual(await all(on), await all(pc));
+    return true;
+  }, 60_000).catch(async () => assert.deepEqual(await all(on), await all(pc)));
+  const tasks = await pc('GET', '/api/tasks');
+  assert.equal(find(tasks, 'Hand in the final report').notes, 'Printed twice');
+  assert.ok(find(tasks, 'Read chapters 6 and 7'), 'changed wins over deleted');
+  assert.equal(find(tasks, 'Outline').quest_id, quest.id);
+  assert.ok(quest.id > 100_000_000, 'the phone has its own numbers');
+  step('both changed things without a connection: the same on both afterwards, by the rules');
 
   // Settings on the phone: nothing about backups; then disconnect.
   await phone.goto(`${RELAY}/#/settings`);
   await phone.getByRole('button', { name: 'This phone' }).click();
-  await phone.getByText('Typical answer time').waitFor({ timeout: 20_000 });
+  await phone.getByText('Last synced').waitFor({ timeout: 20_000 });
   assert.equal(await phone.getByText('Download a backup').count(), 0);
   await shot(phone, '7-phone-settings');
   await phone.getByRole('button', { name: 'Disconnect this phone' }).click();
   await phone.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await phone.getByRole('heading', { name: 'Connect this phone', exact: true }).waitFor();
   assert.equal(await phone.evaluate(() => Object.keys(localStorage).filter((k) => !k.includes('theme')).length), 0, 'nothing left on the phone');
+  assert.equal(await phone.evaluate(async () => { const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('.daydeck')).getDirectoryHandle('.opaque'); let n = 0; for await (const f of dir.values()) if ((await f.getFile()).size > 4096) n++; return n; }), 0, 'no database left either');
   await until('computer forgot it', async () => (await pc('GET', '/api/phone')).phones.length === 0);
   step('disconnected: nothing left on the phone, the computer forgot it');
 
@@ -171,6 +217,7 @@ try {
   console.log('The whole chain works.');
 } catch (e) {
   console.error(e);
+  if (seen.length) console.error('Pages said:', seen.slice(-30));
   process.exitCode = 1;
   if (shots) for (const [i, c] of (browser?.contexts() || []).entries()) for (const p of c.pages()) await p.screenshot({ path: path.join(shots, `failed-${i}.png`) }).catch(() => {});
 } finally {

@@ -11,7 +11,7 @@ import { t, summary } from './harness.mjs';
 
 const { db: original } = await import('../src/db.js');
 const { createSync, RANGE } = await import('../src/sync/engine.js');
-const { TABLES, LOCAL_TABLES, SYNCED_SETTINGS, LOCAL_SETTINGS } = await import('../src/sync/tables.js');
+const { TABLES, LOCAL_TABLES, MIRRORED_TABLES, SYNCED_SETTINGS, LOCAL_SETTINGS } = await import('../src/sync/tables.js');
 await import('../src/modules/index.js');
 
 // ---------- devices ----------
@@ -93,7 +93,7 @@ const later = () => new Promise((r) => setTimeout(r, 3)); // the triggers' clock
 console.log('the rules');
 await t('every table and every setting is decided: synced, or not', () => {
   const names = original.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name);
-  assert.deepEqual(names.filter((n) => !(n in TABLES) && !LOCAL_TABLES.includes(n)), [], 'add it to src/sync/tables.js');
+  assert.deepEqual(names.filter((n) => !(n in TABLES) && !LOCAL_TABLES.includes(n) && !MIRRORED_TABLES.includes(n)), [], 'add it to src/sync/tables.js');
   const src = fileURLToPath(new URL('../src/', import.meta.url));
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.js') && !dir.endsWith('sync') ? [path.join(dir, e.name)] : []));
   const code = files(src).map((f) => fs.readFileSync(f, 'utf8')).join('\n');

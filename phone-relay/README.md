@@ -1,7 +1,7 @@
 # Daydeck on the phone, without a server (test version)
 
-The phone shows the Daydeck that runs on the person's own computer. A small relay on Cloudflare passes the
-messages on, because the two can't reach each other directly. Nobody hosts anyone's data.
+The phone has its own complete Daydeck and exchanges changes with the one on the person's computer. A small relay
+on Cloudflare passes the messages on, because the two can't reach each other directly. Nobody hosts anyone's data.
 
 ```
 Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──── encrypted ────► Daydeck on the computer
@@ -26,9 +26,11 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 - [x] 5. Android app (APK), with its own QR scanner
 - [x] 5b. Android app on a real phone, also when one side loses the connection (Luca, 26 Dec 2026)
 - [ ] 5c. Full sync: phone and computer both have all the data. Plan and rules: "Full sync" in the Daydeck project
-  - [x] Merging two databases by the rules (`server/src/sync/`, not connected to anything yet)
-  - [ ] The phone runs its own Daydeck with a full copy
-  - [ ] Changes in both directions, then the mailbox in the relay
+  - [x] Merging two databases by the rules (`server/src/sync/`)
+  - [x] The phone runs its own Daydeck with a full copy, also while the computer is off
+  - [x] Changes in both directions while both are online
+  - [ ] Tried on a real Android phone
+  - [ ] Mailbox in the relay: changes also arrive when the two are never online together
 - [ ] 6. Review of the encryption, protection of the relay, privacy policy
 - [ ] 7. Merge into `main`, still switched off
 - [ ] 8. iPhone app, from the same code
@@ -39,11 +41,13 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
 |---|---|
 | `phone-relay/src/worker.js` | The relay. Stores nothing |
 | `server/src/phone/channel.js` | The encryption and connection. Same file in `client/src/lib/phone/` |
-| `server/src/phone/link.js` | Computer: pairing, answers the phone's requests. Keys in `phones.json` in the data folder |
-| `server/src/sync/` | Full sync: `tables.js` says what syncs, `engine.js` merges. `npm run test:sync --workspace server` |
+| `server/src/phone/link.js` | Computer: pairing, answers what only the computer can do. Keys in `phones.json` in the data folder |
+| `server/src/sync/` | Full sync: `tables.js` says what syncs, `engine.js` merges, `copy.js` makes the first copy. `npm run test:sync --workspace server` |
+| `server/src/phone/sync.js`, `client/src/lib/phone/copy.js` | What the two say to each other: copy, changes, confirmations, calendars |
+| `client/src/lib/phone/local/` | The phone's own Daydeck: `server/src` unchanged in a worker, with SQLite as WebAssembly |
 | `client/src/lib/net.js` | Decides whether requests go to the server or through the relay |
 | `client/src/lib/phone/link.js`, `client/src/components/phone/` | The phone's side |
-| `phone-app/` | The Android app (Capacitor): shows the phone app packed into it. Needs Android 7 and a WebView from 2023 or newer |
+| `phone-app/` | The Android app (Capacitor): has the phone app packed into it. Needs Android 7 and a WebView from 2023 or newer |
 | `desktop/scripts/prepare.mjs` | `DAYDECK_TEST_APP=1` builds Daydeck Test |
 
 ## Security, for the review
@@ -59,8 +63,20 @@ Phone app ◄──── encrypted ────► relay (Cloudflare) ◄──
   The Android app has its code with it, so it doesn't have that problem.
 - The Android test app is signed with a public key (`phone-app/android/test-key.jks`), so updates keep the
   connection. Only install it from this repo. The real app needs a secret key and another app id.
+- The phone holds all the data, unencrypted inside the app's private storage. The phone's screen lock protects it.
+  “Disconnect this phone” deletes it. Removing a phone on the computer can't delete the copy on a phone that's offline.
+- Accounts, passwords, private calendar links and ntfy stay on the computer: the first copy only takes settings from a
+  list (`server/src/sync/copy.js`), and a test looks for leftovers in the file itself.
+- The page may run WebAssembly (`wasm-unsafe-eval`), but no other generated code.
 - Android's backup and phone-to-phone transfer leave the app's data out.
 - Not solved yet: strangers could use up the relay's free quota.
+
+## Known limits
+
+- Changes only travel while both are online. The mailbox comes next.
+- Calendars are fetched by the computer; adding or changing events on the phone needs the computer.
+- Tasks from iPhone reminders, changed on the phone, aren't written back to the iPhone's list.
+- After a backup is restored on the computer, phones load a new copy. What they hadn't sent yet is lost.
 
 ## Put the relay online
 

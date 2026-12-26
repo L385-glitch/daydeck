@@ -76,7 +76,7 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
       const key = opt.key || ['id'];
       const cols = info.map((c) => c.name).filter((c) => !key.includes(c) && !(opt.skip || []).includes(c));
       const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(name).sql;
-      T.set(name, { name, key, cols, auto: new Set(opt.auto || []), text: opt.text || null, unique: opt.unique || null, numbered: key[0] === 'id' && /AUTOINCREMENT/i.test(sql), up: [], links: [], down: [], linked: [] });
+      T.set(name, { name, key, cols, auto: new Set(opt.auto || []), text: opt.text || null, numbered: key[0] === 'id' && /AUTOINCREMENT/i.test(sql), up: [], links: [], down: [], linked: [] });
     }
     for (const t of T.values()) {
       for (const f of db.prepare(`PRAGMA foreign_key_list(${q(t.name)})`).all()) {
@@ -129,17 +129,27 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
   /** At every start: the triggers fit the tables as they are now (an update may have added columns). */
   function start() {
     if (!enabled()) return false;
-    setState('applying', 0);
-    for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync!_%' ESCAPE '!'").all()) db.exec(`DROP TRIGGER ${q(name)}`);
     describe();
-    db.transaction(collect)();
-    for (const t of T.values()) makeTriggers(t);
+    db.transaction(() => {
+      setState('applying', 0);
+      // Usually they're all still right. Making them again takes seconds on a phone.
+      const wanted = new Map([...T.values()].flatMap(triggers));
+      for (const { name, sql } of db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync!_%' ESCAPE '!'").all()) {
+        if (wanted.get(name) === sql) wanted.delete(name);
+        else db.exec(`DROP TRIGGER ${q(name)}`);
+      }
+      collect();
+      for (const sql of wanted.values()) db.exec(sql);
+    })();
     loadIds();
     adopt();
     return true;
   }
 
-  function makeTriggers(t) {
+  /** → [[name, sql], …] */
+  function triggers(t) {
+    const list = [];
+    const add = (kind, sql) => list.push([`sync_${t.name}_${kind}`, `CREATE TRIGGER sync_${t.name}_${kind} ${sql}`]);
     const pk = (r) => `json_array(${t.key.map((k) => `${r}.${q(k)}`).join(', ')})`;
     const mine = "(SELECT v FROM sync_state WHERE k = 'applying') = 0" + (t.name === 'settings' ? ` AND ROW.key IN (${SYNCED_SETTINGS.map(lit).join(', ')})` : '');
     const on = (r) => mine.replace('ROW', r);
@@ -147,7 +157,7 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
     const whole = `json_object(${t.cols.map((c) => `${lit(c)}, OLD.${q(c)}`).join(', ')})`;
     const gone = (ref, value) => `NOT EXISTS (SELECT 1 FROM ${q(ref.to)} WHERE id = ${value})`;
 
-    db.exec(`CREATE TRIGGER sync_${t.name}_i AFTER INSERT ON ${q(t.name)} WHEN ${on('NEW')} BEGIN ${note('insert', 'NEW')}; END`);
+    add('i', `AFTER INSERT ON ${q(t.name)} WHEN ${on('NEW')} BEGIN ${note('insert', 'NEW')}; END`);
 
     // A link that's emptied because its target was deleted isn't an edit: it's
     // noted, so it comes back if the target does.
@@ -157,7 +167,7 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
     };
     if (t.cols.length) {
       const changed = t.cols.map((c) => `SELECT ${lit(c)} AS c WHERE OLD.${q(c)} IS NOT NEW.${q(c)}${lost(c) ? ` AND NOT ${lost(c)}` : ''}`).join(' UNION ALL ');
-      db.exec(`CREATE TRIGGER sync_${t.name}_u AFTER UPDATE ON ${q(t.name)} WHEN ${on('NEW')} BEGIN
+      add('u', `AFTER UPDATE ON ${q(t.name)} WHEN ${on('NEW')} BEGIN
         ${note('update', 'NEW', `(SELECT json_group_array(c) FROM (${changed}))`)} WHERE EXISTS (${changed});
         ${t.links.map((l) => `${note('unlink', 'NEW', `json_object('col', ${lit(l.col)}, 'value', OLD.${q(l.col)})`)} WHERE ${lost(l.col)};`).join('\n')}
       END`);
@@ -165,10 +175,11 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
 
     // Deleted by itself, or because what it belongs to was deleted?
     const withParent = t.up.map((r) => `OLD.${q(r.col)} IS NOT NULL AND ${gone(r, `OLD.${q(r.col)}`)}`).join(' OR ');
-    db.exec(`CREATE TRIGGER sync_${t.name}_d AFTER DELETE ON ${q(t.name)} WHEN ${on('OLD')} BEGIN
+    add('d', `AFTER DELETE ON ${q(t.name)} WHEN ${on('OLD')} BEGIN
       ${note('delete', 'OLD', whole)}${withParent ? ` WHERE NOT (${withParent})` : ''};
       ${withParent ? `${note('fall', 'OLD', whole)} WHERE ${withParent};` : ''}
     END`);
+    return list;
   }
 
   // ---------- ids ----------
@@ -462,10 +473,6 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
 
   function write(t, pk, data, there) {
     if (t.name === 'time_entries') data = onlyOneTimer(pk, data);
-    if (t.unique && t.unique.every((c) => data[c] != null)) {
-      const same = db.prepare(`SELECT * FROM ${q(t.name)} WHERE ${t.unique.map((c) => `${q(c)} = ?`).join(' AND ')}`).get(...t.unique.map((c) => data[c]));
-      if (same && pkOf(t, same) !== pk) remove(t, pkOf(t, same), content(t, pkOf(t, same)));
-    }
     // Only fields that have a value: a newer version's required column that
     // didn't come along keeps its default.
     const cols = t.cols.filter((c) => (there ? c in data : data[c] != null));
@@ -521,6 +528,14 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
     })();
   }
 
+  /** How far another device has this one's changes (it confirmed them). */
+  const acked = (peer) => Number(state(`acked ${peer}`) || 0);
+  const setAcked = (peer, rev) => rev > acked(peer) && setState(`acked ${peer}`, rev);
+
+  /** Rows with changes that `peer` hasn't confirmed yet. */
+  const waiting = (peer) =>
+    db.prepare('SELECT COUNT(*) AS n FROM (SELECT tbl, pk FROM sync_rows WHERE rev > ? AND src IS NOT ? UNION SELECT tbl, pk FROM sync_pending)').get(acked(peer), peer).n;
+
   return {
     enable,
     start,
@@ -528,6 +543,11 @@ export function createSync(db, { now = Date.now, tables = TABLES } = {}) {
     ownId,
     changesFor,
     apply,
+    acked,
+    setAcked,
+    waiting,
+    state,
+    setState,
     get site() {
       return enabled() ? state('site') : null;
     },

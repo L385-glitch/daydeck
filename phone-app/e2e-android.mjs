@@ -64,14 +64,18 @@ try {
   step('starts, and the scanner gets a camera picture');
 
   // The emulator's camera can't see the code (phone-relay/e2e.mjs scans one), so it's pasted.
-  execFileSync(process.env.ADB || 'adb', ['-s', device.serial(), 'reverse', 'tcp:8797', 'tcp:8797']);
+  const reverse = (...args) => execFileSync(process.env.ADB || 'adb', ['-s', device.serial(), 'reverse', ...args]);
+  reverse('tcp:8797', 'tcp:8797');
   const { pairing } = await pc('POST', '/api/phone/pairing');
   await page.getByRole('textbox').fill(pairing.url);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  const began = Date.now();
   await page.getByText('Hand in lab report').first().waitFor();
+  const took = Date.now() - began;
+  await until('its own copy', async () => (await pc('GET', '/api/phone')).phones[0]?.syncing);
   await page.waitForTimeout(1500);
   await shot('3-today');
-  step('paired; shows the computer’s Daydeck');
+  step(`paired; has its own copy of the data (${took} ms)`);
 
   await page.evaluate(() => (location.hash = '#/tasks'));
   const box = page.locator('main input[type=text], main input:not([type])').first();
@@ -101,6 +105,26 @@ try {
   await page.getByText('Hand in lab report').first().waitFor();
   assert.equal((await pc('GET', '/api/phone')).phones.length, 1);
   step('still connected after closing the app completely');
+
+  // No way to the computer at all, and the app starts from nothing.
+  await sh(`am force-stop ${APP}`);
+  reverse('--remove', 'tcp:8797');
+  page = await open();
+  await page.evaluate(() => (location.hash = '#/tasks'));
+  await page.getByText('While the app was in the background').first().waitFor();
+  const input = page.locator('main input[type=text], main input:not([type])').first();
+  await input.fill('Written without a connection');
+  await input.press('Enter');
+  await page.getByText('Written without a connection').first().waitFor();
+  await shot('5-offline');
+  await sh(`am force-stop ${APP}`); // it's saved, not only on the screen
+  page = await open();
+  await page.evaluate(() => (location.hash = '#/tasks'));
+  await page.getByText('Written without a connection').first().waitFor();
+  assert.ok(!(await titles()).includes('Written without a connection'));
+  reverse('tcp:8797', 'tcp:8797');
+  await until('the offline task on the computer', async () => (await titles()).filter((x) => x === 'Written without a connection').length === 1, 90_000);
+  step('works without a connection, also after a restart; the changes arrive later');
 
   console.log('The Android app works.');
 } catch (e) {

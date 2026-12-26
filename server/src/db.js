@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPendingImport } from './backup.js';
+import { forgetSync, numberInserts } from './sync/setup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = process.env.DATA_DIR
@@ -13,11 +14,17 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // An imported backup (Settings → Data → Import) is swapped in here, before the
 // DB is opened; migrations below then bring an older backup up to date.
-applyPendingImport(DATA_DIR);
+const imported = applyPendingImport(DATA_DIR);
 
 export const db = new Database(path.join(DATA_DIR, 'app.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
+
+// Phones with a copy of this database (sync/, test version). Switched off, or
+// after a backup was restored, they have to load a new copy.
+const phones = process.env.DAYDECK_PHONE === '1';
+if (imported || !phones) forgetSync(db);
+if (phones) numberInserts(db);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS settings (

@@ -8,7 +8,6 @@
 //   skip   columns that never leave this computer
 //   text   a long text: written on two devices at once, the earlier version is
 //          kept as a second row instead of being replaced
-//   unique another unique key; a row that arrives with it replaces the old one
 export const TABLES = {
   settings: { key: ['key'], auto: ['value'] },
   quest_areas: { auto: ['sort_order', 'updated_at'] },
@@ -30,12 +29,27 @@ export const TABLES = {
   work_week_nets: { key: ['week'] },
   work_week_targets: { key: ['week'] },
   work_target_history: { key: ['from_week'] },
-  // The computer fetches calendars; private links and sync tokens stay there.
-  calendars: { auto: ['event_count', 'last_synced_at', 'last_error'], skip: ['url', 'sync_token'] },
-  events: { unique: ['calendar_id', 'uid', 'start'] },
+  // The computer fetches calendars; private links, sync tokens and when it last
+  // looked stay there.
+  calendars: { auto: ['event_count'], skip: ['url', 'sync_token', 'last_synced_at', 'last_error'] },
 };
 
+/**
+ * Calendar events come from the computer only, a whole calendar at a time
+ * (events.js): a feed is written anew every few minutes, mostly unchanged.
+ */
+export const MIRRORED_TABLES = ['events'];
+
 export const LOCAL_TABLES = ['notifications', 'caldav_items', 'caldav_deletes', 'reminders', 'feedback_messages', 'moved_tasks'];
+
+/**
+ * The meaning of the data. Raise DATA only when a release changes what existing
+ * data means (not for additions: older apps cope with those), and NEEDS to the
+ * oldest DATA it can still sync with. The older side then stops syncing, keeps
+ * its changes and asks for the update.
+ */
+export const DATA = 1;
+export const NEEDS = 1;
 
 /** Settings that are the same on every device. */
 export const SYNCED_SETTINGS = [

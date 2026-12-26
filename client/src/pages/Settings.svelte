@@ -324,6 +324,7 @@
     </p>
   </SettingsSection>
   {:else}
+  {#if !PHONE}
   <SettingsSection
     id="notifications"
     title={tr('Notifications (phone)')}
@@ -373,7 +374,6 @@
     </div>
   </SettingsSection>
 
-  {#if !PHONE}
   <SettingsSection id="data" title={tr('Data')} icon="archive" summary={tr('Download a backup, or restore one')}>
     <p class="text-xs text-zinc-500 leading-5">
       {tr('Download a backup of everything (tasks, calendars, study, notes, quests, settings) as one file, or restore one — e.g. to move from this computer to your server. Restoring replaces all current data; the current data is kept as an undo copy next to the database.')}

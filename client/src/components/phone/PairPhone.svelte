@@ -57,7 +57,7 @@
       <button type="button" class="btn btn-ghost justify-center py-2.5 ring-1 ring-zinc-700" onclick={() => ((ask = false), start(readCode(window.location.href)))}>{tr('Connect again with the new code')}</button>
     </div>
   {:else}
-    <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Your data stays on your computer, and this phone shows it. In Daydeck on your computer, open Settings → Phone → Connect phone.')}</p>
+    <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Your phone gets a copy of your data from your computer. In Daydeck on your computer, open Settings → Phone → Connect phone.')}</p>
     <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Then scan the QR code, or copy the link there and paste it here.')}</p>
     {#if error}<p class="mt-4 text-sm leading-5 text-rose-400" role="alert">{error}</p>{/if}
     {#if camera}

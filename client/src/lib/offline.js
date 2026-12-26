@@ -8,7 +8,7 @@
 // waiting changes over what the server or the cache says.
 
 import { CLIENT_HEADER } from './client.js';
-import { send, requestHeader } from './net.js';
+import { isLocal, send, requestHeader } from './net.js';
 
 const CACHE_KEY = 'dayde…ache.v1';
 const QUEUE_KEY = 'daydeck.queue.v1';
@@ -184,6 +184,11 @@ async function sendQueue() {
         skipped.add(m.id); // about something that isn't created yet
         continue;
       }
+      // Phone app: what the phone does itself needn't wait for the computer.
+      if (out.blocked && !isLocal(m.url, m.method)) {
+        skipped.add(m.id);
+        continue;
+      }
       sending = m.id;
       let res;
       try {
@@ -200,7 +205,9 @@ async function sendQueue() {
         });
       } catch {
         out.blocked = true; // still offline — keep the rest of the queue
-        break;
+        if (!isLocal('/api/tasks')) break;
+        skipped.add(m.id);
+        continue;
       }
       const isJson = /json/i.test(res.headers.get('content-type') || '');
       const data = isJson ? await res.json().catch(() => null) : null;

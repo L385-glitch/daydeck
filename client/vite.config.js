@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
@@ -13,7 +14,8 @@ const policy = (html, more) => {
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
   return [
     "default-src 'none'",
-    `script-src 'self' ${inline.join(' ')}`,
+    `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}`, // wasm: the phone's database
+    "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -45,11 +47,36 @@ const appPolicy = {
   },
 };
 
+// The phone app has its own Daydeck: the server's code, in a worker, with
+// stand-ins for what only exists on a computer (src/lib/phone/local/).
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const onPhone = [
+  { find: 'better-sqlite3', replacement: here('./src/lib/phone/local/sqlite.js') },
+  { find: /^node:.*$/, replacement: here('./src/lib/phone/local/node.js') },
+];
+const notOnPhone = {
+  name: 'daydeck-no-phone',
+  enforce: 'pre',
+  load: (id) => (/phone[\\/]local[\\/]start\.js$/.test(id) ? 'export const startWorker = () => null;' : null),
+};
+const version = JSON.parse(fs.readFileSync(here('../package.json'), 'utf8')).version;
+
 export default defineConfig(({ mode }) => {
   const phone = mode === 'phone' || mode === 'app';
   return {
-    plugins: [svelte(), tailwindcss(), mode === 'phone' && phoneHeaders, mode === 'app' && appPolicy],
-    define: { __PHONE__: JSON.stringify(phone) },
+    plugins: [!phone && notOnPhone, svelte(), tailwindcss(), mode === 'phone' && phoneHeaders, mode === 'app' && appPolicy],
+    define: {
+      __PHONE__: JSON.stringify(phone),
+      // The server's settings when it runs on the phone (Vite empties process.env).
+      ...(phone && {
+        'process.env.DAYDECK_PHONE': '"1"',
+        'process.env.DAYDECK_CHANNEL': '"phone"',
+        'process.env.DAYDECK_VERSION': JSON.stringify(process.env.DAYDECK_VERSION || version),
+        'process.env.DAYDECK_FEEDBACK_URL': '"off"',
+      }),
+    },
+    resolve: { alias: phone ? onPhone : [] },
+    worker: { format: 'es' },
     server: {
       port: 5173,
       proxy: {
@@ -58,6 +85,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: phone ? `dist-${mode}` : 'dist',
+      ...(phone ? { target: 'chrome111' } : {}),
     },
   };
 });

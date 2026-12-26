@@ -86,7 +86,7 @@
 {#if info?.enabled}
   <SettingsSection id="phone" title={tr('Phone (test)')} icon="phone" {summary}>
     <p class="text-xs leading-5 text-zinc-500">
-      {tr('Use Daydeck on your phone. The data stays on this computer: the phone shows it through an encrypted connection, as long as this computer is on.')}
+      {tr('Use Daydeck on your phone. It gets a copy of all your data and works by itself. The two exchange their changes encrypted, whenever both are online. Passwords and private calendar links stay on this computer.')}
     </p>
     <p class="mt-2 text-xs leading-5 text-amber-300/90">{tr('This is a test version. Nobody has reviewed the encryption yet, so only use example data.')}</p>
     {#if info.phones.length}
@@ -96,7 +96,7 @@
             <span class="h-2 w-2 shrink-0 rounded-full {p.connected ? 'bg-emerald-400' : 'bg-zinc-600'}"></span>
             <span class="min-w-0 flex-1">
               <span class="block text-[13px] text-zinc-200">{p.name}</span>
-              <span class="block text-[11px] text-zinc-500">{p.connected ? tr('Connected') : p.last_seen ? tr('Last seen {when}', { when: when(p.last_seen) }) : tr('Not connected right now')}</span>
+              <span class="block text-[11px] text-zinc-500">{p.sync_problem === 'phone' ? tr('The app on the phone needs an update') : p.sync_problem === 'computer' ? tr('Daydeck on this computer needs an update') : p.sync_problem === 'error' ? tr('Something went wrong while syncing') : p.connected && p.syncing ? (p.waiting ? tr('Syncing… {n} left', { n: p.waiting }) : tr('Connected, everything is synced')) : p.connected ? tr('Connected') : p.last_seen ? tr('Last seen {when}', { when: when(p.last_seen) }) : tr('Not connected right now')}</span>
             </span>
             <button type="button" class="btn btn-ghost !py-1 text-xs" onclick={() => remove(p)}>{tr('Remove')}</button>
           </li>

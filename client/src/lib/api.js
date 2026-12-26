@@ -2,7 +2,7 @@ import { tr } from '../i18n/index.js';
 import { cacheGet, saveCache, queueMutation, queueSize, replayQueue, resolvePath, resolveBody } from './offline.js';
 import { overlay } from './offlineView.js';
 import { CLIENT_HEADER } from './client.js';
-import { send, requestId, requestHeader } from './net.js';
+import { isLocal, keepAnswer, send, requestId, requestHeader } from './net.js';
 
 // Sync-trigger endpoints (server-side ICS/course fetches) make no sense
 // queued offline — the server itself needs internet for those.
@@ -32,7 +32,7 @@ async function req(path, opts = {}) {
     return { queued: true, queued_id: id };
   };
   // Changes made offline go first, so the order stays right.
-  if (canQueue && queueSize() && (await replayQueue()).blocked) return queue();
+  if (canQueue && !isLocal(path, method) && queueSize() && (await replayQueue()).blocked) return queue();
   path = resolvePath(path);
   let res;
   try {
@@ -59,7 +59,7 @@ async function req(path, opts = {}) {
   if (res.status === 204) return null;
   const data = await res.json();
   if (method !== 'GET') return data;
-  saveCache(path, data);
+  if (keepAnswer(path)) saveCache(path, data);
   return overlay(path, data);
 }
 

@@ -1,7 +1,9 @@
 // The phone app's connection to the person's computer. Used by lib/net.js in
-// place of fetch, by the pairing screen and by Settings.
+// place of fetch, by the pairing screen and by Settings. Most requests are
+// answered on the phone itself (copy.js); the rest goes to the computer.
 import { CLIENT_ID } from '../client.js';
 import { connect, toBytes } from './channel.js';
+import { clearCopy, copyConnected, copyMessage, copyMode, copyStatus, localFetch, startCopy } from './copy.js';
 
 const KEY = 'daydeck.phone.v1'; // { relay, secret, computer, paired_at }
 const SENDING = 'daydeck.phone.sending.v1'; // writes on their way right now
@@ -10,6 +12,7 @@ const GONE_MS = 1500; // the computer isn't there: how long a request still wait
 const CONNECT_MS = 6000;
 
 let link = null;
+let inOrder = Promise.resolve(); // sync messages, one after the other
 let state = 'connecting';
 let nextId = 1;
 const open = new Map(); // request id → { resolve, reject, timer }
@@ -24,12 +27,13 @@ export function pairing() {
   }
 }
 const tell = () => window.dispatchEvent(new CustomEvent('daydeck:phone'));
-export const phoneStatus = () => ({ state, computer: pairing()?.computer || '', ms: speeds.length ? [...speeds].sort((a, b) => a - b)[Math.floor(speeds.length / 2)] : null });
+export const phoneStatus = () => ({ ...copyStatus(), state, computer: pairing()?.computer || '', ms: speeds.length ? [...speeds].sort((a, b) => a - b)[Math.floor(speeds.length / 2)] : null });
 
 /** Connect to the paired computer and stay connected while the app is open. */
 export function startPhone() {
   const p = pairing();
   if (!p || link) return;
+  startCopy((m) => link.send(m));
   link = connect({
     relay: p.relay,
     secret: p.secret,
@@ -37,6 +41,7 @@ export function startPhone() {
     onState: (s) => {
       const was = state;
       state = s;
+      if ((s === 'ready') !== (was === 'ready')) copyConnected(s === 'ready');
       if (s === 'ready') window.dispatchEvent(new Event('online')); // sends what's waiting (Shell)
       else if (was === 'ready') {
         for (const r of open.values()) r.reject(new TypeError('connection lost'));
@@ -47,6 +52,7 @@ export function startPhone() {
     },
     onMessage: (m) => {
       if (m?.t === 'removed') return forget();
+      if (m?.t === 'sync') return void (inOrder = inOrder.then(() => copyMessage(m)));
       if (m?.t === 'changed') return m.by === CLIENT_ID || window.dispatchEvent(new CustomEvent('daydeck:remote-change'));
       open.get(m?.id)?.resolve(m);
     },
@@ -110,8 +116,20 @@ export function takeUnfinished() {
   return list;
 }
 
+// What only the computer can do: it has the accounts, fetches the calendars and
+// the weather, and talks to other services. Everything else the phone has itself.
+const COMPUTER = /^\/api\/(caldav|reminders|feedback|notifications|backup|phone|calendar\/(sync|status)|weather(?!\/location)|study\/(setup|courses\/sync))(\/|\?|$)/;
+const COMPUTER_WRITES = /^\/api\/(calendars|events|weather|study\/calendar)(\/|\?|$)/;
+export const needsComputer = (path, method = 'GET') => copyMode() !== 'local' || COMPUTER.test(path) || (method !== 'GET' && COMPUTER_WRITES.test(path));
+
 /** fetch() for the phone app: '/api/…' only, text bodies only. Throws like fetch when there's no connection. */
 export async function phoneFetch(path, init = {}) {
+  if (path === '/api/ping') {
+    // "Online" means: connected to the computer.
+    await ready();
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+  }
+  if (!needsComputer(path, init.method)) return localFetch(path, init);
   const rid = init.headers?.['X-Daydeck-Request'];
   if (rid) noted((l) => [...l, { rid, method: init.method, url: path, body: init.body, ts: Date.now() - Number(init.headers['X-Daydeck-Queued-Ms'] || 0) }]);
   try {
@@ -179,10 +197,11 @@ export function pair({ relay, secret }, ms = 20_000) {
 /** Disconnect this phone: the computer forgets it, and everything saved here is deleted. */
 export async function leave() {
   if (link?.send({ t: 'leave' })) await new Promise((r) => setTimeout(r, 400));
-  forget();
+  await forget();
 }
-function forget() {
+async function forget() {
   link?.close();
+  await clearCopy();
   try {
     localStorage.clear(); // this address only ever holds the phone app
   } catch {
