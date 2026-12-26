@@ -114,6 +114,18 @@ jobs:
         run: |
           npm run apk
           cp android/app/build/outputs/apk/release/app-release.apk ../Daydeck-Test.apk
+      - name: Check the finished app
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "$tools/aapt2" dump badging Daydeck-Test.apk > info.txt
+          grep -E "^package|sdkVersion|targetSdkVersion|uses-permission|application-label:" info.txt
+          "$tools/apksigner" verify --print-certs Daydeck-Test.apk | grep SHA-256
+          fail() { echo "::error::$1"; exit 1; }
+          ! grep -q application-debuggable info.txt || fail "the app is debuggable"
+          [ "$(grep -c "^uses-permission" info.txt)" -le 3 ] || fail "asks for more permissions than expected"
+          page="$(unzip -p Daydeck-Test.apk assets/public/index.html)"
+          grep -q "wss://\*.workers.dev" <<< "$page" || fail "no security policy in the page"
+          ! grep -q "127.0.0.1" <<< "$page" || fail "this is the emulator's version"
       - uses: actions/upload-artifact@v4
         with:
           name: daydeck-test-android
