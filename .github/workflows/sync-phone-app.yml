@@ -1,0 +1,57 @@
+name: Keep phone-app up to date
+
+# After every push to main: merge main into the phone-app branch (the phone app,
+# phone-relay/README.md there), so the two don't drift apart. It only ever
+# writes to phone-app, never to main. A conflict changes nothing: this run
+# fails, GitHub sends an e-mail, and someone merges by hand.
+# Delete this file once phone-app is merged into main.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write # to start the phone app's tests, see below
+
+concurrency:
+  group: sync-phone-app
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge main into phone-app
+        id: merge
+        run: |
+          if ! git show-ref --verify --quiet refs/remotes/origin/phone-app; then
+            echo "There is no phone-app branch any more. This workflow can be deleted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B phone-app origin/phone-app
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "phone-app already has everything from main."
+            exit 0
+          fi
+          if ! git merge --no-edit -m "Merge main into phone-app" origin/main; then
+            echo "::error::main and phone-app changed the same lines ($(git diff --name-only --diff-filter=U | tr '\n' ' ')). Nothing was pushed: merge main into phone-app by hand, or ask Claude to."
+            exit 1
+          fi
+          if ! git push origin phone-app; then
+            echo "::error::GitHub refused the push. That happens when main changed a file in .github/workflows, or phone-app just got a new commit. Merge main into phone-app by hand, or ask Claude to."
+            exit 1
+          fi
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      # A push made by a workflow doesn't start other workflows by itself.
+      - name: Test it and build the test apps
+        if: steps.merge.outputs.pushed == 'true'
+        run: gh workflow run phone.yml --repo "$GITHUB_REPOSITORY" --ref phone-app
