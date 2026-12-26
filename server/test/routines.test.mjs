@@ -52,6 +52,8 @@ console.log('lists');
 await t('state per day: due, done, week, streak, next', async () => {
   const r = (await call('POST', '/api/routines', { name: 'Bins', frequency: 'weekly', days: [2, 5] })).body;
   assert.deepEqual(r.days, [2, 5]);
+  // Days before a routine existed don't count, so it can't be from the day this test runs.
+  db.prepare("UPDATE routines SET created_at = '2026-12-01 08:00:00' WHERE id = ?").run(r.id);
   for (const date of ['2026-12-15', '2026-12-18', '2026-12-22']) await call('POST', `/api/routines/${r.id}/log`, { date, done: true });
   const on = async (date) => (await call('GET', `/api/routines?date=${date}`)).body.find((x) => x.id === r.id);
   const fri = await on('2026-12-25');
