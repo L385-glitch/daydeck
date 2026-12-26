@@ -22,8 +22,9 @@
     try {
       await pair(code);
       openApp();
-    } catch {
-      error = tr('Your computer didn’t answer. Is the window with the QR code still open there? The code works for 10 minutes and only once.');
+    } catch (e) {
+      if (e.message === 'relay') error = tr('This phone has no connection to the internet right now, or it’s very slow. Check the Wi-Fi and try again.');
+      else error = tr('Your computer didn’t answer. Is the window with the QR code still open there? The code works for 10 minutes and only once.');
       busy = false;
     }
   }

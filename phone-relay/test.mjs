@@ -103,6 +103,33 @@ try {
     spy.close();
   });
 
+  await test('a message lost while connecting: they start over instead of waiting for each other', async () => {
+    const Real = globalThis.WebSocket;
+    for (const lost of ['hello', 'first sealed message']) {
+      for (const from of ['computer', 'phone']) {
+        let left = 1;
+        globalThis.WebSocket = class extends Real {
+          send(data) {
+            const is = typeof data === 'string' ? (data.includes('hello') ? 'hello' : '') : 'first sealed message';
+            if (is === lost && this.url.includes(`role=${from}`) && left-- > 0) return;
+            super.send(data);
+          }
+        };
+        const s = newSecret();
+        const [pc, ph] = [side('computer', s), side('phone', s)];
+        const t0 = Date.now();
+        await ready(pc, ph);
+        assert.ok(left <= 0, 'nothing was lost');
+        assert.ok(Date.now() - t0 < 8000);
+        ph.link.send({ works: 1 });
+        await until('message', () => pc.got.length === 1);
+        pc.link.close();
+        ph.link.close();
+      }
+    }
+    globalThis.WebSocket = Real;
+  });
+
   await test('recorded messages cannot be played back', async () => {
     const s = newSecret();
     const room = await roomId(s);

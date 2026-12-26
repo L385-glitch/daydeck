@@ -26,6 +26,8 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const PING_MS = 20_000;
 const PONG_MS = 8_000;
+const OPEN_MS = 8_000; // to reach the relay
+const AGREE_MS = 4_000; // both are there: to exchange keys
 const MAX_WAIT_MS = 15_000;
 const PIECE = 400_000; // bytes per frame (the relay takes up to 1 MB)
 const MAX_MESSAGE = 24_000_000;
@@ -141,6 +143,7 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
   let current = null; // the connection in use
   let stopped = false;
   let tries = 0;
+  let disagreed = 0; // how often both were there, but it came to nothing
   let timer = null;
 
   function setState(s) {
@@ -164,7 +167,7 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
     const ws = new WebSocket(`${relay.replace(/^http/, 'ws').replace(/\/+$/, '')}/v1/room/${room}?role=${role}`);
     ws.binaryType = 'arraybuffer';
     const nonce = crypto.getRandomValues(new Uint8Array(16));
-    const conn = { ws, session: null, dead: null, ping: null };
+    const conn = { ws, session: null, dead: null, ping: null, agree: null };
     const seen = new Set(); // the other side's numbers used with ours: each only once
     current = conn;
     let work = Promise.resolve(); // one thing at a time, in order
@@ -174,6 +177,7 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
       current = null;
       clearInterval(conn.ping);
       clearTimeout(conn.dead);
+      clearTimeout(conn.agree);
       try {
         ws.close();
       } catch {
@@ -190,7 +194,7 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
       conn.dead = setTimeout(drop, ms);
     };
     conn.ping = setInterval(() => conn.check(), PING_MS);
-    conn.dead = setTimeout(drop, 12_000); // never got through
+    conn.dead = setTimeout(drop, OPEN_MS); // never got through
 
     ws.onopen = () => {
       clearTimeout(conn.dead);
@@ -217,8 +221,17 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
       if (typeof data === 'string') {
         const m = JSON.parse(data);
         if (m.t === 'peer') {
-          if (m.on) ws.send(JSON.stringify({ t: 'hello', n: toText(nonce) }));
-          else {
+          clearTimeout(conn.agree);
+          if (m.on) {
+            ws.send(JSON.stringify({ t: 'hello', n: toText(nonce) }));
+            const before = conn.session; // of the other side's last connection, if it was replaced
+            // If one of the first messages gets lost, both would wait for each other forever.
+            conn.agree = setTimeout(() => {
+              if (current !== conn || (conn.session !== before && conn.session?.ready)) return;
+              disagreed++;
+              drop();
+            }, AGREE_MS * Math.min(16, 2 ** disagreed) * (0.8 + Math.random() * 0.4));
+          } else {
             conn.session = null;
             setState('waiting');
           }
@@ -255,6 +268,8 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
       s.size = 0;
       if (!s.ready) {
         s.ready = true;
+        disagreed = 0;
+        clearTimeout(conn.agree);
         setState('ready');
         return;
       }
@@ -283,6 +298,7 @@ export function connect({ relay, secret, role, onMessage = () => {}, onState = (
     current = null;
     clearInterval(conn?.ping);
     clearTimeout(conn?.dead);
+    clearTimeout(conn?.agree);
     conn?.ws.close();
     setState(why);
   }

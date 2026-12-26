@@ -112,7 +112,7 @@
       <button type="button" class="btn btn-primary mt-3 text-xs" onclick={start}>{tr('New code')}</button>
     {:else if info.pairing}
       <p class="text-[13px] leading-5 text-zinc-300">{tr('Scan this in the Daydeck app on your phone, or with the phone’s camera.')}</p>
-      <div class="mt-3" role="img" aria-label={tr('QR code to connect your phone')}><canvas use:qr={info.pairing.url} class="mx-auto h-60 w-60 rounded-lg"></canvas></div>
+      <div class="mt-3" role="img" aria-label={tr('QR code to connect your phone')}><canvas use:qr={info.pairing.url} class="mx-auto h-60 w-60 rounded-lg transition-opacity {info.pairing.relay === 'connecting' ? 'opacity-15' : ''}"></canvas></div>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-zinc-500" role="status">{info.pairing.relay === 'connecting' ? tr('No connection to the relay yet…') : tr('Waiting for your phone…')}</p>
         <button type="button" class="btn btn-ghost !py-1 text-xs ring-1 ring-zinc-700" onclick={copy}>{copied ? tr('Copied') : tr('Copy link')}</button>

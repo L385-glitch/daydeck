@@ -169,20 +169,31 @@ function deviceName() {
   return 'Browser';
 }
 
-/** Trade the one-time code for this phone's own key. Rejects after `ms` without the computer. */
-export function pair({ relay, secret }, ms = 20_000) {
+/**
+ * Trade the one-time code for this phone's own key. Rejects after `ms` without the
+ * computer; error.message: 'relay' (not reached) or 'computer' (doesn't answer).
+ */
+export function pair({ relay, secret }, ms = 30_000) {
   return new Promise((resolve, reject) => {
     const done = (fn, x) => {
       clearTimeout(timer);
+      clearInterval(asking);
       once.close();
       fn(x);
     };
-    const timer = setTimeout(() => done(reject, new Error('no answer')), ms);
+    let asking = null;
+    const ask = () => once.send({ t: 'pair', name: deviceName() }); // more than once does no harm: the answer is the same
+    const timer = setTimeout(() => done(reject, new Error(once.state === 'connecting' ? 'relay' : 'computer')), ms);
     const once = connect({
       relay,
       secret,
       role: 'phone',
-      onState: (s) => s === 'ready' && setTimeout(() => once.send({ t: 'pair', name: deviceName() })),
+      onState: (s) => {
+        clearInterval(asking);
+        if (s !== 'ready') return;
+        setTimeout(ask);
+        asking = setInterval(ask, 3000);
+      },
       onMessage: (m) => {
         if (m?.t !== 'paired') return;
         try {

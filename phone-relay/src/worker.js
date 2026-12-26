@@ -49,7 +49,7 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  async fetch(request) {
+  fetch(request) {
     const url = new URL(request.url);
     const role = url.searchParams.get('role');
     if (url.pathname.endsWith('/letter')) return this.letter(request, role, url.searchParams.get('got'));
@@ -62,7 +62,8 @@ export class Room extends DurableObject {
       say(server, true);
       say(peer, true);
     }
-    if (await this.ctx.storage.get(`for ${role}`)) mail(server);
+    // Not awaited: the connection shouldn't wait for it.
+    this.ctx.storage.get(`for ${role}`).then((info) => info && mail(server));
     return new Response(null, { status: 101, webSocket: client });
   }
 

@@ -1509,6 +1509,7 @@ export default {
   "The camera doesn’t work here. Paste the link instead.": "Die Kamera funktioniert hier nicht. Füge stattdessen den Link ein.",
   "Link from your computer": "Link von deinem Computer",
   "That’s not the whole link. Copy it again on your computer, or scan the QR code.": "Das ist nicht der ganze Link. Kopiere ihn auf deinem Computer nochmals, oder scanne den QR-Code.",
+  "This phone has no connection to the internet right now, or it’s very slow. Check the Wi-Fi and try again.": "Dieses Handy hat gerade kein Internet, oder es ist sehr langsam. Prüfe das WLAN und versuch es nochmals.",
   "Your computer didn’t answer. Is the window with the QR code still open there? The code works for 10 minutes and only once.": "Dein Computer hat nicht geantwortet. Ist das Fenster mit dem QR-Code dort noch offen? Der Code gilt 10 Minuten und nur einmal.",
   "your computer": "deinem Computer",
   "This phone": "Dieses Handy",
