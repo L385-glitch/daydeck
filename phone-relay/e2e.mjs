@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import qrcode from '../node_modules/qrcode-generator/dist/qrcode.mjs';
 
 const RELAY = 'http://127.0.0.1:8797';
 const PC = 'http://127.0.0.1:3997';
@@ -31,6 +32,25 @@ const until = async (what, fn, ms = 30_000) => {
 const startRelay = () => start(['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', '8797', '--ip', '127.0.0.1'], import.meta.dirname, { CI: '1' });
 const startPc = () => start(['server/src/index.js'], root, { DATA_DIR: dataDir, PORT: '3997', HOST: '127.0.0.1', DAYDECK_PHONE: '1', DAYDECK_PHONE_RELAY: RELAY, DAYDECK_FEEDBACK_URL: 'off', LOG_LEVEL: 'warn' });
 const pc = async (method, url, body) => (await fetch(PC + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) })).json();
+/** What the phone's camera sees: a short film of the QR code on a grey desk (Chrome plays it as its camera). */
+const film = path.join(dataDir, 'camera.y4m');
+function filmCode(text) {
+  const [W, H, px] = [640, 480, 7];
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount();
+  const [left, top] = [Math.floor((W - n * px) / 2), Math.floor((H - n * px) / 2)];
+  const y = Buffer.alloc(W * H, 120);
+  for (let r = -4 * px; r < (n + 4) * px; r++)
+    for (let c = -4 * px; c < (n + 4) * px; c++) {
+      const [row, col] = [Math.floor(r / px), Math.floor(c / px)];
+      const dark = row >= 0 && col >= 0 && row < n && col < n && q.isDark(row, col);
+      if (top + r >= 0 && top + r < H) y[(top + r) * W + left + c] = dark ? 40 : 215;
+    }
+  const frame = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc((W * H) / 2, 128)]);
+  fs.writeFileSync(film, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), ...Array(10).fill(frame)]));
+}
 const step = (s) => console.log(`✓ ${s}`);
 
 let browser;
@@ -43,7 +63,7 @@ try {
   await pc('POST', '/api/tasks', { title: 'Hand in lab report', due: today });
   await pc('POST', '/api/tasks', { title: 'Read chapter 6', due: today });
 
-  browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-proxy-server'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${film}`] });
   const errors = [];
   const watch = (page, who) => {
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
@@ -73,8 +93,15 @@ try {
   await desk.waitForTimeout(400);
   await shot(desk, '2-computer-qr');
   const { pairing } = await pc('GET', '/api/phone');
-  await phone.goto(pairing.url);
-  await phone.getByText('Hand in lab report').first().waitFor({ timeout: 20_000 });
+  filmCode('https://example.com/some-other-code');
+  await phone.reload();
+  await phone.getByRole('button', { name: 'Scan QR code' }).click();
+  await phone.getByText('not the one from Daydeck').waitFor({ timeout: 15_000 });
+  await shot(phone, '2-phone-scanner');
+  await phone.getByRole('button', { name: 'Cancel' }).click();
+  filmCode(pairing.url);
+  await phone.getByRole('button', { name: 'Scan QR code' }).click();
+  await phone.getByText('Hand in lab report').first().waitFor({ timeout: 30_000 });
   await desk.getByText('Android is connected.').waitFor();
   assert.ok(!phone.url().includes('k='), 'the code is gone from the address');
   await phone.waitForTimeout(800);
@@ -83,7 +110,7 @@ try {
   await phone.goto(pairing.url); // the old link again, e.g. from the history
   await phone.getByRole('button', { name: 'Keep the connection' }).click();
   await phone.getByText('Hand in lab report').first().waitFor();
-  step('paired with the QR code; the phone shows the computer’s Daydeck');
+  step('scanned the QR code and paired; the phone shows the computer’s Daydeck');
 
   const thief = await (await browser.newContext()).newPage();
   await thief.goto(pairing.url);

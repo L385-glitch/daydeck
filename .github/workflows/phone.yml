@@ -52,6 +52,75 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The Android app: built, installed on an emulator and used there, then kept
+  # as an .apk (signed with the public test key, phone-app/android/app/build.gradle).
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DAYDECK_APP_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            phone-relay/package-lock.json
+            phone-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build:phone
+      - run: npm ci
+        working-directory: phone-relay
+      - run: npm ci && npm i --no-save playwright
+        working-directory: phone-app
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Build the app for the emulator
+        working-directory: phone-app
+        run: npm run sync && cd android && ./gradlew assembleDebug
+        env:
+          DAYDECK_E2E: 1
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Use the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          working-directory: phone-app
+          script: node e2e-android.mjs screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: phone-app/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Build the app
+        working-directory: phone-app
+        run: |
+          npm run apk
+          cp android/app/build/outputs/apk/release/app-release.apk ../Daydeck-Test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daydeck-test-android
+          path: Daydeck-Test.apk
+          if-no-files-found: error
+          retention-days: 30
+
   desktop:
     needs: chain
     strategy:

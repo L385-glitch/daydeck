@@ -1,13 +1,16 @@
 <script>
-  // The phone app before it knows a computer: open the QR code's link (the
-  // phone's camera does that) or paste it.
+  // The phone app before it knows a computer: scan the QR code, open its link
+  // (the phone's own camera app does that for the web version) or paste it.
   import { tr } from '../../i18n/index.js';
   import Icon from '../Icon.svelte';
+  import ScanCode from './ScanCode.svelte';
   import { pair, pairing, readCode } from '../../lib/phone/link.js';
 
   let text = $state('');
   let busy = $state(false);
   let error = $state('');
+  const camera = !!navigator.mediaDevices?.getUserMedia;
+  let scanning = $state(false);
 
   async function start(code) {
     if (!code) {
@@ -45,6 +48,8 @@
     <p class="mt-3 flex items-center gap-2 text-[15px] text-zinc-300" role="status">
       <Icon name="refresh" cls="w-4 h-4 animate-spin text-indigo-400" />{tr('Connecting to your computer…')}
     </p>
+  {:else if scanning}
+    <ScanCode accept={readCode} onfound={(code) => ((scanning = false), start(code))} oncancel={() => (scanning = false)} />
   {:else if ask}
     <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('This phone is already connected to {name}. If you connect it again, changes that are still waiting here are lost.', { name: old.computer || tr('your computer') })}</p>
     <div class="mt-5 flex flex-col gap-3">
@@ -53,11 +58,14 @@
     </div>
   {:else}
     <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Your data stays on your computer, and this phone shows it. In Daydeck on your computer, open Settings → Phone → Connect phone.')}</p>
-    <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Then scan the QR code with this phone’s camera, or copy the link there and paste it here.')}</p>
+    <p class="mt-3 text-[15px] leading-6 text-zinc-400">{tr('Then scan the QR code, or copy the link there and paste it here.')}</p>
     {#if error}<p class="mt-4 text-sm leading-5 text-rose-400" role="alert">{error}</p>{/if}
+    {#if camera}
+      <button type="button" class="btn btn-primary mt-5 justify-center py-3 text-[15px]" onclick={() => ((error = ''), (scanning = true))}>{tr('Scan QR code')}</button>
+    {/if}
     <form class="mt-5 flex flex-col gap-3" onsubmit={(e) => (e.preventDefault(), start(readCode(text)))}>
       <input class="input w-full" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={tr('Link from your computer')} aria-label={tr('Link from your computer')} bind:value={text} />
-      <button class="btn btn-primary justify-center py-2.5" disabled={!text.trim()}>{tr('Connect')}</button>
+      <button class="btn justify-center py-2.5 {camera ? 'btn-ghost ring-1 ring-zinc-700' : 'btn-primary'}" disabled={!text.trim()}>{tr('Connect')}</button>
     </form>
   {/if}
 </main>

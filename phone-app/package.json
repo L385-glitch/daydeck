@@ -1,0 +1,17 @@
+{
+  "name": "daydeck-phone-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "npm --prefix .. run build:app && cap sync android",
+    "apk": "npm run sync && cd android && ./gradlew assembleRelease",
+    "test:android": "node e2e-android.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.2"
+  }
+}

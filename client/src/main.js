@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import PairPhone from './components/phone/PairPhone.svelte';
+import { anyModalOpen } from './lib/dialog.svelte.js';
 import { PHONE } from './lib/net.js';
 import { loadQueue, queueMutation } from './lib/offline.js';
 import { pairing, startPhone, takeUnfinished } from './lib/phone/link.js';
@@ -16,7 +17,9 @@ if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'Mac
 
 // Offline app-shell fallback (only possible on secure origins: https or localhost).
 // Data caching + write queueing live in lib/api.js and work regardless.
-if ('serviceWorker' in navigator && window.isSecureContext) {
+// The Android app has all its files with it and doesn't need this.
+const inApp = !!window.Capacitor?.isNativePlatform?.();
+if ('serviceWorker' in navigator && window.isSecureContext && !inApp) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
@@ -29,6 +32,15 @@ if (PHONE) window.addEventListener('hashchange', () => window.location.hash.star
 if (PHONE && paired) {
   for (const w of takeUnfinished()) if (!loadQueue().some((q) => q.rid === w.rid)) queueMutation(w.method, w.url, w.body && JSON.parse(w.body), w.ts, w.rid);
   startPhone();
+}
+
+// Android's back button (phone-app/, MainActivity): true when it closed a window.
+if (PHONE) {
+  window.daydeckBack = () => {
+    if (!anyModalOpen()) return false;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    return true;
+  };
 }
 
 export default mount(paired ? App : PairPhone, {
