@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { onChange, setAskAgain } from '../changes.js';
 import { DATA_DIR } from '../db.js';
 import { connect, newSecret } from './channel.js';
 
@@ -54,6 +55,21 @@ export function startPhoneLink(server) {
   app = server;
   phones = load();
   phones.forEach(listen);
+  // Something changed here or on another phone: tell the phones, instead of
+  // letting them find out the next time they ask. Several changes at once: one message.
+  let timer = null;
+  let by = new Set();
+  onChange((client) => {
+    by.add(client);
+    timer ??= setTimeout(() => {
+      const only = by.size === 1 ? [...by][0] : '';
+      for (const { link } of links.values()) link.send({ t: 'changed', by: only });
+      timer = null;
+      by = new Set();
+    }, 100);
+  });
+  // The other way round: pages on this computer ask more often while a phone is there.
+  setAskAgain(() => ([...links.values()].some(({ link }) => link?.state === 'ready') ? 1500 : undefined));
 }
 
 export function stopPhoneLink() {

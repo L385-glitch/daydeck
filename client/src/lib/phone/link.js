@@ -1,5 +1,6 @@
 // The phone app's connection to the person's computer. Used by lib/net.js in
 // place of fetch, by the pairing screen and by Settings.
+import { CLIENT_ID } from '../client.js';
 import { connect, toBytes } from './channel.js';
 
 const KEY = 'daydeck.phone.v1'; // { relay, secret, computer, paired_at }
@@ -46,6 +47,7 @@ export function startPhone() {
     },
     onMessage: (m) => {
       if (m?.t === 'removed') return forget();
+      if (m?.t === 'changed') return m.by === CLIENT_ID || window.dispatchEvent(new CustomEvent('daydeck:remote-change'));
       open.get(m?.id)?.resolve(m);
     },
   });

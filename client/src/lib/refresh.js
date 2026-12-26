@@ -47,32 +47,45 @@ export function refresh() {
   waiting = setTimeout(run, 0);
 }
 
-/** Ask for changes from other devices while Daydeck is visible. Returns a stop function. */
+/** Ask for changes from other devices while Daydeck is visible. Returns a stop function.
+ * The server can ask for shorter pauses (`again`), and the phone app is told
+ * about changes right away (daydeck:remote-change, lib/phone/link.js). */
 export function watchChanges() {
   let seen = null;
   let asking = false;
+  let missed = false; // told about a change while asking
+  let pause = POLL_MS;
+  let timer = null;
   async function check() {
-    if (asking || document.hidden) return;
+    if (document.hidden) return;
+    if (asking) return void (missed = true);
     asking = true;
+    missed = false;
     try {
       const res = await send('/api/changes', { cache: 'no-store', headers: CLIENT_HEADER });
       if (!res.ok) return;
-      const { changes } = await res.json();
+      const { changes, again } = await res.json();
+      pause = again || POLL_MS;
       if (seen !== null && changes !== seen) refresh();
       seen = changes;
     } catch {
       /* offline: again next time */
     } finally {
       asking = false;
+      if (missed) check();
     }
   }
-  check();
-  const t = setInterval(check, POLL_MS);
+  let stopped = false;
+  const next = () => stopped || (timer = setTimeout(() => check().finally(next), pause));
+  check().finally(next);
   document.addEventListener('visibilitychange', check);
   window.addEventListener('focus', check);
+  window.addEventListener('daydeck:remote-change', check);
   return () => {
-    clearInterval(t);
+    clearTimeout(timer);
+    stopped = true;
     document.removeEventListener('visibilitychange', check);
     window.removeEventListener('focus', check);
+    window.removeEventListener('daydeck:remote-change', check);
   };
 }

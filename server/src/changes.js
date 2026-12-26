@@ -9,10 +9,20 @@ const run = crypto.randomBytes(4).toString('hex');
 const MAX_CLIENTS = 200;
 let total = 0;
 const byClient = new Map();
+const listeners = new Set();
+
+/** fn(client) after every change; client = who made it, if known. */
+export const onChange = (fn) => listeners.add(fn);
+
+// How soon open pages should ask again, in ms. The phone link shortens it while a
+// phone is connected, so what's ticked off there shows here right away.
+let askAgain = () => undefined;
+export const setAskAgain = (fn) => (askAgain = fn);
 
 /** Data changed; client = who did it (its own page already shows it), if anyone. */
 export function noteChange(client = '') {
   total++;
+  for (const fn of listeners) fn(client);
   if (!client) return;
   const n = (byClient.get(client) || 0) + 1;
   byClient.delete(client); // keeps the map in "last seen" order
@@ -38,6 +48,6 @@ export function watchChanges(app) {
   });
   app.get('/api/changes', (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { changes: changesByOthers(clientOf(req)) };
+    return { changes: changesByOthers(clientOf(req)), again: askAgain(clientOf(req)) };
   });
 }

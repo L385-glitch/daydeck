@@ -128,8 +128,18 @@ try {
   await add('Bought on the bus');
   await until('task on the computer', async () => (await pc('GET', '/api/tasks')).some((x) => x.title === 'Bought on the bus'));
   await pc('POST', '/api/tasks', { title: 'Added on the computer', due: today });
+  const t0 = Date.now();
   await phone.getByText('Added on the computer').first().waitFor({ timeout: 25_000 });
-  step('changes go both ways');
+  const toPhone = Date.now() - t0;
+  await desk.goto(`${PC}/#/tasks`);
+  await desk.getByText('Added on the computer').first().waitFor();
+  await desk.waitForTimeout(2500);
+  await add('Seen on the computer');
+  const t1 = Date.now();
+  await desk.getByText('Seen on the computer').first().waitFor({ timeout: 25_000 });
+  const toDesk = Date.now() - t1;
+  assert.ok(toPhone < 1500 && toDesk < 3000, `too slow: ${toPhone} ms to the phone, ${toDesk} ms to the computer`);
+  step(`changes go both ways, quickly (${toPhone} ms to the phone, ${toDesk} ms to the computer)`);
 
   // The computer is switched off.
   await stop(server);
